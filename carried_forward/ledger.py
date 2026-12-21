@@ -89,9 +89,10 @@ class LedgerResult:
         self.created = False
 
 
-def add_to_ledger(statements, path, iso_dates=False):
+def add_to_ledger(statements, path, iso_dates=False, edits=None):
     """Appends the statements' new rows to the ledger at path (creating it if
-    needed) and says how many were added and skipped."""
+    needed) and says how many were added and skipped. edits are the
+    person's corrections from a work file."""
     existing = read_ledger(path)
     res = LedgerResult()
     by_id = {}
@@ -99,7 +100,7 @@ def add_to_ledger(statements, path, iso_dates=False):
     for rid, sig in existing or []:
         by_id.setdefault(rid, set()).add(sig)
         by_sig.setdefault(sig, set()).add(rid.split('-')[0])
-    book = make_book(statements)
+    book = make_book(statements, edits)
     lines = []
     for r in export_rows(book):
         cells = _cells(r, iso_dates)
@@ -167,8 +168,9 @@ class Watcher:
     download still being written is left until it finishes), or straight away
     with settle=False."""
 
-    def __init__(self, folder, ledger, password='', iso_dates=False, say=print):
+    def __init__(self, folder, ledger, password='', iso_dates=False, say=print, work=None):
         self.folder = folder
+        self.work = work
         self.ledger = ledger
         self.password = password
         self.iso_dates = iso_dates
@@ -200,8 +202,9 @@ class Watcher:
         if not due:
             return [], None, []
         g = gather([os.path.join(self.folder, rel) for rel in due])
-        sts = read_sources(g.sources, self.password)
-        result = add_to_ledger(sts, self.ledger, self.iso_dates)
+        w = self.work
+        sts = read_sources(g.sources, self.password, w.columns if w else None, w.layouts if w else None)
+        result = add_to_ledger(sts, self.ledger, self.iso_dates, w.edits if w else None)
         problems = [st for st in sts if st['problem']]
         bad = {os.path.relpath(st['top'], self.folder) for st in problems if st.get('top')}
         for rel in due:

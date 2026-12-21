@@ -189,7 +189,7 @@ function fallbackCopy(text) {
 
 function saveWork() {
   const files = S.files.filter(function (f) { return f.bytes && !(f.st && f.st.problem === 'not-pdf'); });
-  const text = CF.workFile(files, S.edits, S.columns, { out: { preset: S.out.preset, period: S.out.period, from: S.out.from, to: S.out.to, iso: S.out.iso } });
+  const text = CF.workFile(files, S.edits, S.columns, { out: { preset: S.out.preset, period: S.out.period, from: S.out.from, to: S.out.to, iso: S.out.iso } }, S.layouts);
   const d = new Date();
   download('carried-forward-work-' + CF.iso(d.getFullYear(), d.getMonth() + 1, d.getDate()) + '.json', text, 'application/json');
 }

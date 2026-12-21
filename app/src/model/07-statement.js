@@ -232,7 +232,7 @@ CF.readTable = function (doc, opts) {
     let cols = null;
     if (forced) {
       cols = forced.map(function (c) { return { role: c.role, x0: c.x0 === null ? -Infinity : c.x0, x1: c.x1 === null ? Infinity : c.x1 }; });
-      info.how = 'yours';
+      info.how = opts.keepGuess ? 'guessed' : 'yours';
       if (!header && lastHeader) header = { y1: 0, cells: lastHeader.cells, lineIndex: -1 };
       if (!header) header = { y1: 0, cells: [], lineIndex: -1 };
     } else if (header) {

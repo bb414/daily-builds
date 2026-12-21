@@ -307,13 +307,14 @@ def verdict_words(st):
     n = len(st['rows'])
     v = st['verdict']
     if v == 'agrees':
-        return 'Every balance agrees (%d rows)' % n
+        with_balance = any(r.get('balance') is not None for r in st['rows'])
+        return '%s (%d rows)' % ('Every balance agrees' if with_balance else 'Agrees with its own totals', n)
     if v == 'fixed':
         f = st['checks']['fixed']
         return 'Agrees after %d sign%s corrected (%d rows)' % (f, '' if f == 1 else 's', n)
     if v == 'mismatch':
         b = st['checks']['bad']
-        return '%d row%s disagree with the balance' % (b, '' if b == 1 else 's')
+        return '%d %s with the balance' % (b, 'row disagrees' if b == 1 else 'rows disagree')
     if v == 'incomplete':
         return 'Part of the statement is missing; what is here agrees'
     if v == 'unchecked':
@@ -426,14 +427,16 @@ def export_name(book, keys=None, date_from=None, date_to=None, ext='csv'):
     return safe_name(who + ' ' + span) + '.' + ext
 
 
-def work_file(files, edits=None, columns=None, settings=None):
-    """The work file: the statements themselves and the person's changes."""
+def work_file(files, edits=None, columns=None, settings=None, layouts=None):
+    """The work file: the statements themselves, the person's changes and the
+    columns remembered for each bank."""
     from .jsjson import stringify
     return stringify({
         'app': 'carried-forward', 'version': 1,
         'files': [{'name': f['name'], 'key': f['key'], 'data': to_base64(f['bytes']) if f.get('bytes') else None}
                   for f in files],
-        'edits': edits or {'rows': {}, 'added': []}, 'columns': columns or {}, 'settings': settings or {},
+        'edits': edits or {'rows': {}, 'added': []}, 'columns': columns or {}, 'layouts': layouts or {},
+        'settings': settings or {},
     })
 
 
@@ -448,7 +451,7 @@ def read_work_file(txt):
         'files': [{'name': f.get('name'), 'key': f.get('key'), 'bytes': from_base64(f['data']) if f.get('data') else None}
                   for f in (o.get('files') or [])],
         'edits': o.get('edits') or {'rows': {}, 'added': []}, 'columns': o.get('columns') or {},
-        'settings': o.get('settings') or {},
+        'layouts': o.get('layouts') or {}, 'settings': o.get('settings') or {},
     }
 
 

@@ -10,8 +10,9 @@ import os
 import re
 
 from .bytesutil import latin1, unzip
+from .book import read_with_layouts
 from .check import blank_statement, file_key, read_statement
-from .jscompat import text, units
+from .jscompat import text, truthy, units
 
 NOT_PDF = {
     'picture': 'This is a photo or picture, not a PDF. Photos of statements cannot be read here: download the '
@@ -182,14 +183,26 @@ def problem_statement(src):
     return st
 
 
-def read_sources(sources, password=''):
-    """Reads every source into a statement dictionary, in order."""
+def read_sources(sources, password='', columns=None, layouts=None):
+    """Reads every source into a statement dictionary, in order. columns
+    ({file key: columns}) and layouts ({bank: layout}) come from a work file
+    saved by the browser app: columns set for one file are used for it, and
+    otherwise a bank's remembered columns, as the app does."""
     out = []
     for src in sources:
         if src.data is None:
             out.append(problem_statement(src))
             continue
-        st = read_statement(src.data, src.name, password_for(src.name, password))
+        pw = password_for(src.name, password)
+        mine = (columns or {}).get(file_key(src.data))
+        try:
+            if truthy(mine):
+                st = read_statement(src.data, src.name, pw, mine)
+            else:
+                st = read_with_layouts(src.data, src.name, pw, layouts)
+        except Exception:
+            st = problem_statement(Source(src.name, src.where, data=src.data, code='damaged', top=src.top,
+                                          message='Something in this file stopped it being read. It may be damaged.'))
         st['where'] = src.where
         st['top'] = src.top
         out.append(st)

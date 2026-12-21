@@ -547,3 +547,6 @@ body.is-dragging .dropping { display: grid; }
 .preview-head b { color: var(--ink); }
 .stmt-acts { grid-column: 1 / -1; margin: 2px 0 0; font-size: 14px; color: var(--ink-3); }
 .stmt-acts .linkish { font-weight: 400; font-size: 14px; color: var(--ink-2); }
+.remember { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; margin-right: 8px; }
+.remember input { width: 18px; height: 18px; accent-color: var(--ink); }
+.kept ul { margin: 4px 0 0; padding-left: 18px; font-size: 14.5px; }

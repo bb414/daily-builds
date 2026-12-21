@@ -154,9 +154,9 @@ CF.verdictWords = function (st) {
   if (st.problem) return st.message;
   const n = st.rows.length;
   switch (st.verdict) {
-    case 'agrees': return 'Every balance agrees (' + n + ' rows)';
+    case 'agrees': return (st.rows.some(function (r) { return r.balance !== null && r.balance !== undefined; }) ? 'Every balance agrees' : 'Agrees with its own totals') + ' (' + n + ' rows)';
     case 'fixed': return 'Agrees after ' + st.checks.fixed + ' sign' + (st.checks.fixed === 1 ? '' : 's') + ' corrected (' + n + ' rows)';
-    case 'mismatch': return st.checks.bad + ' row' + (st.checks.bad === 1 ? '' : 's') + ' disagree with the balance';
+    case 'mismatch': return st.checks.bad + (st.checks.bad === 1 ? ' row disagrees' : ' rows disagree') + ' with the balance';
     case 'incomplete': return 'Part of the statement is missing; what is here agrees';
     case 'unchecked': return 'No balances or totals to check against (' + n + ' rows)';
     default: return st.verdict;
@@ -226,11 +226,11 @@ CF.exportName = function (book, keys, from, to, ext) {
   return CF.safeName(who + ' ' + span) + '.' + ext;
 };
 
-CF.workFile = function (files, edits, columns, settings) {
+CF.workFile = function (files, edits, columns, settings, layouts) {
   return JSON.stringify({
     app: 'carried-forward', version: 1,
     files: files.map(function (f) { return { name: f.name, key: f.key, data: f.bytes ? CF.base64(f.bytes) : null }; }),
-    edits: edits || { rows: {}, added: [] }, columns: columns || {}, settings: settings || {}
+    edits: edits || { rows: {}, added: [] }, columns: columns || {}, layouts: layouts || {}, settings: settings || {}
   });
 };
 
@@ -240,7 +240,7 @@ CF.readWorkFile = function (text) {
   if (!o || o.app !== 'carried-forward') return null;
   return {
     files: (o.files || []).map(function (f) { return { name: f.name, key: f.key, bytes: f.data ? CF.unbase64(f.data) : null }; }),
-    edits: o.edits || { rows: {}, added: [] }, columns: o.columns || {}, settings: o.settings || {}
+    edits: o.edits || { rows: {}, added: [] }, columns: o.columns || {}, layouts: o.layouts || {}, settings: o.settings || {}
   };
 };
 

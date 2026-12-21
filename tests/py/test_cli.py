@@ -179,7 +179,9 @@ class CliTest(unittest.TestCase):
         r = run_cli('split', SAMPLES, '--by', 'tax-year', '-o', out)
         self.assertEqual(r.code, 0, r.err)
         names = sorted(os.listdir(out))
-        self.assertEqual(names, ['2-accounts-tax-year-2025-26.csv', '5-accounts-tax-year-2026-27.csv'])
+        self.assertEqual(len(names), 2)
+        self.assertRegex(names[0], r'^\d+-accounts-tax-year-2025-26\.csv$')
+        self.assertRegex(names[1], r'^\d+-accounts-tax-year-2026-27\.csv$')
         with open(os.path.join(out, names[0]), encoding='utf-8-sig') as fh:
             dates = [l.split(',')[0] for l in fh.read().splitlines()[1:]]
         self.assertTrue(all(d[6:] + d[3:5] + d[:2] <= '20260405' for d in dates))

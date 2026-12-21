@@ -297,9 +297,10 @@ def _num_or_none(v):
     return v if math.isfinite(v) else None
 
 
-def read_table(doc, columns=None):
+def read_table(doc, columns=None, keep_guess=False):
     """Reads every page's table rows. columns may give columns to use instead
-    of the ones found: {'all': cols} or {'page number': cols}."""
+    of the ones found: {'all': cols} or {'page number': cols}. keep_guess
+    marks such columns as guessed rather than set by the person."""
     all_texts = [w.text for p in doc['pages'] for l in p['lines'] for w in l.words]
     style = decimal_style(all_texts)
     order = date_order(all_texts)
@@ -325,7 +326,7 @@ def read_table(doc, columns=None):
         if truthy(forced):
             cols = [{'role': c['role'], 'x0': -INF if c.get('x0') is None else c['x0'],
                      'x1': INF if c.get('x1') is None else c['x1']} for c in forced]
-            info['how'] = 'yours'
+            info['how'] = 'guessed' if keep_guess else 'yours'
             if header is None and last_header is not None:
                 header = {'y1': 0, 'cells': last_header['cells'], 'lineIndex': -1}
             if header is None:

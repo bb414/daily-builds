@@ -51,7 +51,7 @@ class AgreementTest(unittest.TestCase):
 
     def test_samples_were_found(self):
         self.assertEqual(len(MAIN), 4)
-        self.assertEqual(len(ODD), 9)
+        self.assertEqual(len(ODD), 11)
 
 
 if __name__ == '__main__':

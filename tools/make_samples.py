@@ -2,8 +2,9 @@
 
 Everything here is made up: the banks, the trader, the account numbers and
 every payment. The output is seeded, so running this again gives the same
-transactions (and, with reportlab's invariant mode and qpdf's static IDs,
-byte-identical files).
+transactions and, with reportlab's invariant mode and qpdf's static IDs, the
+same files, except the AES-256 locked one, whose password salts qpdf always
+picks at random.
 
     python3 tools/make_samples.py
 
@@ -533,7 +534,7 @@ def write_identity_h_pdf(pages, path, to_unicode=True):
     text = "".join(it[3] for p in pages for it in p.items if it[0] == "text")
     fonts = {}
     for key, path_ttf in (("R", REG), ("B", BOLD)):
-        ft = FTFont(path_ttf)
+        ft = FTFont(path_ttf, recalcTimestamp=False)
         cmap = ft.getBestCmap()
         order = ft.getGlyphOrder()
         gid_of = {ch: order.index(cmap[ord(ch)]) for ch in set(text) if ord(ch) in cmap}
@@ -798,6 +799,57 @@ def lipova_pages(rnd):
     return [p]
 
 
+# ------------------------------- headings nobody else uses, money in first
+
+def quayside_pages(rnd, start, end, opening):
+    """A small bank whose headings match no one else's ("When", "What
+    happened", "Into account", "Out of account", "Left after") and which
+    prints money in to the left of money out."""
+    rows = []
+    bal = opening
+    d = start
+    while d <= end:
+        if d.day == 1:
+            bal += 31250
+            rows.append((d, "ALLOWANCE FROM PARENTS", 31250, 0, bal))
+        if d.weekday() in (1, 4) and rnd.random() < 0.8:
+            amt = rnd.randint(350, 2400)
+            bal -= amt
+            rows.append((d, rnd.choice(["STUDENT UNION SHOP", "CAMPUS COFFEE", "BUS FARE", "BOOKSHOP"]), 0, amt, bal))
+        if d.day == 12:
+            bal -= 1199
+            rows.append((d, "PHONE CONTRACT", 0, 1199, bal))
+        if d.day == 20:
+            bal += 8000
+            rows.append((d, "TUTORING PAYMENT", 8000, 0, bal))
+        d += dt.timedelta(days=1)
+    p = Page()
+    p.text(15, 20, "Quayside Bank", 16, bold=True)
+    p.text(195, 20, "Student account", 11, bold=True, align="r")
+    p.text(195, 26, f"{long_date(start)} to {long_date(end)}", 9, align="r")
+    p.text(15, 27, "Account number 55120934", 9)
+    y = 42
+    for x, hd, a in [(15, "When", "l"), (40, "What happened", "l"), (140, "Into account", "r"), (168, "Out of account", "r"), (195, "Left after", "r")]:
+        p.text(x, y, hd, 9, bold=True, align=a)
+    p.line(15, y + 1.8, 195, y + 1.8, 0.3)
+    y += 6.5
+    p.text(15, y, short_date(start), 9)
+    p.text(40, y, "Brought forward", 9)
+    p.text(195, y, money(opening), 9, align="r")
+    y += 5
+    for d, desc, inn, out, b in rows:
+        p.text(15, y, short_date(d), 9)
+        p.text(40, y, desc, 9)
+        if inn:
+            p.text(140, y, money(inn), 9, align="r")
+        if out:
+            p.text(168, y, money(out), 9, align="r")
+        p.text(195, y, money(b), 9, align="r")
+        y += 5
+    p.text(15, 285, "Quayside Bank is invented for these samples.", 7, grey=0.4)
+    return [p], bal
+
+
 # ------------------------------------------------------------------ others
 
 def letter_pages():
@@ -874,6 +926,11 @@ def main():
     write_identity_h_pdf(pages, os.path.join(AWK, "pennyroyal-2026-02-to-03 (font without a letter map).pdf"), to_unicode=False)
     render_reportlab(thistle_pages(rnd), os.path.join(AWK, "thistle-mutual-2026-10.pdf"), title="Statement")
     render_reportlab(lipova_pages(rnd), os.path.join(AWK, "banka-lipova-2026-09.pdf"), title="Vypis")
+    qrnd = random.Random(1102)
+    pages, qbal = quayside_pages(qrnd, dt.date(2026, 10, 1), dt.date(2026, 10, 31), 4810)
+    render_reportlab(pages, os.path.join(AWK, "quayside-2026-10 (headings nobody else uses).pdf"), title="Statement")
+    pages, qbal = quayside_pages(qrnd, dt.date(2026, 11, 1), dt.date(2026, 11, 30), qbal)
+    render_reportlab(pages, os.path.join(AWK, "quayside-2026-11 (headings nobody else uses).pdf"), title="Statement")
 
     # The autumn statements again, zipped the way an online bank's
     # "download all" button gives them.

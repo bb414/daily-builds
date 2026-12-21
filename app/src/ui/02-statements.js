@@ -29,7 +29,8 @@ function renderOpening() {
   if (S.sample && b.statements.length) {
     fact.append('On the ' + fmt.words(b.statements.length) + ' sample statements, ', num(c.rows), ' payments came out, and ', agreeWords(c), '.');
   } else if (b.statements.length) {
-    fact.append('Your ', num(b.statements.length), b.statements.length === 1 ? ' statement gave ' : ' statements gave ', num(c.rows), ' payments, and ', agreeWords(c), '.');
+    if (b.statements.length === 1) fact.append('Your statement gave ', num(c.rows), c.rows === 1 ? ' payment' : ' payments', ', and ', agreeWords(c), '.');
+    else fact.append('Your ', num(b.statements.length), ' statements gave ', num(c.rows), ' payments, and ', agreeWords(c), '.');
     if (b.problems.length) fact.append(' ', b.problems.length === 1 ? 'One file' : b.problems.length + ' files', ' could not be read; sheet 2 says why.');
   } else if (b.problems.length) {
     fact.append('Nothing could be read from ', b.problems.length === 1 ? 'that file' : 'those files', '. Sheet 2 says why and what to try.');

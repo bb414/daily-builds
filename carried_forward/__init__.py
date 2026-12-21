@@ -11,7 +11,7 @@ Text inside the model is kept as UTF-16 code units, as in the browser app;
 jscompat.text() turns it into ordinary text.
 """
 
-from .book import apply_edits, export_rows, make_book, period_choices
+from .book import apply_edits, export_rows, issuer_key, make_book, period_choices, read_with_layouts
 from .check import file_key, read_statement, reconcile
 from .dump import dump, dump_statement
 from .export import (PRESETS, export_name, safe_name, to_csv, to_ofx, to_qif, to_xlsx, verdict_words, read_work_file,
@@ -21,7 +21,7 @@ from .text import read_pdf
 from .values import money, parse_amount, parse_date, find_period
 
 __all__ = [
-    'apply_edits', 'export_rows', 'make_book', 'period_choices', 'file_key', 'read_statement', 'reconcile', 'dump',
+    'apply_edits', 'export_rows', 'issuer_key', 'make_book', 'period_choices', 'read_with_layouts', 'file_key', 'read_statement', 'reconcile', 'dump',
     'dump_statement', 'PRESETS', 'export_name', 'safe_name', 'to_csv', 'to_ofx', 'to_qif', 'to_xlsx', 'verdict_words',
     'read_work_file', 'work_file', 'PdfDoc', 'PdfError', 'read_pdf', 'money', 'parse_amount', 'parse_date',
     'find_period',

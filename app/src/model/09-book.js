@@ -61,6 +61,32 @@ CF.applyEdits = function (st, edits) {
   return out;
 };
 
+/* ---- remembered layouts ------------------------------------------------
+   Columns set by hand for one statement are kept under the bank's name, so
+   next month's statement from the same bank is read the same way. */
+
+CF.issuerKey = function (st) {
+  const a = (st && st.account) || {};
+  const name = (a.issuer || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9\u00c0-\u024f]+/g, ' ').trim();
+  return name || (a.key || '').toLowerCase();
+};
+
+/* Reads a statement, then again with a remembered layout for its bank if
+   there is one. layouts: { issuerKey: { issuer, columns, saved } } */
+CF.readWithLayouts = function (bytes, name, opts, layouts) {
+  opts = opts || {};
+  const st = CF.readStatement(bytes, name, opts);
+  if (opts.columns || !layouts || st.problem === 'password' || st.problem === 'wrong-password' || st.problem === 'picture') return st;
+  const key = CF.issuerKey(st);
+  const lay = key && Object.prototype.hasOwnProperty.call(layouts, key) ? layouts[key] : null;
+  if (!lay || !Array.isArray(lay.columns) || !lay.columns.length) return st;
+  const again = CF.readStatement(bytes, name, Object.assign({}, opts, { columns: { all: lay.columns } }));
+  if (again.problem && !st.problem) return st;
+  again.layoutFrom = key;
+  again.notes.unshift('Read with the columns you set for ' + (lay.issuer || st.account.issuer || 'this bank') + (lay.saved ? ' on ' + CF.niceDate(lay.saved) : '') + '.');
+  return again;
+};
+
 /* Puts statements together. Returns { accounts, rows, statements }. */
 CF.makeBook = function (statements, edits) {
   const good = [];

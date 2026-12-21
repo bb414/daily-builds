@@ -28,9 +28,10 @@ def blank_statement(name, key):
 _PAGE_OF = jsre('\\bpage\\s+(\\d+)\\s+of\\s+(\\d+)\\b', 'i')
 
 
-def read_statement(data, name, password='', columns=None):
+def read_statement(data, name, password='', columns=None, keep_guess=False):
     """Reads one PDF statement into a dictionary of rows, checks and notes.
-    name is the file name as UTF-16 code units."""
+    name is the file name as UTF-16 code units; columns, if given, are used
+    instead of the ones found ({'all': cols} or {'page number': cols})."""
     key = file_key(data)
     st = blank_statement(name, key)
     st['size'] = len(data)
@@ -46,7 +47,7 @@ def read_statement(data, name, password='', columns=None):
         st['message'] = 'The file could not be read: it may be damaged.'
         st['verdict'] = 'problem'
         return st
-    return _read_opened_pages(st, doc, columns)
+    return _read_opened_pages(st, doc, columns, keep_guess, data, password)
 
 
 def _plural_pages(pages, one, many):
@@ -54,7 +55,7 @@ def _plural_pages(pages, one, many):
         (many if len(pages) > 1 else one)
 
 
-def _read_opened_pages(st, doc, columns):
+def _read_opened_pages(st, doc, columns, keep_guess, data, password):
     """Notes about the file as a whole, then the rest of reading, where
     anything going wrong becomes a plain problem."""
     st['locked'] = doc['locked']
@@ -108,7 +109,7 @@ def _read_opened_pages(st, doc, columns):
         st['notes'].append(str(unknown) + ' letters could not be decoded because the file does not say which letters '
                            'its font draws; they show as \ufffd.')
     try:
-        return read_opened(st, doc, columns)
+        return read_opened(st, doc, columns, keep_guess, data, password)
     except Exception:
         st['problem'] = 'damaged'
         st['message'] = ('Something in this file stopped it being read. It may be damaged, or laid out in a way this '
@@ -118,10 +119,10 @@ def _read_opened_pages(st, doc, columns):
         return st
 
 
-def read_opened(st, doc, columns=None):
+def read_opened(st, doc, columns=None, keep_guess=False, data=None, password=''):
     """The rest of reading, once the file is open and its pages are known."""
     pages = doc['pages']
-    table = read_table(doc, columns)
+    table = read_table(doc, columns, keep_guess)
     st['style'] = table['style']
     st['dateOrder'] = table['order']
     st['layout'] = [{'n': p['n'], 'how': p['how'], 'columns': p['columns'], 'header': p['header'], 'rows': p['rows']}
@@ -142,7 +143,31 @@ def read_opened(st, doc, columns=None):
         st['verdict'] = 'problem'
         return st
     settle_statement(st, table['rows'])
+    # With no headings, which column is money in and which is money out is a
+    # guess. If the balances disagree, try them the other way round and keep
+    # whichever the balances agree with.
+    guessed = [p for p in st['layout'] if p['how'] == 'guessed' and p['columns'] is not None
+               and any(c['role'] == 'out' for c in p['columns']) and any(c['role'] == 'in' for c in p['columns'])]
+    if guessed and columns is None and data is not None and (st['checks']['bad'] or st['checks']['fixed']):
+        swap = {}
+        for p in guessed:
+            swap[str(p['n'])] = [{'role': _SWAP.get(c['role'], c['role']), 'x0': c['x0'], 'x1': c['x1']}
+                                 for c in p['columns']]
+        other = read_statement(data, st['fileName'], password, swap, keep_guess=True)
+        if not other['problem'] and _score(other) < _score(st):
+            other['notes'].append('This statement has no headings this tool knows, so its columns were worked out from '
+                                  'how the figures line up. Money in is printed to the left of money out here; the '
+                                  'balances confirm it.')
+            return other
     return st
+
+
+_SWAP = {'out': 'in', 'in': 'out'}
+
+
+def _score(st):
+    c = st.get('checks')
+    return c['bad'] * 2 + c['fixed'] if c else float('inf')
 
 
 def _iso_of(d):

@@ -70,7 +70,7 @@ CF.readStatement = function (bytes, name, opts) {
   if (unknown > 20) st.notes.push(unknown + ' letters could not be decoded because the file does not say which letters its font draws; they show as \ufffd.');
 
   try {
-    return CF.readOpened(st, doc, opts);
+    return CF.readOpened(st, doc, opts, bytes);
   } catch (e) {
     st.problem = 'damaged';
     st.message = 'Something in this file stopped it being read. It may be damaged, or laid out in a way this cannot follow.';
@@ -81,8 +81,8 @@ CF.readStatement = function (bytes, name, opts) {
 };
 
 /* The rest of reading, once the file is open and its pages are known. */
-CF.readOpened = function (st, doc, opts) {
-  const table = CF.readTable(doc, { columns: opts.columns });
+CF.readOpened = function (st, doc, opts, bytes) {
+  const table = CF.readTable(doc, { columns: opts.columns, keepGuess: opts.keepGuess });
   st.style = table.style;
   st.dateOrder = table.order;
   st.layout = table.pages.map(function (p) { return { n: p.n, how: p.how, columns: p.columns, header: p.header, rows: p.rows }; });
@@ -102,6 +102,22 @@ CF.readOpened = function (st, doc, opts) {
     return st;
   }
   CF.settleStatement(st, table.rows);
+  // With no headings, which column is money in and which is money out is a
+  // guess. If the balances disagree, try them the other way round and keep
+  // whichever the balances agree with.
+  const guessed = st.layout.filter(function (p) { return p.how === 'guessed' && p.columns && p.columns.some(function (c) { return c.role === 'out'; }) && p.columns.some(function (c) { return c.role === 'in'; }); });
+  if (guessed.length && !opts.columns && (st.checks.bad || st.checks.fixed)) {
+    const swap = {};
+    for (const p of guessed) {
+      swap[String(p.n)] = p.columns.map(function (c) { return { role: c.role === 'out' ? 'in' : c.role === 'in' ? 'out' : c.role, x0: c.x0, x1: c.x1 }; });
+    }
+    const other = CF.readStatement(bytes, st.fileName, Object.assign({}, opts, { columns: swap, password: opts.password, keepGuess: true }));
+    const score = function (s) { return s.checks ? s.checks.bad * 2 + s.checks.fixed : Infinity; };
+    if (!other.problem && score(other) < score(st)) {
+      other.notes.push('This statement has no headings this tool knows, so its columns were worked out from how the figures line up. Money in is printed to the left of money out here; the balances confirm it.');
+      return other;
+    }
+  }
   return st;
 };
 

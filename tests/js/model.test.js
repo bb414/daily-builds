@@ -317,3 +317,36 @@ test('columns set by hand are used instead of the ones found', () => {
   const letter = CF.readStatement(bytes(path.join(AWK, 'council-letter (not a statement).pdf')), 'letter.pdf', { columns: { all: [{ role: 'date', x0: null, x1: 100 }, { role: 'desc', x0: 100, x1: 400 }, { role: 'amount', x0: 400, x1: null }] } });
   assert.notEqual(letter.problem, 'no-table');
 });
+
+test('statements with headings it does not know: money in and out are tried both ways', () => {
+  for (const m of ['10', '11']) {
+    const st = read(path.join(AWK, 'quayside-2026-' + m + ' (headings nobody else uses).pdf'));
+    assert.equal(st.verdict, 'agrees');
+    assert.equal(st.layout[0].how, 'guessed');
+    assert.ok(st.notes.some((n) => /left of money out/.test(n)));
+    assert.ok(st.rows.find((r) => /ALLOWANCE/.test(r.desc)).value > 0);
+  }
+});
+
+test('columns set for a bank are used for its next statement', () => {
+  const file = MAIN[1];
+  const first = read(file);
+  const key = CF.issuerKey(first);
+  assert.equal(key, 'kestrel and vale');
+  const cols = first.layout[0].columns.map((c) => (c.role === 'desc' ? Object.assign({}, c, { role: 'desc' }) : c));
+  const layouts = { [key]: { issuer: 'Kestrel & Vale', columns: cols, saved: '2026-12-01' } };
+  const again = CF.readWithLayouts(bytes(file), 'k.pdf', {}, layouts);
+  assert.equal(again.layoutFrom, key);
+  assert.equal(again.verdict, 'agrees');
+  assert.match(again.notes[0], /columns you set for Kestrel & Vale on 1 Dec 2026/);
+  // another bank's statement is left alone
+  const card = CF.readWithLayouts(bytes(MAIN[3]), 'c.pdf', {}, layouts);
+  assert.equal(card.layoutFrom, undefined);
+  // a layout that would leave nothing readable is not used
+  const silly = { [key]: { issuer: 'Kestrel & Vale', columns: [{ role: 'ignore', x0: null, x1: null }] } };
+  const kept = CF.readWithLayouts(bytes(file), 'k.pdf', {}, silly);
+  assert.equal(kept.verdict, 'agrees');
+  assert.equal(kept.layoutFrom, undefined);
+  const text = CF.workFile([], { rows: {}, added: [] }, {}, {}, layouts);
+  assert.deepEqual(CF.readWorkFile(text).layouts, layouts);
+});

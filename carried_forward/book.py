@@ -8,8 +8,8 @@ is run again.
 
 from functools import cmp_to_key
 
-from .check import reconcile
-from .jscompat import is_num, js_str, lt, squash, upper
+from .check import nice_date, read_statement, reconcile
+from .jscompat import is_num, jsre, js_str, lower, lt, squash, trim, upper
 from .values import day_number, from_day_number
 
 
@@ -79,6 +79,42 @@ def apply_edits(st, edits):
     reconcile(out)
     out['rows'] = [r for r in all_rows if not r.get('special') and not r.get('deleted')]
     return out
+
+
+# ---- remembered layouts -------------------------------------------------------------
+# Columns set by hand for one statement are kept under the bank's name, so next
+# month's statement from the same bank is read the same way.
+
+_NOT_KEY = jsre('[^a-z0-9\\u00c0-\\u024f]+')
+
+
+def issuer_key(st):
+    """The name a bank's remembered columns are kept under."""
+    a = (st or {}).get('account') or {}
+    name = trim(_NOT_KEY.sub(' ', lower(a.get('issuer') or '').replace('&', ' and ')))
+    return name or lower(a.get('key') or '')
+
+
+def read_with_layouts(data, name, password='', layouts=None, columns=None):
+    """Reads a statement, then again with a remembered layout for its bank if
+    there is one. layouts: {issuer key: {'issuer', 'columns', 'saved'}}. A
+    layout is used as the person set it, unless it would turn a readable
+    statement into one that cannot be read."""
+    st = read_statement(data, name, password, columns)
+    if columns or not layouts or st['problem'] in ('password', 'wrong-password', 'picture'):
+        return st
+    key = issuer_key(st)
+    lay = layouts.get(key) if key and key in layouts else None
+    if not isinstance(lay, dict) or not isinstance(lay.get('columns'), list) or not lay['columns']:
+        return st
+    again = read_statement(data, name, password, {'all': lay['columns']})
+    if again['problem'] and not st['problem']:
+        return st
+    again['layoutFrom'] = key
+    who = lay.get('issuer') or st['account'].get('issuer') or 'this bank'
+    again['notes'].insert(0, 'Read with the columns you set for ' + who
+                          + (' on ' + nice_date(lay['saved']) if lay.get('saved') else '') + '.')
+    return again
 
 
 def _period_start(st):

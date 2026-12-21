@@ -142,7 +142,7 @@ class NameTest(unittest.TestCase):
     def test_work_file(self):
         txt = work_file([{'name': 'a.pdf', 'key': 'abc', 'bytes': b'\x01\x02\xfa'}], None, None, {'x': 1})
         self.assertEqual(txt, '{"app":"carried-forward","version":1,"files":[{"name":"a.pdf","key":"abc","data":"AQL6"}],'
-                              '"edits":{"rows":{},"added":[]},"columns":{},"settings":{"x":1}}')
+                              '"edits":{"rows":{},"added":[]},"columns":{},"layouts":{},"settings":{"x":1}}')
         back = read_work_file(txt)
         self.assertEqual(back['files'][0]['bytes'], b'\x01\x02\xfa')
         self.assertIsNone(read_work_file('not json'))

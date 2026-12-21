@@ -7,6 +7,8 @@ function sampleItems(list) {
 }
 
 function boot() {
+  const layouts = store('layouts');
+  if (layouts && typeof layouts === 'object') S.layouts = layouts;
   const remembered = store('format');
   if (remembered && FORMATS.some(function (f) { return f.id === remembered; })) S.out.preset = remembered;
   if (motionOk()) document.body.classList.add('motion');

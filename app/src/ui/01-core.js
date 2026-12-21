@@ -5,6 +5,7 @@ const S = {
   files: [],
   edits: { rows: {}, added: [] },
   columns: {},
+  layouts: {},
   book: null,
   sample: true,
   firstRender: true,
@@ -84,7 +85,8 @@ function markCell(r) {
 /* ---- reading files ------------------------------------------------------ */
 
 function readOne(f) {
-  f.st = CF.readStatement(f.bytes, f.name, { password: f.password || '', columns: S.columns[f.key] });
+  if (S.columns[f.key]) f.st = CF.readStatement(f.bytes, f.name, { password: f.password || '', columns: S.columns[f.key] });
+  else f.st = CF.readWithLayouts(f.bytes, f.name, { password: f.password || '' }, S.layouts);
   return f.st;
 }
 
@@ -190,6 +192,8 @@ function openWork(it) {
   if (!w) { S.files.push(problemEntry(it.name, it.bytes, 'not-work', 'This is not a Carried forward work file, so it could not be reopened.')); return; }
   S.edits = w.edits;
   S.columns = w.columns;
+  Object.assign(S.layouts, w.layouts || {});
+  store('layouts', S.layouts);
   if (w.settings && w.settings.out) Object.assign(S.out, w.settings.out, { saved: null });
   for (const f of w.files) {
     if (!f.bytes) continue;

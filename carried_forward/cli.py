@@ -6,10 +6,13 @@
     watch    keep a ledger up to date from a folder of downloads
     split    write one file per tax year, month or calendar year
     report   write a printable HTML check report
+    layouts  list (or forget) the banks' columns remembered in a work file
     dump     print what was read as JSON, in the shape of tests/js/dump.js
 
 Statements may be given as files, folders (searched all the way down for .pdf
-and .zip files) or zips. Exit codes: 0 when all went well, 1 when a statement
+and .zip files) or zips. --work FILE uses a work file saved by the browser
+app: the columns set there for each bank (and for single files) and the
+corrections made there, and its statements if no others are given. Exit codes: 0 when all went well, 1 when a statement
 disagrees, is incomplete or could not be read (or nothing could be written),
 2 when the command itself was wrong.
 """
@@ -28,13 +31,16 @@ from .export import export_name, safe_name, to_csv, to_ofx, to_qif, to_xlsx, ver
 from .jscompat import clean_text
 from .ledger import LedgerError, Watcher, add_to_ledger
 from .report import build_report
-from .sources import gather, read_sources
+from .sources import Gathered, gather, read_sources
 from .values import money, valid_date
+from .work import WorkError, describe_layouts, find_layout, forget_layout, load_work, work_sources
 
 FORMATS = ['plain', 'signed', 'xero', 'quickbooks', 'freeagent', 'ynab', 'xlsx', 'ofx', 'qif']
 GOOD = ('agrees', 'fixed')
 KIND_WORDS = {'current': 'current account', 'savings': 'savings account', 'card': 'credit card'}
 
+WORK_HELP = ('a work file saved by the browser app ("Save your work to reopen later"): the columns set there for each '
+             'bank and for single files are used, and the corrections made there are applied')
 PASSWORD_HELP = ('password for locked statements (used for every file). As a convenience for the bundled samples '
                  'only, a file whose name contains "password is X" is tried with X.')
 
@@ -49,13 +55,48 @@ def say(s=''):
 
 # ---- shared steps ----------------------------------------------------------------------
 
-def load(paths, password, raw=False, allow_empty=False):
-    g = gather(paths, raw)
-    if g.missing:
-        raise UsageError('No such file or folder: ' + ', '.join(g.missing))
-    if not g.sources and not allow_empty:
-        raise UsageError('No PDF statements or zips were found in ' + ', '.join(paths) + '.')
-    return g, read_sources(g.sources, password)
+def open_work(args):
+    """The work file given with --work, or None."""
+    path = getattr(args, 'work', None)
+    if not path:
+        return None
+    try:
+        return load_work(path)
+    except WorkError as e:
+        raise UsageError(str(e))
+
+
+def load(paths, password, raw=False, work=None):
+    """Finds and reads the statements: from the paths given or, with none, from
+    the work file. Returns (what was gathered, the statements in order)."""
+    if not paths and work is not None:
+        g = Gathered()
+        g.sources = work_sources(work)
+        if not g.sources:
+            raise UsageError('%s holds no statements; give the statements’ files or folders as well.' % work.path)
+    else:
+        if not paths:
+            raise UsageError('Give the statements to read: files, folders or zips (or --work with a work file that '
+                             'holds them).')
+        g = gather(paths, raw)
+        if g.missing:
+            raise UsageError('No such file or folder: ' + ', '.join(g.missing))
+        if not g.sources:
+            raise UsageError('No PDF statements or zips were found in ' + ', '.join(paths) + '.')
+    columns = work.columns if work is not None else None
+    layouts = work.layouts if work is not None else None
+    return g, read_sources(g.sources, password, columns, layouts)
+
+
+def edits_of(work):
+    return work.edits if work is not None else None
+
+
+def settled(sts, book):
+    """The statements in the order given, each as the book holds it (with the
+    person's corrections from the work file applied and checked again)."""
+    good = iter(book['statements'])
+    return [st if st['problem'] else next(good) for st in sts]
 
 
 def describe_account(st):
@@ -154,10 +195,11 @@ def make_files(book, rows, fmt, keys, date_from, date_to, iso_dates, name_for=No
 def cmd_convert(args):
     fmt = format_for(args, args.out)
     date_from, date_to = parse_dates(args)
-    g, sts = load(args.paths, args.password)
+    work = open_work(args)
+    g, sts = load(args.paths, args.password, work=work)
     report_skipped(g)
-    book = make_book(sts)
-    for st in sts:
+    book = make_book(sts, edits_of(work))
+    for st in settled(sts, book):
         say(summary_line(st))
     rows = export_rows(book, None, date_from, date_to)
     if not rows:
@@ -263,14 +305,15 @@ def chain_problems(book):
 
 
 def cmd_check(args):
-    g, sts = load(args.paths, args.password)
+    work = open_work(args)
+    g, sts = load(args.paths, args.password, work=work)
+    book = make_book(sts, edits_of(work))
     if args.json:
         sys.stdout.buffer.write(dump(sts).encode('utf-8'))
         sys.stdout.flush()
-        book = make_book(sts)
-    else:
+    sts = settled(sts, book)
+    if not args.json:
         report_skipped(g)
-        book = make_book(sts)
         cards = {st['id']: st['account'].get('kind') == 'card' for st in sts if st.get('account')}
         for st in sts:
             say(st['fileName'])
@@ -307,12 +350,13 @@ def cmd_check(args):
 
 
 def cmd_ledger(args):
-    g, sts = load(args.paths, args.password)
+    work = open_work(args)
+    g, sts = load(args.paths, args.password, work=work)
     report_skipped(g)
-    for st in sts:
+    for st in settled(sts, make_book(sts, edits_of(work))):
         say(summary_line(st))
     try:
-        res = add_to_ledger(sts, args.into, args.iso_dates)
+        res = add_to_ledger(sts, args.into, args.iso_dates, edits_of(work))
     except LedgerError as e:
         raise UsageError(str(e))
     skipped = res.already + res.overlap
@@ -332,7 +376,7 @@ def cmd_watch(args):
         raise UsageError('%s is not a folder.' % args.folder)
     if args.every <= 0:
         raise UsageError('--every needs a number of seconds above 0.')
-    w = Watcher(args.folder, args.into, args.password, args.iso_dates, say)
+    w = Watcher(args.folder, args.into, args.password, args.iso_dates, say, open_work(args))
     if not args.once:
         say('Watching %s every %s seconds; new statements go into %s. Press Ctrl+C to stop.' % (
             args.folder, ('%g' % args.every), args.into))
@@ -370,10 +414,11 @@ def _period_bounds(key, by):
 
 def cmd_split(args):
     fmt = args.format or 'plain'
-    g, sts = load(args.paths, args.password)
+    work = open_work(args)
+    g, sts = load(args.paths, args.password, work=work)
     report_skipped(g)
-    book = make_book(sts)
-    for st in sts:
+    book = make_book(sts, edits_of(work))
+    for st in settled(sts, book):
         say(summary_line(st))
     every = export_rows(book)
     keys = sorted({_period_key(r['date'], args.by) for r in every if r['date']})
@@ -410,17 +455,36 @@ def cmd_split(args):
 
 
 def cmd_report(args):
-    g, sts = load(args.paths, args.password)
+    work = open_work(args)
+    g, sts = load(args.paths, args.password, work=work)
     report_skipped(g)
-    book = make_book(sts)
+    book = make_book(sts, edits_of(work))
     page = build_report(book, sources=[s.where for s in g.sources])
     out = args.out
     if os.path.isdir(out):
         out = os.path.join(out, 'statement-check-report.html')
     write_bytes(out, encode_text(page))
-    for st in sts:
+    for st in settled(sts, book):
         say(summary_line(st))
     say('Wrote the check report for %d statement%s to %s.' % (len(sts), '' if len(sts) == 1 else 's', out))
+    return 0
+
+
+def cmd_layouts(args):
+    work = open_work(args)
+    if args.forget is None:
+        for line in describe_layouts(work):
+            say(line)
+        return 0
+    key = find_layout(work, args.forget)
+    if key is None:
+        known = [(lay.get('issuer') if isinstance(lay, dict) else None) or k for k, lay in work.layouts.items()]
+        raise UsageError('No columns are remembered for "%s" in %s.%s' % (
+            args.forget, work.path, (' The banks there are: ' + ', '.join(known) + '.') if known else ''))
+    lay = work.layouts.get(key)
+    who = (lay.get('issuer') if isinstance(lay, dict) else None) or key
+    forget_layout(work, key)
+    say('Forgot the columns for %s; %s was saved without them.' % (who, work.path))
     return 0
 
 
@@ -445,8 +509,13 @@ def build_parser():
     p.add_argument('--version', action='version', version='%(prog)s ' + __version__)
     sub = p.add_subparsers(dest='command', metavar='COMMAND')
 
-    def common(sp):
-        sp.add_argument('paths', nargs='+', metavar='PATH', help='statement PDFs, folders or zips')
+    def common(sp, work=True):
+        if work:
+            sp.add_argument('paths', nargs='*', metavar='PATH', help='statement PDFs, folders or zips (may be left '
+                            'out with --work when the work file holds the statements)')
+            sp.add_argument('--work', metavar='FILE', help=WORK_HELP)
+        else:
+            sp.add_argument('paths', nargs='+', metavar='PATH', help='statement PDFs, folders or zips')
         sp.add_argument('--password', default='', help=PASSWORD_HELP)
 
     c = sub.add_parser('convert', help='turn statements into a spreadsheet, workbook or money-app file',
@@ -493,6 +562,7 @@ def build_parser():
     w.add_argument('--once', action='store_true', help='look once, read what is new straight away, and stop '
                    '(for scheduled jobs and tests)')
     w.add_argument('--password', default='', help=PASSWORD_HELP)
+    w.add_argument('--work', metavar='FILE', help=WORK_HELP)
     w.add_argument('--iso-dates', action='store_true', help='write dates as 2026-09-30')
     w.set_defaults(func=cmd_watch)
 
@@ -514,10 +584,18 @@ def build_parser():
     r.add_argument('-o', '--out', required=True, metavar='report.html', help='the page to write')
     r.set_defaults(func=cmd_report)
 
+    y = sub.add_parser('layouts', help='list or forget the columns remembered for each bank',
+                       description='List the banks whose columns were set in the browser app and saved in a work file, '
+                                   'with each column and where it sits (in points from the left of the page), or '
+                                   'forget one bank’s columns and save the work file without them.')
+    y.add_argument('work', metavar='WORKFILE', help='a work file saved by the browser app')
+    y.add_argument('--forget', metavar='BANK', help='the bank to forget, by its name as listed')
+    y.set_defaults(func=cmd_layouts)
+
     d = sub.add_parser('dump', help='print what was read as JSON',
                        description='Print what was read as JSON, in exactly the shape tests/js/dump.js prints for the '
                                    'browser app, so the two can be compared.')
-    common(d)
+    common(d, work=False)
     d.add_argument('--book', action='store_true', help='also put the statements together and add every export')
     d.set_defaults(func=cmd_dump)
     return p
