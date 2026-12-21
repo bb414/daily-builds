@@ -1,0 +1,174 @@
+/* ---------------------------------------------------------------------------
+   Several statements at once: grouped by account, put in date order, checked
+   end to start (each closing balance should be the next opening balance, and
+   a month with no statement shows up as a gap), with payments that appear on
+   two overlapping statements kept once. The person's own corrections (a row
+   edited, removed or added, a sign turned) are applied here and every check
+   is run again.
+--------------------------------------------------------------------------- */
+
+function cloneRow(r) {
+  const c = Object.assign({}, r);
+  c.check = Object.assign({}, r.check);
+  if (r.descLines) c.descLines = r.descLines.slice();
+  return c;
+}
+
+/* Applies edits to a statement and checks it again. edits: { rows: { id:
+   { date, desc, value, type, deleted } }, added: [{ id, statement, after,
+   date, desc, value, balance }] } */
+CF.applyEdits = function (st, edits) {
+  if (st.problem || !st.allRows) return st;
+  const out = Object.assign({}, st);
+  out.notes = st.notes.slice();
+  const rowsEdits = (edits && edits.rows) || {};
+  const added = ((edits && edits.added) || []).filter(function (a) { return a.statement === st.id; });
+  let all = st.allRows.map(cloneRow);
+  // flips made by an earlier check are worked out again from the read values
+  for (const r of all) {
+    if (r.flipped) { r.value = -r.value; r.flipped = false; }
+  }
+  let changed = 0;
+  for (const r of all) {
+    const e = rowsEdits[r.id];
+    if (!e) continue;
+    changed++;
+    r.edited = true;
+    if (e.deleted) r.deleted = true;
+    if (e.date) r.date = e.date;
+    if (typeof e.desc === 'string') r.desc = e.desc;
+    if (typeof e.type === 'string') r.type = e.type;
+    if (typeof e.value === 'number') r.value = e.value;
+    if (e.balance === null || typeof e.balance === 'number') r.balance = e.balance;
+  }
+  for (const a of added) {
+    const row = { id: a.id, page: 0, line: 0, date: a.date, desc: a.desc || '', descLines: [a.desc || ''], type: a.type || '', value: a.value || 0, balance: typeof a.balance === 'number' ? a.balance : null, signSure: true, check: { status: 'unchecked' }, edited: true, added: true };
+    let at = all.length;
+    if (a.after) {
+      const k = all.findIndex(function (r) { return r.id === a.after; });
+      if (k >= 0) at = k + 1;
+    } else if (a.after === null) at = all.findIndex(function (r) { return !r.special; });
+    if (at < 0) at = all.length;
+    row.page = all[Math.max(0, at - 1)] ? all[Math.max(0, at - 1)].page : 1;
+    all.splice(at, 0, row);
+    changed++;
+  }
+  out.allRows = all;
+  out.rows = all.filter(function (r) { return !r.special && !r.deleted; });
+  out.editCount = changed;
+  CF.reconcile(out);
+  out.rows = all.filter(function (r) { return !r.special && !r.deleted; });
+  return out;
+};
+
+/* Puts statements together. Returns { accounts, rows, statements }. */
+CF.makeBook = function (statements, edits) {
+  const good = [];
+  const problems = [];
+  for (const st0 of statements) {
+    if (st0.problem) { problems.push(st0); continue; }
+    good.push(CF.applyEdits(st0, edits));
+  }
+  const byKey = new Map();
+  for (const st of good) {
+    const k = st.account.key || st.fileName;
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(st);
+  }
+  const accounts = [];
+  for (const [key, list] of byKey) {
+    list.sort(function (a, b) {
+      const sa = a.period ? a.period.start || a.period.end : '', sb = b.period ? b.period.start || b.period.end : '';
+      return sa < sb ? -1 : sa > sb ? 1 : a.fileName < b.fileName ? -1 : 1;
+    });
+    const chain = [];
+    const seen = new Map();
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i];
+      for (const r of st.rows) {
+        r.dup = false;
+        const sig = r.date + '|' + r.value + '|' + r.desc.toUpperCase().replace(/\s+/g, ' ') + '|' + (r.balance === null ? '' : r.balance);
+        const prior = seen.get(sig);
+        if (prior && prior.st !== st) { r.dup = true; r.dupOf = prior.st.fileName; }
+        else if (!prior) seen.set(sig, { st, row: r });
+      }
+      if (i === 0) continue;
+      const a = list[i - 1];
+      const link = { from: a.id, to: st.id, fromName: a.fileName, toName: st.fileName };
+      if (a.period && st.period && a.period.end && st.period.start) {
+        const gap = CF.dayNumber(st.period.start) - CF.dayNumber(a.period.end) - 1;
+        link.gapDays = gap;
+        if (gap > 0) link.gap = { start: CF.fromDayNumber(CF.dayNumber(a.period.end) + 1), end: CF.fromDayNumber(CF.dayNumber(st.period.start) - 1) };
+        if (gap < 0) link.overlapDays = -gap;
+      }
+      if (a.closing !== null && a.closing !== undefined && st.opening !== null && st.opening !== undefined) {
+        link.closing = a.closing;
+        link.opening = st.opening;
+        link.ok = a.closing === st.opening;
+        link.diff = st.opening - a.closing;
+      }
+      chain.push(link);
+    }
+    const rows = [];
+    for (const st of list) for (const r of st.rows) rows.push(Object.assign({}, r, { statement: st.id, fileName: st.fileName, account: key }));
+    const first = list[0];
+    accounts.push({
+      key, issuer: first.account.issuer, label: first.account.label, kind: first.account.kind, statements: list, chain, rows,
+      start: list[0].period ? list[0].period.start : null, end: list[list.length - 1].period ? list[list.length - 1].period.end : null,
+      dups: rows.filter(function (r) { return r.dup; }).length
+    });
+  }
+  accounts.sort(function (a, b) { return b.rows.length - a.rows.length; });
+  const counts = { statements: good.length, rows: 0, ok: 0, bad: 0, fixed: 0, unchecked: 0, dups: 0 };
+  for (const a of accounts) {
+    for (const r of a.rows) {
+      if (r.dup) { counts.dups++; continue; }
+      counts.rows++;
+      if (r.check.status === 'ok') counts.ok++;
+      else if (r.check.status === 'mismatch') counts.bad++;
+      else if (r.check.status === 'fixed') counts.fixed++;
+      else counts.unchecked++;
+    }
+  }
+  const gaps = [];
+  for (const a of accounts) for (const l of a.chain) if (l.gap || l.ok === false) gaps.push(Object.assign({ account: a.key }, l));
+  return { accounts, problems, statements: good, counts, gaps };
+};
+
+/* The rows to take away, in date order. opts: { accounts: [keys] or null,
+   from, to (ISO dates), keepDuplicates }. */
+CF.exportRows = function (book, opts) {
+  opts = opts || {};
+  const out = [];
+  for (const a of book.accounts) {
+    if (opts.accounts && opts.accounts.indexOf(a.key) < 0) continue;
+    a.rows.forEach(function (r, i) {
+      if (r.dup && !opts.keepDuplicates) return;
+      if (opts.from && r.date && r.date < opts.from) return;
+      if (opts.to && r.date && r.date > opts.to) return;
+      out.push(Object.assign({ order: i, accountLabel: a.label || a.issuer, issuer: a.issuer, kind: a.kind }, r));
+    });
+  }
+  out.sort(function (p, q) { return p.account === q.account ? (p.date < q.date ? -1 : p.date > q.date ? 1 : p.order - q.order) : p.account < q.account ? -1 : 1; });
+  return out;
+};
+
+/* UK tax years and calendar years that the rows touch. */
+CF.periodChoices = function (book) {
+  let lo = null, hi = null;
+  for (const a of book.accounts) for (const r of a.rows) {
+    if (!r.date) continue;
+    if (!lo || r.date < lo) lo = r.date;
+    if (!hi || r.date > hi) hi = r.date;
+  }
+  const out = [{ id: 'all', label: 'Everything', from: null, to: null }];
+  if (!lo) return out;
+  const y0 = +lo.slice(0, 4), y1 = +hi.slice(0, 4);
+  for (let y = y0 - 1; y <= y1; y++) {
+    const from = y + '-04-06', to = (y + 1) + '-04-05';
+    if (to < lo || from > hi) continue;
+    out.push({ id: 'tax' + y, label: 'Tax year ' + y + ' to ' + String(y + 1).slice(2) + ' (6 Apr ' + y + ' to 5 Apr ' + (y + 1) + ')', from, to });
+  }
+  for (let y = y0; y <= y1; y++) out.push({ id: 'cal' + y, label: 'Calendar year ' + y, from: y + '-01-01', to: y + '-12-31' });
+  return out;
+};

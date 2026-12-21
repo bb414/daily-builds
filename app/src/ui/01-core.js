@@ -1,0 +1,254 @@
+/* Interface: state, feeding files in, and the small helpers every sheet uses. */
+'use strict';
+
+const S = {
+  files: [],
+  edits: { rows: {}, added: [] },
+  columns: {},
+  book: null,
+  sample: true,
+  firstRender: true,
+  view: { account: null, filter: 'all', sel: null, limit: 300, mapFile: null, mapPage: 1, mapCols: null },
+  out: { accounts: null, period: 'all', from: '', to: '', preset: 'plain', iso: false, saved: null }
+};
+
+function $(id) { return document.getElementById(id); }
+
+/* h('tag.class', {attrs}, children...) builds an element. */
+function h(spec, attrs) {
+  const m = /^([a-z0-9]+)?(?:\.([\w.-]+))?$/i.exec(spec);
+  const node = document.createElement(m[1] || 'div');
+  if (m[2]) node.className = m[2].replace(/\./g, ' ');
+  const rest = Array.prototype.slice.call(arguments, 2);
+  if (attrs && (typeof attrs !== 'object' || attrs instanceof Node || Array.isArray(attrs))) { rest.unshift(attrs); attrs = null; }
+  if (attrs) {
+    for (const k in attrs) {
+      const v = attrs[k];
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'text') node.textContent = v;
+      else if (k === 'html') node.innerHTML = v;
+      else if (k.slice(0, 2) === 'on') node.addEventListener(k.slice(2), v);
+      else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
+      else node.setAttribute(k, v === true ? '' : v);
+    }
+  }
+  const add = function (c) {
+    if (c === null || c === undefined || c === false) return;
+    if (Array.isArray(c)) { c.forEach(add); return; }
+    node.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
+  };
+  rest.forEach(add);
+  return node;
+}
+
+function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); return node; }
+
+const fmt = {
+  money: function (p) { return p === null || p === undefined ? '' : CF.money(p); },
+  date: function (iso) {
+    if (!iso) return '';
+    return iso.slice(8, 10) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+iso.slice(5, 7) - 1] + ' ' + iso.slice(2, 4);
+  },
+  long: function (iso) { return iso ? CF.niceDate(iso) : ''; },
+  plural: function (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); },
+  words: function (n) {
+    return ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n);
+  },
+  bal: function (p) {
+    if (p === null || p === undefined) return '';
+    return CF.money(Math.abs(p)) + (p < 0 ? ' D' : '');
+  }
+};
+
+const MARKS = {
+  ok: '<svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6 6.2 12 13.5 3.6"/></svg>',
+  bad: '<svg class="tick cross" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg>',
+  fixed: '<svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6 6.2 12 13.5 3.6M1.5 14.5h13"/></svg>',
+  none: '<svg class="tick squig" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9c2-3 3 3 5 0s3 3 5 0 2 1 2 1"/></svg>'
+};
+const MARK_WORDS = { ok: 'agrees with the balance', bad: 'disagrees with the balance', fixed: 'sign corrected by the balance', none: 'nothing to check it against' };
+
+function markFor(r) {
+  const s = r.check && r.check.status;
+  if (s === 'ok') return 'ok';
+  if (s === 'mismatch') return 'bad';
+  if (s === 'fixed') return 'fixed';
+  return 'none';
+}
+
+function markCell(r) {
+  const k = markFor(r);
+  return h('td.mk', { html: MARKS[k] + '<span class="sr">' + MARK_WORDS[k] + '</span>', title: (r.check && r.check.note) || MARK_WORDS[k] });
+}
+
+/* ---- reading files ------------------------------------------------------ */
+
+function readOne(f) {
+  f.st = CF.readStatement(f.bytes, f.name, { password: f.password || '', columns: S.columns[f.key] });
+  return f.st;
+}
+
+function problemEntry(name, bytes, code, message) {
+  const key = CF.fileKey(bytes || new Uint8Array(0)) + '-' + S.files.length;
+  return { name, key, bytes, st: { id: key, fileName: name, problem: code, message, verdict: 'problem', notes: [], rows: [] } };
+}
+
+function looksLikePdf(bytes) {
+  const head = CF.latin1(bytes, 0, Math.min(bytes.length, 1024));
+  return head.indexOf('%PDF-') >= 0;
+}
+
+function kindByName(name, bytes) {
+  const n = name.toLowerCase();
+  if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4 && !/\.(xlsx|docx|ods|odt|pptx)$/.test(n)) return 'zip';
+  if (looksLikePdf(bytes)) return 'pdf';
+  if (/\.json$/.test(n) || (bytes[0] === 0x7b && CF.latin1(bytes, 0, 40).indexOf('carried-forward') > 0)) return 'work';
+  if (/\.(jpe?g|png|heic|heif|webp|gif|tiff?)$/.test(n)) return 'picture';
+  if (/\.(csv|tsv|ofx|qfx|qif|xlsx|xls|ods)$/.test(n)) return 'data';
+  if (/\.(docx?|odt|pages|rtf|txt)$/.test(n)) return 'document';
+  return 'other';
+}
+
+const NOT_PDF = {
+  picture: 'This is a photo or picture, not a PDF. Photos of statements cannot be read here: download the statement as a PDF from online banking instead, or ask the bank to email one.',
+  data: 'This is already a spreadsheet or money-app file, so there is nothing to turn into rows. Open it in your spreadsheet or import it straight into your app.',
+  document: 'This is a document, not a PDF statement. If it holds a statement, save or print it as a PDF first.',
+  other: 'This is not a PDF, so it cannot be read as a statement.'
+};
+
+/* Expands zips, spots work files and pictures, then reads each PDF with a
+   pause between files so the page stays responsive. */
+function feed(items, opts) {
+  opts = opts || {};
+  const queue = [];
+  const expand = function (it, depth) {
+    const kind = kindByName(it.name, it.bytes);
+    if (kind === 'zip' && depth < 3) {
+      const entries = CF.unzip(it.bytes);
+      let any = false;
+      for (const e of entries) {
+        const short = e.name.split('/').pop();
+        if (!short || /^\./.test(short) || /^__MACOSX/.test(e.name)) continue;
+        any = true;
+        if (e.problem === 'locked') queue.push({ problem: problemEntry(short, null, 'zip-locked', 'This file is inside a password-locked zip, which cannot be opened here. Unzip it on your computer and feed in the PDF.') });
+        else if (!e.data) queue.push({ problem: problemEntry(short, null, 'zip', 'This file inside ' + it.name + ' could not be unpacked (' + e.problem + ').') });
+        else expand({ name: short, bytes: e.data, from: it.name }, depth + 1);
+      }
+      if (!any) queue.push({ problem: problemEntry(it.name, it.bytes, 'zip', 'This zip has no files in it that could be unpacked.') });
+      return;
+    }
+    if (kind === 'work') { queue.push({ work: it }); return; }
+    if (kind !== 'pdf') { queue.push({ problem: problemEntry(it.name, it.bytes, 'not-pdf', NOT_PDF[kind] || NOT_PDF.other) }); return; }
+    queue.push({ pdf: it });
+  };
+  for (const it of items) expand(it, 0);
+  if (!queue.length) return;
+  if (opts.replace) {
+    S.files = [];
+    S.edits = { rows: {}, added: [] };
+    S.columns = {};
+    S.view.sel = null;
+    S.view.account = null;
+    S.view.mapFile = null;
+    S.out.saved = null;
+    S.out.accounts = null;
+  }
+  const progress = $('feed-progress');
+  let done = 0;
+  const total = queue.filter(function (q) { return q.pdf; }).length;
+  const step = function () {
+    const q = queue.shift();
+    if (!q) {
+      progress.textContent = total ? 'Read ' + fmt.plural(total, 'statement') + '.' : '';
+      setTimeout(function () { if (progress.textContent.indexOf('Read ') === 0) progress.textContent = ''; }, 4000);
+      refresh();
+      if (opts.after) opts.after();
+      return;
+    }
+    if (q.problem) { S.files.push(q.problem); }
+    else if (q.work) { openWork(q.work); }
+    else {
+      const key = CF.fileKey(q.pdf.bytes);
+      if (S.files.some(function (f) { return f.key === key && f.bytes; })) {
+        progress.textContent = q.pdf.name + ' is already in, so it was skipped.';
+      } else {
+        done++;
+        progress.textContent = 'Reading ' + done + ' of ' + total + ': ' + q.pdf.name;
+        const f = { name: q.pdf.name, key, bytes: q.pdf.bytes, password: '' };
+        try { readOne(f); } catch (e) { f.st = problemEntry(f.name, f.bytes, 'damaged', 'Something in this file stopped it being read. It may be damaged.').st; }
+        S.files.push(f);
+      }
+    }
+    setTimeout(step, 0);
+  };
+  progress.textContent = total ? 'Reading 1 of ' + total + '\u2026' : '';
+  setTimeout(step, 20);
+}
+
+function openWork(it) {
+  const w = CF.readWorkFile(CF.utf8Decode(it.bytes));
+  if (!w) { S.files.push(problemEntry(it.name, it.bytes, 'not-work', 'This is not a Carried forward work file, so it could not be reopened.')); return; }
+  S.edits = w.edits;
+  S.columns = w.columns;
+  if (w.settings && w.settings.out) Object.assign(S.out, w.settings.out, { saved: null });
+  for (const f of w.files) {
+    if (!f.bytes) continue;
+    const key = CF.fileKey(f.bytes);
+    if (S.files.some(function (g) { return g.key === key; })) continue;
+    const g = { name: f.name, key, bytes: f.bytes, password: '' };
+    readOne(g);
+    S.files.push(g);
+  }
+}
+
+function filesFromInput(list, replace) {
+  const arr = Array.prototype.slice.call(list || []);
+  if (!arr.length) return;
+  Promise.all(arr.map(function (file) {
+    return file.arrayBuffer().then(function (buf) { return { name: file.name, bytes: new Uint8Array(buf) }; });
+  })).then(function (items) {
+    const wasSample = S.sample;
+    S.sample = false;
+    feed(items, { replace: wasSample || replace, after: function () { $('sheet-in').scrollIntoView({ behavior: motionOk() ? 'smooth' : 'auto', block: 'start' }); } });
+  });
+}
+
+function retryWithPassword(f, pw) {
+  f.password = pw;
+  readOne(f);
+  refresh();
+}
+
+function removeFile(key) {
+  S.files = S.files.filter(function (f) { return f.key !== key; });
+  refresh();
+}
+
+/* Rebuilds the book from the statements and the person's corrections. */
+function refresh() {
+  S.book = CF.makeBook(S.files.map(function (f) { return f.st; }), S.edits);
+  if (S.view.account && !S.book.accounts.some(function (a) { return a.key === S.view.account; })) S.view.account = null;
+  if (!S.view.account && S.book.accounts.length) S.view.account = S.book.accounts[0].key;
+  renderAll();
+}
+
+function motionOk() {
+  return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+function download(name, data, type) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type: type || 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+}
+
+function store(key, value) {
+  try {
+    if (value === undefined) return JSON.parse(localStorage.getItem('carried-forward:' + key) || 'null');
+    localStorage.setItem('carried-forward:' + key, JSON.stringify(value));
+  } catch (e) { return null; }
+  return value;
+}
