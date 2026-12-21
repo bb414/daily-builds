@@ -470,3 +470,62 @@ test('a large download stays quick', () => {
   assert.ok(csv.length > 100000);
   assert.ok(Date.now() - t0 < 3000, 'read, checked and written in under three seconds');
 });
+
+test('summary labels with dates, and page carries are not the statement\'s closing balance', () => {
+  const doc = page([
+    [60, [40, 'Opening'], [85, 'balance'], [125, 'on'], [140, '1'], [148, 'Sept'], [172, '2026'], [300, '2,418.36', true]],
+    [72, [40, 'Closing'], [85, 'balance'], [125, 'on'], [140, '30'], [153, 'Sept'], [177, '2026'], [300, '5,264.37', true]],
+    [100, [40, 'Date'], [100, 'Details'], [560, 'Balance', true]],
+    [115, [100, 'Balance'], [140, 'carried'], [180, 'forward'], [560, '3,433.14', true]]
+  ]);
+  const s = CF.readSummary(doc, { start: '2026-09-01', end: '2026-09-30' }, 'uk');
+  assert.equal(s.opening.amount.pence, 241836);
+  assert.equal(s.closing.amount.pence, 526437);
+});
+
+test('a download that carries straight on from a statement joins its account', () => {
+  const sep = read(MAIN[0]);
+  const lines = ['Date,Description,Amount,Balance', '01/10/2026,PITCH RENT,-85.00,3435.64', '02/10/2026,CASH,244.40,3680.04'];
+  const dl = CF.readData(CF.utf8Encode(lines.join('\n')), 'october.csv');
+  const book = CF.makeBook([sep, dl], { rows: {}, added: [] });
+  assert.equal(book.accounts.length, 1);
+  assert.ok(book.accounts[0].statements[1].notes.some((n) => /opens at 3,520.64/.test(n)));
+  // one that does not carry on stays apart, and can be joined by hand
+  const odd = CF.readData(CF.utf8Encode('Date,Description,Amount,Balance\n01/03/2027,X,-1.00,99.00\n'), 'odd.csv');
+  const apart = CF.makeBook([sep, odd], { rows: {}, added: [] });
+  assert.equal(apart.accounts.length, 2);
+  assert.ok(apart.statements[1].unjoined);
+  const joined = CF.makeBook([sep, odd], { rows: {}, added: [], joins: { [odd.id]: sep.account.key } });
+  assert.equal(joined.accounts.length, 1);
+  assert.equal(joined.breaks.length, 1, 'its balance does not carry on, which is shown as a break');
+});
+
+test('payment IDs come from the payment, so a statement downloaded again has the same IDs', () => {
+  const a = read(MAIN[0]);
+  const copy = new Uint8Array(fs.readFileSync(MAIN[0]));
+  // the same statement with an extra byte at the end, as a second download might differ
+  const b = CF.readStatement(CF.concat([copy, CF.fromLatin1('\n')]), 'again.pdf', {});
+  assert.notEqual(a.id, b.id);
+  assert.deepEqual(CF.paymentIds(a.rows), CF.paymentIds(b.rows));
+  const twin = [{ date: '2026-01-01', value: -320, desc: 'CAFE' }, { date: '2026-01-01', value: -320, desc: 'CAFE' }];
+  const ids = CF.paymentIds(twin);
+  assert.notEqual(ids[0], ids[1], 'two identical coffees on one day keep two IDs');
+});
+
+test('wording: totals that disagree, a mismatch that names its row, byte order marks only for spreadsheets', () => {
+  const st = fakeStatement([{ special: 'open', balance: 10000, value: 0 }, { value: -2000, balance: 8000, desc: 'GROCER' }, { value: -500, balance: 7000, desc: 'BAKER' }]);
+  st.rows = st.allRows.filter((r) => !r.special);
+  CF.reconcile(st);
+  assert.match(st.checks.mismatches[0].text, /^At 3 Jan 2026, BAKER: /);
+  const totals = fakeStatement([{ value: -2000, balance: 8000 }]);
+  totals.rows = totals.allRows;
+  totals.summary = { closing: { amount: { pence: 9999, neg: false, mark: '' } } };
+  CF.reconcile(totals);
+  assert.equal(totals.verdict, 'mismatch');
+  assert.equal(CF.verdictWords(totals), 'The rows do not add up to the statement\u2019s own totals');
+  const row = { date: '2026-09-01', type: '', desc: '+44 7700 900123', value: -100, balance: 5, accountLabel: 'a', fileName: 'f.pdf', page: 1, check: { status: 'ok' } };
+  assert.ok(CF.toCsv([row], 'plain').startsWith('\ufeff'));
+  const xero = CF.toCsv([row], 'xero');
+  assert.ok(!xero.startsWith('\ufeff'));
+  assert.ok(xero.includes(',+44 7700 900123,'), 'import layouts keep the text as it is');
+});

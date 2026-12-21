@@ -31,7 +31,7 @@ class ChainTest(unittest.TestCase):
         self.assertEqual((link['ok'], link['diff'], link['gapDays']), (True, 0, 0))
         self.assertEqual(book['gaps'], [])
         self.assertEqual(book['counts'], {'statements': 2, 'rows': 2, 'ok': 2, 'bad': 0, 'fixed': 0, 'unchecked': 0,
-                                          'dups': 0})
+                                          'dups': 0, 'statementsToLook': 0})
 
     def test_a_missing_month_and_a_balance_that_does_not_carry(self):
         sep = month('aaaaaa', 'sep.pdf', 9, '100.00', [row(1, 5, 'SHOP', out='10.00', balance='90.00')])
@@ -41,8 +41,13 @@ class ChainTest(unittest.TestCase):
         self.assertEqual(link['gap'], {'start': '2026-10-01', 'end': '2026-10-31'})
         self.assertEqual(link['gapDays'], 31)
         self.assertEqual((link['ok'], link['diff']), (False, -2000))
+        # the missing month is a gap; the balance that does not carry is a break
         self.assertEqual(len(book['gaps']), 1)
         self.assertEqual(book['gaps'][0]['account'], '00-00-00 12345678')
+        self.assertEqual([b['diff'] for b in book['breaks']], [-2000])
+        book = make_book([sep, month('dddddd', 'oct.pdf', 10, '80.00', [row(1, 5, 'SHOP', out='10.00',
+                                                                             balance='70.00')])])
+        self.assertEqual((book['gaps'], len(book['breaks'])), ([], 1))
 
     def test_overlapping_statements_keep_a_payment_once(self):
         first = month('aaaaaa', 'a.pdf', 9, '100.00', [row(1, 10, 'SHOP', out='10.00', balance='90.00'),
@@ -69,7 +74,9 @@ class ChainTest(unittest.TestCase):
         broken = {'id': 'dddddd', 'fileName': 'broken.pdf', 'problem': 'damaged', 'message': 'Damaged.',
                   'verdict': 'problem', 'notes': [], 'rows': []}
         book = make_book([a, b, broken])
-        self.assertEqual([x['key'] for x in book['accounts']], ['other', '00-00-00 12345678'])
+        # accounts stay in the order their statements were given
+        self.assertEqual([x['key'] for x in book['accounts']], ['00-00-00 12345678', 'other'])
+        self.assertEqual([x['key'] for x in make_book([b, a])['accounts']], ['other', '00-00-00 12345678'])
         self.assertEqual(book['problems'], [broken])
         self.assertEqual(len(export_rows(book, ['other'])), 2)
         self.assertEqual(len(export_rows(book, None, '2026-09-06')), 1)

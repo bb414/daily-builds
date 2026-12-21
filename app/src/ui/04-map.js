@@ -27,6 +27,15 @@ function applyColumns(f, cols, remember) {
   const key = f.st && !f.st.problem ? CF.issuerKey(f.st) : (f.st && f.st.account ? CF.issuerKey(f.st) : '');
   if (remember === undefined) remember = rememberChoice();
   if (cols && remember && key) {
+    const trial = CF.readStatement(f.bytes, f.name, { password: f.password || '', columns: { all: cols } });
+    if (trial.verdict !== 'agrees' && trial.verdict !== 'fixed') {
+      S.columns[f.key] = { all: cols };
+      S.view.notRemembered = (f.st.account && f.st.account.issuer) || f.name;
+      readOne(f);
+      refresh();
+      return;
+    }
+    S.view.notRemembered = null;
     const d = new Date();
     S.layouts[key] = { issuer: (f.st.account && f.st.account.issuer) || f.name, columns: cols, saved: CF.iso(d.getFullYear(), d.getMonth() + 1, d.getDate()) };
     store('layouts', S.layouts);
@@ -78,7 +87,7 @@ function renderMap() {
   }
   const W = page.width, H = page.height;
   let cols = layout && layout.columns ? layout.columns.map(function (c) { return { role: c.role, x0: c.x0 === null ? -Infinity : c.x0, x1: c.x1 === null ? Infinity : c.x1 }; }) : null;
-  const rowsHere = book ? book.allRows.filter(function (r) { return r.page === pageN; }) : [];
+  const rowsHere = book ? book.allRows.filter(function (r) { return r.page === pageN && !r.added && typeof r.y === 'number'; }) : [];
   const svg = s('svg', { viewBox: '0 0 ' + W.toFixed(1) + ' ' + H.toFixed(1), role: 'img', 'aria-label': 'Page ' + pageN + ' of ' + f.name + ' with the words where the bank printed them' + (cols ? ' and ' + cols.length + ' columns' : '') });
   const top = layout && layout.header ? layout.header.y - 12 : (rowsHere.length ? rowsHere[0].y - 12 : 40);
   const bottom = rowsHere.length ? rowsHere[rowsHere.length - 1].y + 6 : H - 40;
@@ -92,7 +101,7 @@ function renderMap() {
   }
   const marks = s('g');
   for (const r of rowsHere) {
-    if (r.special) continue;
+    if (r.special || r.added || typeof r.y !== 'number') continue;
     const bad = r.check && r.check.status === 'mismatch';
     if (bad) marks.appendChild(s('rect', { x: 0, y: r.y - 9, width: W, height: 12, class: 'map-row-bad' }));
     marks.appendChild(s('circle', { cx: 8, cy: r.y - 3, r: 2.6, fill: bad ? '#b0221b' : '#1b1f1c' }));
@@ -153,6 +162,7 @@ function renderMap() {
   if (st.layoutFrom && S.layouts[st.layoutFrom]) acts.append(h('button.btn', { type: 'button', onclick: function () { forgetLayout(st.layoutFrom); } }, 'Forget the columns for ' + S.layouts[st.layoutFrom].issuer));
   box.append(acts);
   box.append(h('p.map-note', { style: { fontWeight: 700, color: 'var(--ink)' } }, how || 'No table was found on this page.'));
+  if (S.view.notRemembered && S.columns[f.key]) box.append(h('p.map-note', 'These columns are used for this statement only for now: its balances do not agree with them yet, so they are not kept for every statement from ' + S.view.notRemembered + '.'));
   const kept = Object.keys(S.layouts);
   if (kept.length) {
     box.append(h('div.kept', h('p.map-note', 'Banks whose columns you have set (kept on this device and in your work file):'),

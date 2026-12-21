@@ -100,7 +100,7 @@ class SampleDownloadsTest(unittest.TestCase):
     def test_book_of_statements_and_downloads(self):
         book = make_book([read(p) for p in MAIN] + [read_download(CSV_SAMPLE), read_download(OFX_SAMPLE)])
         self.assertEqual(book['counts'], {'statements': 6, 'rows': 136, 'ok': 124, 'bad': 0, 'fixed': 0,
-                                          'unchecked': 12, 'dups': 16})
+                                          'unchecked': 12, 'dups': 16, 'statementsToLook': 0})
         self.assertEqual(book['gaps'], [])
         kestrel, larkspur = book['accounts']
         self.assertEqual((kestrel['key'], kestrel['issuer'], kestrel['kind']), (KESTREL, 'Kestrel & Vale', 'current'))

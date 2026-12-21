@@ -34,6 +34,8 @@ NOT_PDF = {
 EMPTY = 'The file is empty (0 bytes), so there is nothing to read. Download it again.'
 
 _PASSWORD_IN_NAME = re.compile(r'password is (\w+)', re.ASCII)
+PASSWORD_GIVEN = 'Opened with the password you gave.'
+PASSWORD_IN_NAME = 'Opened with the password in its file name.'
 
 
 def password_for(name, given):
@@ -225,14 +227,16 @@ _OUR_OFX = re.compile(r'OFXHEADER:100\r\nDATA:OFXSGML\r\nVERSION:102\r\nSECURITY
                       r'<SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS><DTSERVER>\d{8}120000'
                       r'<LANGUAGE>ENG</SONRS></SIGNONMSGSRSV1>\r\n')
 _FITID = re.compile(r'<FITID>([^<\r\n]*)')
-_OUR_ROW_ID = re.compile(r'[0-9a-f]{6}-')
+# payment IDs the export makes (CF, eight hex digits and the date), or the row
+# IDs earlier versions used
+_OUR_ROW_ID = re.compile(r'CF[0-9A-F]{8}(\d{8})?$|[0-9a-f]{6}-')
 
 
 def _written_here(data):
     """Whether a download is one this tool (or the browser app) wrote: a CSV
     whose first line is one of the export layouts' headings (perhaps with the
-    ledger's Row ID), or an OFX in the exact shape the export writes, with row
-    ids as its transaction ids. (A QIF export cannot be told apart from a
+    ledger's Row ID), or an OFX in the exact shape the export writes, with its
+    payment ids as the transaction ids. (A QIF export cannot be told apart from a
     bank's, so it is read.)"""
     whole = decode_text(data)
     if _OUR_OFX.match(whole):
@@ -291,14 +295,16 @@ def processes_for(jobs, sources):
     return max(1, min(want, len([s for s in sources if s.data is not None])))
 
 
-def read_sources(sources, password='', columns=None, layouts=None, jobs=1, progress=None):
+def read_sources(sources, password='', columns=None, layouts=None, jobs=1, progress=None, own_words=True):
     """Reads every source into a statement dictionary, in order. columns
     ({file key: columns}) and layouts ({bank: layout}) come from a work file
     saved by the browser app: columns set for one file are used for it, and
     otherwise a bank's remembered columns, as the app does. jobs: how many
     processes to read in (0 means one for each processor); if they cannot be
     started, reading carries on in this one. progress (see progress.py) is
-    told about each file, and each page when reading in this process."""
+    told about each file, and each page when reading in this process. With
+    own_words, a statement opened with the password in its file name says so
+    (the dump leaves the model's note as it is, to match the browser app's)."""
     mines = [(columns or {}).get(file_key(s.data)) if s.data is not None else None for s in sources]
     n = len(sources)
     workers = processes_for(jobs, sources)
@@ -315,6 +321,10 @@ def read_sources(sources, password='', columns=None, layouts=None, jobs=1, progr
         out.append(read_one(sources[i], password, mines[i], layouts, progress.page if progress is not None else None))
     if progress is not None:
         progress.finish()
+    if own_words and not password:
+        for src, st in zip(sources, out):
+            if password_for(src.name, '') and st.get('notes'):
+                st['notes'] = [PASSWORD_IN_NAME if n == PASSWORD_GIVEN else n for n in st['notes']]
     return out
 
 

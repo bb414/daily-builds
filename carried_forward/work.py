@@ -13,7 +13,7 @@ from .check import nice_date
 from .export import read_work_file
 from .jscompat import JS_SPACE, jsre, lower, text, trim, units
 from .jsjson import stringify
-from .sources import Source
+from .sources import Source, kind_by_name
 
 ROLE_NAMES = {'date': 'Date', 'date2': 'Posted date', 'type': 'Type', 'desc': 'Details', 'out': 'Paid out',
               'in': 'Paid in', 'amount': 'Amount', 'balance': 'Balance', 'ignore': 'Leave out'}
@@ -59,7 +59,8 @@ def load_work(path):
 
 
 def work_sources(work):
-    """The statements saved inside a work file, as Sources."""
+    """The statements saved inside a work file, as Sources: PDFs, and bank
+    downloads (CSV, OFX, QIF), each to be read by its kind."""
     out = []
     for f in work.files:
         name = units(f.get('name') or 'statement.pdf')
@@ -68,7 +69,8 @@ def work_sources(work):
             out.append(Source(name, where, code='work', message='This statement was saved in the work file without '
                                                                  'its contents, so it cannot be read from there.'))
         else:
-            out.append(Source(name, where, data=f['bytes'], top=work.path))
+            kind = 'data' if kind_by_name(text(name), f['bytes']) == 'data' else 'pdf'
+            out.append(Source(name, where, data=f['bytes'], top=work.path, kind=kind))
     return out
 
 

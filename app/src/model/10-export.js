@@ -25,44 +25,45 @@ function plainMoney(p) { return p === null || p === undefined ? '' : CF.money(p,
 
 const PRESETS = {
   plain: {
-    label: 'Spreadsheet (CSV)', ext: 'csv', note: 'Opens in Excel, Numbers, LibreOffice or Google Sheets. Money out and money in in separate columns, with the balance and where each row came from.',
+    label: 'Spreadsheet (CSV)', ext: 'csv', spreadsheet: true, note: 'Opens in Excel, Numbers, LibreOffice or Google Sheets. Money out and money in in separate columns, with the balance and where each row came from.',
     header: ['Date', 'Type', 'Description', 'Money out', 'Money in', 'Balance', 'Account', 'Statement', 'Page', 'Check'],
     row: function (r, o) {
       return [o.date(r.date), safeText(r.type), safeText(r.desc), r.value < 0 ? plainMoney(-r.value) : '', r.value > 0 ? plainMoney(r.value) : '',
-        plainMoney(r.balance), safeText(r.accountLabel), safeText(r.fileName), r.page || '', checkWord(r)];
+        plainMoney(r.balance), safeText(r.accountLabel), safeText(r.fileName), r.added ? '' : r.page || '', checkWord(r)];
     }
   },
   signed: {
-    label: 'One amount column (CSV)', ext: 'csv', note: 'Money out as minus amounts, as most budgeting sheets and apps expect.',
+    label: 'One amount column (CSV)', ext: 'csv', spreadsheet: true, note: 'Money out as minus amounts, as most budgeting sheets and apps expect.',
     header: ['Date', 'Description', 'Amount', 'Balance', 'Account'],
     row: function (r, o) { return [o.date(r.date), safeText(r.desc), plainMoney(r.value), plainMoney(r.balance), safeText(r.accountLabel)]; }
   },
   xero: {
     label: 'Xero bank statement import', ext: 'csv', note: 'Xero\u2019s statement CSV: Date, Amount, Payee, Description, Reference, dates as dd/mm/yyyy. In Xero: Accounting, Bank accounts, Import a statement.',
     header: ['*Date', '*Amount', 'Payee', 'Description', 'Reference'],
-    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), plainMoney(r.value), safeText(p.payee), safeText(p.rest || r.desc), safeText(r.type)]; }
+    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), plainMoney(r.value), p.payee, p.rest, r.type]; }
   },
   quickbooks: {
     label: 'QuickBooks Online (3 columns)', ext: 'csv', note: 'QuickBooks\u2019 three-column bank upload: Date, Description, Amount, dates as dd/mm/yyyy. In QuickBooks: Transactions, Bank transactions, Upload transactions.',
     header: ['Date', 'Description', 'Amount'],
-    row: function (r) { return [CF.ukDate(r.date), safeText(r.desc), plainMoney(r.value)]; }
+    row: function (r) { return [CF.ukDate(r.date), r.desc, plainMoney(r.value)]; }
   },
   freeagent: {
     label: 'FreeAgent bank upload', ext: 'csv', note: 'FreeAgent wants exactly three columns and no heading row: date, amount, description (commas taken out of descriptions, as FreeAgent asks).',
     header: null,
-    row: function (r) { return [CF.ukDate(r.date), plainMoney(r.value), safeText(r.desc.replace(/,/g, ' ').replace(/\s+/g, ' '))]; }
+    row: function (r) { return [CF.ukDate(r.date), plainMoney(r.value), r.desc.replace(/,/g, ' ').replace(/\s+/g, ' ')]; }
   },
   ynab: {
     label: 'YNAB file import', ext: 'csv', note: 'YNAB\u2019s import layout: Date, Payee, Memo, Outflow, Inflow.',
     header: ['Date', 'Payee', 'Memo', 'Outflow', 'Inflow'],
-    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), safeText(p.payee), safeText(p.rest), r.value < 0 ? plainMoney(-r.value) : '', r.value > 0 ? plainMoney(r.value) : '']; }
+    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), p.payee, p.rest, r.value < 0 ? plainMoney(-r.value) : '', r.value > 0 ? plainMoney(r.value) : '']; }
   }
 };
 CF.PRESETS = PRESETS;
 
 function checkWord(r) {
   const s = r.check && r.check.status;
-  return s === 'ok' ? 'agrees with balance' : s === 'fixed' ? 'sign corrected by balance' : s === 'mismatch' ? 'balance differs' : r.added ? 'added by hand' : 'not checked';
+  const how = s === 'ok' ? 'agrees with balance' : s === 'fixed' ? 'sign corrected by balance' : s === 'mismatch' ? 'balance differs' : 'not checked';
+  return r.added ? 'added by hand, ' + how : r.edited ? 'changed by hand, ' + how : how;
 }
 
 /* The payee is the first line of the details; the rest is a reference. */
@@ -79,7 +80,8 @@ CF.toCsv = function (rows, preset, opts) {
   if (P.header) lines.push(P.header.map(csvCell).join(','));
   for (const r of rows) lines.push(P.row(r, o).map(csvCell).join(','));
   const body = lines.join('\r\n') + '\r\n';
-  return (opts.bom === false ? '' : '\ufeff') + body;
+  const bom = opts.bom === undefined ? !!P.spreadsheet : opts.bom;
+  return (bom ? '\ufeff' : '') + body;
 };
 
 /* ---- Excel ------------------------------------------------------------- */
@@ -161,7 +163,7 @@ CF.verdictWords = function (st) {
   switch (st.verdict) {
     case 'agrees': return (st.rows.some(function (r) { return r.balance !== null && r.balance !== undefined; }) ? 'Every balance agrees' : 'Agrees with its own totals') + ' (' + rows + ')';
     case 'fixed': return 'Agrees after ' + st.checks.fixed + ' sign' + (st.checks.fixed === 1 ? '' : 's') + ' corrected (' + rows + ')';
-    case 'mismatch': return st.checks.bad + (st.checks.bad === 1 ? ' row disagrees' : ' rows disagree') + ' with the balance';
+    case 'mismatch': return st.checks.bad ? st.checks.bad + (st.checks.bad === 1 ? ' row disagrees' : ' rows disagree') + ' with the balance' : 'The rows do not add up to the statement\u2019s own totals';
     case 'incomplete': return 'Part of the statement is missing; what is here agrees';
     case 'unchecked': return 'No balances or totals to check against (' + rows + ')';
     default: return st.verdict;
@@ -189,10 +191,13 @@ CF.toOfx = function (rows, account, when, ledger) {
   lines.push(card ? '<CREDITCARDMSGSRSV1><CCSTMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><CCSTMTRS><CURDEF>' + (account.currency || 'GBP') + '<CCACCTFROM><ACCTID>' + acctId + '</CCACCTFROM>'
     : '<BANKMSGSRSV1><STMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><STMTRS><CURDEF>' + (account.currency || 'GBP') + '<BANKACCTFROM><BANKID>' + ofxText((account.sortCode || '000000').replace(/-/g, ''), 9) + '<ACCTID>' + acctId + '<ACCTTYPE>' + (account.kind === 'savings' ? 'SAVINGS' : 'CHECKING') + '</BANKACCTFROM>');
   lines.push('<BANKTRANLIST><DTSTART>' + d(dates[0]) + '<DTEND>' + d(dates[dates.length - 1]));
-  for (const r of rows) {
+  const ids = CF.paymentIds(rows);
+  rows.forEach(function (r, i) {
     const p = payeeOf(r);
-    lines.push('<STMTTRN><TRNTYPE>' + (r.value < 0 ? 'DEBIT' : 'CREDIT') + '<DTPOSTED>' + d(r.date) + '<TRNAMT>' + plainMoney(r.value) + '<FITID>' + ofxText(r.id, 32) + '<NAME>' + ofxText(p.payee, 32) + (p.rest ? '<MEMO>' + ofxText(p.rest, 255) : '') + '</STMTTRN>');
-  }
+    const name = String(p.payee || '').replace(/\s+/g, ' ').trim();
+    const memo = name.length > 32 ? (name + (p.rest ? ' ' + p.rest : '')) : p.rest;
+    lines.push('<STMTTRN><TRNTYPE>' + (r.value < 0 ? 'DEBIT' : 'CREDIT') + '<DTPOSTED>' + d(r.date) + '<TRNAMT>' + plainMoney(r.value) + '<FITID>' + ids[i] + '<NAME>' + ofxText(name, 32) + (memo ? '<MEMO>' + ofxText(memo, 255) : '') + '</STMTTRN>');
+  });
   lines.push('</BANKTRANLIST>');
   const last = rows.slice().reverse().find(function (r) { return r.balance !== null && r.balance !== undefined; });
   if (last) lines.push('<LEDGERBAL><BALAMT>' + plainMoney(last.balance) + '<DTASOF>' + d(last.date) + '</LEDGERBAL>');
@@ -200,6 +205,20 @@ CF.toOfx = function (rows, account, when, ledger) {
   lines.push(card ? '</CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1>' : '</STMTRS></STMTTRNRS></BANKMSGSRSV1>');
   lines.push('</OFX>');
   return lines.join('\r\n') + '\r\n';
+};
+
+/* An ID for each payment made from the payment itself (date, amount and
+   details, and which of several identical ones it is), not from the file, so
+   a statement downloaded again gives the same IDs and a money app does not
+   import it twice. */
+CF.paymentIds = function (rows) {
+  const seen = new Map();
+  return rows.map(function (r) {
+    const base = (r.date || '') + '|' + r.value + '|' + String(r.desc || '').toUpperCase().replace(/\s+/g, ' ').trim();
+    const n = (seen.get(base) || 0) + 1;
+    seen.set(base, n);
+    return 'CF' + CF.hex8(CF.crc32(CF.utf8Encode(base + '|' + n))).toUpperCase() + (r.date || '').replace(/-/g, '');
+  });
 };
 
 CF.toQif = function (rows, account) {

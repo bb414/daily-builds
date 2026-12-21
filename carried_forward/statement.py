@@ -533,11 +533,10 @@ def _sign(v):
 # ---- the summary box, the account and who issued it --------------------------------
 
 SUMMARY_LABELS = [
-    ('opening', jsre('^(opening balance|balance brought forward|previous (statement )?balance|start(ing)? balance|'
-                     'balance at start|balance from (your )?previous statement|last statement balance|'
-                     'balance on \\S.*|balance as at \\S.*|počáteční zůstatek|počiatočný zostatok|anfangssaldo|'
-                     'alter kontostand)$')),
-    ('closing', jsre('^(closing balance|new balance|end(ing)? balance|balance carried forward|balance at end|'
+    ('opening', jsre('^(opening balance|previous (statement )?balance|start(ing)? balance|balance at start|'
+                     'balance from (your )?previous statement|last statement balance|balance on \\S.*|'
+                     'balance as at \\S.*|počáteční zůstatek|počiatočný zostatok|anfangssaldo|alter kontostand)$')),
+    ('closing', jsre('^(closing balance|new balance|end(ing)? balance|balance at end|'
                      'statement balance|outstanding balance|current balance|amount (now )?owed|konečný zůstatek|'
                      'konečný zostatok|endsaldo|neuer kontostand)$')),
     ('in', jsre('^(total )?(paid in|money in|credits|deposits|payments in|payments and credits|payments & credits|'
@@ -576,6 +575,7 @@ def label_pairs(line, style):
 
 _LABEL_PUNCT = jsre('[:\\u00a3]')
 _BALANCE_ON = jsre('^balance (on|as at) ')
+_DATED_LABEL = jsre('^(.*?balance|.*?zůstatek|.*?zostatok|.*?saldo) (on|at|as at|as of|k|ke|zum|am) (\\S.*)$')
 
 
 def read_summary(doc, period, style):
@@ -584,7 +584,10 @@ def read_summary(doc, period, style):
     for p in pages:
         for ln in p['lines']:
             for pair in label_pairs(ln, style):
-                label = trim(squash(_LABEL_PUNCT.sub(' ', lower(pair['label']))))
+                full = trim(squash(_LABEL_PUNCT.sub(' ', lower(pair['label']))))
+                # "Closing balance on 30 Sept 2026": the date is not part of the label
+                dated = _DATED_LABEL.match(full)
+                label = dated.group(1) if dated and dated.group(1) != 'balance' else full
                 for key, regex in SUMMARY_LABELS:
                     if not test(regex, label):
                         continue

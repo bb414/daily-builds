@@ -12,9 +12,18 @@
 </head>
 <body>
 <a class="skip" href="#sheet-rows">Skip to the rows</a>
+<nav class="panel" id="panel" aria-label="Sheets">
+  <p class="panel-status" id="panel-status" role="status" aria-live="polite"></p>
+  <div class="panel-keys">
+    <a href="#sheet-in" data-key="in">Statements</a>
+    <a href="#sheet-rows" data-key="rows">Rows</a>
+    <a href="#sheet-map" data-key="map">Page map</a>
+    <a href="#sheet-out" data-key="out" class="key-out">Take it away</a>
+  </div>
+</nav>
 <div class="room">
 <main class="paper" id="paper">
-  <div class="tear" aria-hidden="true"><span>&hellip; 0.00 &nbsp; 0.00 &nbsp; TOTAL 0.00 &nbsp;&nbsp; *** END OF JOB 0412 ***</span></div>
+  <div class="tear" aria-hidden="true"><span>&hellip; &nbsp; *** END OF SOMEONE ELSE&rsquo;S JOB *** &nbsp; PLEASE TEAR HERE</span></div>
 
   <section class="sheet sheet-open" id="sheet-open" aria-labelledby="h-open">
     <p class="jobline"><span>CARRIED FORWARD</span><span>statement PDFs in, rows out</span><span>SHEET 1</span></p>
@@ -69,20 +78,11 @@
 
   <footer class="foot">
     <p>Carried forward reads text PDFs and the text layer of scans; it does not read pictures of words. Every figure it saves comes from the statement itself, and each one is checked against the bank&rsquo;s balance where the statement prints one.</p>
-    <p>Typeset in Chivo and Chivo Mono (SIL Open Font Licence). Nothing on this page talks to the internet.</p>
+    <p>Typeset in Chivo and Chivo Mono (SIL Open Font License). Nothing on this page talks to the internet.</p>
   </footer>
 </main>
 </div>
 
-<nav class="panel" id="panel" aria-label="Sheets">
-  <p class="panel-status" id="panel-status" role="status" aria-live="polite"></p>
-  <div class="panel-keys">
-    <a href="#sheet-in" data-key="in">Statements</a>
-    <a href="#sheet-rows" data-key="rows">Rows</a>
-    <a href="#sheet-map" data-key="map">Page map</a>
-    <a href="#sheet-out" data-key="out" class="key-out">Take it away</a>
-  </div>
-</nav>
 <div class="dropping" id="dropping" aria-hidden="true"><p>Let go to feed them in</p></div>
 
 <noscript><p class="noscript">Carried forward needs JavaScript to read statements. Nothing is sent anywhere when it runs.</p></noscript>

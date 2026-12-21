@@ -402,7 +402,8 @@ def reconcile(st):
             for s in seg:
                 s['check'] = {'status': 'mismatch', 'diff': diff, 'note': note}
                 bad += 1
-            mismatches.append({'page': r['page'], 'diff': diff, 'rows': [s['id'] for s in seg], 'text': note})
+            mismatches.append({'page': r['page'], 'diff': diff, 'rows': [s['id'] for s in seg],
+                               'text': where_note(seg, r) + note})
         prev = bal
         seg = []
     tail = sum(s['value'] for s in seg)
@@ -423,7 +424,7 @@ def reconcile(st):
                 bad += 1
         if diff != 0:
             mismatches.append({'page': seg[0]['page'], 'diff': diff, 'rows': [s['id'] for s in seg],
-                               'text': mismatch_note(diff, seg)})
+                               'text': where_note(seg, seg[-1]) + mismatch_note(diff, seg)})
     elif seg and not checkpoints:
         for s in seg:
             s['check'] = {'status': 'totals'}
@@ -489,8 +490,19 @@ def _index(rows, row):
     return -1
 
 
+def where_note(seg, at):
+    """Where a disagreement is, in words a person can find on the page."""
+    r = seg[-1] if seg else at
+    if not r:
+        return ''
+    what = ' '.join((r.get('desc') or r.get('text') or '').split(' ')[:4])
+    return 'At ' + (nice_date(r['date']) if r.get('date') else 'the line') + (', ' + what if what else '') + ': '
+
+
 def mismatch_note(diff, seg):
     amt = money(abs(diff))
+    if not seg:
+        return 'The balance moves by ' + amt + ' here with no payment printed to explain it.'
     if len(seg) == 1:
         return 'The balance is ' + amt + (' higher' if diff > 0 else ' lower') + \
             ' than this row explains. A row may be missing above it, or the amount misread.'

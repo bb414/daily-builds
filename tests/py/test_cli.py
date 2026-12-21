@@ -38,13 +38,27 @@ class CliTest(unittest.TestCase):
         self.assertEqual(len(rows), 102)
 
     def test_convert_dates_and_layouts(self):
-        out = self.path('xero.csv')
+        out = self.path('xero')
         r = run_cli('convert', SAMPLES, '-o', out, '--format', 'xero', '--from', '2026-10-01', '--to', '2026-10-31')
         self.assertEqual(r.code, 0, r.err)
-        with open(out, encoding='utf-8-sig') as fh:
-            lines = fh.read().splitlines()
-        self.assertEqual(lines[0], '*Date,*Amount,Payee,Description,Reference')
-        self.assertTrue(all(l.split(',')[0].endswith('/10/2026') for l in lines[1:]))
+        # one file for each account, as Xero imports one bank account at a time
+        names = sorted(os.listdir(out))
+        self.assertGreater(len(names), 1)
+        self.assertTrue(all(n.endswith('-oct-2026-xero.csv') for n in names), names)
+        for n in names:
+            with open(os.path.join(out, n), encoding='utf-8') as fh:
+                lines = fh.read().splitlines()
+            self.assertEqual(lines[0], '*Date,*Amount,Payee,Description,Reference')
+            self.assertTrue(all(l.split(',')[0].endswith('/10/2026') for l in lines[1:]))
+        r = run_cli('convert', SAMPLES, '-o', self.path('xero.csv'), '--format', 'xero', '--quiet')
+        self.assertEqual(r.code, 2)
+        self.assertIn('looks like a file name, but there are', r.err)
+        self.assertFalse(os.path.exists(self.path('xero.csv')))
+        # with one account, one file as before
+        r = run_cli('convert', sample('kestrel-vale-2026-09'), '-o', self.path('one.csv'), '--format', 'quickbooks')
+        self.assertEqual(r.code, 0, r.err)
+        with open(self.path('one.csv'), encoding='utf-8') as fh:
+            self.assertEqual(fh.readline().rstrip('\n'), 'Date,Description,Amount')
         r = run_cli('convert', *MAIN, '-o', self.path('iso.csv'), '--iso-dates', '--tax-year', '2026')
         self.assertEqual(r.code, 0, r.err)
         with open(self.path('iso.csv'), encoding='utf-8-sig') as fh:
@@ -194,6 +208,26 @@ class CliTest(unittest.TestCase):
         self.assertEqual(r.code, 0, r.err)
         self.assertIn('kestrel-and-vale-09-01-26-5926-2026-09.qif', os.listdir(out))
         self.assertIn('larkspur-card-ending-7392-2026-10.qif', os.listdir(out))
+
+    def test_split_to_an_import_layout_gives_one_file_per_account(self):
+        out = self.path('ynab')
+        r = run_cli('split', *MAIN, '--by', 'month', '-o', out, '--format', 'ynab', '--quiet')
+        self.assertEqual(r.code, 0, r.err)
+        names = sorted(os.listdir(out))
+        self.assertIn('kestrel-and-vale-09-01-26-5926-2026-11-ynab.csv', names)
+        self.assertIn('larkspur-card-ending-7392-2026-11-ynab.csv', names)
+        self.assertFalse([n for n in names if 'accounts' in n])
+
+    def test_password_from_the_file_name_is_called_that(self):
+        locked = sample('northgate')
+        r = run_cli('check', locked, '--quiet')
+        self.assertIn('Note: Opened with the password in its file name.', r.out)
+        self.assertNotIn('password you gave', r.out)
+        r = run_cli('check', locked, '--password', 'fudge', '--quiet')
+        self.assertIn('Note: Opened with the password you gave.', r.out)
+        # the dump keeps the model's own note, as tests/js/dump.js prints it
+        r = run_cli('dump', locked, '--quiet')
+        self.assertIn('"Opened with the password you gave."', r.out)
 
     def test_report(self):
         out = self.path('report.html')

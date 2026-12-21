@@ -46,7 +46,7 @@ function renderRows() {
     const desc = h('td.desc', r.desc || '(no details)');
     if (r.deleted) {
       desc.append(h('small', 'Left out by you. ', h('button.linkish', { type: 'button', onclick: function (e) { e.stopPropagation(); delete S.edits.rows[r.id]; refresh(); } }, 'Put it back')));
-      tb.append(h('tr.r-dup', markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), desc, h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.amt', fmt.money(r.value)), h('td.n.bal', fmt.bal(r.balance))));
+      tb.append(h('tr.r-dup', markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), desc, h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.amt', fmt.money(r.value)), h('td.n.bal', fmt.bal(r.balance, acc.kind))));
       return;
     }
     if (r.dup) desc.append(h('small', 'Also on ' + r.dupOf + '; saved once.'));
@@ -60,9 +60,12 @@ function renderRows() {
     },
     markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), desc,
     h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''),
-    h('td.n.amt', (r.value > 0 ? '+' : '') + fmt.money(r.value)), h('td.n.bal', fmt.bal(r.balance)));
+    h('td.n.amt', (r.value > 0 ? '+' : '') + fmt.money(r.value)), h('td.n.bal', fmt.bal(r.balance, acc.kind)));
+    const adding = S.view.adding && S.view.adding.near === r.id ? h('tr.r-edit', h('td', { colspan: '8' }, newRowEditor(S.view.adding))) : null;
+    if (adding && S.view.adding.where === 'before') tb.append(adding);
     tb.append(tr);
     if (S.view.sel === r.id) tb.append(h('tr.r-edit', h('td', { colspan: '8' }, editor(r, acc))));
+    if (adding && S.view.adding.where !== 'before') tb.append(adding);
   });
   const table = h('table.listing',
     h('caption.sr', 'Rows for ' + (acc.issuer || 'the account') + '. Select a row to change it.'),
@@ -76,6 +79,7 @@ function renderRows() {
 }
 
 function toggleEditor(id) {
+  S.view.adding = null;
   S.view.sel = S.view.sel === id ? null : id;
   renderRows();
   if (S.view.sel) {
@@ -126,11 +130,20 @@ function editor(r, acc) {
     S.view.sel = null;
     refresh();
   };
-  const addAfter = function () {
-    const id = 'add-' + Date.now().toString(36);
-    S.edits.added.push({ id, statement: r.statement, after: r.id, date: r.date, desc: '', value: 0 });
-    S.view.sel = id;
-    refresh();
+  // a new row is only kept once it is saved
+  const addNear = function (where) {
+    let after = r.id;
+    if (where === 'before') {
+      const all = st ? st.allRows : [];
+      const k = all.findIndex(function (x) { return x.id === r.id; });
+      after = k > 0 ? all[k - 1].id : null;
+    }
+    S.view.adding = { statement: r.statement, fileName: r.fileName, after, near: r.id, where, date: r.date };
+    S.view.sel = null;
+    S.view.filter = 'all';
+    renderRows();
+    const ed = document.querySelector('.editor');
+    if (ed) { ed.classList.add('opening'); const first = ed.querySelector('input'); if (first) first.focus({ preventScroll: true }); }
   };
   const undo = function () {
     delete S.edits.rows[r.id];
@@ -148,9 +161,36 @@ function editor(r, acc) {
     msg,
     h('div.acts',
       h('button.btn.ink', { type: 'button', onclick: save }, 'Save the change'),
-      h('button.btn', { type: 'button', onclick: addAfter }, 'Add a row after this'),
+      r.check.status === 'mismatch' ? h('button.btn', { type: 'button', onclick: function () { addNear('before'); } }, 'Add the missing payment above this') : null,
+      h('button.btn', { type: 'button', onclick: function () { addNear('after'); } }, 'Add a row after this'),
       h('button.btn', { type: 'button', onclick: remove }, r.added ? 'Remove this row' : 'Leave this row out'),
       r.edited && !r.added ? h('button.btn.quiet', { type: 'button', onclick: undo }, 'Put back what was read') : null,
-      h('button.btn.quiet', { type: 'button', onclick: function () { toggleEditor(r.id); } }, 'Cancel')),
-    st && st.locked && st.locked.needed ? null : null);
+      h('button.btn.quiet', { type: 'button', onclick: function () { toggleEditor(r.id); } }, 'Cancel')));
+}
+
+/* The editor for a row the person is adding: nothing is kept until Save. */
+function newRowEditor(a) {
+  const date = h('input', { type: 'date', value: a.date || '', 'aria-label': 'Date' });
+  const desc = h('input', { type: 'text', value: '', 'aria-label': 'Details', placeholder: 'As your banking app shows it' });
+  const dir = h('select', { 'aria-label': 'Money in or out' }, h('option', { value: 'out' }, 'Paid out'), h('option', { value: 'in' }, 'Paid in'));
+  const amount = h('input', { type: 'text', inputmode: 'decimal', value: '', 'aria-label': 'Amount', placeholder: '0.00' });
+  const msg = h('p.hint', { role: 'status' });
+  const cancel = function () { S.view.adding = null; renderRows(); };
+  const save = function () {
+    const p = parseMoneyInput(amount.value);
+    if (p === null || !p) { msg.textContent = 'Give the amount, such as 12.50.'; amount.focus(); return; }
+    if (!date.value) { msg.textContent = 'Give the date.'; date.focus(); return; }
+    const id = 'add-' + Date.now().toString(36);
+    S.edits.added.push({ id, statement: a.statement, after: a.after, date: date.value, desc: desc.value.trim(), value: dir.value === 'out' ? -p : p });
+    S.view.adding = null;
+    refresh();
+  };
+  [date, desc, amount, dir].forEach(function (x) {
+    x.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') cancel(); });
+  });
+  return h('div.editor', { onclick: function (e) { e.stopPropagation(); } },
+    h('p.where', 'A payment the page lost, added ' + (a.where === 'before' ? 'above' : 'below') + ' the row you chose in ' + a.fileName + '. Take the date and amount from your banking app.'),
+    h('div.fields', h('label', 'Date', date), h('label.wide', 'Details', desc), h('label', 'In or out', dir), h('label', 'Amount', amount)),
+    msg,
+    h('div.acts', h('button.btn.ink', { type: 'button', onclick: save }, 'Add this payment'), h('button.btn.quiet', { type: 'button', onclick: cancel }, 'Cancel')));
 }

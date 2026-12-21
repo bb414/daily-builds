@@ -593,3 +593,10 @@ body.is-dragging .dropping { display: grid; }
 .stmt-more summary::before { content: '+'; font-family: var(--mono); width: 16px; display: inline-block; }
 .stmt-more[open] summary::before { content: '\2212'; }
 
+.join-pick { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 15px; }
+.join-pick select { min-height: 44px; border: 2px solid var(--ink); background: var(--paper); padding: 4px 8px; }
+@media (max-width: 760px) {
+  .stmt-acts .linkish { display: inline-flex; align-items: center; min-height: 44px; }
+  .panel-keys a { font-size: 12.5px; white-space: nowrap; }
+  .panel-keys a.key-out { flex: 1.3; }
+}

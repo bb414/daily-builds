@@ -17,6 +17,11 @@ so older PDFs and a recent download make one continuous run of rows.
 for each bank (and for single files) and the corrections made there, and its
 statements if no others are given.
 
+convert and split write the spreadsheet layouts (plain and signed) and the
+workbook with every account in one file; the import layouts (xero,
+quickbooks, freeagent and ynab), OFX and QIF are written one file per
+account, as accounts and money apps import one bank account at a time.
+
 --jobs N reads the statements in N processes at once (0: one for each
 processor), with the same output as one. Progress (the file being read when
 there are more than three, the page when a file has more than ten, and how
@@ -43,12 +48,14 @@ from .export import export_name, safe_name, to_csv, to_ofx, to_qif, to_xlsx, ver
 from .jscompat import clean_text
 from .ledger import LedgerError, Watcher, add_to_ledger, folder_not_ledger
 from .progress import Progress
-from .report import build_report
+from .report import build_report, joins_up
 from .sources import Gathered, gather, passed_over, read_sources
 from .values import money, valid_date
 from .work import WorkError, describe_layouts, find_layout, forget_layout, load_work, work_sources
 
 FORMATS = ['plain', 'signed', 'xero', 'quickbooks', 'freeagent', 'ynab', 'xlsx', 'ofx', 'qif']
+# accounts and money apps import one bank account at a time: one file each
+ONE_PER_ACCOUNT = ('xero', 'quickbooks', 'freeagent', 'ynab', 'ofx', 'qif')
 GOOD = ('agrees', 'fixed')
 KIND_WORDS = {'current': 'current account', 'savings': 'savings account', 'card': 'credit card'}
 
@@ -144,7 +151,7 @@ def load(paths, password, raw=False, work=None, leave_out=(), args=None):
     layouts = work.layouts if work is not None else None
     jobs = getattr(args, 'jobs', 1)
     progress = progress_for(args) if args is not None else None
-    return g, read_sources(g.sources, password, columns, layouts, jobs, progress)
+    return g, read_sources(g.sources, password, columns, layouts, jobs, progress, own_words=not raw)
 
 
 def _some(names):
@@ -254,7 +261,7 @@ def make_files(book, rows, fmt, keys, date_from, date_to, iso_dates, name_for=No
 
     if fmt == 'xlsx':
         return [(name('xlsx', keys), to_xlsx(rows, book), len(rows))]
-    if fmt in ('ofx', 'qif'):
+    if fmt in ONE_PER_ACCOUNT:
         files = []
         for a in book['accounts']:
             if keys is not None and a['key'] not in keys:
@@ -265,9 +272,16 @@ def make_files(book, rows, fmt, keys, date_from, date_to, iso_dates, name_for=No
             acct = a['statements'][0]['account']
             if fmt == 'ofx':
                 txt = to_ofx(mine, acct, datetime.date.today().isoformat(), ledger_for(a, date_to))
-            else:
+                file_name = name('ofx', [a['key']])
+            elif fmt == 'qif':
                 txt = to_qif(mine, acct)
-            files.append((name(fmt, [a['key']]), encode_text(txt), len(mine)))
+                file_name = name('qif', [a['key']])
+            else:
+                txt = to_csv(mine, fmt)
+                file_name = name('csv', [a['key']])
+                if not name_for:
+                    file_name = file_name[:-4] + '-' + fmt + '.csv'
+            files.append((file_name, encode_text(txt), len(mine)))
         return files
     base = name('csv', keys)
     if fmt != 'plain' and not name_for:
@@ -296,6 +310,10 @@ def cmd_convert(args):
     if len(files) > 1 or os.path.isdir(out):
         if os.path.exists(out) and not os.path.isdir(out):
             raise UsageError('%s is a file, but these %d files need a folder: give a folder with -o.' % (out, len(files)))
+        if not os.path.exists(out) and os.path.splitext(out)[1]:
+            raise UsageError('%s looks like a file name, but there are %d accounts and %s gives one file for each '
+                             '(accounts and money apps import one account at a time): give a folder with -o instead.'
+                             % (out, len(files), fmt))
         make_folder(out)
         for name, data, n in files:
             path = os.path.join(out, clean_text(name))
@@ -311,7 +329,7 @@ def cmd_convert(args):
     say('Total: %d row%s from %d statement%s (%d account%s), %s.' % (
         len(rows), '' if len(rows) == 1 else 's', n_st, '' if n_st == 1 else 's', n_acc, '' if n_acc == 1 else 's',
         _dates_of(rows)))
-    _warn_rows(rows)
+    _warn(rows, book)
     if book['problems']:
         n = len(book['problems'])
         say('%d file%s could not be read (listed above).' % (n, '' if n == 1 else 's'))
@@ -325,25 +343,24 @@ def _dates_of(rows):
     return nice_date(ds[0]) + ' to ' + nice_date(ds[-1])
 
 
-def _warn_rows(rows):
+def _warn(rows, book):
+    """After writing: the rows that disagree with the bank's balance, and the
+    statements that need a look (rows or their own totals that disagree, or
+    part of the statement missing), counted apart."""
     bad = len([r for r in rows if r['check']['status'] == 'mismatch'])
+    look = book['counts']['statementsToLook']
+    words = []
     if bad:
-        say('%d row%s disagree%s with the bank\u2019s balance; they are marked in the Check column. Run check to see '
-            'why.' % (bad, '' if bad == 1 else 's', 's' if bad == 1 else ''))
+        words.append('%d row%s disagree%s with the bank\u2019s balance; %s marked in the Check column.' % (
+            bad, '' if bad == 1 else 's', 's' if bad == 1 else '', 'it is' if bad == 1 else 'they are'))
+    if look:
+        words.append('%d statement%s need%s a look: rows or totals that disagree, or part of a statement missing.' % (
+            look, '' if look == 1 else 's', 's' if look == 1 else ''))
+    if words:
+        say(' '.join(words) + ' Run check to see why.')
 
 
-def joins_up(st, book):
-    """Whether a download with no running balance of its own joined an account
-    whose statements all join up (each closing balance is the next opening)."""
-    if not st.get('source') or st['verdict'] != 'unchecked':
-        return False
-    acc = next((a for a in book['accounts'] if any(s is st for s in a['statements'])), None)
-    if acc is None or all(s.get('source') for s in acc['statements']):
-        return False
-    return bool(acc['chain']) and all(l.get('ok') is True for l in acc['chain'])
-
-
-def statement_problems(st, card, joins_up=False):
+def statement_problems(st, card, carried=False):
     """The problems with one statement, as sentences."""
     out = []
     if st['problem']:
@@ -369,7 +386,7 @@ def statement_problems(st, card, joins_up=False):
     if st['verdict'] == 'unchecked' and st.get('source'):
         out.append('This download has no running balance, so its payments could not be checked one by one'
                    + ('; its balances join up with the account’s statements, so it counts as agreeing.'
-                      if joins_up else '.'))
+                      if carried else '.'))
     elif st['verdict'] == 'unchecked':
         out.append('Nothing to check the rows against: no balances or totals were found on it.')
     for r in st['rows']:
@@ -388,7 +405,9 @@ def _figure(p, key, card):
 
 
 def chain_problems(book):
-    """Breaks and gaps between statements of the same account."""
+    """Breaks (a closing balance that is not the next opening, which needs a
+    look) and gaps (no statement for a stretch of days) between statements of
+    the same account."""
     out = []
     for a in book['accounts']:
         who = (a['issuer'] or 'Account') + (' ' + a['label'] if a['label'] else '')
@@ -566,7 +585,7 @@ def cmd_split(args):
             total += 1
             say('Wrote %d row%s to %s.' % (n, '' if n == 1 else 's', path))
     say('Total: %d file%s in %s.' % (total, '' if total == 1 else 's', args.out))
-    _warn_rows(every)
+    _warn(every, book)
     return 0
 
 
@@ -647,8 +666,11 @@ def build_parser():
 
     c = sub.add_parser('convert', help='turn statements into a spreadsheet, workbook or money-app file',
                        description='Turn statements into one file: a CSV in one of several layouts, an Excel workbook '
-                                   '(xlsx), or OFX or QIF for money apps. With several accounts, OFX and QIF give one '
-                                   'file per account, so -o must then be a folder.')
+                                   '(xlsx), or OFX or QIF for money apps. Accounts and money apps import one bank '
+                                   'account at a time, so with several accounts the import layouts (xero, quickbooks, '
+                                   'freeagent and ynab) and OFX and QIF give one file per account, and -o must then '
+                                   'be a folder. The plain and signed spreadsheet layouts and the workbook keep every '
+                                   'account in one file.')
     common(c)
     c.add_argument('-o', '--out', required=True, metavar='OUT', help='the file to write (or a folder to write into)')
     c.add_argument('--format', choices=FORMATS, help='plain (the default, or worked out from the -o extension), '

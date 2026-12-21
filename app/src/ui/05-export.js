@@ -49,6 +49,17 @@ function makeExport() {
     }
     return { rows, files };
   }
+  // an accounts app imports one bank account at a time: one file each
+  if (['xero', 'quickbooks', 'freeagent', 'ynab'].indexOf(fmtId) >= 0) {
+    const files = [];
+    for (const k of sel.keys) {
+      const mine = rows.filter(function (r) { return r.account === k; });
+      if (!mine.length) continue;
+      const text = CF.toCsv(mine, fmtId);
+      files.push({ name: CF.exportName(b, [k], sel.from, sel.to, 'csv').replace(/\.csv$/, '-' + fmtId + '.csv'), data: text, text, type: 'text/csv;charset=utf-8' });
+    }
+    return { rows, files };
+  }
   const text = CF.toCsv(rows, fmtId, { isoDates: S.out.iso });
   return { rows, files: [{ name: CF.exportName(b, sel.keys, sel.from, sel.to, 'csv').replace(/\.csv$/, fmtId === 'plain' ? '.csv' : '-' + fmtId + '.csv'), data: text, text, type: 'text/csv;charset=utf-8' }] };
 }
@@ -131,7 +142,7 @@ function renderExport() {
   }
   grid.append(pv);
   const unchecked = made.rows.filter(function (r) { return r.check.status === 'mismatch'; }).length;
-  const name = made.files.length === 1 ? made.files[0].name : made.files.length + ' files in a zip';
+  const name = made.files.length === 1 ? made.files[0].name : made.files.length + ' files in a zip, one for each account, as ' + (S.out.preset === 'ofx' || S.out.preset === 'qif' ? 'money apps' : 'accounts apps') + ' import one account at a time';
   const saveBtn = h('button.btn.ink.save-big', { type: 'button', disabled: !n, onclick: function () { saveExport(made); } }, made.files.length > 1 ? 'Save the ' + made.files.length + ' files' : 'Save ' + (S.out.preset === 'xlsx' ? 'the workbook' : 'the file'));
   grid.append(h('div.save-row', saveBtn, h('span.save-name', name),
     made.files.length === 1 && made.files[0].text ? h('button.btn', { type: 'button', onclick: function () { copyText(made.files[0].text.replace(/^\ufeff/, ''), this); } }, 'Copy it instead') : null));

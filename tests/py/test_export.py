@@ -7,8 +7,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 from carried_forward.book import export_rows, make_book
-from carried_forward.export import (PRESETS, csv_cell, export_name, from_base64, read_work_file, safe_name, to_base64,
-                                    to_csv, to_ofx, to_qif, to_xlsx, work_file)
+from carried_forward.export import (PRESETS, csv_cell, export_name, from_base64, payment_ids, read_work_file, safe_name,
+                                    to_base64, to_csv, to_ofx, to_qif, to_xlsx, work_file)
 
 from .helpers import MAIN, read
 
@@ -43,19 +43,31 @@ class CsvTest(unittest.TestCase):
             'signed': ['Date,Description,Amount,Balance,Account',
                        '03/09/2026,HEDGEROW INSURANCE,-48.17,3273.45,09-01-26 \u20265926',
                        "03/09/2026,'=SUM(A1),566.06,,09-01-26 \u20265926"],
+            # the import layouts keep the text as it is, and the Description is
+            # only the lines after the payee
             'xero': ['*Date,*Amount,Payee,Description,Reference',
                      '03/09/2026,-48.17,HEDGEROW INSURANCE,POLICY 42,DD',
-                     "03/09/2026,566.06,'=SUM(A1),'=SUM(A1),"],
+                     '03/09/2026,566.06,=SUM(A1),,'],
             'quickbooks': ['Date,Description,Amount', '03/09/2026,HEDGEROW INSURANCE,-48.17',
-                           "03/09/2026,'=SUM(A1),566.06"],
-            'freeagent': ['03/09/2026,-48.17,HEDGEROW INSURANCE', "03/09/2026,566.06,'=SUM(A1)"],
+                           '03/09/2026,=SUM(A1),566.06'],
+            'freeagent': ['03/09/2026,-48.17,HEDGEROW INSURANCE', '03/09/2026,566.06,=SUM(A1)'],
             'ynab': ['Date,Payee,Memo,Outflow,Inflow', '03/09/2026,HEDGEROW INSURANCE,POLICY 42,48.17,',
-                     "03/09/2026,'=SUM(A1),,,566.06"],
+                     '03/09/2026,=SUM(A1),,,566.06'],
         }
         self.assertEqual(list(PRESETS), list(want))
         for preset, lines in want.items():
             with self.subTest(preset=preset):
-                self.assertEqual(to_csv(rows, preset), '\ufeff' + '\r\n'.join(lines) + '\r\n')
+                # a byte order mark only for the spreadsheet layouts
+                bom = '\ufeff' if preset in ('plain', 'signed') else ''
+                self.assertEqual(to_csv(rows, preset), bom + '\r\n'.join(lines) + '\r\n')
+                self.assertFalse(to_csv(rows, preset, bom=False).startswith('\ufeff'))
+                self.assertTrue(to_csv(rows, preset, bom=True).startswith('\ufeff'))
+
+    def test_rows_changed_or_added_by_hand(self):
+        rows = [fake_row(edited=True), fake_row(added=True, check={'status': 'totals'}, page=3)]
+        lines = to_csv(rows, 'plain', bom=False).splitlines()
+        self.assertTrue(lines[1].endswith(',sep.pdf,1,"changed by hand, agrees with balance"'))
+        self.assertTrue(lines[2].endswith(',sep.pdf,,"added by hand, not checked"'))
 
     def test_iso_dates_and_no_bom(self):
         out = to_csv([fake_row()], 'plain', iso_dates=True, bom=False)
@@ -105,8 +117,10 @@ class MoneyAppTest(unittest.TestCase):
         self.assertIn('<DTSERVER>20261221120000', out)
         self.assertIn('<BANKID>090126<ACCTID>31415926<ACCTTYPE>CHECKING', out)
         self.assertIn('<BANKTRANLIST><DTSTART>20260903120000<DTEND>20260904120000', lines)
-        self.assertIn('<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260903120000<TRNAMT>-48.17<FITID>abc123-1-5'
-                      '<NAME>HEDGEROW INSURANCE<MEMO>POLICY 42</STMTTRN>', lines)
+        fitid = payment_ids([fake_row()])[0]
+        self.assertRegex(fitid, r'^CF[0-9A-F]{8}20260903$')
+        self.assertIn('<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260903120000<TRNAMT>-48.17<FITID>' + fitid
+                      + '<NAME>HEDGEROW INSURANCE<MEMO>POLICY 42</STMTTRN>', lines)
         self.assertIn('<NAME>A &amp; B</STMTTRN>', out)
         self.assertIn('<LEDGERBAL><BALAMT>3274.45<DTASOF>20260904120000</LEDGERBAL>', lines)
         self.assertTrue(out.endswith('</OFX>\r\n'))
@@ -115,8 +129,20 @@ class MoneyAppTest(unittest.TestCase):
         name = 'A' * 30 + ' & CO'
         out = to_ofx([fake_row(desc=name, descLines=[name])], {'kind': 'current', 'currency': 'CZK'}, '2026-12-21')
         self.assertIn('<CURDEF>CZK<BANKACCTFROM>', out)
-        # cut to length first, then escaped, so no entity is cut in half
-        self.assertIn('<NAME>' + 'A' * 30 + ' &amp;</STMTTRN>', out)
+        # cut to length first, then escaped, so no entity is cut in half; the
+        # whole payee goes into the memo when it is too long for the name
+        self.assertIn('<NAME>' + 'A' * 30 + ' &amp;<MEMO>' + 'A' * 30 + ' &amp; CO</STMTTRN>', out)
+        out = to_ofx([fake_row(desc=name + ' REF', descLines=[name, 'REF 9'])], {'kind': 'current'}, '2026-12-21')
+        self.assertIn('<MEMO>' + 'A' * 30 + ' &amp; CO REF 9</STMTTRN>', out)
+
+    def test_payment_ids_come_from_the_payment(self):
+        rows = [fake_row(), fake_row(id='zzzzzz-9-9', desc='hedgerow   insurance', fileName='again.pdf')]
+        first, second = payment_ids(rows)
+        # the same payment twice on one day keeps two IDs; from another file, the same
+        self.assertNotEqual(first, second)
+        self.assertEqual(payment_ids([rows[1]]), [first])
+        self.assertEqual(payment_ids([fake_row(date=None)])[0][:2], 'CF')
+        self.assertEqual(len(payment_ids([fake_row(date=None)])[0]), 10)
 
     def test_ofx_for_a_card(self):
         out = to_ofx([fake_row()], {'kind': 'card', 'cardEnding': '7392'}, '2026-12-21')

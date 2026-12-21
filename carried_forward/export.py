@@ -12,8 +12,8 @@ import base64
 import json
 import re
 
-from .bytesutil import zip_files
-from .jscompat import is_num, jsre, js_str, lower, num_str, squash, test, to_fixed, trim
+from .bytesutil import crc32, hex8, utf8_encode, zip_files
+from .jscompat import is_num, jsre, js_str, lower, num_str, squash, test, to_fixed, trim, upper
 from .values import day_number, money
 
 MONTHS_LOWER = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -51,13 +51,11 @@ def plain_money(p):
 
 def check_word(r):
     s = (r.get('check') or {}).get('status')
-    if s == 'ok':
-        return 'agrees with balance'
-    if s == 'fixed':
-        return 'sign corrected by balance'
-    if s == 'mismatch':
-        return 'balance differs'
-    return 'added by hand' if r.get('added') else 'not checked'
+    how = {'ok': 'agrees with balance', 'fixed': 'sign corrected by balance',
+           'mismatch': 'balance differs'}.get(s, 'not checked')
+    if r.get('added'):
+        return 'added by hand, ' + how
+    return 'changed by hand, ' + how if r.get('edited') else how
 
 
 def payee_of(r):
@@ -70,7 +68,7 @@ def _plain_row(r, date):
     v = r['value']
     return [date(r['date']), safe_text(r['type']), safe_text(r['desc']), plain_money(-v) if v < 0 else '',
             plain_money(v) if v > 0 else '', plain_money(r['balance']), safe_text(r['accountLabel']),
-            safe_text(r['fileName']), r['page'] or '', check_word(r)]
+            safe_text(r['fileName']), '' if r.get('added') else r['page'] or '', check_word(r)]
 
 
 def _signed_row(r, date):
@@ -78,30 +76,31 @@ def _signed_row(r, date):
             safe_text(r['accountLabel'])]
 
 
+# the import layouts keep the text as it is: an accounts app is not a
+# spreadsheet, and a leading apostrophe would show up in its records
+
 def _xero_row(r, date):
     payee, rest = payee_of(r)
-    return [uk_date(r['date']), plain_money(r['value']), safe_text(payee), safe_text(rest or r['desc']),
-            safe_text(r['type'])]
+    return [uk_date(r['date']), plain_money(r['value']), payee, rest, r['type']]
 
 
 def _quickbooks_row(r, date):
-    return [uk_date(r['date']), safe_text(r['desc']), plain_money(r['value'])]
+    return [uk_date(r['date']), r['desc'], plain_money(r['value'])]
 
 
 def _freeagent_row(r, date):
-    return [uk_date(r['date']), plain_money(r['value']), safe_text(squash(r['desc'].replace(',', ' ')))]
+    return [uk_date(r['date']), plain_money(r['value']), squash(r['desc'].replace(',', ' '))]
 
 
 def _ynab_row(r, date):
     payee, rest = payee_of(r)
     v = r['value']
-    return [uk_date(r['date']), safe_text(payee), safe_text(rest), plain_money(-v) if v < 0 else '',
-            plain_money(v) if v > 0 else '']
+    return [uk_date(r['date']), payee, rest, plain_money(-v) if v < 0 else '', plain_money(v) if v > 0 else '']
 
 
 PRESETS = {
     'plain': {
-        'label': 'Spreadsheet (CSV)', 'ext': 'csv',
+        'label': 'Spreadsheet (CSV)', 'ext': 'csv', 'spreadsheet': True,
         'note': 'Opens in Excel, Numbers, LibreOffice or Google Sheets. Money out and money in in separate columns, '
                 'with the balance and where each row came from.',
         'header': ['Date', 'Type', 'Description', 'Money out', 'Money in', 'Balance', 'Account', 'Statement', 'Page',
@@ -109,7 +108,7 @@ PRESETS = {
         'row': _plain_row,
     },
     'signed': {
-        'label': 'One amount column (CSV)', 'ext': 'csv',
+        'label': 'One amount column (CSV)', 'ext': 'csv', 'spreadsheet': True,
         'note': 'Money out as minus amounts, as most budgeting sheets and apps expect.',
         'header': ['Date', 'Description', 'Amount', 'Balance', 'Account'],
         'row': _signed_row,
@@ -148,9 +147,10 @@ def _iso_or_blank(d):
     return d or ''
 
 
-def to_csv(rows, preset='plain', iso_dates=False, bom=True):
-    """CSV text in one of the PRESETS layouts, lines ending CR LF, with a
-    byte order mark unless bom is False."""
+def to_csv(rows, preset='plain', iso_dates=False, bom=None):
+    """CSV text in one of the PRESETS layouts, lines ending CR LF. A byte
+    order mark (so spreadsheet programs read it as UTF-8) starts the
+    spreadsheet layouts, not the import ones; bom True or False overrides."""
     p = PRESETS.get(preset) or PRESETS['plain']
     date = _iso_or_blank if iso_dates else uk_date
     lines = []
@@ -159,6 +159,8 @@ def to_csv(rows, preset='plain', iso_dates=False, bom=True):
     for r in rows:
         lines.append(','.join(csv_cell(c) for c in p['row'](r, date)))
     body = '\r\n'.join(lines) + '\r\n'
+    if bom is None:
+        bom = bool(p.get('spreadsheet'))
     return ('\ufeff' if bom else '') + body
 
 
@@ -321,6 +323,8 @@ def verdict_words(st):
         return 'Agrees after %d sign%s corrected (%s)' % (f, '' if f == 1 else 's', rows)
     if v == 'mismatch':
         b = st['checks']['bad']
+        if not b:
+            return 'The rows do not add up to the statement\u2019s own totals'
         return '%d %s with the balance' % (b, 'row disagrees' if b == 1 else 'rows disagree')
     if v == 'incomplete':
         return 'Part of the statement is missing; what is here agrees'
@@ -377,11 +381,14 @@ def to_ofx(rows, account, when=None, ledger=None):
                      + '</BANKACCTFROM>')
     lines.append('<BANKTRANLIST><DTSTART>' + d(dates[0] if dates else None) + '<DTEND>'
                  + d(dates[-1] if dates else None))
-    for r in rows:
+    for r, fitid in zip(rows, payment_ids(rows)):
         payee, rest = payee_of(r)
+        name = trim(squash(js_str(payee) if payee else ''))
+        # a payee too long for NAME goes whole into MEMO, with the rest after it
+        memo = (name + (' ' + rest if rest else '')) if len(name) > 32 else rest
         lines.append('<STMTTRN><TRNTYPE>' + ('DEBIT' if r['value'] < 0 else 'CREDIT') + '<DTPOSTED>' + d(r['date'])
-                     + '<TRNAMT>' + plain_money(r['value']) + '<FITID>' + ofx_text(r['id'], 32) + '<NAME>'
-                     + ofx_text(payee, 32) + ('<MEMO>' + ofx_text(rest, 255) if rest else '') + '</STMTTRN>')
+                     + '<TRNAMT>' + plain_money(r['value']) + '<FITID>' + fitid + '<NAME>' + ofx_text(name, 32)
+                     + ('<MEMO>' + ofx_text(memo, 255) if memo else '') + '</STMTTRN>')
     lines.append('</BANKTRANLIST>')
     last = next((r for r in reversed(rows) if r.get('balance') is not None), None)
     if last is not None:
@@ -394,6 +401,21 @@ def to_ofx(rows, account, when=None, ledger=None):
                  '</STMTRS></STMTTRNRS></BANKMSGSRSV1>')
     lines.append('</OFX>')
     return '\r\n'.join(lines) + '\r\n'
+
+
+def payment_ids(rows):
+    """An ID for each payment made from the payment itself (date, amount and
+    details, and which of several identical ones it is), not from the file, so
+    a statement downloaded again gives the same IDs and a money app does not
+    import it twice."""
+    seen = {}
+    out = []
+    for r in rows:
+        base = (r.get('date') or '') + '|' + js_str(r['value']) + '|' + trim(squash(upper(js_str(r.get('desc') or ''))))
+        n = seen.get(base, 0) + 1
+        seen[base] = n
+        out.append('CF' + upper(hex8(crc32(utf8_encode(base + '|' + str(n))))) + (r.get('date') or '').replace('-', ''))
+    return out
 
 
 def to_qif(rows, account):

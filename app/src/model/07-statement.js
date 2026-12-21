@@ -399,8 +399,8 @@ CF.guessColumns = function (lines, style) {
 /* ---- the summary box, the account and who issued it ------------------- */
 
 const SUMMARY_LABELS = [
-  ['opening', /^(opening balance|balance brought forward|previous (statement )?balance|start(ing)? balance|balance at start|balance from (your )?previous statement|last statement balance|balance on \S.*|balance as at \S.*|počáteční zůstatek|počiatočný zostatok|anfangssaldo|alter kontostand)$/],
-  ['closing', /^(closing balance|new balance|end(ing)? balance|balance carried forward|balance at end|statement balance|outstanding balance|current balance|amount (now )?owed|konečný zůstatek|konečný zostatok|endsaldo|neuer kontostand)$/],
+  ['opening', /^(opening balance|previous (statement )?balance|start(ing)? balance|balance at start|balance from (your )?previous statement|last statement balance|balance on \S.*|balance as at \S.*|počáteční zůstatek|počiatočný zostatok|anfangssaldo|alter kontostand)$/],
+  ['closing', /^(closing balance|new balance|end(ing)? balance|balance at end|statement balance|outstanding balance|current balance|amount (now )?owed|konečný zůstatek|konečný zostatok|endsaldo|neuer kontostand)$/],
   ['in', /^(total )?(paid in|money in|credits|deposits|payments in|payments and credits|payments & credits|payments ?\/ ?credits|receipts|total in|total credits|total deposits|in|příjmy|príjmy|kreditní obraty|haben)$/],
   ['out', /^(total )?(paid out|money out|debits|withdrawals|payments out|total out|total debits|total withdrawals|new spending|purchases|spending|new transactions|out|výdaje|výdavky|debetní obraty|soll)$/],
   ['interest', /^(interest( charged| on purchases)?|total interest)$/],
@@ -417,7 +417,6 @@ CF.labelPairs = function (line, style) {
   const used = new Set();
   for (const t of toks) for (const w of t.words) used.add(w);
   let label = [];
-  let ti = 0;
   for (const w of line.words) {
     if (used.has(w)) {
       const t = toks.find(function (k) { return k.words.indexOf(w) >= 0; });
@@ -425,7 +424,6 @@ CF.labelPairs = function (line, style) {
         pairs.push({ label: label.join(' '), amount: t.amount, x: t.x1 });
         label = [];
       }
-      ti++;
       continue;
     }
     label.push(w.text);
@@ -439,7 +437,10 @@ CF.readSummary = function (doc, period, style) {
   for (const p of pages) {
     for (const ln of p.lines) {
       for (const pair of CF.labelPairs(ln, style)) {
-        const label = pair.label.toLowerCase().replace(/[:\u00a3]/g, ' ').replace(/\s+/g, ' ').trim();
+        const full = pair.label.toLowerCase().replace(/[:\u00a3]/g, ' ').replace(/\s+/g, ' ').trim();
+        // "Closing balance on 30 Sept 2026": the date is not part of the label
+        const dated = /^(.*?balance|.*?zůstatek|.*?zostatok|.*?saldo) (on|at|as at|as of|k|ke|zum|am) (\S.*)$/.exec(full);
+        const label = dated && !/^balance$/.test(dated[1]) ? dated[1] : full;
         for (const [key, re] of SUMMARY_LABELS) {
           if (!re.test(label)) continue;
           let k = key;

@@ -116,15 +116,26 @@ class OutputsTest(unittest.TestCase):
     def test_csv_layouts(self):
         for layout, width in LAYOUT_COLUMNS.items():
             with self.subTest(layout=layout):
-                path = self.convert(layout + '.csv', '--format', layout)
-                with open(path, encoding='utf-8-sig', newline='') as fh:
-                    rows = list(csv.reader(fh))
-                self.assertEqual({len(r) for r in rows}, {width})
-                if layout == 'freeagent':
-                    self.assertRegex(rows[0][0], r'^\d\d/\d\d/\d{4}$')
+                if layout in ('plain', 'signed'):
+                    # a spreadsheet layout: every account in one file, with a byte order mark
+                    paths = [self.convert(layout + '.csv', '--format', layout)]
                 else:
-                    self.assertFalse(re.match(r'^\d', rows[0][0]))
-                    self.assertTrue(all(re.match(r'^\d\d/\d\d/\d{4}$', r[0]) for r in rows[1:]))
+                    # an import layout: one file for each account, as accounts apps take them
+                    folder = self.convert(layout, '--format', layout)
+                    paths = sorted(glob.glob(os.path.join(folder, '*.csv')))
+                    self.assertEqual(len(paths), 4)
+                    self.assertTrue(all(p.endswith('-' + layout + '.csv') for p in paths))
+                for path in paths:
+                    with open(path, 'rb') as fh:
+                        self.assertEqual(fh.read(3) == b'\xef\xbb\xbf', layout in ('plain', 'signed'))
+                    with open(path, encoding='utf-8-sig', newline='') as fh:
+                        rows = list(csv.reader(fh))
+                    self.assertEqual({len(r) for r in rows}, {width})
+                    if layout == 'freeagent':
+                        self.assertRegex(rows[0][0], r'^\d\d/\d\d/\d{4}$')
+                    else:
+                        self.assertFalse(re.match(r'^\d', rows[0][0]))
+                        self.assertTrue(all(re.match(r'^\d\d/\d\d/\d{4}$', r[0]) for r in rows[1:]))
 
     @unittest.skipIf(openpyxl is None, 'openpyxl is not installed')
     def test_workbook_opens_in_openpyxl(self):
@@ -197,7 +208,10 @@ class FormulaGuardTest(unittest.TestCase):
         self.assertIn("'+X,'-1+1", plain)
         self.assertIn("'=SUM(A1),'@x.pdf", plain)
         self.assertIn(",'=SUM(A1)", to_csv([row], 'signed', bom=False))
-        self.assertTrue(to_csv([row], 'xero', bom=False).rstrip('\r\n').endswith(",'+X"))
+        # an accounts app is not a spreadsheet: the import layouts keep the text as it is
+        row = fake_row(desc='+44 7700 900123', descLines=['+44 7700 900123'], type='-X')
+        self.assertIn(',+44 7700 900123,,-X', to_csv([row], 'xero'))
+        self.assertIn(',+44 7700 900123,', to_csv([row], 'quickbooks'))
 
 
 class LedgerBalanceTest(unittest.TestCase):

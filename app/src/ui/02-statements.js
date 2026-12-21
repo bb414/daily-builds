@@ -10,14 +10,17 @@ function renderAll() {
   S.firstRender = false;
 }
 
-function agreeWords(c) {
+function agreeWords(c, b) {
   if (!c.rows) return 'none of them could be checked';
-  if (c.ok === c.rows) return 'every one agrees with the bank\u2019s own figures';
+  const look = b ? c.statementsToLook || 0 : 0;
+  if (c.ok === c.rows && !look) return 'every one agrees with the bank\u2019s own figures';
+  if (c.ok === c.rows && look) return 'every one agrees with the balance beside it, but ' + (look === 1 ? 'one statement\u2019s totals do' : look + ' statements\u2019 totals do') + ' not: sheet 2 says where';
   const parts = [];
   if (c.ok) parts.push(c.ok + ' agree with the bank\u2019s own figures');
   if (c.fixed) parts.push(c.fixed + (c.fixed === 1 ? ' was' : ' were') + ' read the wrong way round and put right by the balance');
   if (c.bad) parts.push(c.bad + (c.bad === 1 ? ' needs' : ' need') + ' a look');
   if (c.unchecked) parts.push(c.unchecked + (c.unchecked === 1 ? ' has' : ' have') + ' nothing to check against');
+  if (look) parts.push((look === 1 ? 'one statement\u2019s totals do' : look + ' statements\u2019 totals do') + ' not add up');
   return parts.join(', ').replace(/, ([^,]*)$/, ' and $1');
 }
 
@@ -27,9 +30,9 @@ function renderOpening() {
   const c = b.counts;
   const num = function (n) { return h('span.num', String(n)); };
   if (S.sample && b.statements.length) {
-    fact.append('On the ' + fmt.words(b.statements.length) + ' sample statements, ', num(c.rows), ' payments came out, and ', agreeWords(c), '.');
+    fact.append('On the ' + fmt.words(b.statements.length) + ' sample statements, ', num(c.rows), ' payments came out, and ', agreeWords(c, b), '.');
   } else if (b.statements.length) {
-    if (b.statements.length === 1) fact.append('Your statement gave ', num(c.rows), c.rows === 1 ? ' payment' : ' payments', ', and ', agreeWords(c), '.');
+    if (b.statements.length === 1) fact.append('Your statement gave ', num(c.rows), c.rows === 1 ? ' payment' : ' payments', ', and ', agreeWords(c, b), '.');
     else fact.append('Your ', num(b.statements.length), ' statements gave ', num(c.rows), ' payments, and ', agreeWords(c), '.');
     if (b.problems.length) fact.append(' ', b.problems.length === 1 ? 'One file' : b.problems.length + ' files', ' could not be read; sheet 2 says why.');
   } else if (b.problems.length) {
@@ -65,7 +68,7 @@ function verdictLine(st) {
   const words = {
     agrees: st.rows.some(function (r) { return r.balance !== null && r.balance !== undefined; }) ? 'Every balance agrees' : 'Agrees with its own totals',
     fixed: 'Agrees, after turning ' + fmt.plural(st.checks.fixed, 'sign'),
-    mismatch: fmt.plural(st.checks.bad, 'row') + ' to look at',
+    mismatch: st.checks.bad ? fmt.plural(st.checks.bad, 'row') + ' to look at' : 'Its totals disagree',
     incomplete: 'Part missing; the rest agrees',
     unchecked: 'Nothing to check against'
   }[st.verdict] || st.verdict;
@@ -100,9 +103,25 @@ function stmtBlock(st) {
     const calm = st.verdict === 'agrees' && !st.checks.missing;
     block.append(calm ? h('details.stmt-more', h('summary', 'How it was read (' + fmt.plural(notes.length, 'note') + ')'), list) : list);
   }
+  if (st.source && (st.unjoined || (S.edits.joins && S.edits.joins[st.id]))) block.append(joinPicker(st));
   block.append(h('p.stmt-acts', st.source ? null : h('button.linkish', { type: 'button', onclick: function () { showOnMap(st.id, 1); } }, 'Open its page map'), st.source ? null : ' \u00b7 ',
     h('button.linkish', { type: 'button', onclick: function () { removeFile(st.id); } }, 'Take it out')));
   return block;
+}
+
+/* Lets the person say which account a download belongs to. */
+function joinPicker(st) {
+  const others = S.book.accounts.filter(function (a) { return !a.statements.every(function (x) { return x.source; }); });
+  if (!others.length) return null;
+  const id = 'join-' + st.id;
+  const sel = h('select', { id, onchange: function () {
+    S.edits.joins = S.edits.joins || {};
+    if (this.value) S.edits.joins[st.id] = this.value; else delete S.edits.joins[st.id];
+    refresh();
+  } }, h('option', { value: '' }, 'An account of its own'), others.map(function (a) {
+    return h('option', { value: a.key, selected: S.edits.joins && S.edits.joins[st.id] === a.key }, (a.issuer || 'Account') + (a.label ? ' ' + a.label : ''));
+  }));
+  return h('p.join-pick', h('label', { for: id }, 'This download belongs to '), sel);
 }
 
 function linkBlock(l, kind) {
@@ -128,7 +147,7 @@ function renderStatements() {
   $('in-sub').textContent = fmt.plural(b.statements.length + b.problems.length, 'file');
   b.accounts.forEach(function (a, ai) {
     const kind = a.kind === 'card' ? 'credit card' : a.kind === 'savings' ? 'savings' : 'current account';
-    const sec = h('div.acct' + (S.firstRender ? '' : ''), { style: { '--i': ai } },
+    const sec = h('div.acct', { style: { '--i': ai } },
       h('div.acct-head', h('span.who', a.issuer || 'Account'), h('span.what', [kind, a.label, a.start && a.end ? fmt.long(a.start) + ' to ' + fmt.long(a.end) : ''].filter(Boolean).join(' \u00b7 '))));
     a.statements.forEach(function (st, i) {
       if (i > 0) sec.append(linkBlock(a.chain[i - 1], a.kind));
@@ -171,12 +190,14 @@ function renderPanel() {
   const b = S.book;
   const c = b.counts;
   const box = clear($('panel-status'));
-  const bad = c.bad > 0 || b.problems.length > 0 || b.gaps.length > 0;
+  const bad = c.bad > 0 || b.problems.length > 0 || b.gaps.length > 0 || b.breaks.length > 0 || c.statementsToLook > 0;
   box.append(h('span.lamp' + (bad ? '.bad' : ''), { 'aria-hidden': 'true' }));
   const parts = [fmt.plural(b.statements.length, 'statement'), fmt.plural(c.rows, 'row')];
   if (c.bad) parts.push(c.bad + ' to look at');
+  else if (c.statementsToLook) parts.push(fmt.plural(c.statementsToLook, 'statement') + ' to look at');
   else if (c.rows) parts.push(c.ok + c.fixed === c.rows ? 'all agree' : (c.ok + c.fixed) + ' agree');
   if (b.gaps.length) parts.push(fmt.plural(b.gaps.length, 'gap'));
+  if (b.breaks.length) parts.push(fmt.plural(b.breaks.length, 'break'));
   if (b.problems.length) parts.push(b.problems.length + ' unread');
   box.append(parts.join(' \u00b7 '));
 }

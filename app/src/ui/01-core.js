@@ -166,7 +166,7 @@ function feed(items, opts) {
     S.out.accounts = null;
   }
   const progress = $('feed-progress');
-  let done = 0;
+  let done = 0, skipped = 0;
   const total = queue.filter(function (q) { return q.pdf; }).length;
   const started = Date.now();
   S.reading = { stop: false };
@@ -188,7 +188,7 @@ function feed(items, opts) {
       return;
     }
     if (!q) {
-      progress.textContent = total ? 'Read ' + fmt.plural(total, 'file') + ' in ' + ((Date.now() - started) / 1000).toFixed(1) + ' seconds.' : '';
+      progress.textContent = total ? 'Read ' + fmt.plural(total - skipped, 'file') + ' in ' + ((Date.now() - started) / 1000).toFixed(1) + ' seconds' + (skipped ? '; ' + fmt.plural(skipped, 'copy', 'copies') + ' of files already in ' + (skipped === 1 ? 'was' : 'were') + ' skipped.' : '.') : '';
       setTimeout(function () { if (progress.textContent.indexOf('Read ') === 0) progress.textContent = ''; }, 5000);
       refresh();
       if (opts.after) opts.after();
@@ -199,7 +199,7 @@ function feed(items, opts) {
     else {
       const key = CF.fileKey(q.pdf.bytes);
       if (S.files.some(function (f) { return f.key === key && f.bytes; })) {
-        progress.textContent = q.pdf.name + ' is already in, so it was skipped.';
+        skipped++;
       } else {
         done++;
         const n = done;

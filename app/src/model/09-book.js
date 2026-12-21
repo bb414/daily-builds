@@ -105,6 +105,23 @@ CF.makeBook = function (statements, edits) {
       target = keyed.find(function (k) { return k.account.kind === 'card' && k.account.cardEnding === st.account.cardEnding; });
       if (target) why = 'the same card ending, ' + st.account.cardEnding;
     }
+    const chosen = edits && edits.joins ? edits.joins[st.id] : null;
+    if (chosen) {
+      target = keyed.find(function (k) { return k.account.key === chosen; });
+      if (target) why = 'you chose it';
+    }
+    if (!target) {
+      // carrying straight on: it opens at the balance another statement
+      // closed at, within a few days of that statement ending
+      for (const k of keyed) {
+        if (k.closing === null || k.closing === undefined || st.opening === null || st.opening === undefined || !k.period || !st.period) continue;
+        const after = CF.dayNumber(st.period.start) - CF.dayNumber(k.period.end);
+        if (k.closing === st.opening && after >= 0 && after <= 10 && (!target || k.period.end > target.period.end)) {
+          target = k;
+          why = 'it opens at ' + CF.money(Math.abs(st.opening)) + ', the balance ' + k.fileName + ' closed at';
+        }
+      }
+    }
     if (!target) {
       let best = 0;
       for (const k of keyed) {
@@ -122,6 +139,8 @@ CF.makeBook = function (statements, edits) {
     } else if (!st.account.key) {
       st.account.key = 'download ' + st.fileName;
       st.account.issuer = st.account.issuer || 'Bank download';
+      st.unjoined = true;
+      if (keyed.length) st.notes.push('This download names no account and shares no payments or balance with the statements here, so it is kept as an account of its own. If it belongs to one of them, choose that account on sheet 2.');
     }
   }
   const byKey = new Map();
@@ -187,7 +206,9 @@ CF.makeBook = function (statements, edits) {
       dups: rows.filter(function (r) { return r.dup; }).length
     });
   }
-  accounts.sort(function (a, b) { return b.rows.length - a.rows.length; });
+  // accounts stay in the order their statements were fed in
+  const firstSeen = function (a) { return Math.min.apply(null, a.statements.map(function (s) { return good.indexOf(s); })); };
+  accounts.sort(function (a, b) { return firstSeen(a) - firstSeen(b); });
   const counts = { statements: good.length, rows: 0, ok: 0, bad: 0, fixed: 0, unchecked: 0, dups: 0 };
   for (const a of accounts) {
     for (const r of a.rows) {
@@ -199,9 +220,14 @@ CF.makeBook = function (statements, edits) {
       else counts.unchecked++;
     }
   }
-  const gaps = [];
-  for (const a of accounts) for (const l of a.chain) if (l.gap || l.ok === false) gaps.push(Object.assign({ account: a.key }, l));
-  return { accounts, problems, statements: good, counts, gaps };
+  const gaps = [], breaks = [];
+  for (const a of accounts) for (const l of a.chain) {
+    if (l.gap) gaps.push(Object.assign({ account: a.key }, l));
+    if (l.ok === false) breaks.push(Object.assign({ account: a.key }, l));
+  }
+  // statements whose own totals or rows disagree, or that are incomplete
+  counts.statementsToLook = good.filter(function (s) { return s.verdict === 'mismatch' || s.verdict === 'incomplete'; }).length;
+  return { accounts, problems, statements: good, counts, gaps, breaks };
 };
 
 /* The rows to take away, in date order. opts: { accounts: [keys] or null,

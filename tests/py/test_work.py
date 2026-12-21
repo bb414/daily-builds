@@ -137,8 +137,42 @@ class WorkCommandTest(unittest.TestCase):
         r = run_cli('convert', sample('kestrel-vale-2026-09'), '--work', work, '-o', out)
         self.assertEqual(r.code, 0, r.err)
         self.assertIn('Wrote 23 rows', r.out)
+        # the closing words count the statement as well as its rows
+        self.assertIn('1 row disagrees with the bank\u2019s balance; it is marked in the Check column. 1 statement '
+                      'needs a look: rows or totals that disagree, or part of a statement missing. Run check to see '
+                      'why.', r.out)
         with open(out, encoding='utf-8-sig') as fh:
             self.assertNotIn(gone['desc'] + ',48.17', fh.read())
+
+    def test_downloads_saved_in_a_work_file_are_read_as_downloads(self):
+        pdf = file_bytes('kestrel-vale-2026-09')
+        csv = b'Date,Description,Amount,Balance\n01/10/2026,PITCH RENT,-85.00,99.00\n02/10/2026,CASH,1.00,100.00\n'
+        files = [{'name': 'kestrel-vale-2026-09.pdf', 'key': file_key(pdf), 'bytes': pdf},
+                 {'name': 'october.csv', 'key': file_key(csv), 'bytes': csv}]
+        r = run_cli('check', '--work', self.save('work.json', work_file(files)), '--quiet')
+        self.assertNotIn('This is not a PDF', r.out)
+        self.assertIn('october.csv\n  Bank download (current account), 1 Oct 2026 to 2 Oct 2026\n  Every balance agrees '
+                      '(2 rows)', r.out)
+        self.assertIn('choose that account on sheet 2.', r.out)
+        self.assertEqual(r.code, 0, r.out)
+        # joined by hand in the app: it joins the account, and its opening does
+        # not carry on from September's closing, which is a break to look at
+        joins = {'rows': {}, 'added': [], 'joins': {file_key(csv): '09-01-26 31415926'}}
+        work = self.save('joined.json', work_file(files, joins))
+        r = run_cli('check', '--work', work, '--quiet')
+        self.assertEqual(r.code, 1, r.out)
+        self.assertIn('Note: Joined to Kestrel & Vale 09-01-26 \u20265926: you chose it.', r.out)
+        self.assertIn('Does not carry over: Kestrel & Vale 09-01-26 \u20265926: kestrel-vale-2026-09.pdf ends at '
+                      '3,520.64 but october.csv starts at 184.00', r.out)
+        self.assertNotIn('Gap:', r.out)
+        self.assertIn('Not everything agrees: 1 balance did not carry over.', r.out)
+        page = os.path.join(self.tmp, 'report.html')
+        r = run_cli('report', '--work', work, '-o', page, '--quiet')
+        with open(page, encoding='utf-8') as fh:
+            html = fh.read()
+        self.assertIn('1 balance did not carry over between statements', html)
+        self.assertIn('<b class="">0</b>statements to look at', html)
+        self.assertNotIn('Missing months', html)
 
     def test_statements_saved_in_the_work_file(self):
         data = file_bytes('kestrel-vale-2026-10')

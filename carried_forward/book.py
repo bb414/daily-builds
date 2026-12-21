@@ -10,7 +10,7 @@ from functools import cmp_to_key
 
 from .check import nice_date, read_statement, reconcile
 from .jscompat import is_num, jsre, js_str, lower, lt, trim
-from .values import day_number, from_day_number
+from .values import day_number, from_day_number, money
 
 
 def _clone_row(r):
@@ -152,9 +152,11 @@ def _same_payment(c, st, r):
     return b1 is None or b2 is None or b1 == b2
 
 
-def _join_downloads(good):
+def _join_downloads(good, edits=None):
     """Downloads with no account details join the account they belong to: the
-    same card ending, or payments that are also on its statements."""
+    same card ending, the account the person chose (edits['joins']: {statement
+    id: account key}), one they carry straight on from, or one with payments
+    that are also on its statements."""
     keyed = [st for st in good if st['account'].get('key') and not st.get('source')]
     for st in good:
         if not st.get('source'):
@@ -169,6 +171,24 @@ def _join_downloads(good):
                            and k['account'].get('cardEnding') == acc['cardEnding']), None)
             if target is not None:
                 why = 'the same card ending, ' + acc['cardEnding']
+        chosen = ((edits or {}).get('joins') or {}).get(st['id'])
+        if chosen:
+            target = next((k for k in keyed if k['account'].get('key') == chosen), None)
+            if target is not None:
+                why = 'you chose it'
+        if target is None:
+            # carrying straight on: it opens at the balance another statement
+            # closed at, within a few days of that statement ending
+            for k in keyed:
+                if k.get('closing') is None or st.get('opening') is None or not k.get('period') or not st.get('period'):
+                    continue
+                start, end = day_number(st['period'].get('start')), day_number(k['period'].get('end'))
+                if start is None or end is None:
+                    continue
+                if k['closing'] == st['opening'] and 0 <= start - end <= 10 and (
+                        target is None or k['period']['end'] > target['period']['end']):
+                    target = k
+                    why = 'it opens at %s, the balance %s closed at' % (money(abs(st['opening'])), k['fileName'])
         if target is None:
             best = 0
             for k in keyed:
@@ -196,6 +216,11 @@ def _join_downloads(good):
         elif not acc.get('key'):
             acc['key'] = 'download ' + st['fileName']
             acc['issuer'] = acc.get('issuer') or 'Bank download'
+            st['unjoined'] = True
+            if keyed:
+                st['notes'].append('This download names no account and shares no payments or balance with the '
+                                   'statements here, so it is kept as an account of its own. If it belongs to one of '
+                                   'them, choose that account on sheet 2.')
 
 
 def make_book(statements, edits=None):
@@ -208,7 +233,7 @@ def make_book(statements, edits=None):
             problems.append(st0)
             continue
         good.append(apply_edits(st0, edits))
-    _join_downloads(good)
+    _join_downloads(good, edits)
     by_key = {}
     for st in good:
         k = st['account'].get('key') or st['fileName']
@@ -272,7 +297,9 @@ def make_book(statements, edits=None):
             'end': lst[-1]['period']['end'] if lst[-1].get('period') else None,
             'dups': len([r for r in rows if r.get('dup')]),
         })
-    accounts.sort(key=lambda a: -len(a['rows']))
+    # accounts stay in the order their statements were fed in
+    first_seen = {id(st): i for i, st in enumerate(good)}
+    accounts.sort(key=lambda a: min(first_seen[id(s)] for s in a['statements']))
     counts = {'statements': len(good), 'rows': 0, 'ok': 0, 'bad': 0, 'fixed': 0, 'unchecked': 0, 'dups': 0}
     for a in accounts:
         for r in a['rows']:
@@ -290,11 +317,17 @@ def make_book(statements, edits=None):
             else:
                 counts['unchecked'] += 1
     gaps = []
+    breaks = []
     for a in accounts:
         for link in a['chain']:
-            if link.get('gap') or link.get('ok') is False:
+            if link.get('gap'):
                 gaps.append(dict({'account': a['key']}, **link))
-    return {'accounts': accounts, 'problems': problems, 'statements': good, 'counts': counts, 'gaps': gaps}
+            if link.get('ok') is False:
+                breaks.append(dict({'account': a['key']}, **link))
+    # statements whose own totals or rows disagree, or that are incomplete
+    counts['statementsToLook'] = len([s for s in good if s['verdict'] in ('mismatch', 'incomplete')])
+    return {'accounts': accounts, 'problems': problems, 'statements': good, 'counts': counts, 'gaps': gaps,
+            'breaks': breaks}
 
 
 def _export_order(p, q):

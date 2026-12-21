@@ -298,7 +298,7 @@ CF.reconcile = function (st) {
       for (const s of seg) { if (s.check.status !== 'fixed' && !s.flipped) { s.check = { status: 'ok', against: bal }; ok++; } }
     } else {
       for (const s of seg) { s.check = { status: 'mismatch', diff, note: mismatchNote(diff, seg) }; bad++; }
-      mismatches.push({ page: r.page, diff, rows: seg.map(function (s) { return s.id; }), text: mismatchNote(diff, seg) });
+      mismatches.push({ page: r.page, diff, rows: seg.map(function (s) { return s.id; }), text: whereNote(seg, r) + mismatchNote(diff, seg) });
     }
     prev = bal;
     seg = [];
@@ -317,7 +317,7 @@ CF.reconcile = function (st) {
       if (diff === 0) { s.check = { status: 'ok', against: closingPrinted, how: 'closing' }; ok++; }
       else { s.check = { status: 'mismatch', diff, note: mismatchNote(diff, seg) }; bad++; }
     }
-    if (diff !== 0) mismatches.push({ page: seg[0].page, diff, rows: seg.map(function (s) { return s.id; }), text: mismatchNote(diff, seg) });
+    if (diff !== 0) mismatches.push({ page: seg[0].page, diff, rows: seg.map(function (s) { return s.id; }), text: whereNote(seg, seg[seg.length - 1]) + mismatchNote(diff, seg) });
   } else if (seg.length && !checkpoints) {
     for (const s of seg) s.check = { status: 'totals' };
   }
@@ -365,8 +365,17 @@ CF.reconcile = function (st) {
   return st;
 };
 
+/* Where a disagreement is, in words a person can find on the page. */
+function whereNote(seg, at) {
+  const r = seg.length ? seg[seg.length - 1] : at;
+  if (!r) return '';
+  const what = (r.desc || r.text || '').split(' ').slice(0, 4).join(' ');
+  return 'At ' + (r.date ? niceDate(r.date) : 'the line') + (what ? ', ' + what : '') + ': ';
+}
+
 function mismatchNote(diff, seg) {
   const amt = CF.money(Math.abs(diff));
+  if (!seg.length) return 'The balance moves by ' + amt + ' here with no payment printed to explain it.';
   if (seg.length === 1) return 'The balance is ' + amt + (diff > 0 ? ' higher' : ' lower') + ' than this row explains. A row may be missing above it, or the amount misread.';
   return 'The balance is ' + amt + (diff > 0 ? ' higher' : ' lower') + ' than these ' + seg.length + ' rows explain. A payment of ' + amt + ' may be missing or misread here.';
 }

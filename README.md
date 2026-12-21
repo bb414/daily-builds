@@ -23,7 +23,7 @@ Open `app/index.html` (double-click it; it opens in any modern browser and works
   - statements whose headings it does not know: columns are worked out from how the figures line up, and money in and money out are tried both ways round to see which the balances agree with;
   - files locked against changes (they open as normal), files locked with a password (it asks; the AES-256, AES-128 and RC4 kinds are all handled), landscape pages, fonts that do not say which letter each shape is (the letters are read from the font itself), downloads cut short (everything before the break is rescued, and the statement's own totals say how much is missing), damaged files, and scans that a scanning app has given a text layer;
   - a zip of statements, as an online bank's "download all" button gives them.
-- **Bank downloads** for recent months as **CSV** (any column names, commas or semicolons, any common code page, newest first or oldest first), **OFX/QFX** or **QIF**. They are joined on to the PDF statements of the same account (by sort code and account number, card ending, or simply by payments that appear in both), and payments that appear on both are kept once.
+- **Bank downloads** for recent months as **CSV** (any column names, commas or semicolons, any common code page, newest first or oldest first), **OFX/QFX** or **QIF**. They are joined on to the PDF statements of the same account (by sort code and account number, card ending, payments that appear in both, or a balance that carries straight on from the last statement; or you choose the account), and payments that appear on both are kept once.
 - A **work file** you saved here earlier.
 
 It cannot read pictures of words: a scan with no text layer, or a photo of a statement. It says so plainly and suggests downloading the PDF from online banking instead.
@@ -32,8 +32,8 @@ It cannot read pictures of words: a scan with no text layer, or a photo of a sta
 
 - A **spreadsheet CSV** (date, type, details, money out, money in, balance, and which statement and page each row came from), or a single signed amount column if you prefer.
 - An **Excel workbook** with real dates and numbers, a frozen heading row and filters, and a second sheet listing each statement and what was checked.
-- Files ready to import into **Xero**, **QuickBooks Online**, **FreeAgent** and **YNAB**, and **OFX** and **QIF** for money apps (each payment carries a fixed ID, so importing twice does not double it).
-- Any of these for one account or several, for everything or just a UK **tax year**, a calendar year or dates you choose.
+- Files ready to import into **Xero**, **QuickBooks Online**, **FreeAgent** and **YNAB**, and **OFX** and **QIF** for money apps. Each OFX payment carries an ID made from the payment itself, so importing the same statement twice, even a fresh download of it, does not double it.
+- Any of these for one account or several (the accounts-app layouts, OFX and QIF come one file per account, as those apps import one account at a time), for everything or just a UK **tax year**, a calendar year or dates you choose.
 - A printable **check report**, and a **work file** that reopens everything with your corrections.
 
 There is no input template to fill in: the input is whatever your bank gives you.
@@ -41,7 +41,7 @@ There is no input template to fill in: the input is whatever your bank gives you
 **The four sheets after the opening**
 
 1. **What went in**: each statement, the period it covers, its opening and closing balance, and whether its figures add up. Where one statement ends and the next begins, it checks that the balance carried forward is the balance brought forward, and shows any month with no statement as a gap.
-2. **Line by line**: every payment with a tick when the bank's own balance agrees with it. Select a row to change it, leave it out or add one the page lost; every check is run again as you go.
+2. **Line by line**: every payment with a tick when the bank's own balance agrees with it. Select a row to change it or leave it out; under a row whose balance disagrees, add the payment the page lost above it. Every check is run again as you go.
 3. **How the page was read**: the words on each page where the bank printed them, and the columns they were sorted into. Drag a divider or change what a column holds and the statement is read again. The columns you set are remembered for that bank, so next month's statement is read the same way.
 4. **Take it away**: choose the accounts, the dates and the layout, see the first lines of the file, and save it.
 
@@ -61,7 +61,7 @@ Press **Feed them in as well** to add the fifteen awkward files in `samples/awkw
 | `kestrel-vale-2026-06 (scanned picture only).pdf` | a scan with no words | explained, not read |
 | `kestrel-vale-2026-07 (scanned with text layer).pdf` | a scanning app's text layer | read; 30 payments agree |
 | `kestrel-vale-2026-08 (download cut short).pdf` | a download that stopped part way | page 1 rescued (19 payments agree); the statement's totals show 515.72 paid in and 276.60 paid out are missing |
-| `kestrel-vale-2025 (a whole year, 12 pages).pdf` | a year in one file | 332 payments agree; a gap to July 2026 is flagged |
+| `kestrel-vale-2025 (a whole year, 12 pages).pdf` | a year in one file | 332 payments agree; the missing months to July 2026 are flagged as a gap, and the balance that does not carry across them as a break |
 | `kestrel-vale-export-2026-11-16-to-12-18.csv` | the bank's CSV download, newest first | turned round, joined to the account, the 16 payments it shares with the November PDF kept once, and both show 1,311.65 at 30 November |
 | `larkspur-card-recent.ofx` | the card's OFX download | joined by its card ending; its opening, worked back from its closing balance, is the statement's 775.67 owed |
 | `northgate-saver-2026 (password is fudge).pdf` | AES-256 password, landscape page | asks for the password, then 16 payments agree |
@@ -94,6 +94,7 @@ python3 -m carried_forward watch ~/Downloads/statements --into ledger.csv
 python3 -m carried_forward split statements/ --by tax-year -o by-year/
 python3 -m carried_forward report statements/ -o check-report.html
 python3 -m carried_forward layouts my-work.json
+python3 -m carried_forward dump statements/ > what-was-read.json
 ```
 
 `python3 -m carried_forward --help` lists every command and option. What the companion adds to the app:
@@ -101,6 +102,7 @@ python3 -m carried_forward layouts my-work.json
 - **Whole folders at once**, searched all the way down, with zips and bank downloads mixed in, read in parallel with `--jobs`.
 - **A running ledger**: `ledger` appends only the payments not already in a ledger CSV, so you can feed it each month's statement (or a folder that grows) and it never doubles a row; `watch` does that automatically whenever a new statement lands in a folder.
 - **One file per tax year, month or calendar year** with `split`.
+- **Everything it read, as JSON**, with `dump`, for checking or for other tools.
 - **A scriptable check**: `check` exits 0 when every statement agrees and 1 when any disagrees, is incomplete or cannot be read, so it can sit in a script or a scheduled job.
 - **A self-contained HTML check report** of every account, statement, join and row.
 - **The app's work file**: set a bank's columns once on the page map, save your work, then run the companion on that bank's statements every month with `--work my-work.json`; it uses the same columns and your corrections.

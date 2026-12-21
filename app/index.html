@@ -608,14 +608,30 @@ body.is-dragging .dropping { display: grid; }
 .stmt-more summary::before { content: '+'; font-family: var(--mono); width: 16px; display: inline-block; }
 .stmt-more[open] summary::before { content: '\2212'; }
 
+.join-pick { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 15px; }
+.join-pick select { min-height: 44px; border: 2px solid var(--ink); background: var(--paper); padding: 4px 8px; }
+@media (max-width: 760px) {
+  .stmt-acts .linkish { display: inline-flex; align-items: center; min-height: 44px; }
+  .panel-keys a { font-size: 12.5px; white-space: nowrap; }
+  .panel-keys a.key-out { flex: 1.3; }
+}
 
 </style>
 </head>
 <body>
 <a class="skip" href="#sheet-rows">Skip to the rows</a>
+<nav class="panel" id="panel" aria-label="Sheets">
+  <p class="panel-status" id="panel-status" role="status" aria-live="polite"></p>
+  <div class="panel-keys">
+    <a href="#sheet-in" data-key="in">Statements</a>
+    <a href="#sheet-rows" data-key="rows">Rows</a>
+    <a href="#sheet-map" data-key="map">Page map</a>
+    <a href="#sheet-out" data-key="out" class="key-out">Take it away</a>
+  </div>
+</nav>
 <div class="room">
 <main class="paper" id="paper">
-  <div class="tear" aria-hidden="true"><span>&hellip; 0.00 &nbsp; 0.00 &nbsp; TOTAL 0.00 &nbsp;&nbsp; *** END OF JOB 0412 ***</span></div>
+  <div class="tear" aria-hidden="true"><span>&hellip; &nbsp; *** END OF SOMEONE ELSE&rsquo;S JOB *** &nbsp; PLEASE TEAR HERE</span></div>
 
   <section class="sheet sheet-open" id="sheet-open" aria-labelledby="h-open">
     <p class="jobline"><span>CARRIED FORWARD</span><span>statement PDFs in, rows out</span><span>SHEET 1</span></p>
@@ -670,20 +686,11 @@ body.is-dragging .dropping { display: grid; }
 
   <footer class="foot">
     <p>Carried forward reads text PDFs and the text layer of scans; it does not read pictures of words. Every figure it saves comes from the statement itself, and each one is checked against the bank&rsquo;s balance where the statement prints one.</p>
-    <p>Typeset in Chivo and Chivo Mono (SIL Open Font Licence). Nothing on this page talks to the internet.</p>
+    <p>Typeset in Chivo and Chivo Mono (SIL Open Font License). Nothing on this page talks to the internet.</p>
   </footer>
 </main>
 </div>
 
-<nav class="panel" id="panel" aria-label="Sheets">
-  <p class="panel-status" id="panel-status" role="status" aria-live="polite"></p>
-  <div class="panel-keys">
-    <a href="#sheet-in" data-key="in">Statements</a>
-    <a href="#sheet-rows" data-key="rows">Rows</a>
-    <a href="#sheet-map" data-key="map">Page map</a>
-    <a href="#sheet-out" data-key="out" class="key-out">Take it away</a>
-  </div>
-</nav>
 <div class="dropping" id="dropping" aria-hidden="true"><p>Let go to feed them in</p></div>
 
 <noscript><p class="noscript">Carried forward needs JavaScript to read statements. Nothing is sent anywhere when it runs.</p></noscript>
@@ -3712,8 +3719,8 @@ CF.guessColumns = function (lines, style) {
 /* ---- the summary box, the account and who issued it ------------------- */
 
 const SUMMARY_LABELS = [
-  ['opening', /^(opening balance|balance brought forward|previous (statement )?balance|start(ing)? balance|balance at start|balance from (your )?previous statement|last statement balance|balance on \S.*|balance as at \S.*|počáteční zůstatek|počiatočný zostatok|anfangssaldo|alter kontostand)$/],
-  ['closing', /^(closing balance|new balance|end(ing)? balance|balance carried forward|balance at end|statement balance|outstanding balance|current balance|amount (now )?owed|konečný zůstatek|konečný zostatok|endsaldo|neuer kontostand)$/],
+  ['opening', /^(opening balance|previous (statement )?balance|start(ing)? balance|balance at start|balance from (your )?previous statement|last statement balance|balance on \S.*|balance as at \S.*|počáteční zůstatek|počiatočný zostatok|anfangssaldo|alter kontostand)$/],
+  ['closing', /^(closing balance|new balance|end(ing)? balance|balance at end|statement balance|outstanding balance|current balance|amount (now )?owed|konečný zůstatek|konečný zostatok|endsaldo|neuer kontostand)$/],
   ['in', /^(total )?(paid in|money in|credits|deposits|payments in|payments and credits|payments & credits|payments ?\/ ?credits|receipts|total in|total credits|total deposits|in|příjmy|príjmy|kreditní obraty|haben)$/],
   ['out', /^(total )?(paid out|money out|debits|withdrawals|payments out|total out|total debits|total withdrawals|new spending|purchases|spending|new transactions|out|výdaje|výdavky|debetní obraty|soll)$/],
   ['interest', /^(interest( charged| on purchases)?|total interest)$/],
@@ -3730,7 +3737,6 @@ CF.labelPairs = function (line, style) {
   const used = new Set();
   for (const t of toks) for (const w of t.words) used.add(w);
   let label = [];
-  let ti = 0;
   for (const w of line.words) {
     if (used.has(w)) {
       const t = toks.find(function (k) { return k.words.indexOf(w) >= 0; });
@@ -3738,7 +3744,6 @@ CF.labelPairs = function (line, style) {
         pairs.push({ label: label.join(' '), amount: t.amount, x: t.x1 });
         label = [];
       }
-      ti++;
       continue;
     }
     label.push(w.text);
@@ -3752,7 +3757,10 @@ CF.readSummary = function (doc, period, style) {
   for (const p of pages) {
     for (const ln of p.lines) {
       for (const pair of CF.labelPairs(ln, style)) {
-        const label = pair.label.toLowerCase().replace(/[:\u00a3]/g, ' ').replace(/\s+/g, ' ').trim();
+        const full = pair.label.toLowerCase().replace(/[:\u00a3]/g, ' ').replace(/\s+/g, ' ').trim();
+        // "Closing balance on 30 Sept 2026": the date is not part of the label
+        const dated = /^(.*?balance|.*?zůstatek|.*?zostatok|.*?saldo) (on|at|as at|as of|k|ke|zum|am) (\S.*)$/.exec(full);
+        const label = dated && !/^balance$/.test(dated[1]) ? dated[1] : full;
         for (const [key, re] of SUMMARY_LABELS) {
           if (!re.test(label)) continue;
           let k = key;
@@ -4132,7 +4140,7 @@ CF.reconcile = function (st) {
       for (const s of seg) { if (s.check.status !== 'fixed' && !s.flipped) { s.check = { status: 'ok', against: bal }; ok++; } }
     } else {
       for (const s of seg) { s.check = { status: 'mismatch', diff, note: mismatchNote(diff, seg) }; bad++; }
-      mismatches.push({ page: r.page, diff, rows: seg.map(function (s) { return s.id; }), text: mismatchNote(diff, seg) });
+      mismatches.push({ page: r.page, diff, rows: seg.map(function (s) { return s.id; }), text: whereNote(seg, r) + mismatchNote(diff, seg) });
     }
     prev = bal;
     seg = [];
@@ -4151,7 +4159,7 @@ CF.reconcile = function (st) {
       if (diff === 0) { s.check = { status: 'ok', against: closingPrinted, how: 'closing' }; ok++; }
       else { s.check = { status: 'mismatch', diff, note: mismatchNote(diff, seg) }; bad++; }
     }
-    if (diff !== 0) mismatches.push({ page: seg[0].page, diff, rows: seg.map(function (s) { return s.id; }), text: mismatchNote(diff, seg) });
+    if (diff !== 0) mismatches.push({ page: seg[0].page, diff, rows: seg.map(function (s) { return s.id; }), text: whereNote(seg, seg[seg.length - 1]) + mismatchNote(diff, seg) });
   } else if (seg.length && !checkpoints) {
     for (const s of seg) s.check = { status: 'totals' };
   }
@@ -4199,8 +4207,17 @@ CF.reconcile = function (st) {
   return st;
 };
 
+/* Where a disagreement is, in words a person can find on the page. */
+function whereNote(seg, at) {
+  const r = seg.length ? seg[seg.length - 1] : at;
+  if (!r) return '';
+  const what = (r.desc || r.text || '').split(' ').slice(0, 4).join(' ');
+  return 'At ' + (r.date ? niceDate(r.date) : 'the line') + (what ? ', ' + what : '') + ': ';
+}
+
 function mismatchNote(diff, seg) {
   const amt = CF.money(Math.abs(diff));
+  if (!seg.length) return 'The balance moves by ' + amt + ' here with no payment printed to explain it.';
   if (seg.length === 1) return 'The balance is ' + amt + (diff > 0 ? ' higher' : ' lower') + ' than this row explains. A row may be missing above it, or the amount misread.';
   return 'The balance is ' + amt + (diff > 0 ? ' higher' : ' lower') + ' than these ' + seg.length + ' rows explain. A payment of ' + amt + ' may be missing or misread here.';
 }
@@ -4620,6 +4637,23 @@ CF.makeBook = function (statements, edits) {
       target = keyed.find(function (k) { return k.account.kind === 'card' && k.account.cardEnding === st.account.cardEnding; });
       if (target) why = 'the same card ending, ' + st.account.cardEnding;
     }
+    const chosen = edits && edits.joins ? edits.joins[st.id] : null;
+    if (chosen) {
+      target = keyed.find(function (k) { return k.account.key === chosen; });
+      if (target) why = 'you chose it';
+    }
+    if (!target) {
+      // carrying straight on: it opens at the balance another statement
+      // closed at, within a few days of that statement ending
+      for (const k of keyed) {
+        if (k.closing === null || k.closing === undefined || st.opening === null || st.opening === undefined || !k.period || !st.period) continue;
+        const after = CF.dayNumber(st.period.start) - CF.dayNumber(k.period.end);
+        if (k.closing === st.opening && after >= 0 && after <= 10 && (!target || k.period.end > target.period.end)) {
+          target = k;
+          why = 'it opens at ' + CF.money(Math.abs(st.opening)) + ', the balance ' + k.fileName + ' closed at';
+        }
+      }
+    }
     if (!target) {
       let best = 0;
       for (const k of keyed) {
@@ -4637,6 +4671,8 @@ CF.makeBook = function (statements, edits) {
     } else if (!st.account.key) {
       st.account.key = 'download ' + st.fileName;
       st.account.issuer = st.account.issuer || 'Bank download';
+      st.unjoined = true;
+      if (keyed.length) st.notes.push('This download names no account and shares no payments or balance with the statements here, so it is kept as an account of its own. If it belongs to one of them, choose that account on sheet 2.');
     }
   }
   const byKey = new Map();
@@ -4702,7 +4738,9 @@ CF.makeBook = function (statements, edits) {
       dups: rows.filter(function (r) { return r.dup; }).length
     });
   }
-  accounts.sort(function (a, b) { return b.rows.length - a.rows.length; });
+  // accounts stay in the order their statements were fed in
+  const firstSeen = function (a) { return Math.min.apply(null, a.statements.map(function (s) { return good.indexOf(s); })); };
+  accounts.sort(function (a, b) { return firstSeen(a) - firstSeen(b); });
   const counts = { statements: good.length, rows: 0, ok: 0, bad: 0, fixed: 0, unchecked: 0, dups: 0 };
   for (const a of accounts) {
     for (const r of a.rows) {
@@ -4714,9 +4752,14 @@ CF.makeBook = function (statements, edits) {
       else counts.unchecked++;
     }
   }
-  const gaps = [];
-  for (const a of accounts) for (const l of a.chain) if (l.gap || l.ok === false) gaps.push(Object.assign({ account: a.key }, l));
-  return { accounts, problems, statements: good, counts, gaps };
+  const gaps = [], breaks = [];
+  for (const a of accounts) for (const l of a.chain) {
+    if (l.gap) gaps.push(Object.assign({ account: a.key }, l));
+    if (l.ok === false) breaks.push(Object.assign({ account: a.key }, l));
+  }
+  // statements whose own totals or rows disagree, or that are incomplete
+  counts.statementsToLook = good.filter(function (s) { return s.verdict === 'mismatch' || s.verdict === 'incomplete'; }).length;
+  return { accounts, problems, statements: good, counts, gaps, breaks };
 };
 
 /* The rows to take away, in date order. opts: { accounts: [keys] or null,
@@ -4793,44 +4836,45 @@ function plainMoney(p) { return p === null || p === undefined ? '' : CF.money(p,
 
 const PRESETS = {
   plain: {
-    label: 'Spreadsheet (CSV)', ext: 'csv', note: 'Opens in Excel, Numbers, LibreOffice or Google Sheets. Money out and money in in separate columns, with the balance and where each row came from.',
+    label: 'Spreadsheet (CSV)', ext: 'csv', spreadsheet: true, note: 'Opens in Excel, Numbers, LibreOffice or Google Sheets. Money out and money in in separate columns, with the balance and where each row came from.',
     header: ['Date', 'Type', 'Description', 'Money out', 'Money in', 'Balance', 'Account', 'Statement', 'Page', 'Check'],
     row: function (r, o) {
       return [o.date(r.date), safeText(r.type), safeText(r.desc), r.value < 0 ? plainMoney(-r.value) : '', r.value > 0 ? plainMoney(r.value) : '',
-        plainMoney(r.balance), safeText(r.accountLabel), safeText(r.fileName), r.page || '', checkWord(r)];
+        plainMoney(r.balance), safeText(r.accountLabel), safeText(r.fileName), r.added ? '' : r.page || '', checkWord(r)];
     }
   },
   signed: {
-    label: 'One amount column (CSV)', ext: 'csv', note: 'Money out as minus amounts, as most budgeting sheets and apps expect.',
+    label: 'One amount column (CSV)', ext: 'csv', spreadsheet: true, note: 'Money out as minus amounts, as most budgeting sheets and apps expect.',
     header: ['Date', 'Description', 'Amount', 'Balance', 'Account'],
     row: function (r, o) { return [o.date(r.date), safeText(r.desc), plainMoney(r.value), plainMoney(r.balance), safeText(r.accountLabel)]; }
   },
   xero: {
     label: 'Xero bank statement import', ext: 'csv', note: 'Xero\u2019s statement CSV: Date, Amount, Payee, Description, Reference, dates as dd/mm/yyyy. In Xero: Accounting, Bank accounts, Import a statement.',
     header: ['*Date', '*Amount', 'Payee', 'Description', 'Reference'],
-    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), plainMoney(r.value), safeText(p.payee), safeText(p.rest || r.desc), safeText(r.type)]; }
+    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), plainMoney(r.value), p.payee, p.rest, r.type]; }
   },
   quickbooks: {
     label: 'QuickBooks Online (3 columns)', ext: 'csv', note: 'QuickBooks\u2019 three-column bank upload: Date, Description, Amount, dates as dd/mm/yyyy. In QuickBooks: Transactions, Bank transactions, Upload transactions.',
     header: ['Date', 'Description', 'Amount'],
-    row: function (r) { return [CF.ukDate(r.date), safeText(r.desc), plainMoney(r.value)]; }
+    row: function (r) { return [CF.ukDate(r.date), r.desc, plainMoney(r.value)]; }
   },
   freeagent: {
     label: 'FreeAgent bank upload', ext: 'csv', note: 'FreeAgent wants exactly three columns and no heading row: date, amount, description (commas taken out of descriptions, as FreeAgent asks).',
     header: null,
-    row: function (r) { return [CF.ukDate(r.date), plainMoney(r.value), safeText(r.desc.replace(/,/g, ' ').replace(/\s+/g, ' '))]; }
+    row: function (r) { return [CF.ukDate(r.date), plainMoney(r.value), r.desc.replace(/,/g, ' ').replace(/\s+/g, ' ')]; }
   },
   ynab: {
     label: 'YNAB file import', ext: 'csv', note: 'YNAB\u2019s import layout: Date, Payee, Memo, Outflow, Inflow.',
     header: ['Date', 'Payee', 'Memo', 'Outflow', 'Inflow'],
-    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), safeText(p.payee), safeText(p.rest), r.value < 0 ? plainMoney(-r.value) : '', r.value > 0 ? plainMoney(r.value) : '']; }
+    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), p.payee, p.rest, r.value < 0 ? plainMoney(-r.value) : '', r.value > 0 ? plainMoney(r.value) : '']; }
   }
 };
 CF.PRESETS = PRESETS;
 
 function checkWord(r) {
   const s = r.check && r.check.status;
-  return s === 'ok' ? 'agrees with balance' : s === 'fixed' ? 'sign corrected by balance' : s === 'mismatch' ? 'balance differs' : r.added ? 'added by hand' : 'not checked';
+  const how = s === 'ok' ? 'agrees with balance' : s === 'fixed' ? 'sign corrected by balance' : s === 'mismatch' ? 'balance differs' : 'not checked';
+  return r.added ? 'added by hand, ' + how : r.edited ? 'changed by hand, ' + how : how;
 }
 
 /* The payee is the first line of the details; the rest is a reference. */
@@ -4847,7 +4891,8 @@ CF.toCsv = function (rows, preset, opts) {
   if (P.header) lines.push(P.header.map(csvCell).join(','));
   for (const r of rows) lines.push(P.row(r, o).map(csvCell).join(','));
   const body = lines.join('\r\n') + '\r\n';
-  return (opts.bom === false ? '' : '\ufeff') + body;
+  const bom = opts.bom === undefined ? !!P.spreadsheet : opts.bom;
+  return (bom ? '\ufeff' : '') + body;
 };
 
 /* ---- Excel ------------------------------------------------------------- */
@@ -4929,7 +4974,7 @@ CF.verdictWords = function (st) {
   switch (st.verdict) {
     case 'agrees': return (st.rows.some(function (r) { return r.balance !== null && r.balance !== undefined; }) ? 'Every balance agrees' : 'Agrees with its own totals') + ' (' + rows + ')';
     case 'fixed': return 'Agrees after ' + st.checks.fixed + ' sign' + (st.checks.fixed === 1 ? '' : 's') + ' corrected (' + rows + ')';
-    case 'mismatch': return st.checks.bad + (st.checks.bad === 1 ? ' row disagrees' : ' rows disagree') + ' with the balance';
+    case 'mismatch': return st.checks.bad ? st.checks.bad + (st.checks.bad === 1 ? ' row disagrees' : ' rows disagree') + ' with the balance' : 'The rows do not add up to the statement\u2019s own totals';
     case 'incomplete': return 'Part of the statement is missing; what is here agrees';
     case 'unchecked': return 'No balances or totals to check against (' + rows + ')';
     default: return st.verdict;
@@ -4957,10 +5002,13 @@ CF.toOfx = function (rows, account, when, ledger) {
   lines.push(card ? '<CREDITCARDMSGSRSV1><CCSTMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><CCSTMTRS><CURDEF>' + (account.currency || 'GBP') + '<CCACCTFROM><ACCTID>' + acctId + '</CCACCTFROM>'
     : '<BANKMSGSRSV1><STMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><STMTRS><CURDEF>' + (account.currency || 'GBP') + '<BANKACCTFROM><BANKID>' + ofxText((account.sortCode || '000000').replace(/-/g, ''), 9) + '<ACCTID>' + acctId + '<ACCTTYPE>' + (account.kind === 'savings' ? 'SAVINGS' : 'CHECKING') + '</BANKACCTFROM>');
   lines.push('<BANKTRANLIST><DTSTART>' + d(dates[0]) + '<DTEND>' + d(dates[dates.length - 1]));
-  for (const r of rows) {
+  const ids = CF.paymentIds(rows);
+  rows.forEach(function (r, i) {
     const p = payeeOf(r);
-    lines.push('<STMTTRN><TRNTYPE>' + (r.value < 0 ? 'DEBIT' : 'CREDIT') + '<DTPOSTED>' + d(r.date) + '<TRNAMT>' + plainMoney(r.value) + '<FITID>' + ofxText(r.id, 32) + '<NAME>' + ofxText(p.payee, 32) + (p.rest ? '<MEMO>' + ofxText(p.rest, 255) : '') + '</STMTTRN>');
-  }
+    const name = String(p.payee || '').replace(/\s+/g, ' ').trim();
+    const memo = name.length > 32 ? (name + (p.rest ? ' ' + p.rest : '')) : p.rest;
+    lines.push('<STMTTRN><TRNTYPE>' + (r.value < 0 ? 'DEBIT' : 'CREDIT') + '<DTPOSTED>' + d(r.date) + '<TRNAMT>' + plainMoney(r.value) + '<FITID>' + ids[i] + '<NAME>' + ofxText(name, 32) + (memo ? '<MEMO>' + ofxText(memo, 255) : '') + '</STMTTRN>');
+  });
   lines.push('</BANKTRANLIST>');
   const last = rows.slice().reverse().find(function (r) { return r.balance !== null && r.balance !== undefined; });
   if (last) lines.push('<LEDGERBAL><BALAMT>' + plainMoney(last.balance) + '<DTASOF>' + d(last.date) + '</LEDGERBAL>');
@@ -4968,6 +5016,20 @@ CF.toOfx = function (rows, account, when, ledger) {
   lines.push(card ? '</CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1>' : '</STMTRS></STMTTRNRS></BANKMSGSRSV1>');
   lines.push('</OFX>');
   return lines.join('\r\n') + '\r\n';
+};
+
+/* An ID for each payment made from the payment itself (date, amount and
+   details, and which of several identical ones it is), not from the file, so
+   a statement downloaded again gives the same IDs and a money app does not
+   import it twice. */
+CF.paymentIds = function (rows) {
+  const seen = new Map();
+  return rows.map(function (r) {
+    const base = (r.date || '') + '|' + r.value + '|' + String(r.desc || '').toUpperCase().replace(/\s+/g, ' ').trim();
+    const n = (seen.get(base) || 0) + 1;
+    seen.set(base, n);
+    return 'CF' + CF.hex8(CF.crc32(CF.utf8Encode(base + '|' + n))).toUpperCase() + (r.date || '').replace(/-/g, '');
+  });
 };
 
 CF.toQif = function (rows, account) {
@@ -5220,7 +5282,7 @@ function feed(items, opts) {
     S.out.accounts = null;
   }
   const progress = $('feed-progress');
-  let done = 0;
+  let done = 0, skipped = 0;
   const total = queue.filter(function (q) { return q.pdf; }).length;
   const started = Date.now();
   S.reading = { stop: false };
@@ -5242,7 +5304,7 @@ function feed(items, opts) {
       return;
     }
     if (!q) {
-      progress.textContent = total ? 'Read ' + fmt.plural(total, 'file') + ' in ' + ((Date.now() - started) / 1000).toFixed(1) + ' seconds.' : '';
+      progress.textContent = total ? 'Read ' + fmt.plural(total - skipped, 'file') + ' in ' + ((Date.now() - started) / 1000).toFixed(1) + ' seconds' + (skipped ? '; ' + fmt.plural(skipped, 'copy', 'copies') + ' of files already in ' + (skipped === 1 ? 'was' : 'were') + ' skipped.' : '.') : '';
       setTimeout(function () { if (progress.textContent.indexOf('Read ') === 0) progress.textContent = ''; }, 5000);
       refresh();
       if (opts.after) opts.after();
@@ -5253,7 +5315,7 @@ function feed(items, opts) {
     else {
       const key = CF.fileKey(q.pdf.bytes);
       if (S.files.some(function (f) { return f.key === key && f.bytes; })) {
-        progress.textContent = q.pdf.name + ' is already in, so it was skipped.';
+        skipped++;
       } else {
         done++;
         const n = done;
@@ -5427,14 +5489,17 @@ function renderAll() {
   S.firstRender = false;
 }
 
-function agreeWords(c) {
+function agreeWords(c, b) {
   if (!c.rows) return 'none of them could be checked';
-  if (c.ok === c.rows) return 'every one agrees with the bank\u2019s own figures';
+  const look = b ? c.statementsToLook || 0 : 0;
+  if (c.ok === c.rows && !look) return 'every one agrees with the bank\u2019s own figures';
+  if (c.ok === c.rows && look) return 'every one agrees with the balance beside it, but ' + (look === 1 ? 'one statement\u2019s totals do' : look + ' statements\u2019 totals do') + ' not: sheet 2 says where';
   const parts = [];
   if (c.ok) parts.push(c.ok + ' agree with the bank\u2019s own figures');
   if (c.fixed) parts.push(c.fixed + (c.fixed === 1 ? ' was' : ' were') + ' read the wrong way round and put right by the balance');
   if (c.bad) parts.push(c.bad + (c.bad === 1 ? ' needs' : ' need') + ' a look');
   if (c.unchecked) parts.push(c.unchecked + (c.unchecked === 1 ? ' has' : ' have') + ' nothing to check against');
+  if (look) parts.push((look === 1 ? 'one statement\u2019s totals do' : look + ' statements\u2019 totals do') + ' not add up');
   return parts.join(', ').replace(/, ([^,]*)$/, ' and $1');
 }
 
@@ -5444,9 +5509,9 @@ function renderOpening() {
   const c = b.counts;
   const num = function (n) { return h('span.num', String(n)); };
   if (S.sample && b.statements.length) {
-    fact.append('On the ' + fmt.words(b.statements.length) + ' sample statements, ', num(c.rows), ' payments came out, and ', agreeWords(c), '.');
+    fact.append('On the ' + fmt.words(b.statements.length) + ' sample statements, ', num(c.rows), ' payments came out, and ', agreeWords(c, b), '.');
   } else if (b.statements.length) {
-    if (b.statements.length === 1) fact.append('Your statement gave ', num(c.rows), c.rows === 1 ? ' payment' : ' payments', ', and ', agreeWords(c), '.');
+    if (b.statements.length === 1) fact.append('Your statement gave ', num(c.rows), c.rows === 1 ? ' payment' : ' payments', ', and ', agreeWords(c, b), '.');
     else fact.append('Your ', num(b.statements.length), ' statements gave ', num(c.rows), ' payments, and ', agreeWords(c), '.');
     if (b.problems.length) fact.append(' ', b.problems.length === 1 ? 'One file' : b.problems.length + ' files', ' could not be read; sheet 2 says why.');
   } else if (b.problems.length) {
@@ -5482,7 +5547,7 @@ function verdictLine(st) {
   const words = {
     agrees: st.rows.some(function (r) { return r.balance !== null && r.balance !== undefined; }) ? 'Every balance agrees' : 'Agrees with its own totals',
     fixed: 'Agrees, after turning ' + fmt.plural(st.checks.fixed, 'sign'),
-    mismatch: fmt.plural(st.checks.bad, 'row') + ' to look at',
+    mismatch: st.checks.bad ? fmt.plural(st.checks.bad, 'row') + ' to look at' : 'Its totals disagree',
     incomplete: 'Part missing; the rest agrees',
     unchecked: 'Nothing to check against'
   }[st.verdict] || st.verdict;
@@ -5517,9 +5582,25 @@ function stmtBlock(st) {
     const calm = st.verdict === 'agrees' && !st.checks.missing;
     block.append(calm ? h('details.stmt-more', h('summary', 'How it was read (' + fmt.plural(notes.length, 'note') + ')'), list) : list);
   }
+  if (st.source && (st.unjoined || (S.edits.joins && S.edits.joins[st.id]))) block.append(joinPicker(st));
   block.append(h('p.stmt-acts', st.source ? null : h('button.linkish', { type: 'button', onclick: function () { showOnMap(st.id, 1); } }, 'Open its page map'), st.source ? null : ' \u00b7 ',
     h('button.linkish', { type: 'button', onclick: function () { removeFile(st.id); } }, 'Take it out')));
   return block;
+}
+
+/* Lets the person say which account a download belongs to. */
+function joinPicker(st) {
+  const others = S.book.accounts.filter(function (a) { return !a.statements.every(function (x) { return x.source; }); });
+  if (!others.length) return null;
+  const id = 'join-' + st.id;
+  const sel = h('select', { id, onchange: function () {
+    S.edits.joins = S.edits.joins || {};
+    if (this.value) S.edits.joins[st.id] = this.value; else delete S.edits.joins[st.id];
+    refresh();
+  } }, h('option', { value: '' }, 'An account of its own'), others.map(function (a) {
+    return h('option', { value: a.key, selected: S.edits.joins && S.edits.joins[st.id] === a.key }, (a.issuer || 'Account') + (a.label ? ' ' + a.label : ''));
+  }));
+  return h('p.join-pick', h('label', { for: id }, 'This download belongs to '), sel);
 }
 
 function linkBlock(l, kind) {
@@ -5545,7 +5626,7 @@ function renderStatements() {
   $('in-sub').textContent = fmt.plural(b.statements.length + b.problems.length, 'file');
   b.accounts.forEach(function (a, ai) {
     const kind = a.kind === 'card' ? 'credit card' : a.kind === 'savings' ? 'savings' : 'current account';
-    const sec = h('div.acct' + (S.firstRender ? '' : ''), { style: { '--i': ai } },
+    const sec = h('div.acct', { style: { '--i': ai } },
       h('div.acct-head', h('span.who', a.issuer || 'Account'), h('span.what', [kind, a.label, a.start && a.end ? fmt.long(a.start) + ' to ' + fmt.long(a.end) : ''].filter(Boolean).join(' \u00b7 '))));
     a.statements.forEach(function (st, i) {
       if (i > 0) sec.append(linkBlock(a.chain[i - 1], a.kind));
@@ -5588,12 +5669,14 @@ function renderPanel() {
   const b = S.book;
   const c = b.counts;
   const box = clear($('panel-status'));
-  const bad = c.bad > 0 || b.problems.length > 0 || b.gaps.length > 0;
+  const bad = c.bad > 0 || b.problems.length > 0 || b.gaps.length > 0 || b.breaks.length > 0 || c.statementsToLook > 0;
   box.append(h('span.lamp' + (bad ? '.bad' : ''), { 'aria-hidden': 'true' }));
   const parts = [fmt.plural(b.statements.length, 'statement'), fmt.plural(c.rows, 'row')];
   if (c.bad) parts.push(c.bad + ' to look at');
+  else if (c.statementsToLook) parts.push(fmt.plural(c.statementsToLook, 'statement') + ' to look at');
   else if (c.rows) parts.push(c.ok + c.fixed === c.rows ? 'all agree' : (c.ok + c.fixed) + ' agree');
   if (b.gaps.length) parts.push(fmt.plural(b.gaps.length, 'gap'));
+  if (b.breaks.length) parts.push(fmt.plural(b.breaks.length, 'break'));
   if (b.problems.length) parts.push(b.problems.length + ' unread');
   box.append(parts.join(' \u00b7 '));
 }
@@ -5646,7 +5729,7 @@ function renderRows() {
     const desc = h('td.desc', r.desc || '(no details)');
     if (r.deleted) {
       desc.append(h('small', 'Left out by you. ', h('button.linkish', { type: 'button', onclick: function (e) { e.stopPropagation(); delete S.edits.rows[r.id]; refresh(); } }, 'Put it back')));
-      tb.append(h('tr.r-dup', markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), desc, h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.amt', fmt.money(r.value)), h('td.n.bal', fmt.bal(r.balance))));
+      tb.append(h('tr.r-dup', markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), desc, h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.amt', fmt.money(r.value)), h('td.n.bal', fmt.bal(r.balance, acc.kind))));
       return;
     }
     if (r.dup) desc.append(h('small', 'Also on ' + r.dupOf + '; saved once.'));
@@ -5660,9 +5743,12 @@ function renderRows() {
     },
     markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), desc,
     h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''),
-    h('td.n.amt', (r.value > 0 ? '+' : '') + fmt.money(r.value)), h('td.n.bal', fmt.bal(r.balance)));
+    h('td.n.amt', (r.value > 0 ? '+' : '') + fmt.money(r.value)), h('td.n.bal', fmt.bal(r.balance, acc.kind)));
+    const adding = S.view.adding && S.view.adding.near === r.id ? h('tr.r-edit', h('td', { colspan: '8' }, newRowEditor(S.view.adding))) : null;
+    if (adding && S.view.adding.where === 'before') tb.append(adding);
     tb.append(tr);
     if (S.view.sel === r.id) tb.append(h('tr.r-edit', h('td', { colspan: '8' }, editor(r, acc))));
+    if (adding && S.view.adding.where !== 'before') tb.append(adding);
   });
   const table = h('table.listing',
     h('caption.sr', 'Rows for ' + (acc.issuer || 'the account') + '. Select a row to change it.'),
@@ -5676,6 +5762,7 @@ function renderRows() {
 }
 
 function toggleEditor(id) {
+  S.view.adding = null;
   S.view.sel = S.view.sel === id ? null : id;
   renderRows();
   if (S.view.sel) {
@@ -5726,11 +5813,20 @@ function editor(r, acc) {
     S.view.sel = null;
     refresh();
   };
-  const addAfter = function () {
-    const id = 'add-' + Date.now().toString(36);
-    S.edits.added.push({ id, statement: r.statement, after: r.id, date: r.date, desc: '', value: 0 });
-    S.view.sel = id;
-    refresh();
+  // a new row is only kept once it is saved
+  const addNear = function (where) {
+    let after = r.id;
+    if (where === 'before') {
+      const all = st ? st.allRows : [];
+      const k = all.findIndex(function (x) { return x.id === r.id; });
+      after = k > 0 ? all[k - 1].id : null;
+    }
+    S.view.adding = { statement: r.statement, fileName: r.fileName, after, near: r.id, where, date: r.date };
+    S.view.sel = null;
+    S.view.filter = 'all';
+    renderRows();
+    const ed = document.querySelector('.editor');
+    if (ed) { ed.classList.add('opening'); const first = ed.querySelector('input'); if (first) first.focus({ preventScroll: true }); }
   };
   const undo = function () {
     delete S.edits.rows[r.id];
@@ -5748,11 +5844,38 @@ function editor(r, acc) {
     msg,
     h('div.acts',
       h('button.btn.ink', { type: 'button', onclick: save }, 'Save the change'),
-      h('button.btn', { type: 'button', onclick: addAfter }, 'Add a row after this'),
+      r.check.status === 'mismatch' ? h('button.btn', { type: 'button', onclick: function () { addNear('before'); } }, 'Add the missing payment above this') : null,
+      h('button.btn', { type: 'button', onclick: function () { addNear('after'); } }, 'Add a row after this'),
       h('button.btn', { type: 'button', onclick: remove }, r.added ? 'Remove this row' : 'Leave this row out'),
       r.edited && !r.added ? h('button.btn.quiet', { type: 'button', onclick: undo }, 'Put back what was read') : null,
-      h('button.btn.quiet', { type: 'button', onclick: function () { toggleEditor(r.id); } }, 'Cancel')),
-    st && st.locked && st.locked.needed ? null : null);
+      h('button.btn.quiet', { type: 'button', onclick: function () { toggleEditor(r.id); } }, 'Cancel')));
+}
+
+/* The editor for a row the person is adding: nothing is kept until Save. */
+function newRowEditor(a) {
+  const date = h('input', { type: 'date', value: a.date || '', 'aria-label': 'Date' });
+  const desc = h('input', { type: 'text', value: '', 'aria-label': 'Details', placeholder: 'As your banking app shows it' });
+  const dir = h('select', { 'aria-label': 'Money in or out' }, h('option', { value: 'out' }, 'Paid out'), h('option', { value: 'in' }, 'Paid in'));
+  const amount = h('input', { type: 'text', inputmode: 'decimal', value: '', 'aria-label': 'Amount', placeholder: '0.00' });
+  const msg = h('p.hint', { role: 'status' });
+  const cancel = function () { S.view.adding = null; renderRows(); };
+  const save = function () {
+    const p = parseMoneyInput(amount.value);
+    if (p === null || !p) { msg.textContent = 'Give the amount, such as 12.50.'; amount.focus(); return; }
+    if (!date.value) { msg.textContent = 'Give the date.'; date.focus(); return; }
+    const id = 'add-' + Date.now().toString(36);
+    S.edits.added.push({ id, statement: a.statement, after: a.after, date: date.value, desc: desc.value.trim(), value: dir.value === 'out' ? -p : p });
+    S.view.adding = null;
+    refresh();
+  };
+  [date, desc, amount, dir].forEach(function (x) {
+    x.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') cancel(); });
+  });
+  return h('div.editor', { onclick: function (e) { e.stopPropagation(); } },
+    h('p.where', 'A payment the page lost, added ' + (a.where === 'before' ? 'above' : 'below') + ' the row you chose in ' + a.fileName + '. Take the date and amount from your banking app.'),
+    h('div.fields', h('label', 'Date', date), h('label.wide', 'Details', desc), h('label', 'In or out', dir), h('label', 'Amount', amount)),
+    msg,
+    h('div.acts', h('button.btn.ink', { type: 'button', onclick: save }, 'Add this payment'), h('button.btn.quiet', { type: 'button', onclick: cancel }, 'Cancel')));
 }
 
 /* Sheet 4: the page map. Words where the bank printed them, the columns they
@@ -5784,6 +5907,15 @@ function applyColumns(f, cols, remember) {
   const key = f.st && !f.st.problem ? CF.issuerKey(f.st) : (f.st && f.st.account ? CF.issuerKey(f.st) : '');
   if (remember === undefined) remember = rememberChoice();
   if (cols && remember && key) {
+    const trial = CF.readStatement(f.bytes, f.name, { password: f.password || '', columns: { all: cols } });
+    if (trial.verdict !== 'agrees' && trial.verdict !== 'fixed') {
+      S.columns[f.key] = { all: cols };
+      S.view.notRemembered = (f.st.account && f.st.account.issuer) || f.name;
+      readOne(f);
+      refresh();
+      return;
+    }
+    S.view.notRemembered = null;
     const d = new Date();
     S.layouts[key] = { issuer: (f.st.account && f.st.account.issuer) || f.name, columns: cols, saved: CF.iso(d.getFullYear(), d.getMonth() + 1, d.getDate()) };
     store('layouts', S.layouts);
@@ -5835,7 +5967,7 @@ function renderMap() {
   }
   const W = page.width, H = page.height;
   let cols = layout && layout.columns ? layout.columns.map(function (c) { return { role: c.role, x0: c.x0 === null ? -Infinity : c.x0, x1: c.x1 === null ? Infinity : c.x1 }; }) : null;
-  const rowsHere = book ? book.allRows.filter(function (r) { return r.page === pageN; }) : [];
+  const rowsHere = book ? book.allRows.filter(function (r) { return r.page === pageN && !r.added && typeof r.y === 'number'; }) : [];
   const svg = s('svg', { viewBox: '0 0 ' + W.toFixed(1) + ' ' + H.toFixed(1), role: 'img', 'aria-label': 'Page ' + pageN + ' of ' + f.name + ' with the words where the bank printed them' + (cols ? ' and ' + cols.length + ' columns' : '') });
   const top = layout && layout.header ? layout.header.y - 12 : (rowsHere.length ? rowsHere[0].y - 12 : 40);
   const bottom = rowsHere.length ? rowsHere[rowsHere.length - 1].y + 6 : H - 40;
@@ -5849,7 +5981,7 @@ function renderMap() {
   }
   const marks = s('g');
   for (const r of rowsHere) {
-    if (r.special) continue;
+    if (r.special || r.added || typeof r.y !== 'number') continue;
     const bad = r.check && r.check.status === 'mismatch';
     if (bad) marks.appendChild(s('rect', { x: 0, y: r.y - 9, width: W, height: 12, class: 'map-row-bad' }));
     marks.appendChild(s('circle', { cx: 8, cy: r.y - 3, r: 2.6, fill: bad ? '#b0221b' : '#1b1f1c' }));
@@ -5910,6 +6042,7 @@ function renderMap() {
   if (st.layoutFrom && S.layouts[st.layoutFrom]) acts.append(h('button.btn', { type: 'button', onclick: function () { forgetLayout(st.layoutFrom); } }, 'Forget the columns for ' + S.layouts[st.layoutFrom].issuer));
   box.append(acts);
   box.append(h('p.map-note', { style: { fontWeight: 700, color: 'var(--ink)' } }, how || 'No table was found on this page.'));
+  if (S.view.notRemembered && S.columns[f.key]) box.append(h('p.map-note', 'These columns are used for this statement only for now: its balances do not agree with them yet, so they are not kept for every statement from ' + S.view.notRemembered + '.'));
   const kept = Object.keys(S.layouts);
   if (kept.length) {
     box.append(h('div.kept', h('p.map-note', 'Banks whose columns you have set (kept on this device and in your work file):'),
@@ -6032,6 +6165,17 @@ function makeExport() {
     }
     return { rows, files };
   }
+  // an accounts app imports one bank account at a time: one file each
+  if (['xero', 'quickbooks', 'freeagent', 'ynab'].indexOf(fmtId) >= 0) {
+    const files = [];
+    for (const k of sel.keys) {
+      const mine = rows.filter(function (r) { return r.account === k; });
+      if (!mine.length) continue;
+      const text = CF.toCsv(mine, fmtId);
+      files.push({ name: CF.exportName(b, [k], sel.from, sel.to, 'csv').replace(/\.csv$/, '-' + fmtId + '.csv'), data: text, text, type: 'text/csv;charset=utf-8' });
+    }
+    return { rows, files };
+  }
   const text = CF.toCsv(rows, fmtId, { isoDates: S.out.iso });
   return { rows, files: [{ name: CF.exportName(b, sel.keys, sel.from, sel.to, 'csv').replace(/\.csv$/, fmtId === 'plain' ? '.csv' : '-' + fmtId + '.csv'), data: text, text, type: 'text/csv;charset=utf-8' }] };
 }
@@ -6114,7 +6258,7 @@ function renderExport() {
   }
   grid.append(pv);
   const unchecked = made.rows.filter(function (r) { return r.check.status === 'mismatch'; }).length;
-  const name = made.files.length === 1 ? made.files[0].name : made.files.length + ' files in a zip';
+  const name = made.files.length === 1 ? made.files[0].name : made.files.length + ' files in a zip, one for each account, as ' + (S.out.preset === 'ofx' || S.out.preset === 'qif' ? 'money apps' : 'accounts apps') + ' import one account at a time';
   const saveBtn = h('button.btn.ink.save-big', { type: 'button', disabled: !n, onclick: function () { saveExport(made); } }, made.files.length > 1 ? 'Save the ' + made.files.length + ' files' : 'Save ' + (S.out.preset === 'xlsx' ? 'the workbook' : 'the file'));
   grid.append(h('div.save-row', saveBtn, h('span.save-name', name),
     made.files.length === 1 && made.files[0].text ? h('button.btn', { type: 'button', onclick: function () { copyText(made.files[0].text.replace(/^\ufeff/, ''), this); } }, 'Copy it instead') : null));

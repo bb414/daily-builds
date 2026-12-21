@@ -75,5 +75,9 @@ def build():
 
 
 if __name__ == "__main__":
+    import sys
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        print(__doc__.strip())
+        sys.exit(0)
     path, size = build()
     print("wrote", os.path.relpath(path, ROOT), "(%d KB)" % (size // 1024))

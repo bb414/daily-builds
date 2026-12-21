@@ -100,6 +100,18 @@ def _period(p):
     return 'up to ' + _long_date(p.get('end'))
 
 
+def joins_up(st, book):
+    """Whether a download with no running balance of its own joined an account
+    whose statements all join up (each closing balance is the next opening),
+    so it counts as agreeing."""
+    if not st.get('source') or st['verdict'] != 'unchecked':
+        return False
+    acc = next((a for a in book['accounts'] if any(s is st for s in a['statements'])), None)
+    if acc is None or all(s.get('source') for s in acc['statements']):
+        return False
+    return bool(acc['chain']) and all(l.get('ok') is True for l in acc['chain'])
+
+
 def build_report(book, made=None, sources=None):
     """The report as HTML text. made is the date shown (today if not given);
     sources lists the paths that were read."""
@@ -120,15 +132,16 @@ def build_report(book, made=None, sources=None):
         ('rows', str(c['rows']), ''),
         ('agree with the balance', str(c['ok']), 'good'),
         ('signs corrected', str(c['fixed']), 'good' if c['fixed'] else ''),
-        ('disagree', str(c['bad']), 'bad' if c['bad'] else ''),
+        ('rows disagree', str(c['bad']), 'bad' if c['bad'] else ''),
+        ('statements to look at', str(c['statementsToLook']), 'bad' if c['statementsToLook'] else ''),
         ('not checked', str(c['unchecked']), 'warn' if c['unchecked'] else ''),
         ('duplicates left out', str(c['dups']), ''),
     ]:
         out.append('<li><b class="%s">%s</b>%s</li>' % (cls, _e(value), _e(label)))
     out.append('</ul>')
-    worry = [st for st in book['statements'] if st['verdict'] not in ('agrees', 'fixed')]
-    breaks = [link for a in book['accounts'] for link in a['chain'] if link.get('ok') is False]
-    gaps = [link for a in book['accounts'] for link in a['chain'] if link.get('gap')]
+    worry = [st for st in book['statements'] if st['verdict'] not in ('agrees', 'fixed') and not joins_up(st, book)]
+    breaks = book['breaks']
+    gaps = book['gaps']
     if not worry and not problems and not breaks:
         out.append('<p class="box good"><b>Everything agrees.</b> Every statement balances, and each one carries on '
                    'from the one before.</p>')
