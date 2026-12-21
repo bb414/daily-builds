@@ -42,7 +42,10 @@ def load_work(path):
         with open(path, 'rb') as fh:
             data = fh.read()
     except OSError as e:
-        raise WorkError('%s could not be opened: %s.' % (path, e.strerror or 'unknown error'))
+        if os.path.isdir(path):
+            raise WorkError('%s is a folder; give the work file itself (a .json file saved from the app).' % path)
+        words = e.strerror or 'unknown error'
+        raise WorkError('%s could not be opened: %s.' % (path, words[:1].lower() + words[1:]))
     txt = text(utf8_decode(data)).lstrip('\ufeff')
     parsed = read_work_file(txt)
     if parsed is None:

@@ -28,19 +28,19 @@ const PRESETS = {
     label: 'Spreadsheet (CSV)', ext: 'csv', note: 'Opens in Excel, Numbers, LibreOffice or Google Sheets. Money out and money in in separate columns, with the balance and where each row came from.',
     header: ['Date', 'Type', 'Description', 'Money out', 'Money in', 'Balance', 'Account', 'Statement', 'Page', 'Check'],
     row: function (r, o) {
-      return [o.date(r.date), r.type, safeText(r.desc), r.value < 0 ? plainMoney(-r.value) : '', r.value > 0 ? plainMoney(r.value) : '',
-        plainMoney(r.balance), r.accountLabel, r.fileName, r.page || '', checkWord(r)];
+      return [o.date(r.date), safeText(r.type), safeText(r.desc), r.value < 0 ? plainMoney(-r.value) : '', r.value > 0 ? plainMoney(r.value) : '',
+        plainMoney(r.balance), safeText(r.accountLabel), safeText(r.fileName), r.page || '', checkWord(r)];
     }
   },
   signed: {
     label: 'One amount column (CSV)', ext: 'csv', note: 'Money out as minus amounts, as most budgeting sheets and apps expect.',
     header: ['Date', 'Description', 'Amount', 'Balance', 'Account'],
-    row: function (r, o) { return [o.date(r.date), safeText(r.desc), plainMoney(r.value), plainMoney(r.balance), r.accountLabel]; }
+    row: function (r, o) { return [o.date(r.date), safeText(r.desc), plainMoney(r.value), plainMoney(r.balance), safeText(r.accountLabel)]; }
   },
   xero: {
     label: 'Xero bank statement import', ext: 'csv', note: 'Xero\u2019s statement CSV: Date, Amount, Payee, Description, Reference, dates as dd/mm/yyyy. In Xero: Accounting, Bank accounts, Import a statement.',
     header: ['*Date', '*Amount', 'Payee', 'Description', 'Reference'],
-    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), plainMoney(r.value), safeText(p.payee), safeText(p.rest || r.desc), r.type]; }
+    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), plainMoney(r.value), safeText(p.payee), safeText(p.rest || r.desc), safeText(r.type)]; }
   },
   quickbooks: {
     label: 'QuickBooks Online (3 columns)', ext: 'csv', note: 'QuickBooks\u2019 three-column bank upload: Date, Description, Amount, dates as dd/mm/yyyy. In QuickBooks: Transactions, Bank transactions, Upload transactions.',
@@ -86,7 +86,11 @@ CF.toCsv = function (rows, preset, opts) {
 
 function xmlEsc(s) {
   return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; })
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[\ud800-\udfff]/g, function (c, i, s) {
+      const code = c.charCodeAt(0);
+      const pair = code < 0xdc00 ? /[\udc00-\udfff]/.test(s[i + 1] || '') : /[\ud800-\udbff]/.test(s[i - 1] || '');
+      return pair ? c : '\ufffd';
+    });
 }
 
 function colName(i) {
@@ -153,12 +157,13 @@ CF.toXlsx = function (rows, book, when) {
 CF.verdictWords = function (st) {
   if (st.problem) return st.message;
   const n = st.rows.length;
+  const rows = n + (n === 1 ? ' row' : ' rows');
   switch (st.verdict) {
-    case 'agrees': return (st.rows.some(function (r) { return r.balance !== null && r.balance !== undefined; }) ? 'Every balance agrees' : 'Agrees with its own totals') + ' (' + n + ' rows)';
-    case 'fixed': return 'Agrees after ' + st.checks.fixed + ' sign' + (st.checks.fixed === 1 ? '' : 's') + ' corrected (' + n + ' rows)';
+    case 'agrees': return (st.rows.some(function (r) { return r.balance !== null && r.balance !== undefined; }) ? 'Every balance agrees' : 'Agrees with its own totals') + ' (' + rows + ')';
+    case 'fixed': return 'Agrees after ' + st.checks.fixed + ' sign' + (st.checks.fixed === 1 ? '' : 's') + ' corrected (' + rows + ')';
     case 'mismatch': return st.checks.bad + (st.checks.bad === 1 ? ' row disagrees' : ' rows disagree') + ' with the balance';
     case 'incomplete': return 'Part of the statement is missing; what is here agrees';
-    case 'unchecked': return 'No balances or totals to check against (' + n + ' rows)';
+    case 'unchecked': return 'No balances or totals to check against (' + rows + ')';
     default: return st.verdict;
   }
 };
@@ -169,12 +174,16 @@ function ofxText(s, n) {
   return xmlEsc(String(s || '').replace(/\s+/g, ' ').trim().slice(0, n || 255));
 }
 
-CF.toOfx = function (rows, account, when) {
+/* ledger: { balance, date } for the closing balance when no row shows one
+   (card statements), as most importers expect a ledger balance. */
+CF.toOfx = function (rows, account, when, ledger) {
   const card = account.kind === 'card';
   const d = function (iso) { return (iso || '').replace(/-/g, '') + '120000'; };
   const now = (when || '2026-01-01').replace(/-/g, '') + '120000';
   const dates = rows.map(function (r) { return r.date; }).filter(Boolean).sort();
-  const lines = ['OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', 'SECURITY:NONE', 'ENCODING:USASCII', 'CHARSET:1252', 'COMPRESSION:NONE', 'OLDFILEUID:NONE', 'NEWFILEUID:NONE', '',
+  // plain ASCII files say so; anything else is saved as UTF-8 and the header says that
+  const ascii = rows.every(function (r) { return /^[\x20-\x7e]*$/.test((r.desc || '') + (r.descLines || []).join('') + (r.id || '')); });
+  const lines = ['OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', 'SECURITY:NONE', ascii ? 'ENCODING:USASCII' : 'ENCODING:UTF-8', ascii ? 'CHARSET:1252' : 'CHARSET:NONE', 'COMPRESSION:NONE', 'OLDFILEUID:NONE', 'NEWFILEUID:NONE', '',
     '<OFX>', '<SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS><DTSERVER>' + now + '<LANGUAGE>ENG</SONRS></SIGNONMSGSRSV1>'];
   const acctId = ofxText((account.number || account.cardEnding || account.other || account.key || 'ACCOUNT').replace(/\s+/g, ''), 22);
   lines.push(card ? '<CREDITCARDMSGSRSV1><CCSTMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><CCSTMTRS><CURDEF>' + (account.currency || 'GBP') + '<CCACCTFROM><ACCTID>' + acctId + '</CCACCTFROM>'
@@ -187,6 +196,7 @@ CF.toOfx = function (rows, account, when) {
   lines.push('</BANKTRANLIST>');
   const last = rows.slice().reverse().find(function (r) { return r.balance !== null && r.balance !== undefined; });
   if (last) lines.push('<LEDGERBAL><BALAMT>' + plainMoney(last.balance) + '<DTASOF>' + d(last.date) + '</LEDGERBAL>');
+  else if (ledger && typeof ledger.balance === 'number') lines.push('<LEDGERBAL><BALAMT>' + plainMoney(ledger.balance) + '<DTASOF>' + d(ledger.date || dates[dates.length - 1]) + '</LEDGERBAL>');
   lines.push(card ? '</CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1>' : '</STMTRS></STMTTRNRS></BANKMSGSRSV1>');
   lines.push('</OFX>');
   return lines.join('\r\n') + '\r\n';

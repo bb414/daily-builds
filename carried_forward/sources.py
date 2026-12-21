@@ -28,6 +28,8 @@ NOT_PDF = {
              'statements.',
     'document': 'This is a document, not a PDF statement. If it holds a statement, save or print it as a PDF first.',
     'other': 'This is not a PDF, so it cannot be read as a statement.',
+    'zip': 'This zip is inside three other zips, which is as deep as they are opened here. Unzip it on your '
+           'computer and give the files inside instead.',
 }
 EMPTY = 'The file is empty (0 bytes), so there is nothing to read. Download it again.'
 
@@ -113,17 +115,20 @@ def find_files(paths):
     return files, missing
 
 
-def workbooks_in(paths):
-    """The spreadsheet workbooks (.xlsx, .xls, .ods, .numbers) in the folders
-    given, which a folder search passes over; for saying why nothing was found."""
-    out = []
+def passed_over(paths):
+    """The files in the folders given that a folder search passes over, for
+    saying why nothing was found: (spreadsheet workbooks, everything else)."""
+    sheets = []
+    others = []
     for p in paths:
         if os.path.isdir(p):
             for root, dirs, names in os.walk(p):
                 dirs.sort()
-                out += [n for n in sorted(names) if re.search(r'\.(xlsx|xls|ods|numbers)$', n.lower())
-                        and not n.startswith('.')]
-    return out
+                for n in sorted(names):
+                    if n.startswith('.') or _wanted(n):
+                        continue
+                    (sheets if re.search(r'\.(xlsx|xls|ods|numbers)$', n.lower()) else others).append(n)
+    return sheets, others
 
 
 def gather(paths, raw=False, leave_out=(), found=False):
@@ -214,8 +219,9 @@ def _add(g, name, where, data, depth, raw, top, from_folder=False):
     g.sources.append(Source(name, where, data=data, top=top, kind='data' if kind == 'data' else 'pdf'))
 
 
-_OUR_OFX = re.compile(r'OFXHEADER:100\r\nDATA:OFXSGML\r\nVERSION:102\r\nSECURITY:NONE\r\nENCODING:USASCII\r\n'
-                      r'CHARSET:1252\r\nCOMPRESSION:NONE\r\nOLDFILEUID:NONE\r\nNEWFILEUID:NONE\r\n\r\n<OFX>\r\n'
+_OUR_OFX = re.compile(r'OFXHEADER:100\r\nDATA:OFXSGML\r\nVERSION:102\r\nSECURITY:NONE\r\n'
+                      r'ENCODING:(?:USASCII\r\nCHARSET:1252|UTF-8\r\nCHARSET:NONE)\r\nCOMPRESSION:NONE\r\n'
+                      r'OLDFILEUID:NONE\r\nNEWFILEUID:NONE\r\n\r\n<OFX>\r\n'
                       r'<SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS><DTSERVER>\d{8}120000'
                       r'<LANGUAGE>ENG</SONRS></SIGNONMSGSRSV1>\r\n')
 _FITID = re.compile(r'<FITID>([^<\r\n]*)')

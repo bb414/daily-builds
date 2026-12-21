@@ -33,6 +33,9 @@ function roleOf(text) {
 }
 CF.roleOf = roleOf;
 
+const MONEY_ROLES = ['out', 'in', 'amount', 'balance'];
+const EXACT_OPEN = /^(balance brought forward|brought forward|balance b\/?f|opening balance|previous (statement )?balance|start(ing)? balance|balance from previous statement)$/i;
+const EXACT_CLOSE = /^(balance carried forward|carried forward|balance c\/?f|closing balance|end(ing)? balance)$/i;
 const OPEN_RE = /^(balance brought forward|brought forward|balance b\/?f|opening balance|previous balance|balance from previous( statement| page)?|start(ing)? balance|balance at start( of period)?|bal(ance)? b\/fwd|b\/f)\b/i;
 const CLOSE_RE = /^(balance carried forward|carried forward|balance c\/?f|closing balance|balance at end( of period)?|end(ing)? balance|bal(ance)? c\/fwd|c\/f)\b|^(totals?|total for (this )?(page|period)|sub ?totals?)$/i;
 
@@ -260,7 +263,13 @@ CF.readTable = function (doc, opts) {
       const cells = CF.cellsByColumn(line, cols, style);
       const get = function (role) {
         const parts = [];
-        cols.forEach(function (c, i) { if (c.role === role) for (const w of cells[i].words) parts.push(w.text); });
+        cols.forEach(function (c, i) {
+          if (c.role === role) for (const w of cells[i].words) parts.push(w.text);
+          // the end of a long description that runs on into a money column
+          else if (role === 'desc' && MONEY_ROLES.indexOf(c.role) >= 0) {
+            for (const w of cells[i].words) if (!SUFFIX_RE.test(w.text) && !/^[\u00a3$\u20ac]$/.test(w.text) && cells[i].money.every(function (t) { return w.x1 < t.x0; })) parts.push(w.text);
+          }
+        });
         return parts.join(' ');
       };
       const moneyOf = function (role) {
@@ -275,8 +284,12 @@ CF.readTable = function (doc, opts) {
       const typeText = get('type');
       const out = moneyOf('out'), inn = moneyOf('in'), amt = moneyOf('amount'), bal = moneyOf('balance');
       const fullText = line.text;
-      const special = OPEN_RE.test(descText.trim()) || OPEN_RE.test(fullText.replace(/^\S+\s+/, '')) && !out && !inn && !amt ? 'open'
-        : CLOSE_RE.test(descText.trim()) ? 'close' : null;
+      // a balance line, not a payment: either its words are exactly a
+      // balance phrase, or they start with one and nothing moved
+      const still = !out && !inn && !amt;
+      const dt0 = descText.trim();
+      const special = (EXACT_OPEN.test(dt0) || (still && (OPEN_RE.test(dt0) || OPEN_RE.test(fullText.replace(/^\S+\s+/, ''))))) ? 'open'
+        : (EXACT_CLOSE.test(dt0) || (still && CLOSE_RE.test(dt0))) ? 'close' : null;
       const hasMove = !!(out || inn || amt);
       const gap = lastRowY === null ? 0 : line.y - lastRowY;
       if (!lineGap && lastRowY !== null && gap > 0) lineGap = gap;

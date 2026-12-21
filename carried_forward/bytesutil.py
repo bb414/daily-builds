@@ -10,7 +10,7 @@ so the part kept from a damaged stream is the same in both.
 import struct
 import zlib
 
-from .jscompat import from_code_point, text
+from .jscompat import clean_text, from_code_point, units
 
 EMPTY = b''
 
@@ -28,14 +28,19 @@ def from_latin1(s):
 
 
 def utf8_encode(s):
-    """UTF-8 for a string of UTF-16 code units (a lone surrogate takes three
-    bytes, as in the browser app)."""
-    return text(s).encode('utf-8', 'surrogatepass')
+    """UTF-8 for a string of UTF-16 code units; a lone surrogate (one not part
+    of a pair) is written as U+FFFD, as in the browser app."""
+    return clean_text(s).encode('utf-8')
 
 
 def utf8_decode(b):
     """A forgiving UTF-8 decoder that answers exactly as the browser app's:
     bad bytes become U+FFFD and the result is UTF-16 code units."""
+    try:
+        # well-formed UTF-8 reads the same either way, and far faster like this
+        return units(bytes(b).decode('utf-8'))
+    except UnicodeDecodeError:
+        pass
     out = []
     i = 0
     n_b = len(b)
@@ -77,12 +82,8 @@ def utf8_decode(b):
 
 def utf16be_decode(b, start=0):
     """Big-endian UTF-16 bytes to code units (a final odd byte is dropped)."""
-    out = []
-    i = start
-    while i + 1 < len(b):
-        out.append(chr((b[i] << 8) | b[i + 1]))
-        i += 2
-    return ''.join(out)
+    end = start + max(0, len(b) - start) // 2 * 2
+    return units(bytes(b[start:end]).decode('utf-16-be', 'surrogatepass'))
 
 
 def concat(parts):

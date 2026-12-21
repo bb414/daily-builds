@@ -53,6 +53,12 @@ def role_of(t):
     return None
 
 
+# a line whose details are exactly one of these is a balance line, whatever
+# column its figure sits in; one that only starts with a balance phrase is a
+# balance line only when no money moved on it
+EXACT_OPEN = jsre('^(balance brought forward|brought forward|balance b\\/?f|opening balance|previous (statement )?balance|'
+                  'start(ing)? balance|balance from previous statement)$', 'i')
+EXACT_CLOSE = jsre('^(balance carried forward|carried forward|balance c\\/?f|closing balance|end(ing)? balance)$', 'i')
 OPEN_RE = jsre('^(balance brought forward|brought forward|balance b\\/?f|opening balance|previous balance|'
                'balance from previous( statement| page)?|start(ing)? balance|balance at start( of period)?|'
                'bal(ance)? b\\/fwd|b\\/f)\\b', 'i')
@@ -291,6 +297,7 @@ def cells_by_column(line, cols, style):
 TYPE_CODES = jsre('^(DD|SO|BGC|BP|FPI|FPO|FP|DEB|DPC|CHQ|ATM|CPT|CR|DR|TFR|CHG|INT|VIS|POS|BAC|BACS|FT|IBP|OBP|PAY|'
                   'SAL|COM|MPI|MPO|\\)\\)\\))$')
 _FIRST_WORD = jsre('^\\S+\\s+')
+_LONE_CURRENCY = jsre('^[\u00a3$\u20ac]$')
 
 
 def _num_or_none(v):
@@ -364,6 +371,11 @@ def read_table(doc, columns=None, keep_guess=False):
                 for i, c in enumerate(cols):
                     if c['role'] == role:
                         parts.extend(w.text for w in cells[i]['words'])
+                    elif role == 'desc' and c['role'] in MONEY_ROLES:
+                        # the end of a long description that runs on into a money column
+                        parts.extend(w.text for w in cells[i]['words']
+                                     if not test(SUFFIX_RE, w.text) and not test(_LONE_CURRENCY, w.text)
+                                     and all(w.x1 < t['x0'] for t in cells[i]['money']))
                 return ' '.join(parts)
 
             def money_of(role):
@@ -383,10 +395,14 @@ def read_table(doc, columns=None, keep_guess=False):
             amt = money_of('amount')
             bal = money_of('balance')
             full_text = line.text
-            if test(OPEN_RE, trim(desc_text)) or (test(OPEN_RE, _FIRST_WORD.sub('', full_text, count=1))
-                                                  and not out and not inn and not amt):
+            # a balance line, not a payment: either its words are exactly a
+            # balance phrase, or they start with one and nothing moved
+            still = not out and not inn and not amt
+            dt0 = trim(desc_text)
+            if test(EXACT_OPEN, dt0) or (still and (test(OPEN_RE, dt0)
+                                                    or test(OPEN_RE, _FIRST_WORD.sub('', full_text, count=1)))):
                 special = 'open'
-            elif test(CLOSE_RE, trim(desc_text)):
+            elif test(EXACT_CLOSE, dt0) or (still and test(CLOSE_RE, dt0)):
                 special = 'close'
             else:
                 special = None

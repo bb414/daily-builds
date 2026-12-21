@@ -1,7 +1,8 @@
 """Reading the small things on a statement: amounts (with their CR, DR, D and
-OD marks, brackets, trailing minus signs, pound signs and either 1,234.56 or
-1.234,56), dates in all the ways banks print them, and the period a
-statement covers. Money is kept in whole pence throughout so nothing drifts.
+OD marks, brackets, trailing minus signs, pound signs, and thousands grouped
+as in 1,234.56, 1.234,56 or 1 234,56), dates in all the ways banks print
+them, and the period a statement covers. Money is kept in whole pence
+throughout so nothing drifts.
 """
 
 from .jscompat import js_round, jsre, lower, squash, test, trim, upper

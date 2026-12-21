@@ -398,3 +398,75 @@ test('awkward CSV downloads: semicolons, quotes, code pages, signs and stray lin
   const none = CF.readData(CF.utf8Encode('name,email\nA,b@c\n'), 'people.csv');
   assert.equal(none.problem, 'no-table');
 });
+
+// A page built by hand: each line is [y, [x0, text], [x0, text], ...]; words
+// are 5 points a letter wide at size 9.
+function page(lines) {
+  return {
+    pages: [{
+      n: 1, width: 595, height: 842, kind: 'text', complete: true,
+      lines: lines.map(([y, ...ws]) => {
+        const words = ws.map(([x0, text, right]) => {
+          const w = text.length * 5;
+          return right ? { text, x0: x0 - w, x1: x0, y, size: 9 } : { text, x0, x1: x0 + w, y, size: 9 };
+        });
+        return { y, size: 9, words, text: words.map((w) => w.text).join(' ') };
+      })
+    }]
+  };
+}
+
+test('a payment whose details begin like a balance line is still a payment', () => {
+  const doc = page([
+    [100, [40, 'Date'], [100, 'Details'], [400, 'Paid', true], [404, 'out'], [480, 'Paid', true], [484, 'in'], [560, 'Balance', true]],
+    [115, [40, '01'], [52, 'Sep'], [100, 'Balance'], [140, 'brought'], [180, 'forward'], [560, '100.00', true]],
+    [130, [40, '02'], [52, 'Sep'], [100, 'BROUGHT'], [140, 'FORWARD'], [185, 'FROM'], [210, 'SAVINGS'], [500, '50.00', true], [560, '150.00', true]],
+    [145, [40, '03'], [52, 'Sep'], [100, 'COUNCIL'], [140, 'TAX'], [160, 'WEXCOMBE'], [205, 'DISTRICT'], [250, 'REFERENCE'], [300, 'ONE'], [320, 'TWO'], [340, 'THREE'], [365, 'FOUR'], [440, '20.00', true], [560, '130.00', true]]
+  ]);
+  const t = CF.readTable(doc, {});
+  const rows = t.rows.filter((r) => !r.special);
+  assert.equal(t.rows[0].special, 'open');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].desc.join(' '), 'BROUGHT FORWARD FROM SAVINGS');
+  assert.equal(rows[0].in.pence, 5000);
+  // the long details run past the start of the Paid out heading but keep every word
+  assert.equal(rows[1].desc.join(' '), 'COUNCIL TAX WEXCOMBE DISTRICT REFERENCE ONE TWO THREE FOUR');
+  assert.equal(rows[1].out.pence, 2000);
+});
+
+test('a card statement that prints its previous balance in the amount column', () => {
+  const doc = page([
+    [100, [40, 'Date'], [100, 'Description'], [560, 'Amount', true]],
+    [115, [40, '18/10/26'], [100, 'PREVIOUS'], [150, 'BALANCE'], [560, '412.60', true]],
+    [130, [40, '20/10/26'], [100, 'BAKERS'], [560, '85.73', true]]
+  ]);
+  const t = CF.readTable(doc, {});
+  assert.equal(t.rows[0].special, 'open');
+  assert.equal(t.rows.filter((r) => !r.special).length, 1);
+});
+
+test('every text field that could start a formula is written as text', () => {
+  const row = { date: '2026-09-01', type: '+X', desc: '-1+1', value: -100, balance: 5, accountLabel: '=SUM(A1)', fileName: '@x.pdf', page: 1, check: { status: 'ok' } };
+  const csv = CF.toCsv([row], 'plain', { bom: false });
+  assert.ok(csv.includes("'+X,'-1+1"));
+  assert.ok(csv.includes("'=SUM(A1),'@x.pdf"));
+});
+
+test('a large download stays quick', () => {
+  const lines = ['Date,Description,Amount,Balance'];
+  let bal = 0;
+  for (let i = 0; i < 5000; i++) {
+    const v = (i % 7 === 0 ? 25000 : -((i * 37) % 4000) - 1);
+    bal += v;
+    const d = new Date(Date.UTC(2024, 0, 1) + Math.floor(i / 7) * 86400000);
+    lines.push(`${d.toISOString().slice(0, 10)},PAYMENT ${i},${(v / 100).toFixed(2)},${(bal / 100).toFixed(2)}`);
+  }
+  const t0 = Date.now();
+  const st = CF.readData(CF.utf8Encode(lines.join('\n')), 'big.csv');
+  const book = CF.makeBook([st], { rows: {}, added: [] });
+  const csv = CF.toCsv(CF.exportRows(book, {}), 'plain');
+  assert.equal(st.verdict, 'agrees');
+  assert.equal(st.rows.length, 5000);
+  assert.ok(csv.length > 100000);
+  assert.ok(Date.now() - t0 < 3000, 'read, checked and written in under three seconds');
+});

@@ -22,9 +22,11 @@ processor), with the same output as one. Progress (the file being read when
 there are more than three, the page when a file has more than ten, and how
 long reading took) goes to standard error only; --quiet turns it off.
 
-Exit codes: 0 when all went well, 1 when a statement disagrees, is incomplete
-or could not be read (or nothing could be written), 2 when the command itself
-was wrong.
+Exit codes: 0 when all went well; 1 when check finds a statement that
+disagrees, is incomplete or could not be read, when ledger or watch meets a
+file that could not be read, or when there was nothing to write or it could
+not be written (convert, split and report still write what they can, and list
+the files they could not read); 2 when the command itself was wrong.
 """
 
 import argparse
@@ -34,15 +36,15 @@ import re
 import sys
 
 from . import __version__
-from .book import export_rows, make_book
+from .book import export_rows, ledger_for, make_book
 from .check import nice_date
 from .dump import dump
 from .export import export_name, safe_name, to_csv, to_ofx, to_qif, to_xlsx, verdict_words
 from .jscompat import clean_text
-from .ledger import LedgerError, Watcher, add_to_ledger
+from .ledger import LedgerError, Watcher, add_to_ledger, folder_not_ledger
 from .progress import Progress
 from .report import build_report
-from .sources import Gathered, gather, read_sources, workbooks_in
+from .sources import Gathered, gather, passed_over, read_sources
 from .values import money, valid_date
 from .work import WorkError, describe_layouts, find_layout, forget_layout, load_work, work_sources
 
@@ -58,6 +60,36 @@ PASSWORD_HELP = ('password for locked statements (used for every file). As a con
 
 class UsageError(Exception):
     """The command was given something it cannot use."""
+
+
+class WriteError(Exception):
+    """A file or folder could not be written; says why in plain words."""
+
+    def __init__(self, path, err):
+        super().__init__('Could not write %s: %s.' % (path, why_not_written(path, err)))
+
+
+def why_not_written(path, err):
+    """Why writing path failed, in plain words: a file in the way of a folder,
+    no permission, or what the system said."""
+    p = path
+    while True:
+        parent = os.path.dirname(p)
+        if not parent or parent == p:
+            break
+        p = parent
+        if os.path.exists(p):
+            if not os.path.isdir(p):
+                return '%s is a file, not a folder' % p
+            break
+    if os.path.isdir(path):
+        return 'it is a folder'
+    if isinstance(err, FileExistsError):
+        return 'it is a file, not a folder'
+    if isinstance(err, PermissionError):
+        return 'permission was refused'
+    words = err.strerror or str(err)
+    return words[:1].lower() + words[1:]
 
 
 def say(s=''):
@@ -101,16 +133,23 @@ def load(paths, password, raw=False, work=None, leave_out=(), args=None):
         if g.missing:
             raise UsageError('No such file or folder: ' + ', '.join(g.missing))
         if not g.sources:
-            sheets = workbooks_in(paths)
+            sheets, others = passed_over(paths)
             raise UsageError('No statements (PDFs or bank downloads) or zips were found in ' + ', '.join(paths) + '.'
-                             + (' Spreadsheet workbooks are not read (%s): save them as CSV first.'
-                                % ', '.join(sheets[:3] + (['and %d more' % (len(sheets) - 3)] if len(sheets) > 3
-                                                          else [])) if sheets else ''))
+                             + (' Spreadsheet workbooks are not read (%s): save them as CSV first.' % _some(sheets)
+                                if sheets else '')
+                             + (' Other files there were passed over (%s).' % _some(others) if others else '')
+                             + (' Left out: %s.' % _some(['%s (%s)' % (os.path.basename(w), why)
+                                                          for w, why in g.skipped]) if g.skipped else ''))
     columns = work.columns if work is not None else None
     layouts = work.layouts if work is not None else None
     jobs = getattr(args, 'jobs', 1)
     progress = progress_for(args) if args is not None else None
     return g, read_sources(g.sources, password, columns, layouts, jobs, progress)
+
+
+def _some(names):
+    """Up to three names, and how many more."""
+    return ', '.join(names[:3] + (['and %d more' % (len(names) - 3)] if len(names) > 3 else []))
 
 
 def edits_of(work):
@@ -139,11 +178,20 @@ def describe_period(p):
     return 'up to ' + nice_date(p.get('end'))
 
 
+def problem_words(st):
+    """Why a statement was not read, with a pointer to the browser app where
+    the remedy (setting columns by hand) can only be done there."""
+    words = st['message']
+    if st['problem'] == 'no-table' and words.endswith('page map.'):
+        words += ' Do that in the browser app, save your work there, and give the work file here with --work.'
+    return words
+
+
 def summary_line(st):
     """One line for a statement: what it is and whether it agrees."""
     name = st['fileName']
     if st['problem']:
-        return '%s: not read. %s' % (name, st['message'])
+        return '%s: not read. %s' % (name, problem_words(st))
     return '%s: %s, %s. %s.' % (name, describe_account(st), describe_period(st['period']), verdict_words(st))
 
 
@@ -176,11 +224,20 @@ def format_for(args, out):
     return {'.xlsx': 'xlsx', '.ofx': 'ofx', '.qif': 'qif'}.get(ext, 'plain')
 
 
+def make_folder(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError as e:
+        raise WriteError(path, e)
+
+
 def write_bytes(path, data):
-    folder = os.path.dirname(os.path.abspath(path))
-    os.makedirs(folder, exist_ok=True)
-    with open(path, 'wb') as fh:
-        fh.write(data)
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, 'wb') as fh:
+            fh.write(data)
+    except OSError as e:
+        raise WriteError(path, e)
 
 
 def encode_text(s):
@@ -206,7 +263,10 @@ def make_files(book, rows, fmt, keys, date_from, date_to, iso_dates, name_for=No
             if not mine:
                 continue
             acct = a['statements'][0]['account']
-            txt = to_ofx(mine, acct, datetime.date.today().isoformat()) if fmt == 'ofx' else to_qif(mine, acct)
+            if fmt == 'ofx':
+                txt = to_ofx(mine, acct, datetime.date.today().isoformat(), ledger_for(a, date_to))
+            else:
+                txt = to_qif(mine, acct)
             files.append((name(fmt, [a['key']]), encode_text(txt), len(mine)))
         return files
     base = name('csv', keys)
@@ -236,7 +296,7 @@ def cmd_convert(args):
     if len(files) > 1 or os.path.isdir(out):
         if os.path.exists(out) and not os.path.isdir(out):
             raise UsageError('%s is a file, but these %d files need a folder: give a folder with -o.' % (out, len(files)))
-        os.makedirs(out, exist_ok=True)
+        make_folder(out)
         for name, data, n in files:
             path = os.path.join(out, clean_text(name))
             write_bytes(path, data)
@@ -358,7 +418,7 @@ def cmd_check(args):
         for st in sts:
             say(st['fileName'])
             if st['problem']:
-                say('  Not read: ' + st['message'])
+                say('  Not read: ' + problem_words(st))
             else:
                 say('  %s, %s' % (describe_account(st), describe_period(st['period'])))
                 say('  ' + verdict_words(st))
@@ -378,11 +438,12 @@ def cmd_check(args):
     breaks = [line for kind, line in links if kind == 'break']
     if not args.json:
         if not worry and not breaks:
-            say('All %d statement%s agree%s.' % (
-                len(sts), '' if len(sts) == 1 else 's', (' (%d download%s no running balance of %s own, but join%s up '
-                                                         'with the statements around %s)' % (
-                    len(carried), ' has' if len(carried) == 1 else 's have', 'its' if len(carried) == 1 else 'their',
-                    's' if len(carried) == 1 else '', 'it' if len(carried) == 1 else 'them')) if carried else ''))
+            carried_words = (' (%d download%s no running balance of %s own, but join%s up with the statements '
+                             'around %s)' % (len(carried), ' has' if len(carried) == 1 else 's have',
+                                             'its' if len(carried) == 1 else 'their', 's' if len(carried) == 1 else '',
+                                             'it' if len(carried) == 1 else 'them')) if carried else ''
+            say(('The statement agrees' if len(sts) == 1 else 'All %d statements agree' % len(sts))
+                + carried_words + '.')
         else:
             bits = []
             if worry:
@@ -395,6 +456,8 @@ def cmd_check(args):
 
 
 def cmd_ledger(args):
+    if os.path.isdir(args.into):
+        raise UsageError(folder_not_ledger(args.into))
     work = open_work(args)
     g, sts = load(args.paths, args.password, work=work, leave_out=[args.into], args=args)
     report_skipped(g)
@@ -404,6 +467,8 @@ def cmd_ledger(args):
         res = add_to_ledger(sts, args.into, args.iso_dates, edits_of(work))
     except LedgerError as e:
         raise UsageError(str(e))
+    except OSError as e:
+        raise WriteError(args.into, e)
     skipped = res.already + res.overlap
     why = []
     if res.already:
@@ -421,6 +486,8 @@ def cmd_watch(args):
         raise UsageError('%s is not a folder.' % args.folder)
     if args.every <= 0:
         raise UsageError('--every needs a number of seconds above 0.')
+    if os.path.isdir(args.into):
+        raise UsageError(folder_not_ledger(args.into))
     w = Watcher(args.folder, args.into, args.password, args.iso_dates, say, open_work(args))
     if not args.once:
         say('Watching %s every %s seconds; new statements go into %s. Press Ctrl+C to stop.' % (
@@ -429,6 +496,8 @@ def cmd_watch(args):
         code = w.run(args.every, args.once)
     except LedgerError as e:
         raise UsageError(str(e))
+    except OSError as e:
+        raise WriteError(args.into, e)
     except KeyboardInterrupt:
         say('Stopped watching.')
         return 0
@@ -458,6 +527,8 @@ def _period_bounds(key, by):
 
 
 def cmd_split(args):
+    if os.path.exists(args.out) and not os.path.isdir(args.out):
+        raise UsageError('%s is a file, but split writes several files: give a folder with -o.' % args.out)
     fmt = args.format or 'plain'
     work = open_work(args)
     g, sts = load(args.paths, args.password, work=work, args=args)
@@ -470,7 +541,7 @@ def cmd_split(args):
     if not keys:
         say('No dated rows to split.')
         return 1
-    os.makedirs(args.out, exist_ok=True)
+    make_folder(args.out)
     total = 0
     for key in keys:
         date_from, date_to, label = _period_bounds(key, args.by)
@@ -528,7 +599,10 @@ def cmd_layouts(args):
             args.forget, work.path, (' The banks there are: ' + ', '.join(known) + '.') if known else ''))
     lay = work.layouts.get(key)
     who = (lay.get('issuer') if isinstance(lay, dict) else None) or key
-    forget_layout(work, key)
+    try:
+        forget_layout(work, key)
+    except OSError as e:
+        raise WriteError(work.path, e)
     say('Forgot the columns for %s; %s was saved without them.' % (who, work.path))
     return 0
 
@@ -550,8 +624,9 @@ def build_parser():
                     'row is checked against the balance the bank printed beside it, and every statement against '
                     'its own totals.',
         epilog='Statements may be files, folders (searched all the way down for .pdf and .zip files and for bank '
-               'downloads: .csv, .tsv, .ofx, .qfx and .qif) or zips. Exit codes: 0 all well, 1 a statement '
-               'disagrees, is incomplete or could not be read, 2 the command was wrong.')
+               'downloads: .csv, .tsv, .ofx, .qfx and .qif) or zips. Exit codes: 0 all well; 1 when check finds a '
+               'statement that disagrees, is incomplete or could not be read, when ledger or watch meets a file '
+               'that could not be read, or when nothing could be written; 2 the command was wrong.')
     p.add_argument('--version', action='version', version='%(prog)s ' + __version__)
     sub = p.add_subparsers(dest='command', metavar='COMMAND')
 
@@ -688,6 +763,15 @@ def main(argv=None):
     except UsageError as e:
         sys.stderr.write('%s: %s\n' % (parser.prog, clean_text(str(e))))
         return 2
+    except WriteError as e:
+        sys.stderr.write('%s: %s\n' % (parser.prog, clean_text(str(e))))
+        return 1
+    except OSError as e:
+        # anything else the system refused: say so plainly, never a traceback
+        where = ' (%s)' % e.filename if e.filename else ''
+        sys.stderr.write('%s: a file could not be read or written%s: %s.\n' % (
+            parser.prog, where, clean_text(why_not_written(e.filename or '', e))))
+        return 1
     except KeyboardInterrupt:
         sys.stderr.write('Stopped.\n')
         return 130

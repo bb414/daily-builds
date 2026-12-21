@@ -13,10 +13,11 @@ import subprocess
 import tempfile
 import unittest
 
-from carried_forward.book import export_rows, make_book
+from carried_forward.book import export_rows, ledger_for, make_book
 from carried_forward.data import read_data
 from carried_forward.dump import dump, dump_statement
-from carried_forward.export import to_csv, to_ofx, verdict_words
+from carried_forward.bytesutil import unzip, utf8_encode
+from carried_forward.export import to_csv, to_ofx, to_xlsx, verdict_words
 from carried_forward.jscompat import units
 from carried_forward.jsjson import stringify
 
@@ -63,7 +64,10 @@ if (!book) {
     dups: ac.rows.filter((r) => r.dup).map((r) => [r.id, r.dupOf]) })),
     rows: rows.length, csv: CF.toCsv(rows, 'plain'),
     ofx: bk.accounts.map((ac) => CF.toOfx(rows.filter((r) => r.account === ac.key), ac.statements[0].account,
-      '2026-12-21')) };
+      '2026-12-21')),
+    ledger: bk.accounts.map((ac) => [CF.ledgerFor(ac, null), CF.ledgerFor(ac, '2026-11-30'),
+      CF.toOfx(rows.filter((r) => r.account === ac.key), ac.statements[0].account, '2026-12-21',
+        CF.ledgerFor(ac, null))]) };
 }
 process.stdout.write(JSON.stringify(out, null, 1) + '\n');
 """
@@ -82,6 +86,48 @@ def js_dump(files, book=False):
 
 def py_dump(files, book=False):
     return dump([read(f) for f in files], book)
+
+
+# Exports of rows with awkward text: lone surrogates, characters XML does not
+# allow, formula starts, non-ASCII details; and the wording for one row. The
+# rows arrive as JSON with lone surrogates escaped, which JSON.parse keeps.
+JS_AWKWARD = r"""
+const CF = require('./tests/js/load-model.js').load();
+const rows = JSON.parse(process.argv[process.argv.length - 1]);
+const one = { rows: [rows[0]], verdict: 'agrees', checks: { fixed: 0, bad: 0 }, problem: null };
+const zip = CF.unzip(CF.toXlsx(rows, null)).map(function (e) { return [e.name, Array.from(e.data || [])]; });
+process.stdout.write(JSON.stringify({
+  ofx: [CF.toOfx(rows, { kind: 'current' }, '2026-12-21'), CF.toOfx([rows[0]], { kind: 'card' }, '2026-12-21')],
+  csv: ['plain', 'signed', 'xero', 'ynab'].map(function (p) { return CF.toCsv(rows, p, { bom: false }); }),
+  words: [CF.verdictWords(one), CF.verdictWords(Object.assign({}, one, { verdict: 'unchecked' })),
+    CF.verdictWords(Object.assign({}, one, { verdict: 'fixed', checks: { fixed: 1 } }))],
+  xlsx: zip,
+  utf8: Array.from(CF.utf8Encode(rows[1].desc))
+}));
+"""
+
+AWKWARD_ROWS = [
+    {'id': 'abc123-1-5', 'date': '2026-09-03', 'type': '+DD', 'desc': 'PLAIN SHOP', 'descLines': ['PLAIN SHOP'],
+     'value': -4817, 'balance': 327345, 'accountLabel': '=SUM(A1)', 'fileName': '@sep.pdf', 'page': 1,
+     'check': {'status': 'ok'}, 'account': 'k', 'statement': 'abc123', 'kind': 'current', 'issuer': 'I'},
+    {'id': 'abc123-1-6', 'date': '2026-09-04', 'type': '', 'desc': 'A\x01B \ud800 \ufffe <&> -1 \ud83d\ude00 \udc00',
+     'descLines': ['A\x01B \ud800 \ufffe <&> -1', 'Mzda z\u00e1\u0159\u00ed \ud83d\ude00 \udc00'], 'value': 100,
+     'balance': None, 'accountLabel': None, 'fileName': 'sep.pdf', 'page': 2, 'check': {'status': 'totals'},
+     'account': 'k', 'statement': 'abc123', 'kind': 'current', 'issuer': 'I'},
+]
+
+
+def py_awkward(rows):
+    one = {'rows': [rows[0]], 'verdict': 'agrees', 'checks': {'fixed': 0, 'bad': 0}, 'problem': None}
+    zip_entries = [[e['name'], list(e['data'] or b'')] for e in unzip(to_xlsx(rows, None))]
+    return stringify({
+        'ofx': [to_ofx(rows, {'kind': 'current'}, '2026-12-21'), to_ofx([rows[0]], {'kind': 'card'}, '2026-12-21')],
+        'csv': [to_csv(rows, p, bom=False) for p in ('plain', 'signed', 'xero', 'ynab')],
+        'words': [verdict_words(one), verdict_words(dict(one, verdict='unchecked')),
+                  verdict_words(dict(one, verdict='fixed', checks={'fixed': 1}))],
+        'xlsx': zip_entries,
+        'utf8': list(utf8_encode(rows[1]['desc'])),
+    })
 
 
 def js_downloads(files, book=False):
@@ -116,7 +162,10 @@ def py_downloads(files, book=False):
         'dups': [[r['id'], r['dupOf']] for r in a['rows'] if r.get('dup')]} for a in bk['accounts']],
         'rows': len(rows), 'csv': to_csv(rows, 'plain'),
         'ofx': [to_ofx([r for r in rows if r['account'] == a['key']], a['statements'][0]['account'], '2026-12-21')
-                for a in bk['accounts']]}
+                for a in bk['accounts']],
+        'ledger': [[ledger_for(a, None), ledger_for(a, '2026-11-30'),
+                    to_ofx([r for r in rows if r['account'] == a['key']], a['statements'][0]['account'], '2026-12-21',
+                           ledger_for(a, None))] for a in bk['accounts']]}
     return stringify(out, 1) + '\n'
 
 
@@ -164,6 +213,14 @@ class AgreementTest(unittest.TestCase):
         # the year-long 2025 statement joins Kestrel & Vale's run with a gap to July 2026
         files = MAIN + ODD + DOWNLOADS
         self.same(js_downloads(files, True), py_downloads(files, True), 'every sample together')
+
+    def test_awkward_text_in_exports(self):
+        want = run_node([NODE, '-e', JS_AWKWARD, '--', stringify(AWKWARD_ROWS)])
+        got = py_awkward(AWKWARD_ROWS)
+        self.same(want, got, 'rows with awkward text')
+        words = json.loads(got)['words']
+        self.assertEqual(words, ['Every balance agrees (1 row)', 'No balances or totals to check against (1 row)',
+                                 'Agrees after 1 sign corrected (1 row)'])
 
     def test_samples_were_found(self):
         self.assertEqual(len(MAIN), 4)

@@ -11,7 +11,7 @@ import re
 from .bytesutil import utf8_decode, utf16be_decode
 from .check import file_key, reconcile
 from .fonts import WIN_ANSI
-from .jscompat import from_code_point, jsre, lower, parse_int, squash, test, trim, upper
+from .jscompat import jsre, lower, parse_int, squash, test, trim, units, upper
 from .values import date_order, decimal_style, iso, parse_date, valid_date
 
 
@@ -20,14 +20,17 @@ def decode_text(b):
     without one), or else Windows-1252. The result is UTF-16 code units."""
     b = bytes(b)
     if len(b) >= 2 and b[0] == 0xff and b[1] == 0xfe:
-        return ''.join(chr(b[i] | (b[i + 1] << 8)) for i in range(2, len(b) - 1, 2))
+        return units(b[2:2 + (len(b) - 2) // 2 * 2].decode('utf-16-le', 'surrogatepass'))
     if len(b) >= 2 and b[0] == 0xfe and b[1] == 0xff:
         return utf16be_decode(b, 2)
     body = b[3:] if b[:3] == b'\xef\xbb\xbf' else b
     u = utf8_decode(body)
     if '\ufffd' not in u:
         return u
-    return ''.join(from_code_point(WIN_ANSI[x]) for x in body)
+    return body.decode('latin-1').translate(_WIN_ANSI_TEXT)
+
+
+_WIN_ANSI_TEXT = {i: chr(c) for i, c in enumerate(WIN_ANSI)}
 
 
 _LINE_BREAK = re.compile('\r?\n')
@@ -36,7 +39,7 @@ _LINE_BREAK = re.compile('\r?\n')
 def parse_delimited(txt):
     """Splits delimited text into rows of cells, honouring quotes. Returns
     (rows, the delimiter found)."""
-    first_lines = [l for l in _LINE_BREAK.split(txt) if trim(l)][:12]
+    first_lines = _first_lines(txt, 12)
     delim = ','
     best = -1
     for d in (',', ';', '\t', '|'):
@@ -51,40 +54,69 @@ def parse_delimited(txt):
     row = []
     cell = []
     quoted = False
+    special = re.compile('["\r\n' + re.escape(delim) + ']')
     i = 0
     n = len(txt)
+    # the browser app goes a character at a time; this jumps from one quote,
+    # delimiter or line end to the next, with the same result
     while i < n:
-        c = txt[i]
         if quoted:
-            if c == '"':
-                if i + 1 < n and txt[i + 1] == '"':
-                    cell.append('"')
-                    i += 1
-                else:
-                    quoted = False
+            j = txt.find('"', i)
+            if j < 0:
+                cell.append(txt[i:])
+                break
+            cell.append(txt[i:j])
+            if j + 1 < n and txt[j + 1] == '"':
+                cell.append('"')
+                i = j + 2
+            else:
+                quoted = False
+                i = j + 1
+            continue
+        m = special.search(txt, i)
+        if m is None:
+            cell.append(txt[i:])
+            break
+        j = m.start()
+        cell.append(txt[i:j])
+        c = txt[j]
+        i = j + 1
+        if c == '"':
+            if trim(''.join(cell)) == '':
+                quoted = True
+                cell = []
             else:
                 cell.append(c)
-        elif c == '"' and trim(''.join(cell)) == '':
-            quoted = True
-            cell = []
         elif c == delim:
             row.append(''.join(cell))
             cell = []
-        elif c == '\n' or c == '\r':
-            if c == '\r' and i + 1 < n and txt[i + 1] == '\n':
+        else:
+            if c == '\r' and i < n and txt[i] == '\n':
                 i += 1
             row.append(''.join(cell))
             cell = []
             if any(trim(x) != '' for x in row):
                 rows.append(row)
             row = []
-        else:
-            cell.append(c)
-        i += 1
     row.append(''.join(cell))
     if any(trim(x) != '' for x in row):
         rows.append(row)
     return rows, delim
+
+
+def _first_lines(txt, k):
+    """The first k lines that are not blank (lines end at \\n or \\r\\n)."""
+    out = []
+    start = 0
+    for m in _LINE_BREAK.finditer(txt):
+        if trim(txt[start:m.start()]):
+            out.append(txt[start:m.start()])
+            if len(out) == k:
+                return out
+        start = m.end()
+    if trim(txt[start:]):
+        out.append(txt[start:])
+    return out[:k]
 
 
 DATA_ROLES = [

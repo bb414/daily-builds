@@ -130,7 +130,11 @@ function feed(items, opts) {
   const queue = [];
   const expand = function (it, depth) {
     const kind = kindByName(it.name, it.bytes);
-    if (kind === 'zip' && depth < 3) {
+    if (kind === 'zip' && depth >= 3) {
+      queue.push({ problem: problemEntry(it.name, it.bytes, 'zip', 'This zip is inside too many other zips to open here. Unzip it on your computer and feed in what is inside.') });
+      return;
+    }
+    if (kind === 'zip') {
       const entries = CF.unzip(it.bytes);
       let any = false;
       for (const e of entries) {

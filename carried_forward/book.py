@@ -328,6 +328,18 @@ def export_rows(book, accounts=None, date_from=None, date_to=None, keep_duplicat
     return out
 
 
+def ledger_for(account, to=None):
+    """The closing balance of an account at the end of an export, when the
+    export runs to the end of its last statement: {'balance', 'date'} or
+    None."""
+    last = account['statements'][-1] if account['statements'] else None
+    if last is None or last.get('closing') is None or not last.get('period') or not last['period'].get('end'):
+        return None
+    if to and to < last['period']['end']:
+        return None
+    return {'balance': last['closing'], 'date': last['period']['end']}
+
+
 def period_choices(book):
     """UK tax years and calendar years that the rows touch."""
     lo = hi = None

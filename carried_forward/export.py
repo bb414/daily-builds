@@ -1,7 +1,8 @@
 """Taking the rows away: a spreadsheet CSV, the CSV layouts Xero, QuickBooks,
 FreeAgent and YNAB import, a real Excel workbook (dates as dates, money as
-numbers, with a sheet of checks), OFX and QIF for money apps, and a work
-file that reopens everything with the person's corrections.
+numbers, with a sheet of checks), OFX and QIF for money apps (OFX with the
+closing balance when the rows show none, as on a card), and a work file that
+reopens everything with the person's corrections.
 
 Text here is UTF-16 code units, as in the rest of the model; jsjson and
 clean_text turn it into ordinary text when it is written out.
@@ -9,9 +10,10 @@ clean_text turn it into ordinary text when it is written out.
 
 import base64
 import json
+import re
 
 from .bytesutil import zip_files
-from .jscompat import jsre, js_str, lower, num_str, squash, test, to_fixed, trim
+from .jscompat import is_num, jsre, js_str, lower, num_str, squash, test, to_fixed, trim
 from .values import day_number, money
 
 MONTHS_LOWER = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -66,18 +68,20 @@ def payee_of(r):
 
 def _plain_row(r, date):
     v = r['value']
-    return [date(r['date']), r['type'], safe_text(r['desc']), plain_money(-v) if v < 0 else '',
-            plain_money(v) if v > 0 else '', plain_money(r['balance']), r['accountLabel'], r['fileName'],
-            r['page'] or '', check_word(r)]
+    return [date(r['date']), safe_text(r['type']), safe_text(r['desc']), plain_money(-v) if v < 0 else '',
+            plain_money(v) if v > 0 else '', plain_money(r['balance']), safe_text(r['accountLabel']),
+            safe_text(r['fileName']), r['page'] or '', check_word(r)]
 
 
 def _signed_row(r, date):
-    return [date(r['date']), safe_text(r['desc']), plain_money(r['value']), plain_money(r['balance']), r['accountLabel']]
+    return [date(r['date']), safe_text(r['desc']), plain_money(r['value']), plain_money(r['balance']),
+            safe_text(r['accountLabel'])]
 
 
 def _xero_row(r, date):
     payee, rest = payee_of(r)
-    return [uk_date(r['date']), plain_money(r['value']), safe_text(payee), safe_text(rest or r['desc']), r['type']]
+    return [uk_date(r['date']), plain_money(r['value']), safe_text(payee), safe_text(rest or r['desc']),
+            safe_text(r['type'])]
 
 
 def _quickbooks_row(r, date):
@@ -161,14 +165,16 @@ def to_csv(rows, preset='plain', iso_dates=False, bom=True):
 # ---- Excel ----------------------------------------------------------------------
 
 _XML_SPECIAL = jsre('[&<>"]')
-_XML_CONTROL = jsre('[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f]')
+_XML_CONTROL = jsre('[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\ufffe\\uffff]')
+_LONE_SURROGATE = re.compile('[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]')
 _XML_ENTITIES = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}
 
 
 def xml_esc(s):
     s = '' if s is None else js_str(s)
     s = _XML_SPECIAL.sub(lambda m: _XML_ENTITIES[m.group(0)], s)
-    return _XML_CONTROL.sub('', s)
+    # an unpaired surrogate is not allowed in XML; a pair is one character
+    return _LONE_SURROGATE.sub('\ufffd', _XML_CONTROL.sub('', s))
 
 
 def col_name(i):
@@ -305,20 +311,21 @@ def verdict_words(st):
     if st.get('problem'):
         return st['message']
     n = len(st['rows'])
+    rows = '%d %s' % (n, 'row' if n == 1 else 'rows')
     v = st['verdict']
     if v == 'agrees':
         with_balance = any(r.get('balance') is not None for r in st['rows'])
-        return '%s (%d rows)' % ('Every balance agrees' if with_balance else 'Agrees with its own totals', n)
+        return '%s (%s)' % ('Every balance agrees' if with_balance else 'Agrees with its own totals', rows)
     if v == 'fixed':
         f = st['checks']['fixed']
-        return 'Agrees after %d sign%s corrected (%d rows)' % (f, '' if f == 1 else 's', n)
+        return 'Agrees after %d sign%s corrected (%s)' % (f, '' if f == 1 else 's', rows)
     if v == 'mismatch':
         b = st['checks']['bad']
         return '%d %s with the balance' % (b, 'row disagrees' if b == 1 else 'rows disagree')
     if v == 'incomplete':
         return 'Part of the statement is missing; what is here agrees'
     if v == 'unchecked':
-        return 'No balances or totals to check against (%d rows)' % n
+        return 'No balances or totals to check against (%s)' % rows
     return v
 
 
@@ -329,10 +336,19 @@ def ofx_text(s, n=255):
 
 
 _NO_SPACE = jsre('\\s+')
+_PRINTABLE_ASCII = re.compile('[\x20-\x7e]*\\Z')
 
 
-def to_ofx(rows, account, when=None):
-    """OFX 1.02 (SGML) text for one account's rows."""
+def _plain_ascii(r):
+    """Whether a row's details and id are all printable ASCII."""
+    lines = ''.join('' if x is None else js_str(x) for x in (r.get('descLines') or []))
+    return bool(_PRINTABLE_ASCII.match((r.get('desc') or '') + lines + (js_str(r['id']) if r.get('id') else '')))
+
+
+def to_ofx(rows, account, when=None, ledger=None):
+    """OFX 1.02 (SGML) text for one account's rows. ledger: {'balance',
+    'date'} for the closing balance when no row shows one (card statements),
+    as most importers expect a ledger balance."""
     card = account.get('kind') == 'card'
 
     def d(s):
@@ -340,7 +356,10 @@ def to_ofx(rows, account, when=None):
 
     now = (when or '2026-01-01').replace('-', '') + '120000'
     dates = sorted(r['date'] for r in rows if r['date'])
-    lines = ['OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', 'SECURITY:NONE', 'ENCODING:USASCII', 'CHARSET:1252',
+    # plain ASCII files say so; anything else is saved as UTF-8 and the header says that
+    plain = all(_plain_ascii(r) for r in rows)
+    lines = ['OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', 'SECURITY:NONE',
+             'ENCODING:USASCII' if plain else 'ENCODING:UTF-8', 'CHARSET:1252' if plain else 'CHARSET:NONE',
              'COMPRESSION:NONE', 'OLDFILEUID:NONE', 'NEWFILEUID:NONE', '',
              '<OFX>', '<SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS><DTSERVER>' + now
              + '<LANGUAGE>ENG</SONRS></SIGNONMSGSRSV1>']
@@ -368,6 +387,9 @@ def to_ofx(rows, account, when=None):
     if last is not None:
         lines.append('<LEDGERBAL><BALAMT>' + plain_money(last['balance']) + '<DTASOF>' + d(last['date'])
                      + '</LEDGERBAL>')
+    elif ledger and is_num(ledger.get('balance')):
+        lines.append('<LEDGERBAL><BALAMT>' + plain_money(ledger['balance']) + '<DTASOF>'
+                     + d(ledger.get('date') or (dates[-1] if dates else None)) + '</LEDGERBAL>')
     lines.append('</CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1>' if card else
                  '</STMTRS></STMTTRNRS></BANKMSGSRSV1>')
     lines.append('</OFX>')

@@ -44,7 +44,7 @@ function makeExport() {
       const mine = rows.filter(function (r) { return r.account === k; });
       if (!mine.length) continue;
       const acct = a.statements[0].account;
-      const text = fmtId === 'ofx' ? CF.toOfx(mine, acct, todayIso) : CF.toQif(mine, acct);
+      const text = fmtId === 'ofx' ? CF.toOfx(mine, acct, todayIso, CF.ledgerFor(a, sel.to)) : CF.toQif(mine, acct);
       files.push({ name: CF.exportName(b, [k], sel.from, sel.to, fmtId), data: text, text, type: fmtId === 'ofx' ? 'application/x-ofx' : 'application/qif' });
     }
     return { rows, files };

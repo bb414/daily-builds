@@ -222,6 +222,15 @@ CF.exportRows = function (book, opts) {
   return out;
 };
 
+/* The closing balance of an account at the end of an export, when the
+   export runs to the end of its last statement: { balance, date } or null. */
+CF.ledgerFor = function (account, to) {
+  const last = account.statements[account.statements.length - 1];
+  if (!last || last.closing === null || last.closing === undefined || !last.period || !last.period.end) return null;
+  if (to && to < last.period.end) return null;
+  return { balance: last.closing, date: last.period.end };
+};
+
 /* UK tax years and calendar years that the rows touch. */
 CF.periodChoices = function (book) {
   let lo = null, hi = null;

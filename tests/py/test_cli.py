@@ -224,7 +224,7 @@ class ModuleTest(unittest.TestCase):
         done = subprocess.run([sys.executable, '-m', 'carried_forward', 'check', sample('kestrel-vale-2026-11')],
                               cwd=ROOT, capture_output=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn('All 1 statement agree.', done.stdout.decode('utf-8'))
+        self.assertIn('The statement agrees.', done.stdout.decode('utf-8'))
         done = subprocess.run([sys.executable, '-m', 'carried_forward', '--help'], cwd=ROOT, capture_output=True,
                               timeout=60)
         self.assertEqual(done.returncode, 0)

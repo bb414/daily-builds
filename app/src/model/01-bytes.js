@@ -28,6 +28,7 @@ CF.utf8Encode = function (s) {
   for (let i = 0; i < s.length; i++) {
     let c = s.codePointAt(i);
     if (c > 0xffff) i++;
+    else if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;
     if (c < 0x80) out.push(c);
     else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
     else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));

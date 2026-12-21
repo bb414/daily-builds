@@ -9,8 +9,9 @@ on an overlapping statement or bank download already in the ledger is
 recognised by the browser app's rule for overlaps: the same date, amount and
 account, and the same balance where both show one, each row matched once.
 
-watch keeps a small record beside the ledger (LEDGER.watch.json) of the files
-it has read, so each pass reads only new or changed ones.
+watch keeps a small record beside the ledger (its name with .watch.json
+added, such as ledger.csv.watch.json) of the files it has read, so each pass
+reads only new or changed ones.
 """
 
 import csv
@@ -54,16 +55,27 @@ def _payment(cells):
     return (date, value, account), _pence(bal)
 
 
+def folder_not_ledger(path):
+    """What to say when the ledger given is a folder."""
+    return '%s is a folder; give the ledger a file name, such as %s.' % (path, os.path.join(path, 'ledger.csv'))
+
+
 def read_ledger(path):
     """The rows already in a ledger as (Row ID, payment, balance), or None when
     the file does not exist yet (or is empty)."""
+    if os.path.isdir(path):
+        raise LedgerError(folder_not_ledger(path))
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         return None
     try:
         with open(path, encoding='utf-8-sig', newline='') as fh:
             rows = list(csv.reader(fh))
-    except (OSError, UnicodeDecodeError, csv.Error) as e:
-        raise LedgerError('%s could not be read as a CSV file (%s).' % (path, e))
+    except OSError as e:
+        words = e.strerror or 'unknown error'
+        raise LedgerError('%s could not be opened: %s.' % (path, words[:1].lower() + words[1:]))
+    except (UnicodeDecodeError, csv.Error):
+        raise LedgerError('%s is not a ledger made by this tool: it is not a CSV file. Give a new file name, or the '
+                          'ledger you made before.' % path)
     if not rows:
         return None
     head = rows[0]
