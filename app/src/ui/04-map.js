@@ -80,13 +80,13 @@ function renderMap() {
   let cols = layout && layout.columns ? layout.columns.map(function (c) { return { role: c.role, x0: c.x0 === null ? -Infinity : c.x0, x1: c.x1 === null ? Infinity : c.x1 }; }) : null;
   const rowsHere = book ? book.allRows.filter(function (r) { return r.page === pageN; }) : [];
   const svg = s('svg', { viewBox: '0 0 ' + W.toFixed(1) + ' ' + H.toFixed(1), role: 'img', 'aria-label': 'Page ' + pageN + ' of ' + f.name + ' with the words where the bank printed them' + (cols ? ' and ' + cols.length + ' columns' : '') });
-  const top = layout && layout.header ? layout.header.y - 12 : (rowsHere.length ? rowsHere[0].y - 14 : 40);
+  const top = layout && layout.header ? layout.header.y - 12 : (rowsHere.length ? rowsHere[0].y - 12 : 40);
   const bottom = rowsHere.length ? rowsHere[rowsHere.length - 1].y + 6 : H - 40;
   if (cols) {
     const bands = s('g');
     cols.forEach(function (c) {
       const x0 = Math.max(0, c.x0), x1 = Math.min(W, c.x1);
-      bands.appendChild(s('rect', { class: 'map-band', x: x0, y: top, width: Math.max(0, x1 - x0), height: Math.max(0, bottom - top), fill: ROLE_FILL[c.role] || '#fff' }));
+      bands.appendChild(s('rect', { class: 'map-band', x: x0, y: top, width: Math.max(0, x1 - x0), height: Math.max(0, bottom - top + 14), fill: ROLE_FILL[c.role] || '#fff' }));
     });
     svg.appendChild(bands);
   }
@@ -122,7 +122,8 @@ function renderMap() {
     cols.forEach(function (c) {
       const x0 = Math.max(0, c.x0), x1 = Math.min(W, c.x1);
       if (x1 - x0 < 24) return;
-      const lab = s('text', { x: ((x0 + x1) / 2).toFixed(1), y: (top + 9).toFixed(1), 'text-anchor': 'middle', 'font-size': '7.5', fill: '#4c5650', 'font-family': 'Chivo Mono, monospace' });
+      // what each column holds, written under it, clear of the bank's own words
+      const lab = s('text', { x: ((x0 + x1) / 2).toFixed(1), y: (bottom + 10).toFixed(1), 'text-anchor': 'middle', 'font-size': '7.5', fill: '#4c5650', 'font-family': 'Chivo Mono, monospace' });
       lab.textContent = ROLE_NAMES[c.role];
       handles.appendChild(lab);
     });
