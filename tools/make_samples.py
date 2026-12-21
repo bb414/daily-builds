@@ -901,6 +901,8 @@ def main():
             render_scan_pdf(pages, os.path.join(AWK, "kestrel-vale-2026-07 (scanned with text layer).pdf"), True, 70)
         elif m == 6:
             render_scan_pdf(pages, os.path.join(AWK, "kestrel-vale-2026-06 (scanned picture only).pdf"), False, 60)
+        if m == 11:
+            nov_rows, nov_closing = rows, closing
         opening = closing
 
     pages, info = larkspur_card(rnd)
@@ -931,6 +933,44 @@ def main():
     render_reportlab(pages, os.path.join(AWK, "quayside-2026-10 (headings nobody else uses).pdf"), title="Statement")
     pages, qbal = quayside_pages(qrnd, dt.date(2026, 11, 1), dt.date(2026, 11, 30), qbal)
     render_reportlab(pages, os.path.join(AWK, "quayside-2026-11 (headings nobody else uses).pdf"), title="Statement")
+
+    # What the online bank offers for recent months: a CSV download, newest
+    # first, overlapping the November PDF and running on into December.
+    drnd = random.Random(1218)
+    dec_rows, _ = kestrel_vale_transactions(dt.date(2026, 12, 1), dt.date(2026, 12, 18), nov_closing, drnd)
+    recent = [r for r in nov_rows if r["date"].day >= 16] + dec_rows
+    lines = ["Transaction Date,Transaction Type,Sort Code,Account Number,Transaction Description,Debit Amount,Credit Amount,Balance"]
+    for r in reversed(recent):
+        lines.append(",".join([
+            f"{r['date'].day:02d}/{r['date'].month:02d}/{r['date'].year}", r["code"], "'09-01-26", "31415926",
+            " ".join(r["desc"]), money(r["out"], sep=False) if r["out"] else "", money(r["in"], sep=False) if r["in"] else "",
+            ("-" if r["bal"] < 0 else "") + money(r["bal"], sep=False)]))
+    with open(os.path.join(AWK, "kestrel-vale-export-2026-11-16-to-12-18.csv"), "w", newline="") as fh:
+        fh.write("\r\n".join(lines) + "\r\n")
+
+    # The card's recent payments as an OFX download, carrying on from the
+    # November statement.
+    crnd = random.Random(1217)
+    owed = info["new"]
+    tx = []
+    d = dt.date(2026, 11, 18)
+    while d <= dt.date(2026, 12, 17):
+        if crnd.random() < 0.3:
+            amt = crnd.randint(450, 7800)
+            tx.append((d, crnd.choice(["WEXCOMBE BAKERS SUPPLY", "OAKSHED HARDWARE", "CORNER CAFE WEXCOMBE", "PRINTSMITH LABELS"]), -amt))
+        if d == dt.date(2026, 12, 9):
+            tx.append((d, "PAYMENT RECEIVED - THANK YOU", owed))
+        d += dt.timedelta(days=1)
+    owed_after = owed - sum(t[2] for t in tx)
+    ofx = ["OFXHEADER:100", "DATA:OFXSGML", "VERSION:102", "SECURITY:NONE", "ENCODING:USASCII", "CHARSET:1252", "COMPRESSION:NONE", "OLDFILEUID:NONE", "NEWFILEUID:NONE", "",
+           "<OFX><SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS><DTSERVER>20261218090000<LANGUAGE>ENG</SONRS></SIGNONMSGSRSV1>",
+           "<CREDITCARDMSGSRSV1><CCSTMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><CCSTMTRS><CURDEF>GBP<CCACCTFROM><ACCTID>XXXXXXXXXXXX7392</CCACCTFROM>",
+           "<BANKTRANLIST><DTSTART>20261118<DTEND>20261217"]
+    for k, (d, name, v) in enumerate(tx):
+        ofx.append(f"<STMTTRN><TRNTYPE>{'CREDIT' if v > 0 else 'DEBIT'}<DTPOSTED>{d.year}{d.month:02d}{d.day:02d}000000<TRNAMT>{'-' if v < 0 else ''}{money(v, sep=False)}<FITID>LK{k + 1:05d}<NAME>{name.replace('&', '&amp;')}</STMTTRN>")
+    ofx.append(f"</BANKTRANLIST><LEDGERBAL><BALAMT>-{money(owed_after, sep=False)}<DTASOF>20261217</LEDGERBAL></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>")
+    with open(os.path.join(AWK, "larkspur-card-recent.ofx"), "w", newline="") as fh:
+        fh.write("\r\n".join(ofx) + "\r\n")
 
     # The autumn statements again, zipped the way an online bank's
     # "download all" button gives them.

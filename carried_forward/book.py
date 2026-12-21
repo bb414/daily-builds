@@ -9,7 +9,7 @@ is run again.
 from functools import cmp_to_key
 
 from .check import nice_date, read_statement, reconcile
-from .jscompat import is_num, jsre, js_str, lower, lt, squash, trim, upper
+from .jscompat import is_num, jsre, js_str, lower, lt, trim
 from .values import day_number, from_day_number
 
 
@@ -134,6 +134,70 @@ def _statement_order(a, b):
     return -1 if a['fileName'] < b['fileName'] else 1
 
 
+def _le(a, b):
+    """a <= b for ISO dates, where either may be null (then never)."""
+    return a is not None and b is not None and a <= b
+
+
+def _same_payment(c, st, r):
+    """Whether an earlier row (c) is this row (r) seen again on an overlapping
+    statement: not yet matched, from another statement that runs at least to
+    this one's start, and with the same balance where both show one."""
+    if c['used'] or c['st'] is st:
+        return False
+    cp, p = c['st'].get('period'), st.get('period')
+    if not cp or not p or not _le(p.get('start') or p.get('end'), cp.get('end')):
+        return False
+    b1, b2 = c['row'].get('balance'), r.get('balance')
+    return b1 is None or b2 is None or b1 == b2
+
+
+def _join_downloads(good):
+    """Downloads with no account details join the account they belong to: the
+    same card ending, or payments that are also on its statements."""
+    keyed = [st for st in good if st['account'].get('key') and not st.get('source')]
+    for st in good:
+        if not st.get('source'):
+            continue
+        acc = st['account']
+        if acc.get('key') and any(k['account'].get('key') == acc['key'] for k in keyed):
+            continue
+        target = None
+        why = ''
+        if acc.get('cardEnding'):
+            target = next((k for k in keyed if k['account'].get('kind') == 'card'
+                           and k['account'].get('cardEnding') == acc['cardEnding']), None)
+            if target is not None:
+                why = 'the same card ending, ' + acc['cardEnding']
+        if target is None:
+            best = 0
+            for k in keyed:
+                have = {}
+                for r in k['rows']:
+                    kk = js_str(r['date']) + '|' + js_str(r['value'])
+                    have[kk] = have.get(kk, 0) + 1
+                hits = 0
+                for r in st['rows']:
+                    kk = js_str(r['date']) + '|' + js_str(r['value'])
+                    if have.get(kk):
+                        hits += 1
+                        have[kk] -= 1
+                if hits >= min(3, len(st['rows'])) and hits > best:
+                    best = hits
+                    target = k
+                    why = '%d of its payments are also on %s' % (hits, k['fileName'])
+        if target is not None:
+            joined = dict(target['account'])
+            joined['currency'] = acc.get('currency') or target['account'].get('currency')
+            st['account'] = joined
+            st['notes'].append('Joined to ' + (target['account'].get('issuer') or 'the account')
+                               + (' ' + target['account']['label'] if target['account'].get('label') else '')
+                               + ': ' + why + '.')
+        elif not acc.get('key'):
+            acc['key'] = 'download ' + st['fileName']
+            acc['issuer'] = acc.get('issuer') or 'Bank download'
+
+
 def make_book(statements, edits=None):
     """Puts statements together. Returns {'accounts', 'problems',
     'statements', 'counts', 'gaps'}."""
@@ -144,6 +208,7 @@ def make_book(statements, edits=None):
             problems.append(st0)
             continue
         good.append(apply_edits(st0, edits))
+    _join_downloads(good)
     by_key = {}
     for st in good:
         k = st['account'].get('key') or st['fileName']
@@ -152,18 +217,23 @@ def make_book(statements, edits=None):
     for key, lst in by_key.items():
         lst.sort(key=cmp_to_key(_statement_order))
         chain = []
-        seen = {}
+        # a payment on two overlapping statements (or a statement and a
+        # download) is kept once: same date and amount, and the same balance
+        # where both show one
+        pool = {}
         for i, st in enumerate(lst):
             for r in st['rows']:
                 r['dup'] = False
-                sig = '|'.join([js_str(r['date']), js_str(r['value']), squash(upper(r['desc'])),
-                                '' if r['balance'] is None else js_str(r['balance'])])
-                prior = seen.get(sig)
-                if prior is not None and prior['st'] is not st:
+                k = js_str(r['date']) + '|' + js_str(r['value'])
+                cands = pool.get(k) or []
+                hit = next((c for c in cands if _same_payment(c, st, r)), None)
+                if hit is not None:
+                    hit['used'] = True
                     r['dup'] = True
-                    r['dupOf'] = prior['st']['fileName']
-                elif prior is None:
-                    seen[sig] = {'st': st, 'row': r}
+                    r['dupOf'] = hit['st']['fileName']
+                else:
+                    cands.append({'st': st, 'row': r, 'used': False})
+                    pool[k] = cands
             if i == 0:
                 continue
             a = lst[i - 1]
@@ -176,17 +246,25 @@ def make_book(statements, edits=None):
                                    'end': from_day_number(day_number(st['period']['start']) - 1)}
                 if gap < 0:
                     link['overlapDays'] = -gap
-            if a.get('closing') is not None and st.get('opening') is not None:
+            opening = st.get('opening')
+            if link.get('overlapDays'):
+                # overlapping: compare the balance each shows at the end of the earlier one
+                opening = None
+                for r in st['rows']:
+                    if _le(r['date'], a['period']['end']) and r.get('balance') is not None:
+                        opening = r['balance']
+                link['atEndOfEarlier'] = True
+            if a.get('closing') is not None and opening is not None:
                 link['closing'] = a['closing']
-                link['opening'] = st['opening']
-                link['ok'] = a['closing'] == st['opening']
-                link['diff'] = st['opening'] - a['closing']
+                link['opening'] = opening
+                link['ok'] = a['closing'] == opening
+                link['diff'] = opening - a['closing']
             chain.append(link)
         rows = []
         for st in lst:
             for r in st['rows']:
                 rows.append(dict(r, statement=st['id'], fileName=st['fileName'], account=key))
-        first = lst[0]
+        first = next((x for x in lst if not x.get('source')), lst[0])
         accounts.append({
             'key': key, 'issuer': first['account'].get('issuer'), 'label': first['account'].get('label'),
             'kind': first['account'].get('kind'), 'statements': lst, 'chain': chain, 'rows': rows,

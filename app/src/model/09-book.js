@@ -95,6 +95,35 @@ CF.makeBook = function (statements, edits) {
     if (st0.problem) { problems.push(st0); continue; }
     good.push(CF.applyEdits(st0, edits));
   }
+  // downloads with no account details join the account they belong to:
+  // the same card ending, or payments that are also on its statements
+  const keyed = good.filter(function (st) { return st.account.key && !st.source; });
+  for (const st of good) {
+    if (!st.source || (st.account.key && keyed.some(function (k) { return k.account.key === st.account.key; }))) continue;
+    let target = null, why = '';
+    if (st.account.cardEnding) {
+      target = keyed.find(function (k) { return k.account.kind === 'card' && k.account.cardEnding === st.account.cardEnding; });
+      if (target) why = 'the same card ending, ' + st.account.cardEnding;
+    }
+    if (!target) {
+      let best = 0;
+      for (const k of keyed) {
+        const have = new Map();
+        for (const r of k.rows) { const kk = r.date + '|' + r.value; have.set(kk, (have.get(kk) || 0) + 1); }
+        let hits = 0;
+        for (const r of st.rows) { const kk = r.date + '|' + r.value; if (have.get(kk)) { hits++; have.set(kk, have.get(kk) - 1); } }
+        if (hits >= Math.min(3, st.rows.length) && hits > best) { best = hits; target = k; why = hits + ' of its payments are also on ' + k.fileName; }
+      }
+    }
+    if (target) {
+      const keep = st.account;
+      st.account = Object.assign({}, target.account, { currency: keep.currency || target.account.currency });
+      st.notes.push('Joined to ' + (target.account.issuer || 'the account') + (target.account.label ? ' ' + target.account.label : '') + ': ' + why + '.');
+    } else if (!st.account.key) {
+      st.account.key = 'download ' + st.fileName;
+      st.account.issuer = st.account.issuer || 'Bank download';
+    }
+  }
   const byKey = new Map();
   for (const st of good) {
     const k = st.account.key || st.fileName;
@@ -108,15 +137,22 @@ CF.makeBook = function (statements, edits) {
       return sa < sb ? -1 : sa > sb ? 1 : a.fileName < b.fileName ? -1 : 1;
     });
     const chain = [];
-    const seen = new Map();
+    // a payment on two overlapping statements (or a statement and a
+    // download) is kept once: same date and amount, and the same balance
+    // where both show one
+    const pool = new Map();
     for (let i = 0; i < list.length; i++) {
       const st = list[i];
       for (const r of st.rows) {
         r.dup = false;
-        const sig = r.date + '|' + r.value + '|' + r.desc.toUpperCase().replace(/\s+/g, ' ') + '|' + (r.balance === null ? '' : r.balance);
-        const prior = seen.get(sig);
-        if (prior && prior.st !== st) { r.dup = true; r.dupOf = prior.st.fileName; }
-        else if (!prior) seen.set(sig, { st, row: r });
+        const k = r.date + '|' + r.value;
+        const cands = pool.get(k) || [];
+        const hit = cands.find(function (c) {
+          return !c.used && c.st !== st && c.st.period && st.period && c.st.period.end >= (st.period.start || st.period.end) &&
+            (c.row.balance === null || c.row.balance === undefined || r.balance === null || r.balance === undefined || c.row.balance === r.balance);
+        });
+        if (hit) { hit.used = true; r.dup = true; r.dupOf = hit.st.fileName; }
+        else { cands.push({ st, row: r, used: false }); pool.set(k, cands); }
       }
       if (i === 0) continue;
       const a = list[i - 1];
@@ -127,17 +163,24 @@ CF.makeBook = function (statements, edits) {
         if (gap > 0) link.gap = { start: CF.fromDayNumber(CF.dayNumber(a.period.end) + 1), end: CF.fromDayNumber(CF.dayNumber(st.period.start) - 1) };
         if (gap < 0) link.overlapDays = -gap;
       }
-      if (a.closing !== null && a.closing !== undefined && st.opening !== null && st.opening !== undefined) {
+      let opening = st.opening;
+      if (link.overlapDays) {
+        // overlapping: compare the balance each shows at the end of the earlier one
+        opening = null;
+        for (const r of st.rows) if (r.date <= a.period.end && r.balance !== null && r.balance !== undefined) opening = r.balance;
+        link.atEndOfEarlier = true;
+      }
+      if (a.closing !== null && a.closing !== undefined && opening !== null && opening !== undefined) {
         link.closing = a.closing;
-        link.opening = st.opening;
-        link.ok = a.closing === st.opening;
-        link.diff = st.opening - a.closing;
+        link.opening = opening;
+        link.ok = a.closing === opening;
+        link.diff = opening - a.closing;
       }
       chain.push(link);
     }
     const rows = [];
     for (const st of list) for (const r of st.rows) rows.push(Object.assign({}, r, { statement: st.id, fileName: st.fileName, account: key }));
-    const first = list[0];
+    const first = list.find(function (x) { return !x.source; }) || list[0];
     accounts.push({
       key, issuer: first.account.issuer, label: first.account.label, kind: first.account.kind, statements: list, chain, rows,
       start: list[0].period ? list[0].period.start : null, end: list[list.length - 1].period ? list[list.length - 1].period.end : null,

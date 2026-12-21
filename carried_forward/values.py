@@ -56,7 +56,7 @@ def parse_amount(s, style='uk'):
 _MARK_AT_END = jsre('\\s*(CR|DR|D|OD)$', 'i')
 _SIGNS_AT_EDGES = jsre('^[(\\-\\u2212\\u00a3$\\u20ac]+|[)\\-\\u2212]+$')
 _UK_SHAPE = jsre('^\\d{1,3}(,\\d{3})*\\.\\d{2}$|^\\d+\\.\\d{2}$')
-_EU_SHAPE = jsre('^\\d{1,3}([.\\u00a0]\\d{3})*,\\d{2}$|^\\d+,\\d{2}$')
+_EU_SHAPE = jsre('^\\d{1,3}([. \\u00a0\\u202f]\\d{3})*,\\d{2}$|^\\d+,\\d{2}$')
 
 
 def decimal_style(texts):

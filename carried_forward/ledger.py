@@ -3,11 +3,11 @@ added at the end; rows already in it are left alone, so running it again
 on the same statements adds nothing.
 
 The ledger uses the plain spreadsheet layout with a final Row ID column. A
-row is already there when its Row ID is, with the same date, details, amounts
-and balance (a re-downloaded copy of the same file). A payment that also sits
-on an overlapping statement already in the ledger, with the same date,
-details, amounts, balance and account, is recognised and left out, as the
-browser app does when it joins overlapping statements.
+row is already there when its Row ID is, with the same date, amount, balance
+and account (a re-downloaded copy of the same file). A payment that also sits
+on an overlapping statement or bank download already in the ledger is
+recognised by the browser app's rule for overlaps: the same date, amount and
+account, and the same balance where both show one, each row matched once.
 
 watch keeps a small record beside the ledger (LEDGER.watch.json) of the files
 it has read, so each pass reads only new or changed ones.
@@ -18,39 +18,44 @@ import json
 import os
 import re
 import time
+from decimal import Decimal
 
 from .book import export_rows, make_book
 from .export import PRESETS, csv_cell, uk_date
-from .jscompat import clean_text, js_str, squash, upper
+from .jscompat import clean_text, js_str
 from .sources import find_files, gather, read_sources
 
 HEADER = PRESETS['plain']['header'] + ['Row ID']
-SIGNATURE_COLUMNS = ['Date', 'Description', 'Money out', 'Money in', 'Balance', 'Account']
+PAYMENT_COLUMNS = ['Date', 'Money out', 'Money in', 'Balance', 'Account']
 _UK_DATE = re.compile(r'^(\d{2})/(\d{2})/(\d{4})$')
+_MONEY = re.compile(r'^-?\d+(\.\d{1,2})?$')
 
 
 class LedgerError(Exception):
     """The ledger file cannot be used (not one this tool made, or unreadable)."""
 
 
-def _signature(cells):
-    """What identifies a payment across statements: date, details, amounts,
-    balance and account."""
-    out = []
-    for name, value in zip(SIGNATURE_COLUMNS, cells):
-        value = value or ''
-        if name == 'Date':
-            m = _UK_DATE.match(value)
-            if m:
-                value = '%s-%s-%s' % (m.group(3), m.group(2), m.group(1))
-        elif name == 'Description':
-            value = squash(upper(value))
-        out.append(value)
-    return tuple(out)
+def _pence(cell):
+    cell = (cell or '').strip()
+    if not _MONEY.match(cell):
+        return None
+    return int((Decimal(cell) * 100).to_integral_value())
+
+
+def _payment(cells):
+    """What identifies a payment across statements, from the ledger's Date,
+    Money out, Money in, Balance and Account cells: (date, amount in pence,
+    account) and the balance (None when not printed)."""
+    date, out, inn, bal, account = [c or '' for c in cells]
+    m = _UK_DATE.match(date)
+    if m:
+        date = '%s-%s-%s' % (m.group(3), m.group(2), m.group(1))
+    value = (_pence(inn) or 0) - (_pence(out) or 0)
+    return (date, value, account), _pence(bal)
 
 
 def read_ledger(path):
-    """The rows already in a ledger as (Row ID, signature) pairs, or None when
+    """The rows already in a ledger as (Row ID, payment, balance), or None when
     the file does not exist yet (or is empty)."""
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         return None
@@ -66,13 +71,13 @@ def read_ledger(path):
         raise LedgerError('%s is not a ledger made by this tool: it has no Row ID column. Give a new file name, '
                           'or the ledger you made before.' % path)
     rid_at = head.index('Row ID')
-    cols = [head.index(c) if c in head else None for c in SIGNATURE_COLUMNS]
+    cols = [head.index(c) if c in head else None for c in PAYMENT_COLUMNS]
     out = []
     for r in rows[1:]:
         if not r or len(r) <= rid_at:
             continue
-        cells = [r[i] if (i is not None and i < len(r)) else '' for i in cols]
-        out.append((r[rid_at], _signature(cells)))
+        payment, balance = _payment([r[i] if (i is not None and i < len(r)) else '' for i in cols])
+        out.append((r[rid_at], payment, balance))
     return out
 
 
@@ -96,21 +101,26 @@ def add_to_ledger(statements, path, iso_dates=False, edits=None):
     existing = read_ledger(path)
     res = LedgerResult()
     by_id = {}
-    by_sig = {}
-    for rid, sig in existing or []:
-        by_id.setdefault(rid, set()).add(sig)
-        by_sig.setdefault(sig, set()).add(rid.split('-')[0])
+    pool = {}
+    for rid, payment, balance in existing or []:
+        by_id.setdefault(rid, set()).add((payment, balance))
+        pool.setdefault(payment, []).append({'key': rid.split('-')[0], 'balance': balance, 'used': False})
     book = make_book(statements, edits)
     lines = []
     for r in export_rows(book):
         cells = _cells(r, iso_dates)
         rid = clean_text(r['id'])
-        sig = _signature([clean_text(cells[i]) for i in (0, 2, 3, 4, 5, 6)])
-        if sig in by_id.get(rid, ()):
+        payment, balance = _payment([clean_text(cells[i]) for i in (0, 3, 4, 5, 6)])
+        if (payment, balance) in by_id.get(rid, ()):
             res.already += 1
             continue
+        # the same payment from another statement already in the ledger: same
+        # date, amount and account, and the same balance where both show one
         key = rid.split('-')[0]
-        if any(k != key for k in by_sig.get(sig, ())):
+        hit = next((c for c in pool.get(payment, ()) if not c['used'] and c['key'] != key
+                    and (c['balance'] is None or balance is None or c['balance'] == balance)), None)
+        if hit is not None:
+            hit['used'] = True
             res.overlap += 1
             continue
         lines.append(','.join(csv_cell(c) for c in cells + [r['id']]))
@@ -184,8 +194,11 @@ class Watcher:
     def poll(self, settle=True):
         """One pass. Returns (statements read, LedgerResult or None, problems)."""
         files, _ = find_files([self.folder])
+        ledger = os.path.abspath(self.ledger)
         current = {}
         for f in files:
+            if os.path.abspath(f) == ledger:
+                continue
             try:
                 current[os.path.relpath(f, self.folder)] = _stamp(f)
             except OSError:
@@ -201,7 +214,7 @@ class Watcher:
         self.done = {k: v for k, v in self.done.items() if k in current}
         if not due:
             return [], None, []
-        g = gather([os.path.join(self.folder, rel) for rel in due])
+        g = gather([os.path.join(self.folder, rel) for rel in due], leave_out=[self.ledger], found=True)
         w = self.work
         sts = read_sources(g.sources, self.password, w.columns if w else None, w.layouts if w else None)
         result = add_to_ledger(sts, self.ledger, self.iso_dates, w.edits if w else None)

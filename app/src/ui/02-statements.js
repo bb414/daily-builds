@@ -63,7 +63,7 @@ function renderOpening() {
 function verdictLine(st) {
   const bad = st.verdict === 'mismatch' || st.verdict === 'problem';
   const words = {
-    agrees: st.account.kind === 'card' && !st.checks.checkpoints ? 'Agrees with its totals' : 'Every balance agrees',
+    agrees: st.rows.some(function (r) { return r.balance !== null && r.balance !== undefined; }) ? 'Every balance agrees' : 'Agrees with its own totals',
     fixed: 'Agrees, after turning ' + fmt.plural(st.checks.fixed, 'sign'),
     mismatch: fmt.plural(st.checks.bad, 'row') + ' to look at',
     incomplete: 'Part missing; the rest agrees',
@@ -75,8 +75,9 @@ function verdictLine(st) {
 function stmtBlock(st) {
   const per = st.period ? (st.period.start ? fmt.long(st.period.start) + ' to ' : 'to ') + fmt.long(st.period.end) : 'period not printed';
   const pages = st.pages.length;
+  const what = st.source ? 'bank download (' + st.source.toUpperCase() + ')' : fmt.plural(pages, 'page');
   const block = h('div.stmt',
-    h('div.name', st.fileName, h('small', per + ' \u00b7 ' + fmt.plural(pages, 'page'))),
+    h('div.name', st.fileName, h('small', per + ' \u00b7 ' + what)),
     h('div.fig', h('b', 'Opening, closing'), (st.opening === null ? '?' : fmt.bal(st.opening)) + ' \u2192 ' + (st.closing === null ? '?' : fmt.bal(st.closing))),
     h('div.fig', h('b', 'Payments'), String(st.rows.length) + (st.editCount ? ' (' + st.editCount + ' changed by you)' : '')),
     verdictLine(st));
@@ -94,7 +95,7 @@ function stmtBlock(st) {
   for (const mm of st.checks.mismatches || []) notes.push('Page ' + mm.page + ': ' + mm.text);
   if (st.convention === 'balance') notes.push('The amounts carry no plus or minus, so whether each is in or out was taken from how the balance moved.');
   if (notes.length) block.append(h('ul.stmt-notes', notes.map(function (n) { return h('li', n); })));
-  block.append(h('p.stmt-acts', h('button.linkish', { type: 'button', onclick: function () { showOnMap(st.id, 1); } }, 'See how it was read'), ' \u00b7 ',
+  block.append(h('p.stmt-acts', st.source ? null : h('button.linkish', { type: 'button', onclick: function () { showOnMap(st.id, 1); } }, 'See how it was read'), st.source ? null : ' \u00b7 ',
     h('button.linkish', { type: 'button', onclick: function () { removeFile(st.id); } }, 'Take it out')));
   return block;
 }
@@ -108,7 +109,8 @@ function linkBlock(l) {
   } else if (l.overlapDays) {
     parts.push('These two overlap by ' + fmt.plural(l.overlapDays, 'day') + '; payments on both are kept once.');
   }
-  if (l.ok === true && !l.gap) parts.push('Carried forward ' + fmt.bal(l.closing) + ', brought forward ' + fmt.bal(l.opening) + ' \u2713');
+  if (l.ok === true && l.atEndOfEarlier) parts.push('Both show ' + fmt.bal(l.closing) + ' at the end of the earlier one \u2713');
+  else if (l.ok === true && !l.gap) parts.push('Carried forward ' + fmt.bal(l.closing) + ', brought forward ' + fmt.bal(l.opening) + ' \u2713');
   else if (l.ok === true) parts.push('The balances still join up (' + fmt.bal(l.closing) + '), so nothing moved in the gap.');
   else if (l.ok === false) { bad = true; parts.push('Carried forward ' + fmt.bal(l.closing) + ' but brought forward ' + fmt.bal(l.opening) + ': ' + fmt.money(Math.abs(l.diff)) + ' is unaccounted for between them.'); }
   if (l.gap && l.ok === true) bad = false;

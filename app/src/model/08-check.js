@@ -243,7 +243,12 @@ CF.reconcile = function (st) {
   if (opening === null) opening = summaryValue(st, 'opening');
   if (opening === null) {
     const first = all.find(function (r) { return !r.special; });
-    if (first && first.balance !== null) opening = first.balance - first.value;
+    if (first && first.balance !== null && first.balance !== undefined) opening = first.balance - first.value;
+  }
+  if (opening === null && typeof st.endBalance === 'number') {
+    // a download that gives only its final balance: work the opening back
+    opening = st.endBalance;
+    for (const r of all) if (!r.special) opening -= r.value;
   }
   st.opening = opening;
   let prev = opening;

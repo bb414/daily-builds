@@ -350,3 +350,51 @@ test('columns set for a bank are used for its next statement', () => {
   const text = CF.workFile([], { rows: {}, added: [] }, {}, {}, layouts);
   assert.deepEqual(CF.readWorkFile(text).layouts, layouts);
 });
+
+test('bank downloads: CSV, OFX and QIF read and join the PDF statements', () => {
+  const csv = CF.readData(bytes(path.join(AWK, 'kestrel-vale-export-2026-11-16-to-12-18.csv')), 'export.csv');
+  assert.equal(csv.source, 'csv');
+  assert.equal(csv.verdict, 'agrees');
+  assert.equal(csv.account.key, '09-01-26 31415926');
+  assert.equal(csv.rows[0].date, '2026-11-16', 'newest-first download turned round');
+  assert.ok(csv.notes.some((n) => /turned round/.test(n)));
+  const ofx = CF.readData(bytes(path.join(AWK, 'larkspur-card-recent.ofx')), 'card.ofx');
+  assert.equal(ofx.account.kind, 'card');
+  assert.deepEqual([ofx.period.start, ofx.period.end], ['2026-11-18', '2026-12-17']);
+  const sts = MAIN.map((f) => read(f)).concat([csv, ofx]);
+  const book = CF.makeBook(sts, { rows: {}, added: [] });
+  assert.equal(book.accounts.length, 2);
+  const kv = book.accounts.find((a) => /Kestrel/.test(a.issuer));
+  assert.equal(kv.statements.length, 4);
+  assert.equal(kv.chain[2].overlapDays, 15);
+  assert.equal(kv.chain[2].ok, true);
+  assert.equal(kv.dups, 16, 'payments on both the November PDF and the download are kept once');
+  const card = book.accounts.find((a) => a.kind === 'card');
+  assert.equal(card.statements.length, 2);
+  assert.equal(card.chain[0].ok, true, 'the card download carries on from the statement');
+  assert.ok(card.statements[1].notes.some((n) => /same card ending, 7392/.test(n)));
+  const rows = CF.exportRows(book, { accounts: [kv.key] });
+  assert.equal(rows.length, 82 + 39 - 16);
+  assert.equal(rows[rows.length - 1].date, '2026-12-18');
+  // QIF, month-first dates
+  const qif = CF.readData(CF.utf8Encode('!Type:Bank\nD12/31/2026\nT-12.50\nPCORNER CAFE\n^\nD01/02/2027\nT1,000.00\nPSALARY\nMJANUARY\n^\n'), 'x.qif');
+  assert.deepEqual(qif.rows.map((r) => [r.date, r.value, r.desc]), [['2026-12-31', -1250, 'CORNER CAFE'], ['2027-01-02', 100000, 'SALARY JANUARY']]);
+});
+
+test('awkward CSV downloads: semicolons, quotes, code pages, signs and stray lines', () => {
+  const semi = CF.readData(CF.utf8Encode('Account statement;;;\nDate;Description;Amount;Balance\n01.09.2026;"Café ""Lípa""; Brno";-12,50;987,50\n02.09.2026;Salary;1.000,00;1.987,50\n;Total;987,50;\n'), 'cz.csv');
+  assert.equal(semi.verdict, 'agrees');
+  assert.equal(semi.rows[0].desc, 'Café "Lípa"; Brno');
+  assert.deepEqual(semi.rows.map((r) => r.value), [-1250, 100000]);
+  assert.ok(semi.notes.some((n) => /1 line was left out/.test(n)));
+  // Windows code page with a pound sign, split money columns, no balance
+  const cp = new Uint8Array([...Buffer.from('Date,Details,Money out,Money in\r\n03/09/2026,Shop '), 0xa3, ...Buffer.from('5 off,4.99,\r\n04/09/2026,Refund,,4.99\r\n')]);
+  const w = CF.readData(cp, 'cp.csv');
+  assert.equal(w.rows[0].desc, 'Shop \u00a35 off');
+  assert.equal(w.verdict, 'unchecked');
+  // UTF-16 with a byte order mark, as some Excel exports are
+  const u16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Date\tAmount\n2026-09-05\t(3.00)\n', 'utf16le')]);
+  assert.equal(CF.readData(new Uint8Array(u16), 'u.tsv').rows[0].value, -300);
+  const none = CF.readData(CF.utf8Encode('name,email\nA,b@c\n'), 'people.csv');
+  assert.equal(none.problem, 'no-table');
+});

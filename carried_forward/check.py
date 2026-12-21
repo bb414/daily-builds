@@ -6,7 +6,7 @@ read the wrong way round and is turned back, and the row says so.
 """
 
 from .bytesutil import crc32, hex8
-from .jscompat import jsre, squash, trim
+from .jscompat import is_num, jsre, squash, trim
 from .pdf import PdfError
 from .statement import find_currency, read_account, read_summary, read_table
 from .text import read_pdf
@@ -336,8 +336,14 @@ def reconcile(st):
         opening = summary_value(st, 'opening')
     if opening is None:
         first = next((r for r in rows_all if not r.get('special')), None)
-        if first is not None and first['balance'] is not None:
+        if first is not None and first.get('balance') is not None:
             opening = first['balance'] - first['value']
+    if opening is None and is_num(st.get('endBalance')):
+        # a download that gives only its final balance: work the opening back
+        opening = st['endBalance']
+        for r in rows_all:
+            if not r.get('special'):
+                opening -= r['value']
     st['opening'] = opening
     prev = opening
     seg = []

@@ -85,6 +85,7 @@ function markCell(r) {
 /* ---- reading files ------------------------------------------------------ */
 
 function readOne(f) {
+  if (f.kind === 'data') { f.st = CF.readData(f.bytes, f.name); return f.st; }
   if (S.columns[f.key]) f.st = CF.readStatement(f.bytes, f.name, { password: f.password || '', columns: S.columns[f.key] });
   else f.st = CF.readWithLayouts(f.bytes, f.name, { password: f.password || '' }, S.layouts);
   return f.st;
@@ -106,14 +107,15 @@ function kindByName(name, bytes) {
   if (looksLikePdf(bytes)) return 'pdf';
   if (/\.json$/.test(n) || (bytes[0] === 0x7b && CF.latin1(bytes, 0, 40).indexOf('carried-forward') > 0)) return 'work';
   if (/\.(jpe?g|png|heic|heif|webp|gif|tiff?)$/.test(n)) return 'picture';
-  if (/\.(csv|tsv|ofx|qfx|qif|xlsx|xls|ods)$/.test(n)) return 'data';
+  if (/\.(csv|tsv|ofx|qfx|qif)$/.test(n) || /OFXHEADER|<OFX>|^\s*!Type:/i.test(CF.latin1(bytes, 0, Math.min(bytes.length, 400)))) return 'data';
+  if (/\.(xlsx|xls|ods|numbers)$/.test(n)) return 'sheet';
   if (/\.(docx?|odt|pages|rtf|txt)$/.test(n)) return 'document';
   return 'other';
 }
 
 const NOT_PDF = {
   picture: 'This is a photo or picture, not a PDF. Photos of statements cannot be read here: download the statement as a PDF from online banking instead, or ask the bank to email one.',
-  data: 'This is already a spreadsheet or money-app file, so there is nothing to turn into rows. Open it in your spreadsheet or import it straight into your app.',
+  sheet: 'This is a spreadsheet workbook. If it is a download of transactions, save it as CSV from your spreadsheet program (File, Save as, CSV) and feed that in; it will be joined on to your PDF statements.',
   document: 'This is a document, not a PDF statement. If it holds a statement, save or print it as a PDF first.',
   other: 'This is not a PDF, so it cannot be read as a statement.'
 };
@@ -140,6 +142,7 @@ function feed(items, opts) {
       return;
     }
     if (kind === 'work') { queue.push({ work: it }); return; }
+    if (kind === 'data') { queue.push({ pdf: it, kind: 'data' }); return; }
     if (kind !== 'pdf') { queue.push({ problem: problemEntry(it.name, it.bytes, 'not-pdf', NOT_PDF[kind] || NOT_PDF.other) }); return; }
     queue.push({ pdf: it });
   };
@@ -176,7 +179,7 @@ function feed(items, opts) {
       } else {
         done++;
         progress.textContent = 'Reading ' + done + ' of ' + total + ': ' + q.pdf.name;
-        const f = { name: q.pdf.name, key, bytes: q.pdf.bytes, password: '' };
+        const f = { name: q.pdf.name, key, bytes: q.pdf.bytes, password: '', kind: q.kind || 'pdf' };
         try { readOne(f); } catch (e) { f.st = problemEntry(f.name, f.bytes, 'damaged', 'Something in this file stopped it being read. It may be damaged.').st; }
         S.files.push(f);
       }
@@ -199,7 +202,7 @@ function openWork(it) {
     if (!f.bytes) continue;
     const key = CF.fileKey(f.bytes);
     if (S.files.some(function (g) { return g.key === key; })) continue;
-    const g = { name: f.name, key, bytes: f.bytes, password: '' };
+    const g = { name: f.name, key, bytes: f.bytes, password: '', kind: kindByName(f.name, f.bytes) === 'data' ? 'data' : 'pdf' };
     readOne(g);
     S.files.push(g);
   }

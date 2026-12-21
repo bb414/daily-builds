@@ -9,12 +9,17 @@
     layouts  list (or forget) the banks' columns remembered in a work file
     dump     print what was read as JSON, in the shape of tests/js/dump.js
 
-Statements may be given as files, folders (searched all the way down for .pdf
-and .zip files) or zips. --work FILE uses a work file saved by the browser
-app: the columns set there for each bank (and for single files) and the
-corrections made there, and its statements if no others are given. Exit codes: 0 when all went well, 1 when a statement
-disagrees, is incomplete or could not be read (or nothing could be written),
-2 when the command itself was wrong.
+Statements may be given as files, folders (searched all the way down for
+.pdf and .zip files and for bank downloads: .csv, .tsv, .ofx, .qfx and .qif)
+or zips. A download is joined on to the PDF statements of the same account,
+so older PDFs and a recent download make one continuous run of rows.
+--work FILE uses a work file saved by the browser app: the columns set there
+for each bank (and for single files) and the corrections made there, and its
+statements if no others are given.
+
+Exit codes: 0 when all went well, 1 when a statement disagrees, is incomplete
+or could not be read (or nothing could be written), 2 when the command itself
+was wrong.
 """
 
 import argparse
@@ -31,7 +36,7 @@ from .export import export_name, safe_name, to_csv, to_ofx, to_qif, to_xlsx, ver
 from .jscompat import clean_text
 from .ledger import LedgerError, Watcher, add_to_ledger
 from .report import build_report
-from .sources import Gathered, gather, read_sources
+from .sources import Gathered, gather, read_sources, workbooks_in
 from .values import money, valid_date
 from .work import WorkError, describe_layouts, find_layout, forget_layout, load_work, work_sources
 
@@ -66,7 +71,7 @@ def open_work(args):
         raise UsageError(str(e))
 
 
-def load(paths, password, raw=False, work=None):
+def load(paths, password, raw=False, work=None, leave_out=()):
     """Finds and reads the statements: from the paths given or, with none, from
     the work file. Returns (what was gathered, the statements in order)."""
     if not paths and work is not None:
@@ -78,11 +83,15 @@ def load(paths, password, raw=False, work=None):
         if not paths:
             raise UsageError('Give the statements to read: files, folders or zips (or --work with a work file that '
                              'holds them).')
-        g = gather(paths, raw)
+        g = gather(paths, raw, leave_out)
         if g.missing:
             raise UsageError('No such file or folder: ' + ', '.join(g.missing))
         if not g.sources:
-            raise UsageError('No PDF statements or zips were found in ' + ', '.join(paths) + '.')
+            sheets = workbooks_in(paths)
+            raise UsageError('No statements (PDFs or bank downloads) or zips were found in ' + ', '.join(paths) + '.'
+                             + (' Spreadsheet workbooks are not read (%s): save them as CSV first.'
+                                % ', '.join(sheets[:3] + (['and %d more' % (len(sheets) - 3)] if len(sheets) > 3
+                                                          else [])) if sheets else ''))
     columns = work.columns if work is not None else None
     layouts = work.layouts if work is not None else None
     return g, read_sources(g.sources, password, columns, layouts)
@@ -123,8 +132,8 @@ def summary_line(st):
 
 
 def report_skipped(g):
-    for where, first in g.skipped:
-        say('%s: skipped, the same file as %s.' % (where, first))
+    for where, why in g.skipped:
+        say('%s: skipped, %s.' % (where, why))
 
 
 def parse_dates(args):
@@ -247,7 +256,18 @@ def _warn_rows(rows):
             'why.' % (bad, '' if bad == 1 else 's', 's' if bad == 1 else ''))
 
 
-def statement_problems(st, card):
+def joins_up(st, book):
+    """Whether a download with no running balance of its own joined an account
+    whose statements all join up (each closing balance is the next opening)."""
+    if not st.get('source') or st['verdict'] != 'unchecked':
+        return False
+    acc = next((a for a in book['accounts'] if any(s is st for s in a['statements'])), None)
+    if acc is None or all(s.get('source') for s in acc['statements']):
+        return False
+    return bool(acc['chain']) and all(l.get('ok') is True for l in acc['chain'])
+
+
+def statement_problems(st, card, joins_up=False):
     """The problems with one statement, as sentences."""
     out = []
     if st['problem']:
@@ -270,7 +290,11 @@ def statement_problems(st, card):
         if bits:
             out.append('Part of the statement is not in this file: about ' + ' and '.join(bits)
                        + (' are' if len(bits) > 1 else ' is') + ' missing.')
-    if st['verdict'] == 'unchecked':
+    if st['verdict'] == 'unchecked' and st.get('source'):
+        out.append('This download has no running balance, so its payments could not be checked one by one'
+                   + ('; its balances join up with the account’s statements, so it counts as agreeing.'
+                      if joins_up else '.'))
+    elif st['verdict'] == 'unchecked':
         out.append('Nothing to check the rows against: no balances or totals were found on it.')
     for r in st['rows']:
         if r['check']['status'] == 'fixed':
@@ -322,7 +346,7 @@ def cmd_check(args):
             else:
                 say('  %s, %s' % (describe_account(st), describe_period(st['period'])))
                 say('  ' + verdict_words(st))
-                for p in statement_problems(st, cards.get(st['id'])):
+                for p in statement_problems(st, cards.get(st['id']), joins_up(st, book)):
                     say('  - ' + p)
                 for n in st['notes']:
                     say('  Note: ' + n)
@@ -333,11 +357,16 @@ def cmd_check(args):
             say(('Gap: ' if kind == 'gap' else 'Does not carry over: ') + line)
         if links:
             say()
-    worry = [st for st in sts if st['verdict'] not in GOOD]
+    carried = [st for st in sts if joins_up(st, book)]
+    worry = [st for st in sts if st['verdict'] not in GOOD and st not in carried]
     breaks = [line for kind, line in links if kind == 'break']
     if not args.json:
         if not worry and not breaks:
-            say('All %d statement%s agree.' % (len(sts), '' if len(sts) == 1 else 's'))
+            say('All %d statement%s agree%s.' % (
+                len(sts), '' if len(sts) == 1 else 's', (' (%d download%s no running balance of %s own, but join%s up '
+                                                         'with the statements around %s)' % (
+                    len(carried), ' has' if len(carried) == 1 else 's have', 'its' if len(carried) == 1 else 'their',
+                    's' if len(carried) == 1 else '', 'it' if len(carried) == 1 else 'them')) if carried else ''))
         else:
             bits = []
             if worry:
@@ -351,7 +380,7 @@ def cmd_check(args):
 
 def cmd_ledger(args):
     work = open_work(args)
-    g, sts = load(args.paths, args.password, work=work)
+    g, sts = load(args.paths, args.password, work=work, leave_out=[args.into])
     report_skipped(g)
     for st in settled(sts, make_book(sts, edits_of(work))):
         say(summary_line(st))
@@ -500,22 +529,25 @@ def cmd_dump(args):
 def build_parser():
     p = argparse.ArgumentParser(
         prog='python3 -m carried_forward',
-        description='Turn PDF bank and credit-card statements into checked spreadsheet rows, on this computer. Every '
+        description='Turn PDF bank and credit-card statements (and bank downloads) into checked spreadsheet rows, on '
+                    'this computer. Every '
                     'row is checked against the balance the bank printed beside it, and every statement against '
                     'its own totals.',
-        epilog='Statements may be files, folders (searched all the way down for .pdf and .zip files) or zips. Exit '
-               'codes: 0 all well, 1 a statement disagrees, is incomplete or could not be read, 2 the command was '
-               'wrong.')
+        epilog='Statements may be files, folders (searched all the way down for .pdf and .zip files and for bank '
+               'downloads: .csv, .tsv, .ofx, .qfx and .qif) or zips. Exit codes: 0 all well, 1 a statement '
+               'disagrees, is incomplete or could not be read, 2 the command was wrong.')
     p.add_argument('--version', action='version', version='%(prog)s ' + __version__)
     sub = p.add_subparsers(dest='command', metavar='COMMAND')
 
     def common(sp, work=True):
         if work:
-            sp.add_argument('paths', nargs='*', metavar='PATH', help='statement PDFs, folders or zips (may be left '
-                            'out with --work when the work file holds the statements)')
+            sp.add_argument('paths', nargs='*', metavar='PATH', help='statement PDFs, bank downloads (CSV, TSV, OFX, '
+                            'QFX or QIF), folders or zips (may be left out with --work when the work file holds the '
+                            'statements)')
             sp.add_argument('--work', metavar='FILE', help=WORK_HELP)
         else:
-            sp.add_argument('paths', nargs='+', metavar='PATH', help='statement PDFs, folders or zips')
+            sp.add_argument('paths', nargs='+', metavar='PATH', help='statement PDFs, bank downloads (CSV, TSV, '
+                            'OFX, QFX or QIF), folders or zips')
         sp.add_argument('--password', default='', help=PASSWORD_HELP)
 
     c = sub.add_parser('convert', help='turn statements into a spreadsheet, workbook or money-app file',
@@ -537,7 +569,9 @@ def build_parser():
                        description='Read each statement and say, in plain words, whether every row agrees with the '
                                    'balances and totals the bank printed, and whether each statement carries on from '
                                    'the one before. Exits 0 when everything agrees, 1 when anything disagrees, is '
-                                   'incomplete, has nothing to check against or could not be read.')
+                                   'incomplete, has nothing to check against or could not be read. A download with '
+                                   'no running balance of its own counts as agreeing when its balances join up with '
+                                   'the statements around it.')
     common(k)
     k.add_argument('--json', action='store_true', help='print the dump (as the dump command does) instead')
     k.set_defaults(func=cmd_check)

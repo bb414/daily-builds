@@ -1,24 +1,27 @@
 """Finding statements on disk: single files, folders (searched all the way
-down for PDFs and zips) and zips (including zips inside zips, three deep, as
-the browser app allows). Each statement is read with the password given, or,
-as a convenience for the bundled samples, the one in its name ("... (password
-is fudge).pdf").
+down for PDFs, zips and bank downloads: CSV, TSV, OFX, QFX and QIF) and zips
+(including zips inside zips, three deep, as the browser app allows). Each
+statement is read with the password given, or, as a convenience for the
+bundled samples, the one in its name ("... (password is fudge).pdf").
 """
 
 import hashlib
 import os
 import re
 
-from .bytesutil import latin1, unzip
 from .book import read_with_layouts
+from .bytesutil import latin1, unzip
 from .check import blank_statement, file_key, read_statement
-from .jscompat import text, truthy, units
+from .data import decode_text, read_data
+from .export import PRESETS, csv_cell
+from .jscompat import jsre, text, truthy, units
 
 NOT_PDF = {
     'picture': 'This is a photo or picture, not a PDF. Photos of statements cannot be read here: download the '
                'statement as a PDF from online banking instead, or ask the bank to email one.',
-    'data': 'This is already a spreadsheet or money-app file, so there is nothing to turn into rows. Open it in your '
-            'spreadsheet or import it straight into your app.',
+    'sheet': 'This is a spreadsheet workbook. If it is a download of transactions, save it as CSV from your '
+             'spreadsheet program (File, Save as, CSV) and give that instead; it will be joined on to your PDF '
+             'statements.',
     'document': 'This is a document, not a PDF statement. If it holds a statement, save or print it as a PDF first.',
     'other': 'This is not a PDF, so it cannot be read as a statement.',
 }
@@ -36,6 +39,10 @@ def password_for(name, given):
     return m.group(1) if m else ''
 
 
+_DATA_INSIDE = jsre('OFXHEADER|<OFX>|^\\s*!Type:', 'i')
+DATA_EXTENSIONS = ('.csv', '.tsv', '.ofx', '.qfx', '.qif')
+
+
 def kind_by_name(name, data):
     """What a file is, as the browser app decides it."""
     n = name.lower()
@@ -47,8 +54,10 @@ def kind_by_name(name, data):
         return 'work'
     if re.search(r'\.(jpe?g|png|heic|heif|webp|gif|tiff?)$', n):
         return 'picture'
-    if re.search(r'\.(csv|tsv|ofx|qfx|qif|xlsx|xls|ods)$', n):
+    if re.search(r'\.(csv|tsv|ofx|qfx|qif)$', n) or _DATA_INSIDE.search(latin1(data, 0, min(len(data), 400))):
         return 'data'
+    if re.search(r'\.(xlsx|xls|ods|numbers)$', n):
+        return 'sheet'
     if re.search(r'\.(docx?|odt|pages|rtf|txt)$', n):
         return 'document'
     return 'other'
@@ -58,13 +67,14 @@ class Source:
     """One file to read: its name (UTF-16 code units, as the model keeps
     text), where it came from, its bytes, or the problem that stopped it."""
 
-    def __init__(self, name, where, data=None, code=None, message=None, top=None):
+    def __init__(self, name, where, data=None, code=None, message=None, top=None, kind='pdf'):
         self.name = name
         self.where = where
         self.data = data
         self.code = code
         self.message = message
         self.top = top or where
+        self.kind = kind
 
 
 class Gathered:
@@ -77,12 +87,12 @@ class Gathered:
 
 def _wanted(path):
     low = path.lower()
-    return low.endswith('.pdf') or low.endswith('.zip')
+    return low.endswith('.pdf') or low.endswith('.zip') or low.endswith(DATA_EXTENSIONS)
 
 
 def find_files(paths):
     """Files to read from the paths given: folders are searched all the way
-    down for .pdf and .zip files. Returns (files, missing paths)."""
+    down for PDFs, zips and bank downloads. Returns (files, missing paths)."""
     files = []
     missing = []
     for p in paths:
@@ -99,13 +109,33 @@ def find_files(paths):
     return files, missing
 
 
-def gather(paths, raw=False):
+def workbooks_in(paths):
+    """The spreadsheet workbooks (.xlsx, .xls, .ods, .numbers) in the folders
+    given, which a folder search passes over; for saying why nothing was found."""
+    out = []
+    for p in paths:
+        if os.path.isdir(p):
+            for root, dirs, names in os.walk(p):
+                dirs.sort()
+                out += [n for n in sorted(names) if re.search(r'\.(xlsx|xls|ods|numbers)$', n.lower())
+                        and not n.startswith('.')]
+    return out
+
+
+def gather(paths, raw=False, leave_out=(), found=False):
     """Reads the paths given into Sources. With raw, files named directly are
     handed to the reader whatever they are (as tests/js/dump.js does); zips
-    and folders are still opened."""
+    and folders are still opened. Files in leave_out (such as the ledger being
+    written) are passed over, and so are CSV files this tool wrote itself
+    when they are found in a folder (found=True treats every path that way)."""
     g = Gathered()
     files, g.missing = find_files(paths)
+    named = {os.path.abspath(p) for p in paths if os.path.isfile(p)}
+    skip = {os.path.abspath(p) for p in leave_out}
     for f in files:
+        full = os.path.abspath(f)
+        if full in skip:
+            continue
         try:
             with open(f, 'rb') as fh:
                 data = fh.read()
@@ -113,11 +143,16 @@ def gather(paths, raw=False):
             g.sources.append(Source(units(os.path.basename(f)), f, code='unreadable',
                                     message='The file could not be opened: %s.' % (e.strerror or 'unknown error')))
             continue
-        _add(g, units(os.path.basename(f)), f, data, 0, raw, f)
+        _add(g, units(os.path.basename(f)), f, data, 0, raw, f, found or full not in named)
     return g
 
 
-def _add(g, name, where, data, depth, raw, top):
+def _statement_like(name):
+    low = text(name).lower()
+    return low.endswith('.pdf') or low.endswith(DATA_EXTENSIONS)
+
+
+def _add(g, name, where, data, depth, raw, top, from_folder=False):
     if not data and not raw:
         g.sources.append(Source(name, where, code='empty', message=EMPTY, top=top))
         return
@@ -138,38 +173,68 @@ def _add(g, name, where, data, depth, raw, top):
                 continue
             inside = where + '/' + text(e['name'])
             if e['problem'] == 'locked':
-                if short.lower().endswith('.pdf'):
+                if _statement_like(short):
                     found = True
                     g.sources.append(Source(short, inside, code='zip-locked',
                                             message='This file is inside a password-locked zip, which cannot be '
-                                                    'opened here. Unzip it on your computer and give the PDF '
+                                                    'opened here. Unzip it on your computer and give the file '
                                                     'instead.', top=top))
                 continue
             if e['data'] is None:
-                if short.lower().endswith('.pdf'):
+                if _statement_like(short):
                     found = True
                     g.sources.append(Source(short, inside, code='zip', message='This file inside %s could not be '
                                             'unpacked (%s).' % (text(name), e['problem']), top=top))
                 continue
             sub = kind_by_name(text(short), e['data'])
-            if sub in ('pdf', 'zip') or short.lower().endswith('.pdf'):
+            if sub in ('pdf', 'zip', 'data', 'sheet') or text(short).lower().endswith('.pdf'):
                 found = True
                 _add(g, short, inside, e['data'], depth + 1, False, top)
         if not found:
-            g.sources.append(Source(name, where, code='zip', message='There are no PDF statements in this zip.'
-                                    if entries else 'This zip has no files in it that could be unpacked.', top=top))
+            g.sources.append(Source(name, where, code='zip', message='There are no statements (PDFs or bank downloads) '
+                                    'in this zip.' if entries else 'This zip has no files in it that could be '
+                                    'unpacked.', top=top))
         return
-    if not raw:
-        if kind != 'pdf':
-            g.sources.append(Source(name, where, code='not-pdf', message=NOT_PDF.get(kind, NOT_PDF['other']),
-                                    top=top))
+    if kind == 'data':
+        if from_folder and _written_here(data):
+            g.skipped.append((where, 'a file this tool wrote'))
             return
+    elif not raw and kind != 'pdf':
+        g.sources.append(Source(name, where, code='not-pdf', message=NOT_PDF.get(kind, NOT_PDF['other']), top=top))
+        return
     digest = hashlib.sha256(data).hexdigest()
     if digest in g._seen:
-        g.skipped.append((where, g._seen[digest]))
+        g.skipped.append((where, 'the same file as ' + g._seen[digest]))
         return
     g._seen[digest] = where
-    g.sources.append(Source(name, where, data=data, top=top))
+    g.sources.append(Source(name, where, data=data, top=top, kind='data' if kind == 'data' else 'pdf'))
+
+
+_OUR_OFX = re.compile(r'OFXHEADER:100\r\nDATA:OFXSGML\r\nVERSION:102\r\nSECURITY:NONE\r\nENCODING:USASCII\r\n'
+                      r'CHARSET:1252\r\nCOMPRESSION:NONE\r\nOLDFILEUID:NONE\r\nNEWFILEUID:NONE\r\n\r\n<OFX>\r\n'
+                      r'<SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS><DTSERVER>\d{8}120000'
+                      r'<LANGUAGE>ENG</SONRS></SIGNONMSGSRSV1>\r\n')
+_FITID = re.compile(r'<FITID>([^<\r\n]*)')
+_OUR_ROW_ID = re.compile(r'[0-9a-f]{6}-')
+
+
+def _written_here(data):
+    """Whether a download is one this tool (or the browser app) wrote: a CSV
+    whose first line is one of the export layouts' headings (perhaps with the
+    ledger's Row ID), or an OFX in the exact shape the export writes, with row
+    ids as its transaction ids. (A QIF export cannot be told apart from a
+    bank's, so it is read.)"""
+    whole = decode_text(data)
+    if _OUR_OFX.match(whole):
+        ids = _FITID.findall(whole)
+        return all(_OUR_ROW_ID.match(i) for i in ids)
+    first = whole.lstrip('\ufeff').split('\n')[0].rstrip('\r')
+    for p in PRESETS.values():
+        if p['header']:
+            head = ','.join(csv_cell(h) for h in p['header'])
+            if first in (head, head + ',Row ID'):
+                return True
+    return False
 
 
 def problem_statement(src):
@@ -196,7 +261,9 @@ def read_sources(sources, password='', columns=None, layouts=None):
         pw = password_for(src.name, password)
         mine = (columns or {}).get(file_key(src.data))
         try:
-            if truthy(mine):
+            if src.kind == 'data':
+                st = read_data(src.data, src.name)
+            elif truthy(mine):
                 st = read_statement(src.data, src.name, pw, mine)
             else:
                 st = read_with_layouts(src.data, src.name, pw, layouts)

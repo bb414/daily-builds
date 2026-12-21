@@ -52,7 +52,7 @@ def samples():
         return [{"name": n, "data": base64.b64encode(read(os.path.join(folder, n), "rb")).decode("ascii")} for n in names]
     main = pack(os.path.join(ROOT, "samples"), MAIN_SAMPLES)
     awk_dir = os.path.join(ROOT, "samples", "awkward")
-    awk = sorted(f for f in os.listdir(awk_dir) if f.endswith(".pdf") or f.endswith(".zip"))
+    awk = sorted(f for f in os.listdir(awk_dir) if f.rsplit(".", 1)[-1] in ("pdf", "zip", "csv", "ofx", "qif"))
     return json.dumps({"main": main, "awkward": pack(awk_dir, awk)})
 
 

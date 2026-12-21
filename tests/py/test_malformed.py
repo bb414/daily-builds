@@ -61,8 +61,12 @@ class MalformedTest(unittest.TestCase):
                            'No pages could be found in this file: it is too damaged to read.')
 
     def test_zip_with_no_pdfs(self):
+        data = zip_files([{'name': 'readme.txt', 'data': 'hello'}, {'name': 'notes/list.doc', 'data': 'a,b'}])
+        self.check_message(self.write('download.zip', data),
+                           'There are no statements (PDFs or bank downloads) in this zip.')
         data = zip_files([{'name': 'readme.txt', 'data': 'hello'}, {'name': 'notes/list.csv', 'data': 'a,b'}])
-        self.check_message(self.write('download.zip', data), 'There are no PDF statements in this zip.')
+        self.check_message(self.write('table.zip', data),
+                           'Not read: This spreadsheet has no heading row naming a date and an amount')
         self.check_message(self.write('nothing.zip', zip_files([])),
                            'This zip has no files in it that could be unpacked.')
 
