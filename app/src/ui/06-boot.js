@@ -21,6 +21,9 @@ function boot() {
   }
   refresh();
 
+  const n = window.CF_SAMPLES.awkward.length;
+  const words = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'];
+  $('awkward-count').textContent = (words[n] || String(n)) + ' more';
   const input = $('file-input');
   $('feed-button').addEventListener('click', function () { input.click(); });
   input.addEventListener('change', function () { filesFromInput(input.files); input.value = ''; });
@@ -41,6 +44,14 @@ function boot() {
     document.body.classList.remove('is-dragging');
     filesFromInput(e.dataTransfer.files);
   });
+
+  // the printed check report shows every note, folded or not
+  let reopened = [];
+  window.addEventListener('beforeprint', function () {
+    reopened = Array.prototype.filter.call(document.querySelectorAll('details.stmt-more'), function (d) { return !d.open; });
+    reopened.forEach(function (d) { d.open = true; });
+  });
+  window.addEventListener('afterprint', function () { reopened.forEach(function (d) { d.open = false; }); reopened = []; });
 
   // the panel lights the key for the sheet in view
   const keys = document.querySelectorAll('.panel-keys a');

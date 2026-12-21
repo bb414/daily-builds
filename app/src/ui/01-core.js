@@ -55,8 +55,11 @@ const fmt = {
   words: function (n) {
     return ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n);
   },
-  bal: function (p) {
+  /* A balance as statements print it: D after an overdrawn one, and for a
+     card, what is owed. */
+  bal: function (p, kind) {
     if (p === null || p === undefined) return '';
+    if (kind === 'card') return CF.money(Math.abs(p)) + (p < 0 ? ' owed' : p > 0 ? ' in credit' : '');
     return CF.money(Math.abs(p)) + (p < 0 ? ' D' : '');
   }
 };

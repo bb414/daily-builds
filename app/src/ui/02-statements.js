@@ -12,12 +12,12 @@ function renderAll() {
 
 function agreeWords(c) {
   if (!c.rows) return 'none of them could be checked';
-  if (c.ok === c.rows) return 'the bank\u2019s own balances agree with every one of them';
+  if (c.ok === c.rows) return 'every one agrees with the bank\u2019s own figures';
   const parts = [];
-  if (c.ok) parts.push(c.ok + ' agree with the bank\u2019s own balances');
-  if (c.fixed) parts.push(fmt.plural(c.fixed, 'was', 'were').replace(/^\d+ /, c.fixed + ' ') + ' read the wrong way round and put right by the balance');
-  if (c.bad) parts.push(c.bad + ' need a look');
-  if (c.unchecked) parts.push(c.unchecked + ' have no balance to check against');
+  if (c.ok) parts.push(c.ok + ' agree with the bank\u2019s own figures');
+  if (c.fixed) parts.push(c.fixed + (c.fixed === 1 ? ' was' : ' were') + ' read the wrong way round and put right by the balance');
+  if (c.bad) parts.push(c.bad + (c.bad === 1 ? ' needs' : ' need') + ' a look');
+  if (c.unchecked) parts.push(c.unchecked + (c.unchecked === 1 ? ' has' : ' have') + ' nothing to check against');
   return parts.join(', ').replace(/, ([^,]*)$/, ' and $1');
 }
 
@@ -46,7 +46,7 @@ function renderOpening() {
   const tb = h('tbody');
   show.forEach(function (r, i) {
     const tr = h('tr', { style: { '--i': i } }, markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), h('td.desc', r.desc),
-      h('td.n', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.c-bal', fmt.bal(r.balance)));
+      h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.c-bal', fmt.bal(r.balance, acc.kind)));
     tb.appendChild(tr);
   });
   const table = h('table.listing' + (S.firstRender ? '.printing' : ''),
@@ -78,7 +78,7 @@ function stmtBlock(st) {
   const what = st.source ? 'bank download (' + st.source.toUpperCase() + ')' : fmt.plural(pages, 'page');
   const block = h('div.stmt',
     h('div.name', st.fileName, h('small', per + ' \u00b7 ' + what)),
-    h('div.fig', h('b', 'Opening, closing'), (st.opening === null ? '?' : fmt.bal(st.opening)) + ' \u2192 ' + (st.closing === null ? '?' : fmt.bal(st.closing))),
+    h('div.fig', h('b', st.account.kind === 'card' ? 'Owed at start, end' : 'Opening, closing'), (st.opening === null ? '?' : fmt.bal(st.opening, st.account.kind)) + ' \u2192 ' + (st.closing === null ? '?' : fmt.bal(st.closing, st.account.kind))),
     h('div.fig', h('b', 'Payments'), String(st.rows.length) + (st.editCount ? ' (' + st.editCount + ' changed by you)' : '')),
     verdictLine(st));
   const tot = st.checks.totals || [];
@@ -94,13 +94,18 @@ function stmtBlock(st) {
   }
   for (const mm of st.checks.mismatches || []) notes.push('Page ' + mm.page + ': ' + mm.text);
   if (st.convention === 'balance') notes.push('The amounts carry no plus or minus, so whether each is in or out was taken from how the balance moved.');
-  if (notes.length) block.append(h('ul.stmt-notes', notes.map(function (n) { return h('li', n); })));
-  block.append(h('p.stmt-acts', st.source ? null : h('button.linkish', { type: 'button', onclick: function () { showOnMap(st.id, 1); } }, 'See how it was read'), st.source ? null : ' \u00b7 ',
+  if (notes.length) {
+    // what it decided, folded away when everything agrees
+    const list = h('ul.stmt-notes', notes.map(function (n) { return h('li', n); }));
+    const calm = st.verdict === 'agrees' && !st.checks.missing;
+    block.append(calm ? h('details.stmt-more', h('summary', 'How it was read (' + fmt.plural(notes.length, 'note') + ')'), list) : list);
+  }
+  block.append(h('p.stmt-acts', st.source ? null : h('button.linkish', { type: 'button', onclick: function () { showOnMap(st.id, 1); } }, 'Open its page map'), st.source ? null : ' \u00b7 ',
     h('button.linkish', { type: 'button', onclick: function () { removeFile(st.id); } }, 'Take it out')));
   return block;
 }
 
-function linkBlock(l) {
+function linkBlock(l, kind) {
   const parts = [];
   let bad = false;
   if (l.gap) {
@@ -109,10 +114,10 @@ function linkBlock(l) {
   } else if (l.overlapDays) {
     parts.push('These two overlap by ' + fmt.plural(l.overlapDays, 'day') + '; payments on both are kept once.');
   }
-  if (l.ok === true && l.atEndOfEarlier) parts.push('Both show ' + fmt.bal(l.closing) + ' at the end of the earlier one \u2713');
-  else if (l.ok === true && !l.gap) parts.push('Carried forward ' + fmt.bal(l.closing) + ', brought forward ' + fmt.bal(l.opening) + ' \u2713');
-  else if (l.ok === true) parts.push('The balances still join up (' + fmt.bal(l.closing) + '), so nothing moved in the gap.');
-  else if (l.ok === false) { bad = true; parts.push('Carried forward ' + fmt.bal(l.closing) + ' but brought forward ' + fmt.bal(l.opening) + ': ' + fmt.money(Math.abs(l.diff)) + ' is unaccounted for between them.'); }
+  if (l.ok === true && l.atEndOfEarlier) parts.push('Both show ' + fmt.bal(l.closing, kind) + ' at the end of the earlier one \u2713');
+  else if (l.ok === true && !l.gap) parts.push('Carried forward ' + fmt.bal(l.closing, kind) + ', brought forward ' + fmt.bal(l.opening, kind) + ' \u2713');
+  else if (l.ok === true) parts.push('The balances still join up (' + fmt.bal(l.closing, kind) + '), so nothing moved in the gap.');
+  else if (l.ok === false) { bad = true; parts.push('Carried forward ' + fmt.bal(l.closing, kind) + ' but brought forward ' + fmt.bal(l.opening, kind) + ': ' + fmt.money(Math.abs(l.diff)) + ' is unaccounted for between them.'); }
   if (l.gap && l.ok === true) bad = false;
   return h('p.link-row' + (bad ? '.bad' : ''), h('span.join', { 'aria-hidden': 'true' }), h('span', parts.join(' ')));
 }
@@ -126,7 +131,7 @@ function renderStatements() {
     const sec = h('div.acct' + (S.firstRender ? '' : ''), { style: { '--i': ai } },
       h('div.acct-head', h('span.who', a.issuer || 'Account'), h('span.what', [kind, a.label, a.start && a.end ? fmt.long(a.start) + ' to ' + fmt.long(a.end) : ''].filter(Boolean).join(' \u00b7 '))));
     a.statements.forEach(function (st, i) {
-      if (i > 0) sec.append(linkBlock(a.chain[i - 1]));
+      if (i > 0) sec.append(linkBlock(a.chain[i - 1], a.kind));
       sec.append(stmtBlock(st));
     });
     if (a.dups) sec.append(h('p.stmt-notes', fmt.plural(a.dups, 'payment') + ' appeared on two statements and ' + (a.dups === 1 ? 'is' : 'are') + ' kept once.'));

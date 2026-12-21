@@ -91,14 +91,20 @@ function renderExport() {
   grid.append(perFs);
 
   const fmtFs = h('fieldset', { style: { gridColumn: '1 / -1' } }, h('legend', 'Which layout'));
-  const fmtGrid = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', columnGap: '32px' } });
-  for (const f of FORMATS) {
+  const choice = function (f) {
     const id = 'out-fmt-' + f.id;
     const note = f.note || (CF.PRESETS[f.id] && CF.PRESETS[f.id].note) || '';
-    fmtGrid.append(h('label.choice', { for: id }, h('input', { type: 'radio', name: 'out-fmt', id, checked: S.out.preset === f.id, onchange: function () { S.out.preset = f.id; S.out.saved = null; store('format', f.id); renderExport(); } }),
-      h('b', f.label), h('small', note)));
-  }
-  fmtFs.append(fmtGrid);
+    return h('label.choice', { for: id }, h('input', { type: 'radio', name: 'out-fmt', id, checked: S.out.preset === f.id, onchange: function () { S.out.preset = f.id; S.out.saved = null; store('format', f.id); renderExport(); } }),
+      h('b', f.label), h('small', note));
+  };
+  const COMMON = ['plain', 'xlsx', 'xero', 'quickbooks'];
+  const grid2 = function () { return h('div.fmt-grid'); };
+  const main = grid2(), more = grid2();
+  for (const f of FORMATS) (COMMON.indexOf(f.id) >= 0 ? main : more).append(choice(f));
+  const open = COMMON.indexOf(S.out.preset) < 0 || S.view.moreFormats;
+  const det = h('details.more-formats', { open: open, ontoggle: function () { S.view.moreFormats = this.open; } },
+    h('summary', 'More layouts: FreeAgent, YNAB, OFX, QIF, one amount column'), more);
+  fmtFs.append(main, det);
   if (S.out.preset === 'plain' || S.out.preset === 'signed') {
     fmtFs.append(h('label.choice', { for: 'out-iso' }, h('input', { type: 'checkbox', id: 'out-iso', checked: S.out.iso, onchange: function () { S.out.iso = this.checked; S.out.saved = null; renderExport(); } }),
       h('b', 'Dates as 2026-09-30'), h('small', 'Year first, which every program reads the same way. Leave it off for 30/09/2026.')));

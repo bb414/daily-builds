@@ -59,9 +59,7 @@ a { color: inherit; }
   min-height: 100vh;
   overflow-x: clip;
   padding: 0 16px 120px;
-  background:
-    radial-gradient(ellipse at 50% -10%, rgba(255, 255, 255, 0.07), transparent 60%),
-    var(--room);
+  background: var(--room);
 }
 
 /* ---- the paper ------------------------------------------------------- */
@@ -198,6 +196,16 @@ h3 { font-size: 19px; font-weight: 700; margin: 0 0 4px; }
 .feed-progress { grid-column: 1 / -1; margin: 0; font-family: var(--mono); font-size: 14px; min-height: 0; }
 .feed-progress:empty { display: none; }
 .sample-note { font-size: 15px; color: var(--ink-2); margin: 0 0 22px; }
+.sample-note .awkward {
+  margin-left: 4px;
+  padding: 3px 10px;
+  min-height: 34px;
+  border: 1.5px solid var(--ink-2);
+  background: var(--paper);
+  font-size: 14.5px;
+  cursor: pointer;
+}
+.sample-note .awkward:hover { border-color: var(--ink); color: var(--ink); }
 .linkish {
   background: none;
   border: 0;
@@ -458,7 +466,7 @@ body.is-dragging .dropping { display: grid; }
   background: #171219;
   color: #f2efe9;
   border: 1px solid #514556;
-  box-shadow: 8px 10px 0 -2px rgba(0, 0, 0, 0.35);
+  box-shadow: 8px 10px 0 -2px var(--shadow);
   z-index: 30;
 }
 .panel-status { margin: 0; flex: 1; font-family: var(--mono); font-size: 13.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -551,7 +559,7 @@ body.is-dragging .dropping { display: grid; }
 @media print {
   body, .room { background: #fff; }
   .paper { box-shadow: none; background: #fff; max-width: none; padding: 0; }
-  .tear, .feed, .sample-note, .panel, .perf, .rows-tools, .map-acts, #sheet-map, .save-row, .extras, .skip, .dropping, .more { display: none !important; }
+  .tear, .feed, .sample-note, .panel, .perf, .rows-tools, .map-acts, #sheet-map, .save-row, .extras, .skip, .dropping, .more, .stmt-acts, .stmt-more summary { display: none !important; }
   .sheet { break-inside: auto; }
   .listing tr { break-inside: avoid; }
   .out-grid fieldset { display: none; }
@@ -565,6 +573,41 @@ body.is-dragging .dropping { display: grid; }
 .remember { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; margin-right: 8px; }
 .remember input { width: 18px; height: 18px; accent-color: var(--ink); }
 .kept ul { margin: 4px 0 0; padding-left: 18px; font-size: 14.5px; }
+.fmt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); column-gap: 32px; }
+.more-formats { margin-top: 6px; border-top: 1px solid var(--rule); }
+.more-formats summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; list-style: none; }
+.more-formats summary::-webkit-details-marker { display: none; }
+.more-formats summary::before { content: '+'; display: inline-block; width: 22px; font-family: var(--mono); font-weight: 600; }
+.more-formats[open] summary::before { content: '\2212'; }
+@media (max-width: 760px) {
+  h1 { font-size: 34px; }
+  .map-frame { overflow-x: auto; }
+  .map-frame svg { min-width: 680px; }
+  .preview .listing thead { display: none; }
+  .preview .listing, .preview .listing tbody { display: block; }
+  .preview .listing tr { display: grid; grid-template-columns: 22px 1fr auto; gap: 0 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+  .preview .listing td { padding: 0; }
+  .preview .listing td.mk { grid-row: 1 / span 2; }
+  .preview .listing td.d { grid-column: 2; font-size: 13px; color: var(--ink-2); }
+  .preview .listing td.desc { grid-column: 2; grid-row: 2; }
+  .preview .listing td.n { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+  .preview .listing td.n:empty { display: none; }
+}
+@media (max-width: 760px) {
+  .preview .listing td.c-in::before { content: '+'; }
+  .preview .listing td.c-out::before { content: '-'; }
+}
+@media (max-width: 760px) {
+  .rows .listing tfoot tr { border-top: 1.5px solid var(--ink); border-bottom: 0; }
+  .rows .listing tfoot td { border-top: 0; padding-top: 6px; }
+  .rows .listing tfoot td:empty { display: none; }
+}
+.stmt-more { grid-column: 1 / -1; font-size: 14.5px; color: var(--ink-2); }
+.stmt-more summary { cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; list-style: none; }
+.stmt-more summary::-webkit-details-marker { display: none; }
+.stmt-more summary::before { content: '+'; font-family: var(--mono); width: 16px; display: inline-block; }
+.stmt-more[open] summary::before { content: '\2212'; }
+
 
 </style>
 </head>
@@ -585,7 +628,7 @@ body.is-dragging .dropping { display: grid; }
       <input type="file" id="file-input" multiple accept=".pdf,.zip,.json,.csv,.tsv,.ofx,.qfx,.qif,application/pdf,application/zip,text/csv" hidden>
       <p class="feed-progress" id="feed-progress" role="status" aria-live="polite"></p>
     </div>
-    <p class="sample-note" id="sample-note">The sample statements are invented: a market stall&rsquo;s business account for three months and its credit card. <button type="button" class="linkish" id="awkward-button">Feed in the awkward ones too</button> (a scan, a locked file, a download cut short and more).</p>
+    <p class="sample-note" id="sample-note">The sample statements are invented: a market stall&rsquo;s business account for three months and its credit card. <span id="awkward-count">More</span> awkward files are built in too: a scan, a locked file, a download cut short, a Czech statement, bank downloads and more. <button type="button" class="awkward" id="awkward-button">Feed them in as well</button></p>
     <div class="preview" id="preview" aria-label="The first rows read from the statements"></div>
   </section>
 
@@ -5033,8 +5076,11 @@ const fmt = {
   words: function (n) {
     return ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n);
   },
-  bal: function (p) {
+  /* A balance as statements print it: D after an overdrawn one, and for a
+     card, what is owed. */
+  bal: function (p, kind) {
     if (p === null || p === undefined) return '';
+    if (kind === 'card') return CF.money(Math.abs(p)) + (p < 0 ? ' owed' : p > 0 ? ' in credit' : '');
     return CF.money(Math.abs(p)) + (p < 0 ? ' D' : '');
   }
 };
@@ -5346,12 +5392,12 @@ function renderAll() {
 
 function agreeWords(c) {
   if (!c.rows) return 'none of them could be checked';
-  if (c.ok === c.rows) return 'the bank\u2019s own balances agree with every one of them';
+  if (c.ok === c.rows) return 'every one agrees with the bank\u2019s own figures';
   const parts = [];
-  if (c.ok) parts.push(c.ok + ' agree with the bank\u2019s own balances');
-  if (c.fixed) parts.push(fmt.plural(c.fixed, 'was', 'were').replace(/^\d+ /, c.fixed + ' ') + ' read the wrong way round and put right by the balance');
-  if (c.bad) parts.push(c.bad + ' need a look');
-  if (c.unchecked) parts.push(c.unchecked + ' have no balance to check against');
+  if (c.ok) parts.push(c.ok + ' agree with the bank\u2019s own figures');
+  if (c.fixed) parts.push(c.fixed + (c.fixed === 1 ? ' was' : ' were') + ' read the wrong way round and put right by the balance');
+  if (c.bad) parts.push(c.bad + (c.bad === 1 ? ' needs' : ' need') + ' a look');
+  if (c.unchecked) parts.push(c.unchecked + (c.unchecked === 1 ? ' has' : ' have') + ' nothing to check against');
   return parts.join(', ').replace(/, ([^,]*)$/, ' and $1');
 }
 
@@ -5380,7 +5426,7 @@ function renderOpening() {
   const tb = h('tbody');
   show.forEach(function (r, i) {
     const tr = h('tr', { style: { '--i': i } }, markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), h('td.desc', r.desc),
-      h('td.n', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.c-bal', fmt.bal(r.balance)));
+      h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.c-bal', fmt.bal(r.balance, acc.kind)));
     tb.appendChild(tr);
   });
   const table = h('table.listing' + (S.firstRender ? '.printing' : ''),
@@ -5412,7 +5458,7 @@ function stmtBlock(st) {
   const what = st.source ? 'bank download (' + st.source.toUpperCase() + ')' : fmt.plural(pages, 'page');
   const block = h('div.stmt',
     h('div.name', st.fileName, h('small', per + ' \u00b7 ' + what)),
-    h('div.fig', h('b', 'Opening, closing'), (st.opening === null ? '?' : fmt.bal(st.opening)) + ' \u2192 ' + (st.closing === null ? '?' : fmt.bal(st.closing))),
+    h('div.fig', h('b', st.account.kind === 'card' ? 'Owed at start, end' : 'Opening, closing'), (st.opening === null ? '?' : fmt.bal(st.opening, st.account.kind)) + ' \u2192 ' + (st.closing === null ? '?' : fmt.bal(st.closing, st.account.kind))),
     h('div.fig', h('b', 'Payments'), String(st.rows.length) + (st.editCount ? ' (' + st.editCount + ' changed by you)' : '')),
     verdictLine(st));
   const tot = st.checks.totals || [];
@@ -5428,13 +5474,18 @@ function stmtBlock(st) {
   }
   for (const mm of st.checks.mismatches || []) notes.push('Page ' + mm.page + ': ' + mm.text);
   if (st.convention === 'balance') notes.push('The amounts carry no plus or minus, so whether each is in or out was taken from how the balance moved.');
-  if (notes.length) block.append(h('ul.stmt-notes', notes.map(function (n) { return h('li', n); })));
-  block.append(h('p.stmt-acts', st.source ? null : h('button.linkish', { type: 'button', onclick: function () { showOnMap(st.id, 1); } }, 'See how it was read'), st.source ? null : ' \u00b7 ',
+  if (notes.length) {
+    // what it decided, folded away when everything agrees
+    const list = h('ul.stmt-notes', notes.map(function (n) { return h('li', n); }));
+    const calm = st.verdict === 'agrees' && !st.checks.missing;
+    block.append(calm ? h('details.stmt-more', h('summary', 'How it was read (' + fmt.plural(notes.length, 'note') + ')'), list) : list);
+  }
+  block.append(h('p.stmt-acts', st.source ? null : h('button.linkish', { type: 'button', onclick: function () { showOnMap(st.id, 1); } }, 'Open its page map'), st.source ? null : ' \u00b7 ',
     h('button.linkish', { type: 'button', onclick: function () { removeFile(st.id); } }, 'Take it out')));
   return block;
 }
 
-function linkBlock(l) {
+function linkBlock(l, kind) {
   const parts = [];
   let bad = false;
   if (l.gap) {
@@ -5443,10 +5494,10 @@ function linkBlock(l) {
   } else if (l.overlapDays) {
     parts.push('These two overlap by ' + fmt.plural(l.overlapDays, 'day') + '; payments on both are kept once.');
   }
-  if (l.ok === true && l.atEndOfEarlier) parts.push('Both show ' + fmt.bal(l.closing) + ' at the end of the earlier one \u2713');
-  else if (l.ok === true && !l.gap) parts.push('Carried forward ' + fmt.bal(l.closing) + ', brought forward ' + fmt.bal(l.opening) + ' \u2713');
-  else if (l.ok === true) parts.push('The balances still join up (' + fmt.bal(l.closing) + '), so nothing moved in the gap.');
-  else if (l.ok === false) { bad = true; parts.push('Carried forward ' + fmt.bal(l.closing) + ' but brought forward ' + fmt.bal(l.opening) + ': ' + fmt.money(Math.abs(l.diff)) + ' is unaccounted for between them.'); }
+  if (l.ok === true && l.atEndOfEarlier) parts.push('Both show ' + fmt.bal(l.closing, kind) + ' at the end of the earlier one \u2713');
+  else if (l.ok === true && !l.gap) parts.push('Carried forward ' + fmt.bal(l.closing, kind) + ', brought forward ' + fmt.bal(l.opening, kind) + ' \u2713');
+  else if (l.ok === true) parts.push('The balances still join up (' + fmt.bal(l.closing, kind) + '), so nothing moved in the gap.');
+  else if (l.ok === false) { bad = true; parts.push('Carried forward ' + fmt.bal(l.closing, kind) + ' but brought forward ' + fmt.bal(l.opening, kind) + ': ' + fmt.money(Math.abs(l.diff)) + ' is unaccounted for between them.'); }
   if (l.gap && l.ok === true) bad = false;
   return h('p.link-row' + (bad ? '.bad' : ''), h('span.join', { 'aria-hidden': 'true' }), h('span', parts.join(' ')));
 }
@@ -5460,7 +5511,7 @@ function renderStatements() {
     const sec = h('div.acct' + (S.firstRender ? '' : ''), { style: { '--i': ai } },
       h('div.acct-head', h('span.who', a.issuer || 'Account'), h('span.what', [kind, a.label, a.start && a.end ? fmt.long(a.start) + ' to ' + fmt.long(a.end) : ''].filter(Boolean).join(' \u00b7 '))));
     a.statements.forEach(function (st, i) {
-      if (i > 0) sec.append(linkBlock(a.chain[i - 1]));
+      if (i > 0) sec.append(linkBlock(a.chain[i - 1], a.kind));
       sec.append(stmtBlock(st));
     });
     if (a.dups) sec.append(h('p.stmt-notes', fmt.plural(a.dups, 'payment') + ' appeared on two statements and ' + (a.dups === 1 ? 'is' : 'are') + ' kept once.'));
@@ -5985,14 +6036,20 @@ function renderExport() {
   grid.append(perFs);
 
   const fmtFs = h('fieldset', { style: { gridColumn: '1 / -1' } }, h('legend', 'Which layout'));
-  const fmtGrid = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', columnGap: '32px' } });
-  for (const f of FORMATS) {
+  const choice = function (f) {
     const id = 'out-fmt-' + f.id;
     const note = f.note || (CF.PRESETS[f.id] && CF.PRESETS[f.id].note) || '';
-    fmtGrid.append(h('label.choice', { for: id }, h('input', { type: 'radio', name: 'out-fmt', id, checked: S.out.preset === f.id, onchange: function () { S.out.preset = f.id; S.out.saved = null; store('format', f.id); renderExport(); } }),
-      h('b', f.label), h('small', note)));
-  }
-  fmtFs.append(fmtGrid);
+    return h('label.choice', { for: id }, h('input', { type: 'radio', name: 'out-fmt', id, checked: S.out.preset === f.id, onchange: function () { S.out.preset = f.id; S.out.saved = null; store('format', f.id); renderExport(); } }),
+      h('b', f.label), h('small', note));
+  };
+  const COMMON = ['plain', 'xlsx', 'xero', 'quickbooks'];
+  const grid2 = function () { return h('div.fmt-grid'); };
+  const main = grid2(), more = grid2();
+  for (const f of FORMATS) (COMMON.indexOf(f.id) >= 0 ? main : more).append(choice(f));
+  const open = COMMON.indexOf(S.out.preset) < 0 || S.view.moreFormats;
+  const det = h('details.more-formats', { open: open, ontoggle: function () { S.view.moreFormats = this.open; } },
+    h('summary', 'More layouts: FreeAgent, YNAB, OFX, QIF, one amount column'), more);
+  fmtFs.append(main, det);
   if (S.out.preset === 'plain' || S.out.preset === 'signed') {
     fmtFs.append(h('label.choice', { for: 'out-iso' }, h('input', { type: 'checkbox', id: 'out-iso', checked: S.out.iso, onchange: function () { S.out.iso = this.checked; S.out.saved = null; renderExport(); } }),
       h('b', 'Dates as 2026-09-30'), h('small', 'Year first, which every program reads the same way. Leave it off for 30/09/2026.')));
@@ -6111,6 +6168,9 @@ function boot() {
   }
   refresh();
 
+  const n = window.CF_SAMPLES.awkward.length;
+  const words = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'];
+  $('awkward-count').textContent = (words[n] || String(n)) + ' more';
   const input = $('file-input');
   $('feed-button').addEventListener('click', function () { input.click(); });
   input.addEventListener('change', function () { filesFromInput(input.files); input.value = ''; });
@@ -6131,6 +6191,14 @@ function boot() {
     document.body.classList.remove('is-dragging');
     filesFromInput(e.dataTransfer.files);
   });
+
+  // the printed check report shows every note, folded or not
+  let reopened = [];
+  window.addEventListener('beforeprint', function () {
+    reopened = Array.prototype.filter.call(document.querySelectorAll('details.stmt-more'), function (d) { return !d.open; });
+    reopened.forEach(function (d) { d.open = true; });
+  });
+  window.addEventListener('afterprint', function () { reopened.forEach(function (d) { d.open = false; }); reopened = []; });
 
   // the panel lights the key for the sheet in view
   const keys = document.querySelectorAll('.panel-keys a');
