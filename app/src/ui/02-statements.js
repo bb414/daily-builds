@@ -111,7 +111,9 @@ function stmtBlock(st) {
 
 /* Lets the person say which account a download belongs to. */
 function joinPicker(st) {
-  const others = S.book.accounts.filter(function (a) { return !a.statements.every(function (x) { return x.source; }); });
+  let others = S.book.accounts.filter(function (a) { return a.key !== st.account.key && !a.statements.every(function (x) { return x.source; }); });
+  const same = others.filter(function (a) { return a.kind === st.account.kind || (a.kind !== 'card' && st.account.kind !== 'card'); });
+  if (same.length) others = same;
   if (!others.length) return null;
   const id = 'join-' + st.id;
   const sel = h('select', { id, onchange: function () {
@@ -121,12 +123,16 @@ function joinPicker(st) {
   } }, h('option', { value: '' }, 'An account of its own'), others.map(function (a) {
     return h('option', { value: a.key, selected: S.edits.joins && S.edits.joins[st.id] === a.key }, (a.issuer || 'Account') + (a.label ? ' ' + a.label : ''));
   }));
-  return h('p.join-pick', h('label', { for: id }, 'This download belongs to '), sel);
+  return h('p.join-pick', h('span', st.unjoined ? 'This download names no account and shares no payments or balance with the statements here.' : 'You joined this download by hand.'), h('label', { for: id }, 'It belongs to'), sel);
 }
 
 function linkBlock(l, kind) {
   const parts = [];
   let bad = false;
+  if (l.gap && l.quiet) {
+    parts.push('No statement for ' + (l.gap.start === l.gap.end ? fmt.long(l.gap.start) : fmt.long(l.gap.start) + ' to ' + fmt.long(l.gap.end)) + ', but the balance carries straight across (' + fmt.bal(l.closing, kind) + '), so nothing moved then \u2713');
+    return h('p.link-row', h('span.join', { 'aria-hidden': 'true' }), h('span', parts.join(' ')));
+  }
   if (l.gap) {
     bad = true;
     parts.push('No statement for ' + fmt.long(l.gap.start) + ' to ' + fmt.long(l.gap.end) + ': any payments then are missing.');

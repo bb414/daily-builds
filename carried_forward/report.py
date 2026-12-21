@@ -100,6 +100,13 @@ def _period(p):
     return 'up to ' + _long_date(p.get('end'))
 
 
+def _stretch(gap):
+    """A stretch of days in words: one date, or the first to the last."""
+    if gap['start'] == gap['end']:
+        return _long_date(gap['start'])
+    return _long_date(gap['start']) + ' to ' + _long_date(gap['end'])
+
+
 def joins_up(st, book):
     """Whether a download with no running balance of its own joined an account
     whose statements all join up (each closing balance is the next opening),
@@ -178,10 +185,12 @@ def build_report(book, made=None, sources=None):
                 else:
                     result = '<span class="bad">\u2717 differs by %s</span>' % _e(money(abs(link['diff'])))
                 extra = ''
-                if link.get('gap'):
-                    extra = '<span class="why warn">No statement for %s to %s (%s).</span>' % (
-                        _e(_long_date(link['gap']['start'])), _e(_long_date(link['gap']['end'])),
-                        _e(_plural(link['gapDays'], 'day')))
+                if link.get('gap') and link.get('quiet'):
+                    extra = ('<span class="why">No statement for %s, but the balance carries straight across, so '
+                             'nothing moved then.</span>' % _e(_stretch(link['gap'])))
+                elif link.get('gap'):
+                    extra = '<span class="why warn">No statement for %s (%s).</span>' % (
+                        _e(_stretch(link['gap'])), _e(_plural(link['gapDays'], 'day')))
                 elif link.get('overlapDays'):
                     extra = '<span class="why">The two overlap by %s; payments on both are kept once.</span>' % _e(
                         _plural(link['overlapDays'], 'day'))
@@ -247,17 +256,24 @@ def _statement(st, card):
             out.append('<p class="warn">Missing from this file: ' + _e(' and '.join(bits)) + '.</p>')
     mism = checks.get('mismatches') or []
     if mism:
-        out.append('<ul class="notes bad">' + ''.join('<li>Page %s: %s</li>' % (_e(str(m['page'])), _e(m['text']))
-                                                     for m in mism) + '</ul>')
+        out.append('<ul class="notes bad">' + ''.join(
+            '<li>%s</li>' % _e(m['text']) if m.get('rows') == [] else
+            '<li>Page %s: %s</li>' % (_e(str(m['page'])), _e(m['text'])) for m in mism) + '</ul>')
     if st.get('notes'):
         out.append('<ul class="notes muted">' + ''.join('<li>%s</li>' % _e(n) for n in st['notes']) + '</ul>')
     out.append('<table><thead><tr><th>Date</th><th>Type</th><th>Details</th><th class="n">Money out</th>'
                '<th class="n">Money in</th><th class="n">Balance</th><th>Check</th></tr></thead><tbody>')
+    # checked together against the statement's totals, which may not add up;
+    # a card download with no totals printed has nothing to differ from
+    totals_differ = bool(mism) or any(not t['ok'] for t in checks.get('totals') or [])
     for r in st['rows']:
         status = r['check'].get('status')
         sym, words, mcls = MARKS.get(status, ('\u2013', 'not checked', 'warn'))
-        if status in ('totals', 'unchecked') and r['check'].get('how') == 'totals':
-            words = 'checked against the totals'
+        if r['check'].get('how') == 'totals':
+            if status == 'ok':
+                words = 'agrees with the statement totals'
+            elif totals_differ:
+                words = 'the statement totals differ'
         why = r['check'].get('note') or ''
         if r.get('dup'):
             why = (why + ' ' if why else '') + 'Also on ' + (r.get('dupOf') or 'another statement') + \

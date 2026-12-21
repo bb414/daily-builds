@@ -98,8 +98,12 @@ CF.makeBook = function (statements, edits) {
   // downloads with no account details join the account they belong to:
   // the same card ending, or payments that are also on its statements
   const keyed = good.filter(function (st) { return st.account.key && !st.source; });
-  for (const st of good) {
-    if (!st.source || (st.account.key && keyed.some(function (k) { return k.account.key === st.account.key; }))) continue;
+  const byStart = good.filter(function (st) { return st.source; }).sort(function (a, b) {
+    const sa = a.period ? a.period.start : '', sb = b.period ? b.period.start : '';
+    return sa < sb ? -1 : sa > sb ? 1 : 0;
+  });
+  for (const st of byStart) {
+    if (st.account.key && keyed.some(function (k) { return k.account.key === st.account.key; })) { keyed.push(st); continue; }
     let target = null, why = '';
     if (st.account.cardEnding) {
       target = keyed.find(function (k) { return k.account.kind === 'card' && k.account.cardEnding === st.account.cardEnding; });
@@ -136,6 +140,7 @@ CF.makeBook = function (statements, edits) {
       const keep = st.account;
       st.account = Object.assign({}, target.account, { currency: keep.currency || target.account.currency });
       st.notes.push('Joined to ' + (target.account.issuer || 'the account') + (target.account.label ? ' ' + target.account.label : '') + ': ' + why + '.');
+      keyed.push(st);
     } else if (!st.account.key) {
       st.account.key = 'download ' + st.fileName;
       st.account.issuer = st.account.issuer || 'Bank download';
@@ -222,7 +227,10 @@ CF.makeBook = function (statements, edits) {
   }
   const gaps = [], breaks = [];
   for (const a of accounts) for (const l of a.chain) {
-    if (l.gap) gaps.push(Object.assign({ account: a.key }, l));
+    // no statement for a few days, but the balance carries straight across:
+    // nothing moved then, so it is not something to look at
+    if (l.gap && l.ok === true) l.quiet = true;
+    if (l.gap && !l.quiet) gaps.push(Object.assign({ account: a.key }, l));
     if (l.ok === false) breaks.push(Object.assign({ account: a.key }, l));
   }
   // statements whose own totals or rows disagree, or that are incomplete

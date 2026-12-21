@@ -174,6 +174,30 @@ class WorkCommandTest(unittest.TestCase):
         self.assertIn('<b class="">0</b>statements to look at', html)
         self.assertNotIn('Missing months', html)
 
+    def test_card_shortfall_names_no_row(self):
+        st = read(sample('larkspur-card-2026-11'))
+        gone = next(r for r in st['rows'] if r['value'] < 0)
+        work = self.save('work.json', work_file([], {'rows': {gone['id']: {'deleted': True}}, 'added': []}))
+        r = run_cli('check', sample('larkspur-card-2026-11'), '--work', work, '--quiet')
+        self.assertEqual(r.code, 1, r.out)
+        self.assertIn('  The rows do not add up to the statement\u2019s own totals\n  - The new balance owes 85.73 more '
+                      'than these payments explain: a purchase of 85.73 may be missing from the list, or one '
+                      'misread.\n', r.out)
+        self.assertNotIn('Page 1:', r.out)
+        out = os.path.join(self.tmp, 'rows.csv')
+        r = run_cli('convert', sample('larkspur-card-2026-11'), '--work', work, '-o', out, '--quiet')
+        self.assertIn('1 statement needs a look', r.out)
+        self.assertNotIn('disagree with the bank', r.out)
+        with open(out, encoding='utf-8-sig') as fh:
+            self.assertTrue(all(line.endswith(',statement totals differ') for line in fh.read().splitlines()[1:]))
+        page = os.path.join(self.tmp, 'report.html')
+        run_cli('report', sample('larkspur-card-2026-11'), '--work', work, '-o', page, '--quiet')
+        with open(page, encoding='utf-8') as fh:
+            html = fh.read()
+        self.assertIn('<li>The new balance owes 85.73 more', html)
+        self.assertIn('the statement totals differ', html)
+        self.assertNotIn('disagrees with the balance</span>', html)
+
     def test_statements_saved_in_the_work_file(self):
         data = file_bytes('kestrel-vale-2026-10')
         work = self.save('work.json', work_file([{'name': 'october.pdf', 'key': file_key(data), 'bytes': data}]))

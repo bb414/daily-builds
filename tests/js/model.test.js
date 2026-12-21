@@ -529,3 +529,27 @@ test('wording: totals that disagree, a mismatch that names its row, byte order m
   assert.ok(!xero.startsWith('\ufeff'));
   assert.ok(xero.includes(',+44 7700 900123,'), 'import layouts keep the text as it is');
 });
+
+test('second audit: chained downloads, quiet gaps, card shortfalls and file names', () => {
+  const sep = read(MAIN[0]);
+  const oct = CF.readData(CF.utf8Encode('Date,Description,Amount,Balance\n01/10/2026,PITCH RENT,-85.00,3435.64\n31/10/2026,FEE,-6.50,3429.14\n'), 'oct.csv');
+  const nov = CF.readData(CF.utf8Encode('Date;Description;Amount;Balance\n02.11.2026;CAFÉ ROSÉ;-3,20;3425,94\n'), 'nov.csv');
+  const book = CF.makeBook([sep, oct, nov], { rows: {}, added: [] });
+  assert.equal(book.accounts.length, 1, 'November joins on after October, itself a download');
+  const link = book.accounts[0].chain[1];
+  assert.equal(link.ok, true);
+  assert.equal(link.quiet, true, 'a day with no statement that the balance carries across is not a gap to look at');
+  assert.equal(book.gaps.length, 0);
+  // a card statement with a purchase missing: a totals failure, no row blamed
+  const card = read(MAIN[3]);
+  const missing = card.rows.find((r) => r.value < 0);
+  const b2 = CF.makeBook([card], { rows: { [missing.id]: { deleted: true } }, added: [] });
+  const st = b2.statements[0];
+  assert.equal(st.verdict, 'mismatch');
+  assert.equal(st.checks.bad, 0);
+  assert.match(st.checks.mismatches[0].text, /owes .* more than these payments explain/);
+  assert.ok(st.rows.every((r) => r.check.status === 'totals'));
+  assert.equal(CF.safeName('Banka Lipová 2400417730'), 'banka-lipová-2400417730');
+  const row = { date: '2026-10-01', value: -1000, desc: 'Card payment TIMBERLINE LEEDS', descLines: ['Card payment TIMBERLINE LEEDS'], type: '' };
+  assert.ok(CF.toCsv([row], 'xero').includes(',-10.00,TIMBERLINE LEEDS,Card payment,'));
+});

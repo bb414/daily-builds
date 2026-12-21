@@ -64,10 +64,13 @@ class CsvTest(unittest.TestCase):
                 self.assertTrue(to_csv(rows, preset, bom=True).startswith('\ufeff'))
 
     def test_rows_changed_or_added_by_hand(self):
-        rows = [fake_row(edited=True), fake_row(added=True, check={'status': 'totals'}, page=3)]
+        rows = [fake_row(edited=True), fake_row(added=True, check={'status': 'unchecked'}, page=3),
+                fake_row(check={'status': 'ok', 'how': 'totals'}), fake_row(check={'status': 'totals', 'how': 'totals'})]
         lines = to_csv(rows, 'plain', bom=False).splitlines()
         self.assertTrue(lines[1].endswith(',sep.pdf,1,"changed by hand, agrees with balance"'))
         self.assertTrue(lines[2].endswith(',sep.pdf,,"added by hand, not checked"'))
+        self.assertTrue(lines[3].endswith(',agrees with statement totals'))
+        self.assertTrue(lines[4].endswith(',statement totals differ'))
 
     def test_iso_dates_and_no_bom(self):
         out = to_csv([fake_row()], 'plain', iso_dates=True, bom=False)

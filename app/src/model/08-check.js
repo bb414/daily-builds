@@ -310,7 +310,19 @@ CF.reconcile = function (st) {
   const sumIn = st.rows.filter(function (r) { return !r.deleted && r.value > 0; }).reduce(function (a, r) { return a + r.value; }, 0);
   const sumOut = -st.rows.filter(function (r) { return !r.deleted && r.value < 0; }).reduce(function (a, r) { return a + r.value; }, 0);
   const totals = [];
-  if (seg.length && prev !== null && closingPrinted !== null) {
+  const noRowBalances = !st.rows.some(function (r) { return !r.deleted && r.balance !== null && r.balance !== undefined; });
+  if (seg.length && prev !== null && closingPrinted !== null && noRowBalances && st.account.kind === 'card') {
+    const diff = closingPrinted - (prev + tail);
+    checkpoints++;
+    for (const s of seg) s.check = diff === 0 ? { status: 'ok', against: closingPrinted, how: 'totals' } : { status: 'totals', how: 'totals' };
+    if (diff === 0) ok += seg.length;
+    else {
+      const amt = CF.money(Math.abs(diff));
+      mismatches.push({ page: seg[0].page, diff, rows: [], text: diff < 0
+        ? 'The new balance owes ' + amt + ' more than these payments explain: a purchase of ' + amt + ' may be missing from the list, or one misread.'
+        : 'The new balance owes ' + amt + ' less than these payments explain: a payment or refund of ' + amt + ' may be missing from the list, or one misread.' });
+    }
+  } else if (seg.length && prev !== null && closingPrinted !== null) {
     const diff = closingPrinted - (prev + tail);
     checkpoints++;
     for (const s of seg) {
@@ -346,7 +358,8 @@ CF.reconcile = function (st) {
   }
   if (card && !checkpoints) {
     const allOk = totals.length && totals.every(function (t) { return t.ok; });
-    for (const s of st.rows) if (s.check.status === 'totals' || s.check.status === 'unchecked') s.check = { status: allOk ? 'ok' : 'totals', how: 'totals' };
+    // with no totals printed there is nothing to say either way
+    for (const s of st.rows) if (s.check.status === 'totals' || s.check.status === 'unchecked') s.check = totals.length ? { status: allOk ? 'ok' : 'totals', how: 'totals' } : { status: 'unchecked' };
     if (allOk) ok = st.rows.length;
   }
   st.checks = { ok, bad, fixed, checkpoints, mismatches, totals, sumIn, sumOut, opening, closing: st.closing };

@@ -116,7 +116,8 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(st['convention'], 'card')
         self.assertEqual([r['value'] for r in st['rows']], [10000, -3000, -1200])
         self.assertEqual(st['verdict'], 'agrees')
-        self.assertEqual([r['check'].get('how') for r in st['rows']], ['closing'] * 3)
+        # a card's rows with no running balance are checked together against the new balance
+        self.assertEqual([r['check'].get('how') for r in st['rows']], ['totals'] * 3)
 
     def test_card_with_totals_only(self):
         st = statement([row(1, 2, 'SHOP', amount='30.00'), row(2, 3, 'CAFE', amount='12.00')], kind='card',

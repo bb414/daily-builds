@@ -11,9 +11,10 @@ clean_text turn it into ordinary text when it is written out.
 import base64
 import json
 import re
+import unicodedata
 
 from .bytesutil import crc32, hex8, utf8_encode, zip_files
-from .jscompat import is_num, jsre, js_str, lower, num_str, squash, test, to_fixed, trim, upper
+from .jscompat import is_num, jsre, js_str, lower, num_str, squash, test, text, to_fixed, trim, units, upper
 from .values import day_number, money
 
 MONTHS_LOWER = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -51,8 +52,10 @@ def plain_money(p):
 
 def check_word(r):
     s = (r.get('check') or {}).get('status')
-    how = {'ok': 'agrees with balance', 'fixed': 'sign corrected by balance',
-           'mismatch': 'balance differs'}.get(s, 'not checked')
+    by_totals = (r.get('check') or {}).get('how') == 'totals'
+    how = {'ok': 'agrees with statement totals' if by_totals else 'agrees with balance',
+           'fixed': 'sign corrected by balance', 'mismatch': 'balance differs',
+           'totals': 'statement totals differ' if by_totals else 'not checked'}.get(s, 'not checked')
     if r.get('added'):
         return 'added by hand, ' + how
     return 'changed by hand, ' + how if r.get('edited') else how
@@ -62,6 +65,21 @@ def payee_of(r):
     """The payee is the first line of the details; the rest is a reference."""
     lines = r['descLines'] if r.get('descLines') else [r['desc']]
     return lines[0] or r['desc'], ' '.join(lines[1:])
+
+
+TYPE_WORDS = jsre('^(card payment|card purchase|debit card payment|contactless payment|direct debit|standing order|'
+                  'faster payment (to|from)|bank giro credit|cash withdrawal|transfer (to|from)|bill payment to)\\s+',
+                  'i')
+
+
+def clean_payee(r):
+    """For accounts apps: the payee without the bank's payment-type words in
+    front, which go to the description instead."""
+    payee, rest = payee_of(r)
+    m = TYPE_WORDS.match(payee or '')
+    if not m or len(payee) == len(m.group(0)):
+        return payee, rest
+    return payee[len(m.group(0)):], m.group(1) + (' ' + rest if rest else '')
 
 
 def _plain_row(r, date):
@@ -80,7 +98,7 @@ def _signed_row(r, date):
 # spreadsheet, and a leading apostrophe would show up in its records
 
 def _xero_row(r, date):
-    payee, rest = payee_of(r)
+    payee, rest = clean_payee(r)
     return [uk_date(r['date']), plain_money(r['value']), payee, rest, r['type']]
 
 
@@ -93,7 +111,7 @@ def _freeagent_row(r, date):
 
 
 def _ynab_row(r, date):
-    payee, rest = payee_of(r)
+    payee, rest = clean_payee(r)
     v = r['value']
     return [uk_date(r['date']), payee, rest, plain_money(-v) if v < 0 else '', plain_money(v) if v > 0 else '']
 
@@ -434,13 +452,29 @@ def to_qif(rows, account):
 
 # ---- names and the work file ---------------------------------------------------------
 
-_NOT_NAME = jsre('[^A-Za-z0-9 ._-]+')
+_CARD_WORD = jsre('\\bcard\\b', 'i')
+_CARD_FIRST = jsre('^card ', 'i')
+
+
+def _name_char(c):
+    """Whether a character may stay in a file name: a letter or digit of any
+    language (Unicode categories L and N), a space, dot, underscore or hyphen."""
+    return c in ' ._-' or unicodedata.category(c)[0] in 'LN'
 
 
 def safe_name(s):
-    s = js_str(s) if s else 'statements'
-    s = s.replace('&', 'and')
-    s = _NOT_NAME.sub(' ', s)
+    """A file name from words: letters and digits of any language kept, & as
+    'and', every other run of characters a single hyphen, lower case, at most
+    80 characters."""
+    s = text(js_str(s) if s else 'statements')
+    s = unicodedata.normalize('NFC', s).replace('&', 'and')
+    kept = []
+    for c in s:
+        if _name_char(c):
+            kept.append(c)
+        elif not kept or kept[-1] != '\x00':
+            kept.append('\x00')
+    s = units(''.join(kept).replace('\x00', ' '))
     s = trim(squash(s)).replace(' ', '-')
     s = lower(s)[:80]
     return s or 'statements'
@@ -450,7 +484,11 @@ def export_name(book, keys=None, date_from=None, date_to=None, ext='csv'):
     """A file name from the account and the months the rows cover."""
     accs = [a for a in book['accounts'] if keys is None or a['key'] in keys]
     if len(accs) == 1:
-        who = (accs[0]['issuer'] or 'account') + (' ' + accs[0]['label'].replace('\u2026', '') if accs[0]['label'] else '')
+        label = accs[0]['label'].replace('\u2026', '') if accs[0]['label'] else ''
+        issuer = accs[0]['issuer'] or 'account'
+        # "Larkspur Card" with "card ending 7392": the word card once
+        shown = _CARD_FIRST.sub('', label, count=1) if label and test(_CARD_WORD, issuer) else label
+        who = issuer + (' ' + shown if label else '')
     else:
         who = '%d accounts' % len(accs)
     lo, hi = date_from, date_to

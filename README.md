@@ -23,7 +23,7 @@ Open `app/index.html` (double-click it; it opens in any modern browser and works
   - statements whose headings it does not know: columns are worked out from how the figures line up, and money in and money out are tried both ways round to see which the balances agree with;
   - files locked against changes (they open as normal), files locked with a password (it asks; the AES-256, AES-128 and RC4 kinds are all handled), landscape pages, fonts that do not say which letter each shape is (the letters are read from the font itself), downloads cut short (everything before the break is rescued, and the statement's own totals say how much is missing), damaged files, and scans that a scanning app has given a text layer;
   - a zip of statements, as an online bank's "download all" button gives them.
-- **Bank downloads** for recent months as **CSV** (any column names, commas or semicolons, any common code page, newest first or oldest first), **OFX/QFX** or **QIF**. They are joined on to the PDF statements of the same account (by sort code and account number, card ending, payments that appear in both, or a balance that carries straight on from the last statement; or you choose the account), and payments that appear on both are kept once.
+- **Bank downloads** for recent months as **CSV** (any column names, commas or semicolons, any common code page, newest first or oldest first), **OFX/QFX** or **QIF**. They are joined on to the PDF statements of the same account (by sort code and account number, card ending, payments that appear in both, or a balance that carries straight on from the statement or download before it; or you choose the account on sheet 2), and payments that appear on both are kept once.
 - A **work file** you saved here earlier.
 
 It cannot read pictures of words: a scan with no text layer, or a photo of a statement. It says so plainly and suggests downloading the PDF from online banking instead.
@@ -42,7 +42,7 @@ There is no input template to fill in: the input is whatever your bank gives you
 
 1. **What went in**: each statement, the period it covers, its opening and closing balance, and whether its figures add up. Where one statement ends and the next begins, it checks that the balance carried forward is the balance brought forward, and shows any month with no statement as a gap.
 2. **Line by line**: every payment with a tick when the bank's own balance agrees with it. Select a row to change it or leave it out; under a row whose balance disagrees, add the payment the page lost above it. Every check is run again as you go.
-3. **How the page was read**: the words on each page where the bank printed them, and the columns they were sorted into. Drag a divider or change what a column holds and the statement is read again. The columns you set are remembered for that bank, so next month's statement is read the same way.
+3. **How the page was read**: the words on each page where the bank printed them, and the columns they were sorted into. Drag a divider or change what a column holds and the statement is read again. Once the columns you set make the statement agree, they are remembered for that bank, so next month's statement is read the same way.
 4. **Take it away**: choose the accounts, the dates and the layout, see the first lines of the file, and save it.
 
 ## A worked example on the samples
@@ -88,7 +88,7 @@ The checking matters as much as the privacy. A converted statement with one paym
 ```
 python3 -m carried_forward check statements/
 python3 -m carried_forward convert statements/ -o 2026.xlsx
-python3 -m carried_forward convert statements/ --format xero --tax-year 2026 -o for-xero.csv
+python3 -m carried_forward convert statements/ --format xero --tax-year 2026 -o for-xero/
 python3 -m carried_forward ledger statements/ --into ledger.csv
 python3 -m carried_forward watch ~/Downloads/statements --into ledger.csv
 python3 -m carried_forward split statements/ --by tax-year -o by-year/

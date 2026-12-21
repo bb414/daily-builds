@@ -10,7 +10,7 @@ picks at random.
 
 Needs reportlab and Pillow (see tools/requirements.txt), qpdf for the
 password-locked sample, and the Liberation Sans fonts (SIL Open Font
-Licence 1.1), which most Linux systems have and which are used to typeset
+License 1.1), which most Linux systems have and which are used to typeset
 the statements, not shipped separately.
 
 Each statement layout is written once as a list of drawing items in

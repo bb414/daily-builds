@@ -412,7 +412,26 @@ def reconcile(st):
     sum_in = sum(r['value'] for r in live if r['value'] > 0)
     sum_out = -sum(r['value'] for r in live if r['value'] < 0)
     totals = []
-    if seg and prev is not None and closing_printed is not None:
+    no_row_balances = not any(not r.get('deleted') and r.get('balance') is not None for r in st['rows'])
+    if seg and prev is not None and closing_printed is not None and no_row_balances and \
+            st['account'].get('kind') == 'card':
+        # a card statement with no running balance: the payments are checked
+        # together against the new balance, and no one row is blamed
+        diff = closing_printed - (prev + tail)
+        checkpoints += 1
+        for s in seg:
+            s['check'] = ({'status': 'ok', 'against': closing_printed, 'how': 'totals'} if diff == 0 else
+                          {'status': 'totals', 'how': 'totals'})
+        if diff == 0:
+            ok += len(seg)
+        else:
+            amt = money(abs(diff))
+            mismatches.append({'page': seg[0]['page'], 'diff': diff, 'rows': [], 'text': (
+                'The new balance owes ' + amt + ' more than these payments explain: a purchase of ' + amt
+                + ' may be missing from the list, or one misread.' if diff < 0 else
+                'The new balance owes ' + amt + ' less than these payments explain: a payment or refund of ' + amt
+                + ' may be missing from the list, or one misread.')})
+    elif seg and prev is not None and closing_printed is not None:
         diff = closing_printed - (prev + tail)
         checkpoints += 1
         for s in seg:
@@ -456,7 +475,8 @@ def reconcile(st):
         all_ok = bool(totals) and all(t['ok'] for t in totals)
         for s in st['rows']:
             if s['check']['status'] in ('totals', 'unchecked'):
-                s['check'] = {'status': 'ok' if all_ok else 'totals', 'how': 'totals'}
+                # with no totals printed there is nothing to say either way
+                s['check'] = {'status': 'ok' if all_ok else 'totals', 'how': 'totals'} if totals else {'status': 'unchecked'}
         if all_ok:
             ok = len(st['rows'])
     st['checks'] = {'ok': ok, 'bad': bad, 'fixed': fixed, 'checkpoints': checkpoints, 'mismatches': mismatches,

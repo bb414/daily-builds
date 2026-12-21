@@ -82,7 +82,9 @@ function markFor(r) {
 
 function markCell(r) {
   const k = markFor(r);
-  return h('td.mk', { html: MARKS[k] + '<span class="sr">' + MARK_WORDS[k] + '</span>', title: (r.check && r.check.note) || MARK_WORDS[k] });
+  const byTotals = r.check && r.check.how === 'totals';
+  const words = byTotals ? (k === 'ok' ? 'agrees with the statement\u2019s totals' : 'the statement\u2019s totals differ') : MARK_WORDS[k];
+  return h('td.mk', { html: MARKS[k] + '<span class="sr">' + words + '</span>', title: (r.check && r.check.note) || words });
 }
 
 /* ---- reading files ------------------------------------------------------ */

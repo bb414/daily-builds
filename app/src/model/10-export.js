@@ -40,7 +40,7 @@ const PRESETS = {
   xero: {
     label: 'Xero bank statement import', ext: 'csv', note: 'Xero\u2019s statement CSV: Date, Amount, Payee, Description, Reference, dates as dd/mm/yyyy. In Xero: Accounting, Bank accounts, Import a statement.',
     header: ['*Date', '*Amount', 'Payee', 'Description', 'Reference'],
-    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), plainMoney(r.value), p.payee, p.rest, r.type]; }
+    row: function (r) { const p = cleanPayee(r); return [CF.ukDate(r.date), plainMoney(r.value), p.payee, p.rest, r.type]; }
   },
   quickbooks: {
     label: 'QuickBooks Online (3 columns)', ext: 'csv', note: 'QuickBooks\u2019 three-column bank upload: Date, Description, Amount, dates as dd/mm/yyyy. In QuickBooks: Transactions, Bank transactions, Upload transactions.',
@@ -55,14 +55,15 @@ const PRESETS = {
   ynab: {
     label: 'YNAB file import', ext: 'csv', note: 'YNAB\u2019s import layout: Date, Payee, Memo, Outflow, Inflow.',
     header: ['Date', 'Payee', 'Memo', 'Outflow', 'Inflow'],
-    row: function (r) { const p = payeeOf(r); return [CF.ukDate(r.date), p.payee, p.rest, r.value < 0 ? plainMoney(-r.value) : '', r.value > 0 ? plainMoney(r.value) : '']; }
+    row: function (r) { const p = cleanPayee(r); return [CF.ukDate(r.date), p.payee, p.rest, r.value < 0 ? plainMoney(-r.value) : '', r.value > 0 ? plainMoney(r.value) : '']; }
   }
 };
 CF.PRESETS = PRESETS;
 
 function checkWord(r) {
   const s = r.check && r.check.status;
-  const how = s === 'ok' ? 'agrees with balance' : s === 'fixed' ? 'sign corrected by balance' : s === 'mismatch' ? 'balance differs' : 'not checked';
+  const byTotals = r.check && r.check.how === 'totals';
+  const how = s === 'ok' ? (byTotals ? 'agrees with statement totals' : 'agrees with balance') : s === 'fixed' ? 'sign corrected by balance' : s === 'mismatch' ? 'balance differs' : s === 'totals' && byTotals ? 'statement totals differ' : 'not checked';
   return r.added ? 'added by hand, ' + how : r.edited ? 'changed by hand, ' + how : how;
 }
 
@@ -70,6 +71,17 @@ function checkWord(r) {
 function payeeOf(r) {
   const lines = r.descLines && r.descLines.length ? r.descLines : [r.desc];
   return { payee: lines[0] || r.desc, rest: lines.slice(1).join(' ') };
+}
+
+const TYPE_WORDS = /^(card payment|card purchase|debit card payment|contactless payment|direct debit|standing order|faster payment (to|from)|bank giro credit|cash withdrawal|transfer (to|from)|bill payment to)\s+/i;
+
+/* For accounts apps: the payee without the bank's payment-type words in
+   front, which go to the description instead. */
+function cleanPayee(r) {
+  const p = payeeOf(r);
+  const m = TYPE_WORDS.exec(p.payee || '');
+  if (!m || p.payee.length === m[0].length) return p;
+  return { payee: p.payee.slice(m[0].length), rest: (m[1] + (p.rest ? ' ' + p.rest : '')) };
 }
 
 CF.toCsv = function (rows, preset, opts) {
@@ -236,12 +248,14 @@ CF.toQif = function (rows, account) {
 /* ---- names and the work file ------------------------------------------ */
 
 CF.safeName = function (s) {
-  return String(s || 'statements').replace(/&/g, 'and').replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/ /g, '-').toLowerCase().slice(0, 80) || 'statements';
+  return String(s || 'statements').normalize('NFC').replace(/&/g, 'and').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/ /g, '-').toLowerCase().slice(0, 80) || 'statements';
 };
 
 CF.exportName = function (book, keys, from, to, ext) {
   const accs = book.accounts.filter(function (a) { return !keys || keys.indexOf(a.key) >= 0; });
-  const who = accs.length === 1 ? (accs[0].issuer || 'account') + (accs[0].label ? ' ' + accs[0].label.replace(/\u2026/g, '') : '') : accs.length + ' accounts';
+  const label1 = accs.length === 1 && accs[0].label ? accs[0].label.replace(/\u2026/g, '') : '';
+  const issuer1 = accs.length === 1 ? accs[0].issuer || 'account' : '';
+  const who = accs.length === 1 ? issuer1 + (label1 ? ' ' + (/\bcard\b/i.test(issuer1) ? label1.replace(/^card /i, '') : label1) : '') : accs.length + ' accounts';
   let lo = from, hi = to;
   if (!lo || !hi) {
     for (const a of accs) for (const r of a.rows) {

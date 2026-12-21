@@ -337,6 +337,36 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(r.out.count('skipped, a file this tool wrote.'), 2)
         self.assertIn('All 5 statements agree.', r.out)
 
+    def test_a_quiet_gap_is_not_counted(self):
+        folder = self.path('quiet')
+        os.makedirs(folder)
+        shutil.copy(MAIN[0], folder)
+        with open(os.path.join(folder, 'oct.csv'), 'w', encoding='utf-8') as fh:
+            fh.write('Date,Description,Amount,Balance\n01/10/2026,PITCH RENT,-85.00,3435.64\n'
+                     '31/10/2026,FEE,-6.50,3429.14\n')
+        with open(os.path.join(folder, 'nov.csv'), 'w', encoding='utf-8') as fh:
+            fh.write('Date;Description;Amount;Balance\n02.11.2026;CAFE;-3,20;3425,94\n')
+        r = run_cli('check', folder, '--quiet')
+        self.assertEqual(r.code, 0, r.out)
+        self.assertIn('Note: Kestrel & Vale 09-01-26 \u20265926: no statement for 1 Nov 2026, but the balance carries '
+                      'straight across, so nothing moved then (between oct.csv and nov.csv).', r.out)
+        self.assertNotIn('Gap:', r.out)
+        self.assertIn('All 3 statements agree.', r.out)
+        page = self.path('quiet.html')
+        run_cli('report', folder, '-o', page, '--quiet')
+        with open(page, encoding='utf-8') as fh:
+            html = fh.read()
+        self.assertIn('but the balance carries straight across, so nothing moved then.', html)
+        self.assertNotIn('Missing months', html)
+
+    def test_card_download_with_no_totals_is_not_said_to_differ(self):
+        page = self.path('card.html')
+        run_cli('report', OFX_SAMPLE, '-o', page, '--quiet')
+        with open(page, encoding='utf-8') as fh:
+            html = fh.read()
+        self.assertNotIn('statement totals differ', html)
+        self.assertIn('not checked', html)
+
     def test_dump_and_report(self):
         r = run_cli('dump', CSV_SAMPLE)
         self.assertEqual(r.code, 0, r.err)

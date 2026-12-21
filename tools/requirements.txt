@@ -4,7 +4,7 @@
 # standard library.
 #
 # make_samples.py also needs the qpdf command and the Liberation Sans fonts
-# (SIL Open Font Licence 1.1), which come from the system's package manager,
+# (SIL Open Font License 1.1), which come from the system's package manager,
 # not from pip.
 reportlab
 Pillow

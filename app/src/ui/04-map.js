@@ -28,7 +28,7 @@ function applyColumns(f, cols, remember) {
   if (remember === undefined) remember = rememberChoice();
   if (cols && remember && key) {
     const trial = CF.readStatement(f.bytes, f.name, { password: f.password || '', columns: { all: cols } });
-    if (trial.verdict !== 'agrees' && trial.verdict !== 'fixed') {
+    if (trial.verdict !== 'agrees') {
       S.columns[f.key] = { all: cols };
       S.view.notRemembered = (f.st.account && f.st.account.issuer) || f.name;
       readOne(f);
@@ -162,7 +162,7 @@ function renderMap() {
   if (st.layoutFrom && S.layouts[st.layoutFrom]) acts.append(h('button.btn', { type: 'button', onclick: function () { forgetLayout(st.layoutFrom); } }, 'Forget the columns for ' + S.layouts[st.layoutFrom].issuer));
   box.append(acts);
   box.append(h('p.map-note', { style: { fontWeight: 700, color: 'var(--ink)' } }, how || 'No table was found on this page.'));
-  if (S.view.notRemembered && S.columns[f.key]) box.append(h('p.map-note', 'These columns are used for this statement only for now: its balances do not agree with them yet, so they are not kept for every statement from ' + S.view.notRemembered + '.'));
+  if (S.view.notRemembered && S.columns[f.key]) box.append(h('p.map-note', 'These columns are used for this statement only for now: its balances do not agree with them as they stand, so they are not kept for every statement from ' + S.view.notRemembered + '.'));
   const kept = Object.keys(S.layouts);
   if (kept.length) {
     box.append(h('div.kept', h('p.map-note', 'Banks whose columns you have set (kept on this device and in your work file):'),

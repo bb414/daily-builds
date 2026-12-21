@@ -152,17 +152,29 @@ def _same_payment(c, st, r):
     return b1 is None or b2 is None or b1 == b2
 
 
+def _by_start(a, b):
+    """Two downloads by when their periods start, compared as the browser app
+    compares them (a missing start is equal to anything)."""
+    sa = a['period'].get('start') if a.get('period') else ''
+    sb = b['period'].get('start') if b.get('period') else ''
+    if sa is None or sb is None:
+        return 0
+    return -1 if sa < sb else 1 if sa > sb else 0
+
+
 def _join_downloads(good, edits=None):
     """Downloads with no account details join the account they belong to: the
     same card ending, the account the person chose (edits['joins']: {statement
     id: account key}), one they carry straight on from, or one with payments
-    that are also on its statements."""
+    that are also on its statements. Downloads are taken in order of when
+    they start, and each that joins can be joined in turn, so November's
+    download carries on from October's."""
     keyed = [st for st in good if st['account'].get('key') and not st.get('source')]
-    for st in good:
-        if not st.get('source'):
-            continue
+    by_start = sorted([st for st in good if st.get('source')], key=cmp_to_key(_by_start))
+    for st in by_start:
         acc = st['account']
         if acc.get('key') and any(k['account'].get('key') == acc['key'] for k in keyed):
+            keyed.append(st)
             continue
         target = None
         why = ''
@@ -213,6 +225,7 @@ def _join_downloads(good, edits=None):
             st['notes'].append('Joined to ' + (target['account'].get('issuer') or 'the account')
                                + (' ' + target['account']['label'] if target['account'].get('label') else '')
                                + ': ' + why + '.')
+            keyed.append(st)
         elif not acc.get('key'):
             acc['key'] = 'download ' + st['fileName']
             acc['issuer'] = acc.get('issuer') or 'Bank download'
@@ -320,7 +333,11 @@ def make_book(statements, edits=None):
     breaks = []
     for a in accounts:
         for link in a['chain']:
-            if link.get('gap'):
+            # no statement for a few days, but the balance carries straight
+            # across: nothing moved then, so it is not something to look at
+            if link.get('gap') and link.get('ok') is True:
+                link['quiet'] = True
+            if link.get('gap') and not link.get('quiet'):
                 gaps.append(dict({'account': a['key']}, **link))
             if link.get('ok') is False:
                 breaks.append(dict({'account': a['key']}, **link))

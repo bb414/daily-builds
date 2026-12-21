@@ -367,7 +367,9 @@ def statement_problems(st, card, carried=False):
         return [st['message']]
     checks = st.get('checks') or {}
     for m in checks.get('mismatches') or []:
-        out.append('Page %s: %s' % (m['page'], m['text']))
+        # a card's payments checked together against its new balance name no
+        # row, so no page is given either
+        out.append(m['text'] if m.get('rows') == [] else 'Page %s: %s' % (m['page'], m['text']))
     for t in checks.get('totals') or []:
         if not t['ok']:
             out.append('%s: the statement says %s but the rows add up to %s (a difference of %s).' % (
@@ -404,10 +406,18 @@ def _figure(p, key, card):
     return money(p)
 
 
+def _days(gap):
+    """A stretch of days in words: one date, or the first to the last."""
+    if gap['start'] == gap['end']:
+        return nice_date(gap['start'])
+    return nice_date(gap['start']) + ' to ' + nice_date(gap['end'])
+
+
 def chain_problems(book):
     """Breaks (a closing balance that is not the next opening, which needs a
-    look) and gaps (no statement for a stretch of days) between statements of
-    the same account."""
+    look), gaps (no statement for a stretch of days) and quiet gaps (no
+    statement, but the balance carries straight across, so nothing moved and
+    there is nothing to look at) between statements of the same account."""
     out = []
     for a in book['accounts']:
         who = (a['issuer'] or 'Account') + (' ' + a['label'] if a['label'] else '')
@@ -416,10 +426,13 @@ def chain_problems(book):
                 out.append(('break', '%s: %s ends at %s but %s starts at %s (a difference of %s).' % (
                     who, link['fromName'], money(link['closing']), link['toName'], money(link['opening']),
                     money(abs(link['diff'])))))
-            if link.get('gap'):
-                out.append(('gap', '%s: no statement for %s to %s, between %s and %s.' % (
-                    who, nice_date(link['gap']['start']), nice_date(link['gap']['end']), link['fromName'],
-                    link['toName'])))
+            if link.get('gap') and link.get('quiet'):
+                out.append(('quiet', '%s: no statement for %s, but the balance carries straight across, so nothing '
+                                     'moved then (between %s and %s).' % (who, _days(link['gap']), link['fromName'],
+                                                                          link['toName'])))
+            elif link.get('gap'):
+                out.append(('gap', '%s: no statement for %s, between %s and %s.' % (
+                    who, _days(link['gap']), link['fromName'], link['toName'])))
     return out
 
 
@@ -449,7 +462,7 @@ def cmd_check(args):
     links = chain_problems(book)
     if not args.json:
         for kind, line in links:
-            say(('Gap: ' if kind == 'gap' else 'Does not carry over: ') + line)
+            say({'gap': 'Gap: ', 'quiet': 'Note: ', 'break': 'Does not carry over: '}[kind] + line)
         if links:
             say()
     carried = [st for st in sts if joins_up(st, book)]
