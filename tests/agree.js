@@ -19,6 +19,10 @@
 //                                               and the record of each with two or more
 //   node tests/agree.js --folders FILE...       folderNames of every message, folderList of
 //                                               each file and of all together, folderPath
+//   node tests/agree.js --checksums < JSON      parseChecksums of each of {"texts": [...]},
+//                                               checksumText of each of "lists" and
+//                                               compareChecksums of each of "compares"
+//                                               ({text, actual: [[path, hash]]})
 //   node tests/agree.js --strings < JSON        quotedSplit of each of {"texts": [...]} (a text, or [text, subject]) and
 //                                               normaliseSubject of each of {"subjects": [...]}
 //
@@ -81,6 +85,15 @@ async function main() {
   let mode = 'summary', chunk = 0;
   if (['--eml', '--index', '--threads', '--folders'].includes(args[0])) mode = args.shift().slice(2);
   else if (args[0] === '--ranges') { mode = 'ranges'; args.shift(); chunk = parseInt(args.shift(), 10); }
+  else if (args[0] === '--checksums') {
+    const given = JSON.parse(fs.readFileSync(0, 'utf8'));
+    process.stdout.write(JSON.stringify({
+      parsed: (given.texts || []).map(CC.parseChecksums),
+      written: (given.lists || []).map(CC.checksumText),
+      compared: (given.compares || []).map(c => CC.compareChecksums(CC.parseChecksums(c.text), new Map(c.actual))),
+    }) + '\n');
+    return;
+  }
   else if (args[0] === '--strings') {
     const given = JSON.parse(fs.readFileSync(0, 'utf8'));
     process.stdout.write(JSON.stringify({

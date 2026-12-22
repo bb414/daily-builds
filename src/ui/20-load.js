@@ -64,6 +64,7 @@ async function addFiles(items, opts) {
   }
   const before = S.msgs.length;
   let firstNew = null, errors = 0;
+  const zips = [];
   for (let k = 0; k < items.length; k++) {
     const it = items[k];
     progress(k / items.length, 'Opening ' + it.name + '\u2026');
@@ -103,12 +104,15 @@ async function addFiles(items, opts) {
     const folder = /([^/]+)\.mbox\/mbox$/i.exec(it.name);
     if (folder) for (const m of r.messages) if (!m.labels.length) m.labels = [folder[1]];
     const fid = S.files.length;
+    if (r.file.kind === 'zip') zips.push(bytes ? { fid, bytes } : { fid, blob: it.file });
     for (const m of r.messages) { m._file = fid; m._sample = !!opts.sample; S.msgs.push(m); }
     S.files.push({ file: r.file, messages: r.messages, sample: !!opts.sample, id: fid });
     if (r.file.error) errors++;
     if (firstNew === null && r.messages.length) firstNew = S.msgs.length - r.messages.length;
   }
   progress(null);
+  let checks = [];
+  if (zips.length) { try { checks = await checkKeepsakes(zips); } catch (e) { checks = []; } }
   if (opts.sample) S.sampleMode = true;
   S.justLoaded = new Set();
   S.folderOff = null;
@@ -120,11 +124,12 @@ async function addFiles(items, opts) {
   }
   renderAll();
   const added = S.msgs.length - before;
-  if (!opts.sample) {
+  if (checks.length) { toast(checkSummary(checks[0])); showView('in'); }
+  else if (!opts.sample) {
     if (added) toast('Opened ' + plural(added, 'message') + (errors ? '; ' + plural(errors, 'file') + ' could not be read (see What came in)' : ''));
     else if (errors) { toast('That file could not be opened as mail. What came in says why.'); showView('in'); }
   }
-  if (firstNew !== null && !opts.sample) showView('read');
+  if (firstNew !== null && !opts.sample && !checks.length) showView('read');
 }
 
 function applyKeepList(bytes) {

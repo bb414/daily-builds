@@ -1529,3 +1529,25 @@ describe('folders in other languages and Thunderbird subfolders', () => {
     assert.deepEqual(CC.folderNames(m), ['Inbox/Clubs/Rugby']);
   });
 });
+
+describe('fingerprints', () => {
+  test('Sha256 fed in pieces of every size gives the same digest as in one go and as node:crypto', () => {
+    const data = new Uint8Array(70001).map((_, i) => (i * 131 + 7) & 0xFF);
+    const whole = crypto.createHash('sha256').update(data).digest('hex');
+    for (const step of [1, 3, 63, 64, 65, 4096, 70001]) {
+      const h = new CC.Sha256();
+      for (let o = 0; o < data.length; o += step) h.update(data.subarray(o, o + step));
+      assert.equal(h.digest(), whole, 'step ' + step);
+    }
+    assert.equal(CC.sha256(data), whole);
+  });
+  test('checksums are written and read in the format shasum -c uses, and compared fairly', () => {
+    const text = CC.checksumText([['index.csv', 'a'.repeat(64)], ['Messages/2026/x y.eml', 'b'.repeat(64)]]);
+    assert.equal(text, 'a'.repeat(64) + '  index.csv\n' + 'b'.repeat(64) + '  Messages/2026/x y.eml\n');
+    const back = CC.parseChecksums('\uFEFF' + text.replace('  Messages', ' *Messages').toUpperCase().replace('INDEX.CSV', 'index.csv').replace('MESSAGES/2026/X Y.EML', 'Messages/2026/x y.eml') + 'not a line\n');
+    assert.deepEqual(back, [{ hash: 'a'.repeat(64), path: 'index.csv' }, { hash: 'b'.repeat(64), path: 'Messages/2026/x y.eml' }]);
+    const actual = new Map([['index.csv', 'a'.repeat(64)], ['Messages/2026/x y.eml', 'c'.repeat(64)], ['extra.txt', 'd'.repeat(64)], ['checksums.sha256', 'e'.repeat(64)]]);
+    assert.deepEqual(CC.compareChecksums(back.concat([{ hash: 'f'.repeat(64), path: 'gone.pdf' }]), actual),
+      { matched: 1, changed: ['Messages/2026/x y.eml'], missing: ['gone.pdf'], added: ['extra.txt'] });
+  });
+});

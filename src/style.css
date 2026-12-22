@@ -403,3 +403,4 @@ select, input[type=text], input[type=date] {
 .folder:hover { background: var(--pink-hi); }
 .folder input { width: 18px; height: 18px; accent-color: var(--carbon); margin: 0; }
 .folder.is-junk span:first-of-type { color: var(--muted); }
+.files .good { color: var(--ok); font-weight: 600; }

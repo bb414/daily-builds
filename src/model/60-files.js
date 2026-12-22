@@ -103,7 +103,8 @@ async function readFile(name, bytes, opts) {
           const inner = await readFile(name + '/' + e.name, data, opts);
           const folder = /([^/]+)\.mbox\/mbox$/i.exec(e.name);
           if (folder) for (const m of inner.messages) if (!m.labels.length) m.labels = [folder[1]];
-          if (inner.file.kind === 'unknown' || inner.file.kind === 'empty') continue;
+          // Pictures, PDFs and documents beside the mail (a keepsake's attachments, say) are not mail and not a problem.
+          if (['unknown', 'empty', 'pdf', 'image'].indexOf(inner.file.kind) >= 0 || (inner.file.error && /^(office|not-msg)$/.test(inner.file.error.code))) continue;
           file.children.push(inner.file);
           messages = messages.concat(inner.messages);
         }

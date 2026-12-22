@@ -13,6 +13,7 @@ fixed and the companion follows it.
 """
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -434,6 +435,50 @@ SUBJECTS = [
     '[' + '\U0001F600' * 20 + '] forty units', '[' + '\U0001F600' * 20 + 'a] forty-one units', 'Re: \U0001F600',
     'R\u00c9SUM\u00c9', '\u0130stanbul', '\u03a3\u0391\u03a3', '\u017fv: long s is not s', 'Re:Invent recap', 'Re\t:\tTabs  and\n\nlines',
 ]
+
+
+def node_checksums(**given):
+    run = subprocess.run([NODE, AGREE, '--checksums'], input=json.dumps(given).encode(), capture_output=True, cwd=ROOT)
+    if run.returncode:
+        raise AssertionError('agree.js failed: ' + run.stderr.decode('utf-8', 'replace')[-800:])
+    return json.loads(run.stdout.decode('utf-8'))
+
+
+H = [hashlib.sha256(bytes([k])).hexdigest() for k in range(6)]
+SUM_TEXTS = [
+    H[0] + '  index.csv\n' + H[1] + '  Messages/2026/2026-12-01 Priya Nair - Deposit.eml\n',
+    H[0] + '  a.txt\r\n' + H[1] + ' *b.txt\r\n',
+    '\ufeff' + H[2].upper() + '  Attachments/P\u0159\u00edlohy/\u00da\u010det \u010d. 5.pdf\n',
+    H[3] + '   three spaces, so the name starts with one\n' + H[3] + '  trailing spaces  \n',
+    H[4] + ' one space only\n' + H[4] + '\ttab\n ' + H[4] + '  leading space\n',
+    H[5][:63] + '  short\n' + H[5] + 'a  long\n' + 'SHA256 (bsd.txt) = ' + H[5] + '\n# a comment\n\n',
+    H[0] + '  smile \U0001F600.txt\n' + H[1] + '  line\u2028separator\n' + H[2] + '  carriage\rreturn\n',
+    H[0] + '  ends with two\r\r\n\ufeff' + H[1] + '  second line starts with a BOM\n',
+    '', '\ufeff', '\n\n', H[0] + '  no final line break',
+]
+SUM_LISTS = [[['a b/\u00e7a va.txt', H[0]], ['x', H[1]]], [], [['only', H[2]]]]
+SUM_COMPARES = [
+    {'text': H[0] + '  same\n' + H[1] + '  changed\n' + H[2] + '  missing\n',
+     'actual': [['same', H[0]], ['changed', H[3]], ['added', H[4]], ['checksums.sha256', H[5]], ['sub/checksums.sha256', H[5]]]},
+    {'text': H[0].upper() + '  upper\n' + H[0] + '  twice\n' + H[0] + '  twice\n', 'actual': [['upper', H[0]], ['twice', H[0]]]},
+    {'text': '', 'actual': [['a', H[0]]]},
+    {'text': H[1] + '  a\n', 'actual': []},
+]
+
+
+@unittest.skipUnless(NODE, 'node is not installed')
+class ChecksumsAgree(unittest.TestCase):
+    """checksums.sha256: written, read back in its many spellings, and compared with what is there."""
+
+    def test_checksums(self):
+        js = node_checksums(texts=SUM_TEXTS, lists=SUM_LISTS, compares=SUM_COMPARES)
+        for text, a, b in zip(SUM_TEXTS, js['parsed'], [export.parse_checksums(t) for t in SUM_TEXTS]):
+            self.assertEqual(b, a, repr(text[:90]))
+        self.assertEqual([export.checksum_text(x) for x in SUM_LISTS], js['written'])
+        self.assertEqual([export.compare_checksums(export.parse_checksums(c['text']), dict(c['actual'])) for c in SUM_COMPARES],
+                         js['compared'])
+        self.assertEqual([len(p) for p in js['parsed']], [2, 2, 1, 2, 0, 0, 1, 0, 0, 0, 0, 1])
+        self.assertEqual(js['compared'][0], {'matched': 1, 'changed': ['changed'], 'missing': ['missing'], 'added': ['added', 'sub/checksums.sha256']})
 
 
 @unittest.skipUnless(NODE, 'node is not installed')

@@ -355,3 +355,38 @@ const ARCHIVE_SCRIPT = '(function(){var d=JSON.parse(document.getElementById("da
   'function draw(){var q=Q.value.toLowerCase();L.innerHTML="";d.filter(function(m){return !q||(m.from+" "+m.subject+" "+m.text+" "+m.to).toLowerCase().indexOf(q)>=0}).forEach(function(m){' +
   'var li=document.createElement("li"),b=document.createElement("button");b.innerHTML="<strong>"+e(m.subject)+"</strong><small>"+e(m.from)+" \\u00B7 "+e(m.date)+"</small>";b.onclick=function(){show(m,b)};li.appendChild(b);L.appendChild(li)})}' +
   'Q.oninput=draw;draw();if(d.length)show(d[0],L.querySelector("button"))})();';
+
+// ---------------------------------------------------------------------------
+// Fingerprints: every keepsake carries checksums.sha256, in the format
+// "shasum -a 256 -c" and "sha256sum -c" read, so anyone can show later that
+// nothing in it has changed.
+
+const CHECKSUMS = 'checksums.sha256';
+
+function checksumText(list) {
+  return list.map(([path, hash]) => hash + '  ' + path).join('\n') + '\n';
+}
+
+function parseChecksums(text) {
+  const out = [];
+  for (const line of (text || '').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const m = /^([0-9a-fA-F]{64}) [ *](.+)$/.exec(line);
+    if (m) out.push({ hash: m[1].toLowerCase(), path: m[2] });
+  }
+  return out;
+}
+
+// expected: [{hash, path}]; actual: Map of path -> hash for the files present
+// (paths relative to the keepsake's own folder, as in the checksums file).
+function compareChecksums(expected, actual) {
+  const res = { matched: 0, changed: [], missing: [], added: [] };
+  const listed = new Set();
+  for (const e of expected) {
+    listed.add(e.path);
+    if (!actual.has(e.path)) res.missing.push(e.path);
+    else if (actual.get(e.path) !== e.hash) res.changed.push(e.path);
+    else res.matched++;
+  }
+  for (const p of actual.keys()) if (!listed.has(p) && p !== CHECKSUMS) res.added.push(p);
+  return res;
+}

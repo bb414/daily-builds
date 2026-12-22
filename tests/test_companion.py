@@ -4,12 +4,16 @@
 """
 
 import datetime
+import hashlib
 import io
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
@@ -22,10 +26,16 @@ sys.path.insert(0, HERE)
 
 import edgecases  # noqa: E402
 from carboncopy import (archive, cli, containers, core, export, files, folders, headers as hd, html,  # noqa: E402
-                        mime, outlook, sources, threads)
+                        mime, outlook, sources, threads, verify)
 
 SAMPLES = os.path.join(ROOT, 'samples')
 AWK = os.path.join(SAMPLES, 'awkward')
+APP = os.path.join(ROOT, 'app', 'index.html')
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
 
 
 def sample(name):
@@ -957,6 +967,236 @@ class FolderDefaultsTests(Temp):
         self.assertIn('Wrote %d messages' % everything, run('merge', box, '--out', self.path('all.mbox'), '--all')[1])
         code, out, _ = run('extract', box, '--out', self.path('x'), '--kind', 'documents')
         self.assertIn('Left out 3 messages', out)
+
+
+def decomposed(name):
+    return unicodedata.normalize('NFD', name)
+
+
+def check_with_shasum(folder):
+    """What `shasum -a 256 -c checksums.sha256` says of a folder (or sha256sum, or the same check done here when
+    neither is installed): (exit code, output)."""
+    for tool in (['shasum', '-a', '256', '-c'], ['sha256sum', '-c']):
+        if shutil.which(tool[0]):
+            run_ = subprocess.run(tool + [export.CHECKSUMS], cwd=folder, capture_output=True)
+            return run_.returncode, run_.stdout.decode('utf-8', 'replace') + run_.stderr.decode('utf-8', 'replace')
+    bad = []
+    for e in export.parse_checksums(slurp(os.path.join(folder, export.CHECKSUMS), 'utf-8')):
+        path = os.path.join(folder, *e['path'].split('/'))
+        if not os.path.exists(path) or hashlib.sha256(slurp(path)).hexdigest() != e['hash']:
+            bad.append(e['path'] + ': FAILED')
+    return (1 if bad else 0), '\n'.join(bad)
+
+
+def every_file(folder):
+    return sorted(os.path.relpath(os.path.join(r, n), folder).replace(os.sep, '/') for r, _, names in os.walk(folder) for n in names)
+
+
+class ArchiveChecksumTests(Temp):
+    def test_every_file_has_its_fingerprint_and_shasum_agrees(self):
+        out = self.path('arch')
+        run('archive', os.path.join(SAMPLES, 'winmail.dat'), '--out', out)
+        code, text, _ = run('archive', os.path.join(SAMPLES, 'society-inbox.mbox'), '--out', out, '--mailboxes')
+        self.assertEqual(code, 0)
+        self.assertIn('Every file has its fingerprint in checksums.sha256', text)
+        listed = export.parse_checksums(slurp(os.path.join(out, export.CHECKSUMS), 'utf-8'))
+        paths = [e['path'] for e in listed]
+        self.assertEqual(paths, sorted(paths))
+        self.assertEqual(paths, [p for p in every_file(out) if p != export.CHECKSUMS])
+        self.assertIn('Mailboxes/Inbox.mbox', paths)
+        self.assertIn(archive.MANIFEST, paths)
+        for e in listed:
+            self.assertEqual(hashlib.sha256(slurp(os.path.join(out, *e['path'].split('/')))).hexdigest(), e['hash'], e['path'])
+        code, said = check_with_shasum(out)
+        self.assertEqual(code, 0, said)
+        readme = slurp(os.path.join(out, 'Read me.txt'), 'utf-8')
+        self.assertIn('shasum -a 256 -c checksums.sha256', readme)
+        self.assertIn('python -m carboncopy verify', readme)
+        code, said, _ = run('verify', out)
+        self.assertEqual(code, 0)
+        self.assertIn('All %d files match the fingerprints in checksums.sha256: nothing has changed.' % len(listed), said)
+
+    def test_a_later_run_does_not_hide_a_change(self):
+        out = self.path('arch')
+        box = os.path.join(SAMPLES, 'society-inbox.mbox')
+        run('archive', box, '--out', out)
+        eml = sorted(p for p in every_file(out) if p.endswith('.eml'))[3]
+        with open(os.path.join(out, *eml.split('/')), 'ab') as fh:
+            fh.write(b'\r\nA line added later.\r\n')
+        os.remove(os.path.join(out, 'index.html'))
+        self.write(os.path.join('arch', 'my notes.txt'), b'mine')
+        code, said, _ = run('verify', out)
+        self.assertEqual(code, 1)
+        self.assertRegex(said, r'Changed since the fingerprints were made: 1 file\n    %s\n' % re.escape(eml))
+        self.assertRegex(said, r'Missing: 1 file\n    index.html\n')
+        self.assertRegex(said, r'Added since, not in the list: 1 file \(added files do not fail the check\)\n    my notes.txt\n')
+        # Running the archive again (nothing new) keeps the fingerprint the .eml was written with, so the change still
+        # shows; the file that went is said to have gone.
+        code, said, err = run('archive', box, '--out', out)
+        self.assertIn('Nothing new to add', said)
+        self.assertIn('1 file fingerprinted before is no longer in the archive, so it is no longer listed in checksums.sha256: index.html.', err)
+        code, said, _ = run('verify', out)
+        self.assertEqual(code, 1)
+        self.assertIn(eml, said)
+        self.assertNotIn('Missing', said)
+        self.assertNotEqual(check_with_shasum(out)[0], 0)
+        # New messages rewrite the index and the read-me, and add their own fingerprints.
+        run('archive', box, os.path.join(SAMPLES, 'deposit-reminder.eml'), '--out', out)
+        listed = {e['path'] for e in export.parse_checksums(slurp(os.path.join(out, export.CHECKSUMS), 'utf-8'))}
+        self.assertEqual(listed, set(every_file(out)) - {export.CHECKSUMS})
+        self.assertEqual(run('verify', out)[1].count('\n    '), 1, 'only the .eml changed by hand is reported')
+
+
+class VerifyTests(Temp):
+    def keepsake(self):
+        """A keepsake folder as the app makes one: files under "Carbon copy <date>/", fingerprinted."""
+        root = self.path('Carbon copy 2026-12-22')
+        files_ = {'Read me.txt': b'Read me.', 'index.csv': b'Date\r\n', 'Attachments/P\u0159\u00edlohy/\u00da\u010det \u010d. 5.pdf': b'%PDF-1.4',
+                  'Messages/2026/2026-12-01 0900 A - B.eml': b'From: a@x.example\r\n\r\nhi\r\n' * 50}
+        for rel, data in files_.items():
+            os.makedirs(os.path.dirname(os.path.join(root, *rel.split('/'))), exist_ok=True)
+            with open(os.path.join(root, *rel.split('/')), 'wb') as fh:
+                fh.write(data)
+        sums = export.checksum_text(sorted((rel, hashlib.sha256(d).hexdigest()) for rel, d in files_.items()))
+        with open(os.path.join(root, export.CHECKSUMS), 'wb') as fh:
+            fh.write(sums.encode())
+        return root, files_
+
+    def test_a_zip64_keepsake_read_a_piece_at_a_time(self):
+        root, files_ = self.keepsake()
+        entries = [('Carbon copy 2026-12-22/' + rel, slurp(os.path.join(root, *rel.split('/'))), zipfile.ZIP_DEFLATED if k % 2 else zipfile.ZIP_STORED)
+                   for k, rel in enumerate(every_file(root))]
+        z = self.write('keepsake.zip', edgecases.zip64(entries))
+        biggest = []
+        real = hashlib.sha256
+
+        class Spy:
+            def __init__(self):
+                self.h = real()
+
+            def update(self, b):
+                biggest.append(len(b))
+                self.h.update(b)
+
+            def hexdigest(self):
+                return self.h.hexdigest()
+
+        with mock.patch.object(verify, 'CHUNK', 64), mock.patch.object(verify.hashlib, 'sha256', Spy):
+            code, said, _ = run('verify', z)
+        self.assertEqual(code, 0, said)
+        self.assertIn('Carbon copy 2026-12-22 (in keepsake.zip)\n  All 4 files match', said)
+        self.assertLessEqual(max(biggest), 64)
+        self.assertEqual(run('verify', root)[0], 0)
+        self.assertEqual(run('verify', self.tmp)[0], 0, 'the folder it was unzipped into')
+        code, said, _ = run('verify', root, z)
+        self.assertEqual((code, said.splitlines()[-1]), (0, 'Checked 2 keepsakes: 2 unchanged, 0 not.'))
+        # A Mac disk that keeps names decomposed: the same files, listed in the other Unicode form
+        nfd = self.write('nfd.zip', edgecases.zip64([(decomposed(n), d, m) for n, d, m in entries]))
+        self.assertEqual(run('verify', nfd)[0], 0)
+
+    def test_mistakes_and_nothing_to_check(self):
+        self.assertEqual(run('verify')[0], 2)
+        self.assertEqual(run('verify', self.path('nowhere'))[0], 2)
+        self.assertEqual(run('verify', self.write('notes.txt', b'not a zip'))[0], 2)
+        code, said, _ = run('verify', self.tmp)
+        self.assertEqual(code, 1)
+        self.assertIn('There is no checksums.sha256 here', said)
+        z = self.write('plain.zip', containers.write_zip([('a.txt', b'x', None)]))
+        code, _, err = run('verify', z)
+        self.assertEqual(code, 1)
+        self.assertIn('No checksums.sha256 in plain.zip', err)
+
+
+@unittest.skipIf(sync_playwright is None, 'Playwright for Python is not installed')
+class AppKeepsakeTests(Temp):
+    """A keepsake zip made by the browser app itself, with a mailbox for each folder (entries written as a stream)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.mkdtemp()
+        cls.zip = os.path.join(cls.folder, 'Carbon copy keepsake.zip')
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch()
+                try:
+                    ctx = browser.new_context(accept_downloads=True, reduced_motion='reduce', timezone_id='Europe/London')
+                    page = ctx.new_page()
+                    page.goto('file://' + APP)
+                    page.wait_for_selector('#sheet .memo')
+                    page.click('#tab-keep')
+                    page.get_by_text('A mailbox file for each folder').click()
+                    with page.expect_download() as dl:
+                        page.get_by_role('button', name=re.compile('Make the zip')).click()
+                    shutil.copyfile(dl.value.path(), cls.zip)
+                finally:
+                    browser.close()
+        except Exception as e:  # pragma: no cover
+            shutil.rmtree(cls.folder)
+            raise unittest.SkipTest('Chromium is not available: %s' % e)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder)
+
+    def names(self):
+        with zipfile.ZipFile(self.zip) as z:
+            return [i for i in z.infolist()]
+
+    def test_the_app_keepsake_checks_out(self):
+        infos = self.names()
+        self.assertTrue(any(i.filename.endswith('.mbox') and i.compress_type == zipfile.ZIP_STORED for i in infos))
+        code, said, _ = run('verify', self.zip)
+        self.assertEqual(code, 0, said)
+        self.assertIn('All %d files match the fingerprints in checksums.sha256: nothing has changed.' % (len(infos) - 1), said)
+        with zipfile.ZipFile(self.zip) as z:
+            z.extractall(self.path('unzipped'))
+        root = os.path.join(self.path('unzipped'), infos[0].filename.split('/')[0])
+        self.assertEqual(run('verify', self.path('unzipped'))[0], 0)
+        self.assertEqual(check_with_shasum(root)[0], 0)
+
+    @unittest.skipUnless(shutil.which('node'), 'node is not installed')
+    def test_read_back_as_the_app_reads_it(self):
+        """Posted back in, a keepsake's pictures, PDFs and spreadsheets are passed over quietly, in the app and here."""
+        js = subprocess.run(['node', os.path.join(HERE, 'agree.js'), self.zip], capture_output=True, cwd=ROOT)
+        self.assertEqual(json.loads(run('summary', '--json', self.zip)[1]), json.loads(js.stdout.decode('utf-8')))
+        code, said, _ = run('check', self.zip)
+        self.assertEqual(code, 0, said)
+        self.assertNotIn('not an email', said)
+
+    def test_one_changed_entry_is_named(self):
+        changed = self.path('changed.zip')
+        with zipfile.ZipFile(self.zip) as src, zipfile.ZipFile(changed, 'w') as out:
+            for info in src.infolist():
+                data = src.read(info)
+                if info.filename.endswith('Meter readings 30 November.csv'):
+                    data = data.replace(b'18422', b'18423')
+                    target = info.filename.split('/', 1)[1]
+                out.writestr(info, data)
+        code, said, _ = run('verify', changed)
+        self.assertEqual(code, 1)
+        self.assertRegex(said, r'Changed since the fingerprints were made: 1 file\n    %s\n' % re.escape(target))
+
+    def test_a_keepsake_in_parts(self):
+        """Split as the app splits a big keepsake: each part a whole zip, every entry under the same folder, the
+        fingerprints in the last part only."""
+        infos = self.names()
+        half = len(infos) // 2
+        parts = []
+        with zipfile.ZipFile(self.zip) as src:
+            for k, chosen in enumerate((infos[:half], infos[half:])):
+                parts.append(self.path('Carbon copy part %d of 2.zip' % (k + 1)))
+                with zipfile.ZipFile(parts[-1], 'w') as out:
+                    for info in chosen:
+                        out.writestr(info, src.read(info))
+        code, said, _ = run('verify', *parts)
+        self.assertEqual(code, 0, said)
+        self.assertIn('(in Carbon copy part 1 of 2.zip and Carbon copy part 2 of 2.zip)', said)
+        code, _, err = run('verify', parts[0])
+        self.assertEqual(code, 1)
+        self.assertIn('give all the parts together', err)
+        code, said, _ = run('verify', parts[1])
+        self.assertEqual(code, 1)
+        self.assertIn('Missing: %d files (if the keepsake came in parts, give all the parts together)' % half, said)
 
 
 if __name__ == '__main__':

@@ -193,7 +193,8 @@ def label_with(messages, folder):
 def zip_inner(f, entry, inner, messages):
     """What one entry adds to the zip: its file (unless it was not mail at all) and its messages."""
     label_with(messages, zip_folder(entry.name))
-    if inner.kind in ('unknown', 'empty'):
+    # Pictures, PDFs and documents beside the mail (a keepsake's attachments, say) are not mail and not a problem.
+    if inner.kind in ('unknown', 'empty', 'pdf', 'image') or (inner.error and inner.error['code'] in ('office', 'not-msg')):
         return []
     f.children.append(inner)
     return messages

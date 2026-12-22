@@ -440,3 +440,47 @@ ARCHIVE_SCRIPT = (  # copied literal by literal from src/model/70-export.js, whi
     'function draw(){var q=Q.value.toLowerCase();L.innerHTML="";d.filter(function(m){return !q||(m.from+" "+m.subject+" "+m.text+" "+m.to).toLowerCase().indexOf(q)>=0}).forEach(function(m){'
     'var li=document.createElement("li"),b=document.createElement("button");b.innerHTML="<strong>"+e(m.subject)+"</strong><small>"+e(m.from)+" \\u00B7 "+e(m.date)+"</small>";b.onclick=function(){show(m,b)};li.appendChild(b);L.appendChild(li)})}'
     'Q.oninput=draw;draw();if(d.length)show(d[0],L.querySelector("button"))})();')
+
+
+# ---------------------------------------------------------------------------
+# Fingerprints: every keepsake carries checksums.sha256, in the format "shasum -a 256 -c" and
+# "sha256sum -c" read, so anyone can show later that nothing in it has changed.
+
+CHECKSUMS = 'checksums.sha256'
+_SUM_LINE = re.compile('([0-9a-fA-F]{64}) [ *](' + core.DOT + r'+)\Z')
+_LINE_BREAK = re.compile(r'\r?\n')
+
+
+def checksum_text(entries):
+    """entries: [(path, hash)]. One "hash  path" line each."""
+    return '\n'.join(h + '  ' + path for path, h in entries) + '\n'
+
+
+def parse_checksums(text):
+    """[{'hash', 'path'}] from "hash  path" or "hash *path" lines (any case, a BOM allowed); others are passed over."""
+    text = text or ''
+    if text.startswith('\ufeff'):
+        text = text[1:]
+    out = []
+    for line in _LINE_BREAK.split(text):
+        m = _SUM_LINE.match(line)
+        if m:
+            out.append({'hash': m.group(1).lower(), 'path': m.group(2)})
+    return out
+
+
+def compare_checksums(expected, actual):
+    """expected: parse_checksums(); actual: {path: hash} for the files present (paths relative to the keepsake's own
+    folder). Returns {'matched', 'changed', 'missing', 'added'}; the checksums file itself is never added."""
+    res = {'matched': 0, 'changed': [], 'missing': [], 'added': []}
+    listed = set()
+    for e in expected:
+        listed.add(e['path'])
+        if e['path'] not in actual:
+            res['missing'].append(e['path'])
+        elif actual[e['path']] != e['hash']:
+            res['changed'].append(e['path'])
+        else:
+            res['matched'] += 1
+    res['added'] = [p for p in actual if p not in listed and p != CHECKSUMS]
+    return res

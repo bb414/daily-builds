@@ -181,6 +181,34 @@ class AppInBrowser(unittest.TestCase):
             sent.close()
         self.assertEqual(page.locator('#done-box .done').count(), 1)
 
+    def test_a_keepsake_posted_back_is_checked_against_its_fingerprints(self):
+        page = self.open()
+        page.click('#tab-keep')
+        with page.expect_download() as dl:
+            page.get_by_role('button', name=re.compile('Make the zip')).click()
+        kept = self.write('keepsake.zip', open(dl.value.path(), 'rb').read())
+        z = zipfile.ZipFile(kept)
+        sums = [n for n in z.namelist() if n.endswith('/checksums.sha256')]
+        self.assertEqual(len(sums), 1)
+        listed = z.read(sums[0]).decode().splitlines()
+        self.assertEqual(len(listed), len(z.namelist()) - 1)
+        page.set_input_files('#pick', kept)
+        page.wait_for_selector('#view-in:not([hidden]) .why-not.good')
+        self.assertIn('match the fingerprints it was made with', page.inner_text('#view-in'))
+        # Change one attachment inside, as a careless edit would.
+        changed = os.path.join(self.tmp, 'changed.zip')
+        with zipfile.ZipFile(kept) as src, zipfile.ZipFile(changed, 'w') as out:
+            for info in src.infolist():
+                data = src.read(info)
+                if info.filename.endswith('Meter readings 30 November.csv'):
+                    data = data.replace(b'18422', b'18423')
+                out.writestr(info, data)
+        page2 = self.open()
+        page2.set_input_files('#pick', changed)
+        page2.wait_for_selector('#view-in:not([hidden]) .why-not.bad')
+        self.assertIn('Meter readings 30 November.csv', page2.inner_text('#view-in'))
+        self.assertIn('changed since', page2.inner_text('#view-in'))
+
     def test_works_inside_a_frame(self):
         host = self.write('host.html', ('<!doctype html><title>Host</title><iframe id="f" src="file://%s" '
                                         'style="width:1100px;height:850px"></iframe>' % APP).encode())

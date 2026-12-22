@@ -418,9 +418,10 @@ class MailFile:
 
     @property
     def is_mail(self):
-        """False for files a folder walk should pass over quietly: not mail, or an Office zip."""
+        """False for files a folder walk should pass over quietly: not mail, or an Office document (as zip_inner
+        passes over them inside a zip)."""
         r = self.result
-        return not (r.kind in NOT_MAIL or (r.error and r.error['code'] == 'office'))
+        return not (r.kind in NOT_MAIL or (r.error and r.error['code'] in ('office', 'not-msg')))
 
 
 def _through(gen, seen):

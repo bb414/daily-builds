@@ -3,6 +3,7 @@ a static website of the mail and, if asked, a mailbox file per folder, with a ma
 runs add only new messages."""
 
 import datetime
+import hashlib
 import json
 import os
 import tempfile
@@ -121,6 +122,7 @@ class Archive:
                      'mailboxes': {} if mailboxes else None, 'messages': [], 'attachments': {}}
         self.scheme_changed = self.arrange_changed = False
         self.new_folders = set()
+        self.written, self.removed = set(), set()  # paths in the archive this run wrote or took away
         if os.path.exists(self.path):
             try:
                 with open(self.path, encoding='utf-8') as fh:
@@ -138,6 +140,41 @@ class Archive:
         elif os.path.isdir(folder) and any(not n.startswith('.') for n in os.listdir(folder)):
             raise ArchiveError('%s already has files in it but is not a Carbon copy archive. Choose an empty folder '
                                'or one made by this command.' % folder)
+
+    def put(self, path, data):
+        """Write a file of the archive, given by its path inside it."""
+        write_atomic(os.path.join(self.folder, *path.split('/')), data)
+        self.written.add(path)
+
+    def write_checksums(self):
+        """checksums.sha256: a fingerprint of every file in the archive, by path. A file this run wrote is read again;
+        one it left alone keeps the fingerprint it was given when it was written, so a change made to it since
+        still shows when the archive is checked. Returns the paths fingerprinted before that are no longer here."""
+        before = {}
+        try:
+            with open(os.path.join(self.folder, export.CHECKSUMS), 'rb') as fh:
+                before = {e['path']: e['hash'] for e in export.parse_checksums(core.get_decoder('utf-8')(fh.read()))}
+        except OSError:
+            pass
+        sums = []
+        for root, dirs, names in os.walk(self.folder):
+            dirs[:] = sorted(d for d in dirs if not d.startswith('.'))
+            for n in names:
+                rel = os.path.relpath(os.path.join(root, n), self.folder).replace(os.sep, '/')
+                if n.startswith('.') or rel == export.CHECKSUMS:
+                    continue
+                if rel in before and rel not in self.written:
+                    sums.append((rel, before[rel]))
+                else:
+                    with open(os.path.join(root, n), 'rb') as fh:
+                        h = hashlib.sha256()
+                        for chunk in iter(lambda: fh.read(1024 * 1024), b''):
+                            h.update(chunk)
+                    sums.append((rel, h.hexdigest()))
+        sums.sort()
+        write_atomic(os.path.join(self.folder, export.CHECKSUMS), core.utf8_bytes(export.checksum_text(sums)))
+        here = {p for p, _ in sums}
+        return sorted(p for p in before if p not in here and p not in self.removed)
 
     @property
     def scheme(self):
@@ -169,15 +206,14 @@ class Archive:
             where = fo.folder_path(kept_folder(light.folders, off)) if self.arrange == 'folder' else year
             saved = export.unique_path('Messages/' + where + '/' + export.eml_file_name(light), used_msgs)
             page = 'pages/' + saved[len('Messages/'):-len('.eml')] + '.html'
-            write_atomic(os.path.join(self.folder, *saved.split('/')), export.export_eml(full))
+            self.put(saved, export.export_eml(full))
             data_by_sha = {files.attachment_sha(a): a.data for a in files.visible_attachments(full)}
             atts = []
             for p in by_msg.get(id(light), []):
                 path = 'Attachments/' + p['path']
                 if not p['dupOf']:
-                    target = os.path.join(self.folder, *path.split('/'))
-                    if not same_file(target, data_by_sha[p['sha']]):
-                        write_atomic(target, data_by_sha[p['sha']])
+                    if not same_file(os.path.join(self.folder, *path.split('/')), data_by_sha[p['sha']]):
+                        self.put(path, data_by_sha[p['sha']])
                     self.data['attachments'][p['sha']] = path
                     saved_files += 1
                 atts.append({'name': p['att'].name, 'size': p['att'].size, 'path': path})
@@ -192,7 +228,7 @@ class Archive:
                 'labels': light.labels, 'folders': light.folders, 'snippet': light.snippet, 'deleted': light.deleted, 'atts': atts,
                 'notes': [n.code for n in light.notes if n.code not in ('tnef-opened', 'rtf-body', 'html-from-rtf')],
             }
-            write_atomic(os.path.join(self.folder, *page.split('/')), core.utf8_bytes(message_page(full, entry)))
+            self.put(page, core.utf8_bytes(message_page(full, entry)))
             msgs.append(entry)
             self.new_folders.update(light.folders)
         return len(chosen), saved_files
@@ -203,8 +239,8 @@ class Archive:
         msgs = sorted(self.data['messages'], key=lambda m: float('inf') if m['dateMs'] is None else m['dateMs'])
         self.data['messages'] = msgs
         boxes = self.write_mailboxes(off) if self.data.get('mailboxes') is not None else None
-        write_atomic(os.path.join(self.folder, 'index.csv'), core.utf8_bytes(export.csv_text(m['row'] for m in msgs)))
-        write_atomic(os.path.join(self.folder, 'index.html'), core.utf8_bytes(index_page(msgs, self.scheme)))
+        self.put('index.csv', core.utf8_bytes(export.csv_text(m['row'] for m in msgs)))
+        self.put('index.html', core.utf8_bytes(index_page(msgs, self.scheme)))
         self.data['added'] = datetime.date.today().isoformat()
         self.write_readme(boxes is not None)
         self.write_manifest()
@@ -219,11 +255,11 @@ class Archive:
 
     def write_readme(self, mailboxes):
         text = readme(self.data['messages'], self.scheme, self.arrange, mailboxes, self.data.get('added'))
-        write_atomic(os.path.join(self.folder, 'Read me.txt'), core.utf8_bytes(text))
+        self.put('Read me.txt', core.utf8_bytes(text))
 
     def write_manifest(self):
         text = json.dumps(self.data, ensure_ascii=False, indent=1)
-        write_atomic(self.path, core._SURR.sub(lambda m: '\\u%04x' % ord(m.group()), text).encode('utf-8'))
+        self.put(MANIFEST, core._SURR.sub(lambda m: '\\u%04x' % ord(m.group()), text).encode('utf-8'))
 
     def write_mailboxes(self, off):
         """Mailboxes/<folder>.mbox for every folder of the archived messages not left out, oldest first,
@@ -244,9 +280,11 @@ class Archive:
                         data = export.mbox_entry(fh.read(), m['row'][4], m['dateMs'])
                     for f in names:
                         out.write(os.path.join(self.folder, *paths[f].split('/')), data)
+                        self.written.add(paths[f])
         for f, p in before.items():
             if paths.get(f) != p and os.path.exists(os.path.join(self.folder, *p.split('/'))):
                 os.unlink(os.path.join(self.folder, *p.split('/')))
+                self.removed.add(p)
         self.data['mailboxes'] = {f: paths[f] for f in wanted}
         counts = {f['name']: f['count'] for f in listed}
         return [(f, counts[f], paths[f]) for f in wanted]
@@ -350,6 +388,9 @@ def readme(msgs, scheme, arrange='year', mailboxes=False, added=None):
         'Mailboxes/     One mailbox file per folder. Import them into Thunderbird (ImportExportTools NG) or Apple Mail '
         '(File, Import Mailboxes) and your folders come back.' if mailboxes else None,
         MANIFEST + '  What is in here, so that running the archive again adds only new messages. Leave it in place.',
+        export.CHECKSUMS + '  A fingerprint (SHA-256) of every file. To show nothing has changed since, run in this folder:',
+        '                  shasum -a 256 -c checksums.sha256 (Mac), sha256sum -c checksums.sha256 (Linux),',
+        '                  or on any computer: python -m carboncopy verify followed by this folder\u2019s name.',
         '',
         'Made on this computer with python -m carboncopy archive. Nothing was uploaded.',
     ]

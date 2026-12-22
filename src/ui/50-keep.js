@@ -165,6 +165,8 @@ function readmeText(msgs, sum, archives) {
     S.outputs.attachments ? 'Attachments/       Every attached file, saved once. ' + SCHEME_TEXT[S.scheme][0] + '.' : '',
     S.outputs.csv ? 'index.csv          A spreadsheet with a row for every message and where it was saved.' : '',
     S.outputs.mbox ? 'Mailboxes/         One mailbox file per folder. Import them into Thunderbird (ImportExportTools NG) or Apple Mail (File, Import Mailboxes).' : '',
+    'checksums.sha256   A fingerprint of every file. To show nothing has changed, post the zip back into Carbon copy,',
+    '                   on any computer, or in this folder run: shasum -a 256 -c checksums.sha256 (Mac) or sha256sum -c checksums.sha256 (Linux).',
     '',
     'Made on this device. Nothing was uploaded.',
   ].filter((l, k, a) => l || (a[k - 1] && a[k - 1] !== '')).join('\r\n') + '\r\n';
@@ -185,10 +187,12 @@ async function makeKeepsake(msgs, sum, btn) {
   }
   // Written as it goes, a file at a time, into parts of under 2 GB.
   let zw = new CC.ZipWriter(), parts = [];
+  const sums = [];
   const zips = [], archives = [];
   const add = async (path, data, ms) => {
     if (zw.size > PART_LIMIT) { parts.push(new Blob(zw.finish())); zips.push(new Blob(parts, { type: 'application/zip' })); zw = new CC.ZipWriter(); parts = []; }
     parts.push(new Blob(await zw.add(root + '/' + path, data, ms)));
+    sums.push([path, CC.sha256(data)]);
   };
   const state = { budget: big ? 0 : 150 * 1024 * 1024 };
   let rows = [], rowsYear = null;
@@ -232,23 +236,29 @@ async function makeKeepsake(msgs, sum, btn) {
       const inFolder = msgs.filter(m => CC.folderNames(m).indexOf(f.name) >= 0);
       if (!inFolder.length) continue;
       const base = uniqueIn('Mailboxes/' + CC.folderPath(f.name) + '.mbox', boxNames);
-      let piece = 1, data = [];
+      let piece = 1, data = [], hash = new CC.Sha256(), path = base;
       if (zw.size > PART_LIMIT) newPart();
       zw.start(root + '/' + base, Date.now());
       for (let k = 0; k < inFolder.length; k++) {
         // A folder too big for one part goes on in the next as "Inbox (continued 2).mbox".
         if (zw.size > PART_LIMIT && data.length) {
           parts.push(new Blob(zw.end()), new Blob(data)); data = [];
+          sums.push([path, hash.digest()]); hash = new CC.Sha256();
           newPart();
-          zw.start(root + '/' + base.replace(/\.mbox$/, ' (continued ' + (++piece) + ').mbox'), Date.now());
+          path = base.replace(/\.mbox$/, ' (continued ' + (++piece) + ').mbox');
+          zw.start(root + '/' + path, Date.now());
         }
-        data.push(zw.more(CC.exportMbox([await loadFull(inFolder[k])])));
+        const chunk = zw.more(CC.exportMbox([await loadFull(inFolder[k])]));
+        hash.update(chunk);
+        data.push(chunk);
         if (performance.now() - t0 > 30) { progress(k / inFolder.length, 'Writing the ' + f.name + ' mailbox: ' + (k + 1) + ' of ' + inFolder.length); await pause(); t0 = performance.now(); }
       }
       parts.push(new Blob(zw.end()), new Blob(data));
+      sums.push([path, hash.digest()]);
     }
   }
   await add('Read me.txt', CC.utf8Bytes(readmeText(msgs, sum, archives)), Date.now());
+  parts.push(new Blob(await zw.add(root + '/' + CC.CHECKSUMS, CC.utf8Bytes(CC.checksumText(sums)), Date.now())));
   parts.push(new Blob(zw.finish()));
   zips.push(new Blob(parts, { type: 'application/zip' }));
   progress(null);

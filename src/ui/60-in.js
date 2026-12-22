@@ -42,6 +42,7 @@ function renderInView() {
     const nameCell = h('td', null, h('div', { class: 'fname' }, h('span', { class: 'state-dot ' + state, 'aria-hidden': 'true' }), f.name.split('/').pop()),
       f.name.indexOf('/') >= 0 ? h('div', { class: 'help', style: 'margin:0', text: 'inside ' + f.name.split('/').slice(0, -1).join('/') }) : null);
     if (f.error) nameCell.append(h('p', { class: 'why-not bad', text: f.error.text }));
+    if (f.check) nameCell.append(h('p', { class: 'why-not ' + (f.check.noSums ? '' : f.check.changed.length || f.check.missing.length || f.check.unreadable.length ? 'bad' : 'good'), text: 'Keepsake check: ' + checkSummary(f.check) }));
     const extra = [];
     for (const n of f.notes) extra.push(n.text);
     if (f.deleted) extra.push(plural(f.deleted, 'message was', 'messages were') + ' deleted in your mail program but still in the file; they are listed with a line through them and left out of the keepsake unless you ask.');

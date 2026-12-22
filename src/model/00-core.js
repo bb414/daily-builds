@@ -163,10 +163,17 @@ const SHA_K = new Uint32Array([
   0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
 
-function sha256(bytes) {
-  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
-  const W = new Uint32Array(64);
-  function block(b, o) {
+// SHA-256 that can be fed a piece at a time (a 4 GB mailbox is hashed as it is written).
+class Sha256 {
+  constructor() {
+    this.H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+    this.W = new Uint32Array(64);
+    this.buf = new Uint8Array(64);
+    this.used = 0;
+    this.length = 0;
+  }
+  block(b, o) {
+    const H = this.H, W = this.W;
     for (let t = 0; t < 16; t++) W[t] = (b[o + 4 * t] << 24) | (b[o + 4 * t + 1] << 16) | (b[o + 4 * t + 2] << 8) | b[o + 4 * t + 3];
     for (let t = 16; t < 64; t++) {
       const x = W[t - 15], y = W[t - 2];
@@ -186,22 +193,40 @@ function sha256(bytes) {
     }
     H[0] += a; H[1] += bb; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
   }
-  const n = bytes.length;
-  const full = n - (n % 64);
-  for (let o = 0; o < full; o += 64) block(bytes, o);
-  const tailLen = n - full;
-  const tail = new Uint8Array(tailLen < 56 ? 64 : 128);
-  tail.set(bytes.subarray(full));
-  tail[tailLen] = 0x80;
-  const bitsHi = Math.floor(n / 0x20000000), bitsLo = (n * 8) >>> 0;
-  const L = tail.length;
-  tail[L - 8] = bitsHi >>> 24; tail[L - 7] = bitsHi >>> 16; tail[L - 6] = bitsHi >>> 8; tail[L - 5] = bitsHi;
-  tail[L - 4] = bitsLo >>> 24; tail[L - 3] = bitsLo >>> 16; tail[L - 2] = bitsLo >>> 8; tail[L - 1] = bitsLo;
-  for (let o = 0; o < L; o += 64) block(tail, o);
-  let hex = '';
-  for (let i = 0; i < 8; i++) hex += (H[i] >>> 0).toString(16).padStart(8, '0');
-  return hex;
+  update(bytes) {
+    let i = 0;
+    const n = bytes.length;
+    this.length += n;
+    if (this.used) {
+      const take = Math.min(64 - this.used, n);
+      this.buf.set(bytes.subarray(0, take), this.used);
+      this.used += take;
+      i = take;
+      if (this.used < 64) return this;
+      this.block(this.buf, 0);
+      this.used = 0;
+    }
+    for (; i + 64 <= n; i += 64) this.block(bytes, i);
+    if (i < n) { this.buf.set(bytes.subarray(i), 0); this.used = n - i; }
+    return this;
+  }
+  digest() {
+    const n = this.length;
+    const tail = new Uint8Array(this.used < 56 ? 64 : 128);
+    tail.set(this.buf.subarray(0, this.used));
+    tail[this.used] = 0x80;
+    const bitsHi = Math.floor(n / 0x20000000), bitsLo = (n * 8) >>> 0;
+    const L = tail.length;
+    tail[L - 8] = bitsHi >>> 24; tail[L - 7] = bitsHi >>> 16; tail[L - 6] = bitsHi >>> 8; tail[L - 5] = bitsHi;
+    tail[L - 4] = bitsLo >>> 24; tail[L - 3] = bitsLo >>> 16; tail[L - 2] = bitsLo >>> 8; tail[L - 1] = bitsLo;
+    for (let o = 0; o < L; o += 64) this.block(tail, o);
+    let hex = '';
+    for (let k = 0; k < 8; k++) hex += (this.H[k] >>> 0).toString(16).padStart(8, '0');
+    return hex;
+  }
 }
+
+function sha256(bytes) { return new Sha256().update(bytes).digest(); }
 
 // ---------------------------------------------------------------------------
 // Character sets. Labels follow the WHATWG Encoding Standard, which is what

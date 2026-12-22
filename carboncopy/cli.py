@@ -9,7 +9,7 @@ import re
 import sys
 import time
 
-from . import __version__, archive, core, export, files, folders, headers as hd, sources, threads
+from . import __version__, archive, core, export, files, folders, headers as hd, sources, threads, verify
 
 # Notes that mean part of a message could not be read; check exits with 1 when any turn up.
 PROBLEM_NOTES = {'cut-short', 'no-end-boundary', 'damaged-base64', 'encrypted', 'rights-protected', 'locked-zip',
@@ -496,6 +496,13 @@ def cmd_archive(args):
             plural(deleted, 'message was', 'messages were'), 'it' if deleted == 1 else 'them', 'it' if deleted == 1 else 'them'))
     if arch.data['messages']:
         out('Open %s to read and search all %s.' % (os.path.join(folder, 'index.html'), plural(len(arch.data['messages']), 'message')))
+    if os.path.exists(arch.path):
+        gone = arch.write_checksums()
+        if gone:
+            named = gone[:5] + (['%d more' % (len(gone) - 5)] if len(gone) > 5 else [])
+            err('%s fingerprinted before %s no longer in the archive, so %s no longer listed in checksums.sha256: %s.' % (
+                plural(len(gone), 'file'), 'is' if len(gone) == 1 else 'are', 'it is' if len(gone) == 1 else 'they are', and_list(named)))
+        out('Every file has its fingerprint in checksums.sha256, to show later that nothing has changed.')
     return report_unread(lib)
 
 
@@ -615,6 +622,82 @@ def cmd_split(args):
     if deleted and not args.include_deleted:
         out('%s deleted in your mail program left out; add --include-deleted to keep them.' % plural(deleted, 'message'))
     return report_unread(lib)
+
+
+def cmd_verify(args):
+    places, zips = [], []
+    for p in args.keepsakes:
+        if os.path.isdir(p):
+            places.append(p)
+        elif os.path.isfile(p):
+            with open(p, 'rb') as fh:
+                if files.sniff(os.path.basename(p), fh.read(8192)) != 'zip':
+                    raise UsageError('%s is neither a folder nor a zip. Give a keepsake\u2019s folder, or the zip the app made '
+                                     '(all its parts together if it came in parts).' % p)
+            zips.append(p)
+        else:
+            raise UsageError('There is no file or folder called %s.' % p)
+    keepsakes, problems = [], []
+    for p in places:
+        keepsakes += verify.from_folders(p)
+    if zips:
+        found, problems = verify.from_zips(zips)
+        with_sums = [k for k in found if k.sums is not None]
+        if found and not with_sums:
+            problems.append('No checksums.sha256 in %s. The app puts it in the last part of a keepsake, so give all the parts '
+                            'together.' % and_list(os.path.basename(z) for z in zips))
+        keepsakes += with_sums
+    for p in problems:
+        err(p)
+    ok = not problems
+    for n, k in enumerate(keepsakes):
+        if n:
+            out()
+        ok = report_check(k, len(zips)) and ok
+    if len(keepsakes) > 1:
+        good = sum(1 for k in keepsakes if getattr(k, 'passed', False))
+        out()
+        out('Checked %s: %s unchanged, %s not.' % (plural(len(keepsakes), 'keepsake'), '{:,}'.format(good),
+                                                   '{:,}'.format(len(keepsakes) - good)))
+    return 0 if ok and keepsakes else 1
+
+
+def report_check(k, zips):
+    """Say how a keepsake compares with its fingerprints. Returns True when every file listed is there unchanged."""
+    out(k.name + (' (in %s)' % and_list(k.found_in) if k.found_in != [k.name] else ''))
+    k.passed = False
+    if k.sums is None:
+        out('  There is no checksums.sha256 here (nor in a folder just inside), so there is nothing to check against. '
+            'Give the keepsake\u2019s own folder, or the zip the app made.')
+        return False
+    if k.mixed:
+        out('  Two different keepsakes called %s were given together, so it cannot be told which fingerprints belong to which '
+            'files. Check them one at a time.' % k.name)
+        return False
+    res = verify.check(k, PROGRESS)
+    if not res['expected']:
+        out('  Its checksums.sha256 lists no files, so there is nothing to check against.')
+        return False
+    k.passed = verify.passed(res)
+    if k.passed:
+        out('  All %s match the fingerprints in checksums.sha256: nothing has changed.' % plural(res['matched'], 'file'))
+    else:
+        out('  %s of %s match the fingerprints in checksums.sha256.' % ('{:,}'.format(res['matched']), plural(res['expected'], 'file')))
+
+    def show(title, paths, tail='', note=lambda p: ''):
+        if paths:
+            out('  %s: %s%s' % (title, plural(len(paths), 'file'), tail))
+            for p in paths[:50]:
+                out('    ' + p + note(p))
+            if len(paths) > 50:
+                out('    and %s more' % '{:,}'.format(len(paths) - 50))
+
+    show('Changed since the fingerprints were made', res['changed'],
+         note=lambda p: ' (its copies in two parts differ)' if p in res['twice'] else '')
+    show('Missing', res['missing'], ' (if the keepsake came in parts, give all the parts together)' if zips == 1 else '')
+    show('Could not be read', ['%s: %s' % u for u in res['unreadable']])
+    show('Added since, not in the list', res['added'], ' (added files do not fail the check)')
+    return k.passed
 
 
 def save_planned(plan, folder, full_message, from_what):
@@ -784,6 +867,7 @@ def build_parser():
                '  python -m carboncopy extract ~/Mail-archive/Messages --kind documents --from accounts@ --since 2026-04-01 --out Invoices\n'
                '  python -m carboncopy conversation ~/Mail-archive/Messages --subject "deposit" --attachments Deposit\n'
                '  python -m carboncopy split ~/Downloads/takeout.zip --out ~/Mailboxes\n'
+               '  python -m carboncopy verify ~/Downloads/"Carbon copy 2026-12-22.zip"\n'
                '  python -m carboncopy check ~/Downloads/*.msg\n\n'
                'Mailboxes of any size are read a piece at a time, including one inside a zip such as a Google Takeout\n'
                'download: a compressed one is unpacked into the temporary folder (set TMPDIR to choose where) and\n'
@@ -927,6 +1011,15 @@ def build_parser():
     c.add_argument('sources', nargs='+', metavar='SOURCE', help='mail files or folders to read')
     c.add_argument('--json', action='store_true', help='print JSON')
     c.set_defaults(run=cmd_summary)
+
+    c = add('verify', 'check a keepsake or archive against its fingerprints',
+            'Checks every file of a keepsake against its checksums.sha256: an archive folder made by the archive command, '
+            'a keepsake from the browser app unzipped, or the app\u2019s zip itself (give all its parts together if it came '
+            'in parts). Every file is read through a piece at a time. Says how many files match and names each one changed, '
+            'missing or added since. Exits with 0 when every file listed is there unchanged, 1 when not, and 2 when the '
+            'command itself was mistyped. Added files are named but do not fail the check.')
+    c.add_argument('keepsakes', nargs='+', metavar='KEEPSAKE', help='a keepsake or archive folder, or a keepsake zip and its parts')
+    c.set_defaults(run=cmd_verify)
     return p
 
 

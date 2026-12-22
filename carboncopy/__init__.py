@@ -11,8 +11,8 @@ algorithms, note codes and texts, so both give the same results for the same
 file: core, headers, mime, containers, outlook (compound files, .msg, TNEF and
 compressed RTF), html, files, threads (conversations), folders and export.
 sources reads files and folder trees, a large mailbox a piece at a time (bare,
-or inside a zip such as a Google Takeout download), and archive writes the
-archive folder and mailbox files.
+or inside a zip such as a Google Takeout download), archive writes the
+archive folder and mailbox files, and verify checks a keepsake's fingerprints.
 
 Commands, run as python -m carboncopy COMMAND (add --help to any of them):
 
@@ -21,9 +21,9 @@ Commands, run as python -m carboncopy COMMAND (add --help to any of them):
   archive SOURCE...     keep mail in a folder: Messages/<year>/*.eml (or by
     --out DIR           folder with --arrange folder), Attachments/ with each
                         file once, index.csv, Read me.txt, index.html with a
-                        page per message and, with --mailboxes, Mailboxes/ with
-                        a .mbox per folder; run it again later and only new
-                        messages are added
+                        page per message, checksums.sha256 and, with
+                        --mailboxes, Mailboxes/ with a .mbox per folder; run it
+                        again later and only new messages are added
   merge SOURCE...       every distinct message once, oldest first, in one
     --out FILE.mbox     mboxrd mailbox
   split SOURCE...       a mailbox file per folder (Gmail label), each message
@@ -43,6 +43,9 @@ Commands, run as python -m carboncopy COMMAND (add --help to any of them):
                         DIR/opened/<file name>/ (--once to do it once)
   summary SOURCE...     what each file holds; --json gives the same objects the
                         app's model produces, for comparing the two
+  verify KEEPSAKE...    check an archive folder, or a keepsake from the app
+                        (unzipped, or its zip and all its parts), against its
+                        checksums.sha256; exits 0 when nothing has changed
 
 archive, merge, split, extract and list leave out the messages filed only in
 spam, junk or trash (and deleted items), say how many, and take --include
