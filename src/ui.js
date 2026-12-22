@@ -1,5 +1,6 @@
 /* Checked by me: the page. Reads what you paste or drop, runs the model and
-   draws the views. Everything stays in this page; nothing is fetched or sent. */
+   draws the views. Everything stays in this page, except that pressing
+   "Look up the DOIs" sends those DOIs, and nothing else, to Crossref. */
 (function () {
   'use strict';
   var M = window.CheckedByMe;
@@ -10,7 +11,7 @@
 
   var S = {
     texts: { draft: '', final: '', prompt: '', references: '', notes: '' },
-    sessions: [], project: copy(EMPTY_PROJECT), checks: {}, refChecks: {},
+    sessions: [], project: copy(EMPTY_PROJECT), checks: {}, refChecks: {}, lookups: {},
     analysis: null, summary: null, view: 'check', isSample: false, dirty: false,
     filter: { risk: 'all', kind: 'all', status: 'all', conflicts: false, order: 'risk', since: false }, baseline: { text: '', on: '' }, versions: null,
     showDiff: true, limit: 100, sessionMsgs: [], fieldMsgs: {}, editing: -1, showAllSessions: true, pickField: null
@@ -101,7 +102,7 @@
     var input = { asOf: today };
     FIELDS.forEach(function (f) { input[f] = S.texts[f]; });
     S.analysis = M.analyse(input);
-    S.summary = M.summarise(S.analysis, S.checks, S.refChecks);
+    S.summary = summed();
     S.versions = S.baseline.text && S.baseline.text.trim() !== checkedText().trim() ? M.compareVersions(S.baseline.text, S.analysis, S.checks) : null;
     renderAll();
   }
@@ -558,7 +559,7 @@
     if (next !== 'unchecked') rec.on = M.isoDay(today);
     if (c) rec.text = c.text;
     if (next === 'unchecked' && !rec.note) delete S.checks[key]; else S.checks[key] = rec;
-    S.summary = M.summarise(S.analysis, S.checks, S.refChecks);
+    S.summary = summed();
     changed();
     renderHead(); renderSlips(); renderNotice(); renderView();
     say(c ? 'Query ' + c.q + ' marked ' + (next === 'unchecked' ? 'unchecked' : STATUS_WORD[next].toLowerCase()) : 'Marked');
@@ -574,7 +575,69 @@
     suspect: '<svg viewBox="0 0 44 44" width="40" height="40" aria-hidden="true"><circle cx="22" cy="22" r="17" fill="#fbe9e3" stroke="#b8322a" stroke-width="3"/><text x="22" y="29" text-anchor="middle" font-family="Instrument Serif, Georgia, serif" font-size="22" fill="#b8322a">?!</text></svg>'
   };
 
+  // What Crossref says about each DOI, asked for only when the button is pressed. Kept until the page closes.
+  var lookingUp = false;
+
+  function lookupHtml(e) {
+    var key = e.doi.toLowerCase();
+    if (!e.doi || !Object.prototype.hasOwnProperty.call(S.lookups, key)) return '';
+    var got = S.lookups[key], state, head, lines = [];
+    if (got === 'none') { state = 'none'; head = 'No record at Crossref'; lines = ['Most journal DOIs are registered there; datasets, theses and some reports are registered elsewhere. Open doi.org/' + e.doi + ' yourself: if that fails too, the DOI is wrong or made up.']; }
+    else if (got === 'failed') { state = 'none'; head = 'Could not be looked up'; lines = ['Check your connection and press the button again.']; }
+    else {
+      var c = M.compareCrossref(e, got); state = c.state;
+      head = { retracted: 'Retracted', differs: 'The record does not match', match: 'Matches the record' }[state];
+      lines = c.lines.concat('Crossref: ' + [got.author, got.years[0], got.title, got.container].filter(Boolean).join(', ') + '.');
+    }
+    return '<div class="lookup l-' + state + '"><b>' + head + '</b>' + lines.map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('') + '</div>';
+  }
+
+  // A reference that looks fine by shape is not fine if its DOI leads to a retracted or different work.
+  function lookupState(e) {
+    var got = e.doi ? S.lookups[e.doi.toLowerCase()] : null;
+    return got && typeof got === 'object' ? M.compareCrossref(e, got).state : '';
+  }
+  function verdictOf(r) {
+    var st = lookupState(r.entry);
+    return (st === 'retracted' || st === 'differs') && r.verdict !== 'suspect' ? 'fix' : r.verdict;
+  }
+  function summed() {
+    var s = M.summarise(S.analysis, S.checks, S.refChecks);
+    s.refUnresolved += S.analysis.refs.entries.filter(function (r) { return r.verdict === 'ok' && verdictOf(r) !== 'ok' && M.refStatusOf(S.refChecks, r.entry.key) === 'unchecked'; }).length;
+    return s;
+  }
+
+  function lookUpDois() {
+    if (lookingUp || !S.analysis) return;
+    var list = M.doisToLookUp(S.analysis).filter(function (d) { var g = S.lookups[d]; return !g || g === 'failed'; });
+    if (!list.length) return;
+    lookingUp = true; renderRefs();
+    var i = 0, missed = 0;
+    function next() {
+      if (i >= list.length) {
+        lookingUp = false; if (S.view === 'refs') renderRefs();
+        say(missed ? plural(missed, 'DOI') + ' could not be looked up' : plural(list.length, 'DOI') + ' looked up');
+        return;
+      }
+      var doi = list[i++], stop = window.AbortController ? new AbortController() : null;
+      var late = setTimeout(function () { if (stop) stop.abort(); }, 15000);
+      fetch(M.crossrefUrl(doi), { credentials: 'omit', referrerPolicy: 'no-referrer', signal: stop ? stop.signal : undefined }).then(function (r) {
+        if (r.status === 404) return 'none';
+        if (!r.ok) throw new Error('refused');
+        return r.json().then(function (data) { var f = M.crossrefFacts(data); if (!f) throw new Error('unreadable'); return f; });
+      }).catch(function () { missed++; return 'failed'; }).then(function (got) {
+        clearTimeout(late);
+        S.lookups[doi] = got;
+        if (S.analysis) { S.summary = summed(); renderHead(); renderSlips(); }
+        if (S.view === 'refs') renderRefs();
+        setTimeout(next, 250);  // one at a time, unhurried: Crossref is a free public service
+      });
+    }
+    next();
+  }
+
   function refHtml(r) {
+    var verdict = verdictOf(r);
     var e = r.entry, st = M.refStatusOf(S.refChecks, e.key), ck = S.refChecks[e.key] || {};
     var fields = [];
     function f(label, v) { if (v) fields.push('<li><i>' + label + '</i>' + esc(v) + '</li>'); }
@@ -583,12 +646,12 @@
     f('key', e.citeKey);
     f('cited', r.cited ? plural(r.cited, 'time') : '');
     var issues = r.issues.map(function (x) { return '<li class="' + x.severity + '">' + esc(x.text) + '</li>'; }).join('');
-    var acts = r.verdict === 'ok' ? '<p class="small">Nothing to fix by shape. You still need to have read it.</p>' : '<div class="ref-acts" role="group" aria-label="Mark reference ' + r.number + '">' + ['checked', 'fixed', 'removed'].map(function (k) {
+    var acts = verdict === 'ok' ? '<p class="small">Nothing to fix by shape. You still need to have read it.</p>' : '<div class="ref-acts" role="group" aria-label="Mark reference ' + r.number + '">' + ['checked', 'fixed', 'removed'].map(function (k) {
       return '<button type="button" class="mark-btn m-' + (k === 'checked' ? 'verified' : (k === 'fixed' ? 'corrected' : 'removed')) + '" id="rk-' + e.key + '-' + k + '" data-act="refmark" data-key="' + e.key + '" data-status="' + k + '" aria-pressed="' + (st === k) + '">' + STATUS_SVG[k === 'removed' ? 'removed' : k] + '<span>' + STATUS_WORD[k] + '</span></button>';
     }).join('') + '</div><label class="q-note-field" for="rn-' + e.key + '"><span>Note</span><input type="text" id="rn-' + e.key + '" data-act="refnote" data-key="' + e.key + '" value="' + esc(ck.note || '') + '" placeholder="Where you found it"></label>';
-    return '<li class="ref v-' + r.verdict + '"><div class="ref-mark">' + VERDICT_SVG[r.verdict] + '<span class="ref-no">' + (e.label ? '[' + esc(e.label) + ']' : '#' + r.number) + '</span></div>' +
-      '<div class="ref-body"><p class="ref-text">' + esc(e.text) + '</p><span class="verdict">' + VERDICT_WORD[r.verdict] + '</span>' +
-      (issues ? '<ul class="ref-issues">' + issues + '</ul>' : '') + '<ul class="ref-fields" aria-label="What was read from this entry">' + fields.join('') + '</ul></div>' +
+    return '<li class="ref v-' + verdict + '"><div class="ref-mark">' + VERDICT_SVG[verdict] + '<span class="ref-no">' + (e.label ? '[' + esc(e.label) + ']' : '#' + r.number) + '</span></div>' +
+      '<div class="ref-body"><p class="ref-text">' + esc(e.text) + '</p><span class="verdict">' + VERDICT_WORD[verdict] + '</span>' +
+      (issues ? '<ul class="ref-issues">' + issues + '</ul>' : '') + lookupHtml(e) + '<ul class="ref-fields" aria-label="What was read from this entry">' + fields.join('') + '</ul></div>' +
       '<div class="ref-right">' + acts + '</div></li>';
   }
 
@@ -604,7 +667,13 @@
     else if (a.refs.format === 'bibtex') src = 'the BibTeX export from your reference manager (box D)';
     var html = '<div class="refs-top"><div class="tally"><b>' + s.refs + '</b><span>entries</span></div><div class="tally' + (s.refUnresolved ? ' hot' : '') + '"><b>' + s.refUnresolved + '</b><span>still to look at</span></div>' +
       '<div class="tally' + (s.refSuspect ? ' hot' : '') + '"><b>' + s.refSuspect + '</b><span>look made up</span></div><div class="tally' + (s.refMissing ? ' hot' : '') + '"><b>' + s.refMissing + '</b><span>cited, not listed</span></div></div>';
-    html += '<p class="refs-source">Read from ' + esc(src) + ': ' + esc(plural(a.refs.entries.length, 'entry', 'entries')) + ', with ' + esc(plural(a.refs.citations, 'citation')) + ' in the text. Nothing here was looked up online: search your library catalogue or the publisher\'s site for anything flagged, and check each one says what you cite it for.</p>';
+    html += '<p class="refs-source">Read from ' + esc(src) + ': ' + esc(plural(a.refs.entries.length, 'entry', 'entries')) + ', with ' + esc(plural(a.refs.citations, 'citation')) + ' in the text. The checks below are made on this page: search your library catalogue or the publisher\'s site for anything flagged, and check each one says what you cite it for.</p>';
+    var dois = M.doisToLookUp(a), left = dois.filter(function (d) { return !S.lookups[d] || S.lookups[d] === 'failed'; }).length;
+    if (dois.length && window.fetch) {
+      html += '<div class="lookup-bar"><button type="button" class="btn" id="btn-lookup" data-act="lookup"' + (lookingUp || !left ? ' disabled' : '') + '>' +
+        (lookingUp ? 'Looking up, ' + left + ' to go\u2026' : left ? 'Look up ' + plural(left, 'DOI') + ' at Crossref' : 'All ' + plural(dois.length, 'DOI') + ' looked up') + '</button>' +
+        '<p>Needs the internet. Shows whether each DOI exists, whether it is the work you listed, and whether it has been retracted. Only the DOIs are sent, never your text.</p></div>';
+    }
     if (a.refs.missing.length) {
       html += '<div class="missing-box"><h3>Cited in the text but not in the list</h3><ul>' + a.refs.missing.map(function (m) {
         return '<li><strong>' + esc(m.text) + '</strong> in "' + esc(M.clip(a.sentences[m.sentence].text, 80)) + '"' + (m.near ? ' (your list has ' + esc(m.near) + ')' : '') + '</li>';
@@ -612,7 +681,7 @@
     }
     var order = a.refs.entries.slice().sort(function (x, y) {
       var rank = { suspect: 0, fix: 1, warn: 2, ok: 3 };
-      return rank[x.verdict] - rank[y.verdict] || x.number - y.number;
+      return rank[verdictOf(x)] - rank[verdictOf(y)] || x.number - y.number;
     });
     html += '<ol class="refs">' + order.map(refHtml).join('') + '</ol>';
     html += '<div class="tools-row" style="margin-top:14px"><button type="button" class="btn small" data-act="csv-refs">Reference report (.csv)</button></div>';
@@ -626,7 +695,7 @@
     if (cur.note) rec.note = cur.note;
     if (next !== 'unchecked') rec.on = M.isoDay(today);
     if (next === 'unchecked' && !rec.note) delete S.refChecks[key]; else S.refChecks[key] = rec;
-    S.summary = M.summarise(S.analysis, S.checks, S.refChecks);
+    S.summary = summed();
     changed();
     renderHead(); renderSlips(); renderView();
     say('Reference marked ' + next);
@@ -1008,7 +1077,7 @@
   function useOwn() {
     if (S.isSample) startNew(false);
     setView('copy');
-    showNotice('Paste the AI\'s draft in box A, and your final version in box B if you have one. Nothing leaves this page.', 'ok');
+    showNotice('Paste the AI\'s draft in box A, and your final version in box B if you have one. Your text stays in this page.', 'ok');
     var ta = $('in-draft');
     ta.focus();
     try { ta.scrollIntoView({ block: 'center' }); } catch (e) { /* old browsers */ }
@@ -1045,6 +1114,7 @@
     }
     else if (act === 'md-proof') download(slugName(S.project.title || 'text') + '-proof-copy.md', M.annotatedMarkdown(a, S.checks, S.refChecks, S.project.title, today), 'text/markdown;charset=utf-8');
     else if (act === 'csv-claims') download(slugName(S.project.title || 'claims') + '-checklist.csv', M.claimsCsv(a, S.checks), 'text/csv;charset=utf-8');
+    else if (act === 'lookup') lookUpDois();
     else if (act === 'csv-refs') download(slugName(S.project.title || 'references') + '-references.csv', M.refsCsv(a, S.refChecks), 'text/csv;charset=utf-8');
     else if (act === 'csv-sessions') download(slugName(S.project.assignment || 'ai') + '-session-log.csv', M.sessionsCsv(S.sessions), 'text/csv;charset=utf-8');
     else if (act === 'template') download('session-log-template.csv', M.SESSION_TEMPLATE, 'text/csv;charset=utf-8');

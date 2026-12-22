@@ -25,9 +25,9 @@
         <h1>Checked <em><span>by</span></em> me</h1>
         <p class="lede">Paste what an AI assistant drafted for you. It pulls out every claim worth checking, checks your references, shows how much of your final text is still the AI's, and writes the AI-use declaration your university or employer asks for.</p>
         <ul class="labels" aria-label="What this tool does not do">
-          <li>Checks nothing online</li>
+          <li>Goes online only to look up DOIs, if you ask</li>
           <li>Not a plagiarism detector</li>
-          <li>Nothing leaves your device</li>
+          <li>Your text never leaves your device</li>
         </ul>
         <div class="hero-actions">
           <button type="button" class="btn primary" id="btn-own">Use your own text</button>
@@ -123,7 +123,7 @@
 
     <section class="view" id="view-refs" role="tabpanel" aria-labelledby="tab-refs" hidden>
       <div class="sheet">
-        <div class="sheet-slug"><span>References</span><span>Checked by shape only. Nothing here is looked up online.</span></div>
+        <div class="sheet-slug"><span>References</span><span>Checked by shape. DOIs are looked up online only if you ask.</span></div>
         <div id="refs-body"></div>
       </div>
     </section>
@@ -168,7 +168,7 @@
             <p class="small">High risk is a score of 6 or more, medium 3 to 5, low 2 or less.</p>
             <h2>What it cannot do</h2>
             <ul>
-              <li><strong>It checks nothing online.</strong> It cannot tell whether a source exists or a figure is true; it tells you where to look. Marking something "verified" is your word, not the tool's.</li>
+              <li><strong>It checks no claim online.</strong> It cannot tell whether a figure is true; it tells you where to look. The one thing it can look up, when you press the button, is a DOI: whether it exists, matches your entry, or has been retracted. Marking something "verified" is your word, not the tool's.</li>
               <li><strong>It is not a plagiarism or AI detector.</strong> The changes view compares your final text only with the AI draft you paste, and says nothing about anyone else's writing.</li>
               <li>Pattern rules miss things and over-flag others: a claim in plain words with no figure, name or quotation may not be flagged at all, and a harmless "the first" will be.</li>
               <li>Citations are matched on the first author's surname and the year, on the number in a numbered list, or on the citation key (<code>[@key]</code> in Markdown, <code>\cite{key}</code> in LaTeX) when the list is a reference manager export. Other styles are read less well.</li>
@@ -188,7 +188,7 @@
   </main>
 
   <footer class="foot">
-    <p>Checked by me runs entirely in this page: nothing you paste is sent anywhere, and it checks nothing online. It is not a plagiarism detector. The sample essay, people, places, journals and AI tools are invented.</p>
+    <p>Checked by me runs entirely in this page: your text is never sent anywhere. If you ask it to look up DOIs, those DOIs alone go to Crossref. It is not a plagiarism detector. The sample essay, people, places, journals and AI tools are invented.</p>
     <p class="foot-fonts">Set in Instrument Serif, Instrument Sans and Spline Sans Mono (SIL Open Font License).</p>
   </footer>
 </div>

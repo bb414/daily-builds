@@ -79,6 +79,43 @@ class App(unittest.TestCase):
 
     # ---------------------------------------------------------------- tests
 
+    def test_dois_are_looked_up_only_when_asked(self):
+        page = self.open()
+        asked = []
+
+        def answer(route):
+            url = route.request.url
+            asked.append(url)
+            headers = {"Access-Control-Allow-Origin": "*"}
+            if "nature12373" in url:
+                route.fulfill(status=200, headers=headers, content_type="application/json", body='{"status":"ok","message":{"DOI":"10.1038/nature12373",'
+                              '"title":["Nanometre-scale <i>thermometry</i> in a living cell"],"author":[{"family":"Kucsko"}],"issued":{"date-parts":[[2013,7,31]]},'
+                              '"container-title":["Nature"],"updated-by":[{"type":"retraction"}]}}')
+            else:
+                route.fulfill(status=404, headers=headers, body="Resource not found.")
+        page.route("https://api.crossref.org/**", answer)
+        page.click("#btn-own")
+        page.fill("#t-draft" if page.locator("#t-draft").count() else "textarea >> nth=0", "Cells are warm (Kucsko, 2013).")
+        page.fill("#t-references" if page.locator("#t-references").count() else "textarea[id*=references]", (
+            "Kucsko, G. (2013) Nanometre-scale thermometry in a living cell. Nature, 500, pp. 54-58. doi:10.1038/nature12373\n\n"
+            "Smith, J. (2020) Secret title. Journal of Things, 1(2), pp. 3-4. doi:10.4321/nothing.here"))
+        page.wait_for_timeout(700)
+        page.locator("[data-go=refs], #tab-refs").first.click()
+        self.assertEqual(asked, [])
+        page.click("#btn-lookup")
+        page.get_by_text("All 2 DOIs looked up").wait_for()
+        body = page.inner_text("#refs-body")
+        self.assertIn("This work has been retracted", body)
+        self.assertIn("No record at Crossref", body)
+        first = page.locator("#refs-body .ref").first  # retracted: never shown as fine, and first in the list
+        self.assertIn("v-fix", first.get_attribute("class"))
+        self.assertIn("NEEDS FIXING", first.inner_text().upper())
+        before = int(page.locator("#refs-body .tally b").nth(1).inner_text())
+        first.get_by_role("button", name="Removed").click()
+        self.assertEqual(int(page.locator("#refs-body .tally b").nth(1).inner_text()), before - 1)
+        self.assertEqual(len(asked), 2)
+        self.assertNotIn("ecret", " ".join(asked))
+
     def test_opens_with_the_sample_worked_through(self):
         page = self.open()
         self.assertEqual(page.inner_text(".slip:nth-child(1) .slip-v").split()[0], "7")
@@ -86,7 +123,7 @@ class App(unittest.TestCase):
         self.assertEqual(page.locator("#view-check li.query.st-verified").count(), 4)
         self.assertIn("notes disagree", page.inner_text("#view-check").lower())
         self.assertTrue(page.locator("#hero-art svg").is_visible())
-        self.assertIn("checks nothing online", page.inner_text(".labels").lower())
+        self.assertIn("only to look up dois, if you ask", page.inner_text(".labels").lower())
         self.assertIn("not a plagiarism detector", page.inner_text(".labels").lower())
         for v in VIEWS:
             page.click("#tab-" + v)

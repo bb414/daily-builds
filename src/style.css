@@ -391,6 +391,12 @@ select:focus, input:focus { border-color: var(--blue); outline: none; box-shadow
 .ref-issues .problem::before { background: var(--red); }
 .ref-issues .warning::before { background: var(--amber); }
 .ref-issues .note::before { background: #b9ad97; }
+.lookup-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
+.lookup-bar p { margin: 0; flex: 1 1 300px; font-size: 14.5px; color: var(--ink-2); }
+.lookup { margin: 9px 0 0; padding: 7px 12px; border-left: 4px solid var(--rule); background: var(--paper-2); font-size: 14.5px; overflow-wrap: anywhere; }
+.lookup p { margin: 2px 0 0; }
+.lookup.l-match { border-left-color: var(--green); background: var(--green-wash); }
+.lookup.l-differs, .lookup.l-retracted { border-left-color: var(--red); background: var(--red-wash); }
 .verdict { display: inline-block; margin-top: 6px; font: 600 10.5px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .v-suspect .verdict, .v-fix .verdict { color: var(--red); }
 .v-warn .verdict { color: var(--amber); }

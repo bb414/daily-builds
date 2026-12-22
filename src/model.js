@@ -2088,7 +2088,7 @@
       if (a.changes) para(changeSentence(a, name || 'the author'));
       para(checkSentence(sum, name || 'The author', a.sentences.length > 0));
       if (sum.refs) para(refSentence(sum, name || 'the author'));
-      para('Nothing in this note was checked online by the checking tool; the checks above were done by ' + (name || 'the author') + '.');
+      para('The checking tool does not check claims online; the checks above were done by ' + (name || 'the author') + '.');
     } else if (tpl === 'short') {
       var bits = [levelText(p.level)];
       if (tools.length) bits.push('Tools: ' + listAnd(tools) + ' (' + plural(sessions.length, 'session') + ', ' + (sessions.length ? sessionDate(sessions[0]) + (sessions.length > 1 ? ' to ' + sessionDate(sessions[sessions.length - 1]) : '') : '') + ').');
@@ -2116,7 +2116,7 @@
           item('Q' + c.q + ' (' + c.level + ' risk) "' + clip(c.text, 90) + '": ' + st + (note ? '. ' + note.replace(/\.$/, '') + '.' : '.'));
         }
       }
-      para('The checking tool flags statements by simple rules on my own device; it does not check anything online and is not a plagiarism detector. I take full responsibility for the content of this work, including anything produced with AI help.');
+      para('The checking tool flags statements by simple rules on my own device; it does not check any claim online and is not a plagiarism detector. I take full responsibility for the content of this work, including anything produced with AI help.');
       blocks.push({ type: 'sign', text: 'Signed: ' + (name || '____________________') + '    Date: ' + dateText });
     }
     return { template: tpl, blocks: blocks, warnings: warnings, sessions: sessions.length, summary: sum };
@@ -2196,6 +2196,64 @@
   }
   M.refsCsv = refsCsv;
 
+  // ---------------------------------------------------------------- looking DOIs up at Crossref
+  // Only on a press, and only the DOI is sent. These functions build the request and read the answer;
+  // the page does the asking.
+
+  function doisToLookUp(a) {
+    var out = [], seen = {};
+    a.refs.entries.forEach(function (r) {
+      var d = r.entry.doi.toLowerCase();
+      if (!/^10\.[0-9]{4,9}\/[^ ]+$/.test(d) || hasOwn(seen, d)) return;
+      seen[d] = true; out.push(d);
+    });
+    return out;
+  }
+  M.doisToLookUp = doisToLookUp;
+  M.crossrefUrl = function (doi) { return 'https://api.crossref.org/works/' + encodeURIComponent(doi); };
+
+  // The few facts kept from a Crossref record.
+  function crossrefFacts(data) {
+    var m = data && data.status === 'ok' && data.message;
+    if (!m || typeof m !== 'object' || typeof m.DOI !== 'string') return null;
+    var first = function (x) { return Array.isArray(x) && typeof x[0] === 'string' ? collapse(x[0].replace(/<[^>]*>/g, '').replace(/&amp;/g, '&')) : ''; };
+    var years = [];
+    ['issued', 'published', 'published-print', 'published-online'].forEach(function (k) {
+      var p = m[k] && Array.isArray(m[k]['date-parts']) && Array.isArray(m[k]['date-parts'][0]) ? m[k]['date-parts'][0][0] : null;
+      if (typeof p === 'number' && years.indexOf(String(p)) < 0) years.push(String(p));
+    });
+    var who = Array.isArray(m.author) && m.author[0] ? String(m.author[0].family || m.author[0].name || '') : '';
+    var title = first(m.title), notices = [];
+    (Array.isArray(m['updated-by']) ? m['updated-by'] : []).forEach(function (u) {
+      if (u && typeof u.type === 'string' && notices.indexOf(u.type.toLowerCase()) < 0) notices.push(u.type.toLowerCase());
+    });
+    if (/^ *(?:retracted|withdrawn)\b(?: article)?:/i.test(title) && notices.indexOf('retraction') < 0) notices.push('retraction');
+    return { title: title, container: first(m['container-title']), years: years, author: who, notices: notices };
+  }
+  M.crossrefFacts = crossrefFacts;
+
+  function plainWords(s) { return collapse(stripAccents(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ')).split(' ').filter(function (w) { return w; }); }
+
+  // One entry against the record its DOI leads to: { state, lines }.
+  function compareCrossref(e, f) {
+    var lines = [], differs = false;
+    var bad = f.notices.filter(function (n) { return /retract|withdraw|removal/.test(n); }).length > 0;
+    if (bad) lines.push('This work has been retracted or withdrawn. Do not rely on it unless you are writing about the retraction.');
+    else if (f.notices.filter(function (n) { return /concern/.test(n); }).length) lines.push('The publisher has issued an expression of concern about this work.');
+    else if (f.notices.filter(function (n) { return /correct|errat|corrigend/.test(n); }).length) lines.push('A correction has been published for this work.');
+    var mine = plainWords(e.title), theirs = plainWords(f.title.replace(/^ *(?:retracted|withdrawn)(?: article)?: */i, ''));
+    if (mine.length && theirs.length) {
+      var small = mine.length <= theirs.length ? mine : theirs, big = small === mine ? theirs : mine;
+      var same = small.filter(function (w) { return big.indexOf(w) >= 0; }).length;
+      if (same < 0.7 * small.length) { differs = true; lines.push('The title is different: this DOI belongs to "' + f.title + '".'); }
+    }
+    if (f.years.length && /^[0-9]{4}$/.test(e.year) && f.years.indexOf(e.year) < 0) { differs = true; lines.push('Your list says ' + e.year + '; the record says ' + f.years.join(' or ') + '.'); }
+    var fam = plainWords(f.author).join(' ');
+    if (fam && e.authors && (' ' + plainWords(e.authors).join(' ') + ' ').indexOf(' ' + fam + ' ') < 0) { differs = true; lines.push('The first author in the record is ' + f.author + '.'); }
+    return { state: bad ? 'retracted' : differs ? 'differs' : 'match', lines: lines };
+  }
+  M.compareCrossref = compareCrossref;
+
   // The checked text with a query number after every flagged sentence, then the queries in full: a copy
   // to work from away from the page, or to hand to someone checking it with you.
   function annotatedMarkdown(a, checks, refChecks, title, asOf) {
@@ -2203,7 +2261,7 @@
     for (var i = 0; i < a.claims.length; i++) byIndex[a.claims[i].sentence] = a.claims[i];
     var out = ['# Proof copy: ' + mdEscape(trim(title || '') || 'your text'), '',
       'Checked by me, ' + longDay(typeof asOf === 'number' ? asOf : a.asOf) + '. Each flagged statement in the ' + (a.hasFinal ? 'final version' : 'draft') +
-      ' is followed by its query number; the queries are listed after the text, highest risk first. Nothing was checked online and this is not a plagiarism check.', ''];
+      ' is followed by its query number; the queries are listed after the text, highest risk first. No claim was checked online and this is not a plagiarism check.', ''];
     var para = [], cur = -1;
     function flush() { if (para.length) { out.push(para.join(' ')); out.push(''); } para = []; }
     for (var s = 0; s < a.sentences.length; s++) {

@@ -192,7 +192,7 @@ test('the declaration states what is still unchecked and never claims more', fun
   var text = M.declarationText(M.declaration(a, st));
   assert.ok(text.indexOf('7 statements are not yet marked as checked, including 4 high risk.') >= 0, text);
   assert.ok(text.indexOf('4 verified against a source') >= 0);
-  assert.ok(text.indexOf('does not check anything online and is not a plagiarism detector') >= 0);
+  assert.ok(text.indexOf('does not check any claim online and is not a plagiarism detector') >= 0);
   assert.ok(text.indexOf('MGT2210') < 0, 'sessions for another assignment are left out');
   var md = M.declarationMarkdown(M.declaration(a, Object.assign({}, st, { project: Object.assign({}, p.project, { template: 'appendix' }) })));
   assert.ok(/^# Declaration of AI use/.test(md) && md.indexOf('## Checking log') > 0);
@@ -254,7 +254,7 @@ test('the proof copy puts a query after every flagged sentence and lists them al
   assert.strictEqual((md.match(/\*\*\[Qy [0-9]+: /g) || []).length, a.claims.length);
   assert.strictEqual((md.match(/^### Qy /gm) || []).length, a.claims.length);
   assert.ok(md.indexOf('11 statements flagged: 5 high risk, 3 medium, 3 low; 7 still open.') > 0);
-  assert.ok(md.indexOf('Nothing was checked online') > 0);
+  assert.ok(md.indexOf('No claim was checked online') > 0);
 });
 
 test('fresh-eyes findings: forms headings, source labels, real journals and honest notes', function () {
@@ -316,4 +316,23 @@ test('a long draft is analysed quickly', function () {
   var a = M.analyse({ draft: big, final: big.replace(/always/g, 'often'), asOf: AS_OF });
   assert.ok(a.claims.length > 400);
   assert.ok(Date.now() - t0 < 8000, 'took ' + (Date.now() - t0) + ' ms');
+});
+
+test('looking up DOIs: only DOIs go out, and the record is compared with the entry', function () {
+  var a = M.analyse({ draft: 'Text (Kucsko, 2013).', references: 'Kucsko, G. (2013) Nanometre-scale thermometry in a living cell. Nature, 500, pp. 54-58. doi:10.1038/nature12373\n\nBrown, A. (2020) Something. Journal of Things, 1(2), pp. 3-4. doi:10.555/bad', asOf: AS_OF });
+  assert.deepEqual(M.doisToLookUp(a), ['10.1038/nature12373']);
+  assert.equal(M.crossrefUrl('10.1016/s0140-6736(97)11096-0'), 'https://api.crossref.org/works/10.1016%2Fs0140-6736(97)11096-0');
+  // Values as Crossref returned them in December 2026.
+  var rec = { status: 'ok', message: { DOI: '10.1038/nature12373', title: ['Nanometre-scale thermometry in a living cell'], author: [{ given: 'G.', family: 'Kucsko' }], issued: { 'date-parts': [[2013, 7, 31]] }, 'container-title': ['Nature'], relation: {} } };
+  var f = M.crossrefFacts(rec), e = a.refs.entries[0].entry;
+  assert.deepEqual(M.compareCrossref(e, f), { state: 'match', lines: [] });
+  var other = M.compareCrossref(Object.assign({}, e, { title: 'Repair cafes and the circular economy', year: '2019', authors: 'Smith, J.' }), f);
+  assert.equal(other.state, 'differs');
+  assert.equal(other.lines.length, 3);
+  var w = M.crossrefFacts({ status: 'ok', message: { DOI: '10.1016/s0140-6736(97)11096-0', title: ['RETRACTED: Ileal-lymphoid-nodular hyperplasia, non-specific colitis, and pervasive developmental disorder in children'],
+    author: [{ given: 'AJ', family: 'Wakefield' }], issued: { 'date-parts': [[1998, 2]] }, 'updated-by': [{ type: 'correction' }, { type: 'retraction' }] } });
+  var r = M.compareCrossref({ title: 'Ileal-lymphoid-nodular hyperplasia, non-specific colitis, and pervasive developmental disorder in children', year: '1998', authors: 'Wakefield, A.J. et al.' }, w);
+  assert.equal(r.state, 'retracted');
+  assert.equal(r.lines.length, 1);
+  [null, {}, [], { status: 'ok' }, { status: 'ok', message: {} }].forEach(function (x) { assert.equal(M.crossrefFacts(x), null); });
 });

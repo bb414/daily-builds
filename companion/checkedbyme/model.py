@@ -2493,7 +2493,7 @@ def declaration(a, state):
         para(check_sentence(s, name or "The author", len(a["sentences"]) > 0))
         if s["refs"]:
             para(ref_sentence(s, name or "the author"))
-        para("Nothing in this note was checked online by the checking tool; the checks above were done by " + (name or "the author") + ".")
+        para("The checking tool does not check claims online; the checks above were done by " + (name or "the author") + ".")
     elif tpl == "short":
         bits = [level_text(p.get("level"))]
         if tools:
@@ -2528,7 +2528,7 @@ def declaration(a, state):
                 note = trim(checks[c["key"]].get("note") or "") if isinstance(checks.get(c["key"]), dict) else ""
                 item("Q%d (%s risk) \"%s\": %s" % (c["q"], c["level"], clip(c["text"], 90), st)
                      + (". " + re.sub(r"\.\Z", "", note) + "." if note else "."))
-        para("The checking tool flags statements by simple rules on my own device; it does not check anything online and "
+        para("The checking tool flags statements by simple rules on my own device; it does not check any claim online and "
              "is not a plagiarism detector. I take full responsibility for the content of this work, including anything "
              "produced with AI help.")
         blocks.append({"type": "sign", "text": "Signed: " + (name or "____________________") + "    Date: " + date_text})
@@ -2609,7 +2609,7 @@ def annotated_markdown(a, checks, ref_checks, title, as_of=None):
     out = ["# Proof copy: " + md_escape(trim(title or "") or "your text"), "",
            "Checked by me, " + long_day(as_of if isinstance(as_of, int) else a["asOf"]) + ". Each flagged statement in the "
            + ("final version" if a["hasFinal"] else "draft") + " is followed by its query number; the queries are listed after the text, "
-           "highest risk first. Nothing was checked online and this is not a plagiarism check.", ""]
+           "highest risk first. No claim was checked online and this is not a plagiarism check.", ""]
     para, cur = [], -1
 
     def flush():

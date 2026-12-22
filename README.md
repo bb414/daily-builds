@@ -18,7 +18,7 @@ The job is the check people should do anyway before submitting, plus the declara
 4. **The declaration**: built from your session log, your marks and the comparison, as text to copy, a printable proof report, Markdown and CSV, in four layouts. It always says how many claims are still unchecked. A project file saves everything to reopen next time.
 5. **Re-checking after you revise**: record the version you have worked through, and next time the checklist shows what is new, what you edited (with the mark the old wording had, so you check it again) and what has gone; marks on unchanged sentences carry over.
 
-It checks nothing online and it is not a plagiarism or AI detector: it never looks anything up and it compares your text only with the AI draft you give it. Everything stays in your browser.
+It checks no claim online and it is not a plagiarism or AI detector: the only thing it looks up, when you ask, is whether a DOI exists, matches and has been retracted, and it compares your text only with the AI draft you give it. Your text stays in your browser.
 
 ## Use it on your own work
 
@@ -55,7 +55,7 @@ This sits in the **human-AI interaction and over-reliance** theme. The risk with
 
 ## Open the app and run the companion
 
-- **App:** open `app/index.html` in any recent browser. It is one self-contained file (fonts, code and the sample are inside it), works offline and inside an iframe, and makes no network requests.
+- **App:** open `app/index.html` in any recent browser. It is one self-contained file (fonts, code and the sample are inside it), works offline and inside an iframe, and makes no network requests unless you press **Look up the DOIs** on the References page.
 - **Companion** (Python 3.8 or later, standard library only):
 
 ```
@@ -129,13 +129,14 @@ cd tests && python -m unittest discover -s .      # companion, agreement and bro
 - **Claims.** Each sentence is scanned with fixed patterns for fourteen kinds of checkable content. Each kind adds points (a figure 3, a quotation 3, a person 2, a date 1, a chat leftover 6 and so on), and so do the circumstances: no source in the sentence (+2), a citation missing from the list (+3), a prompt asking for statistics or references (+1), a clash with your notes (+4), wording kept from the AI (+1). Matches with your notes (-2), your own wording (-1) and hedged figures (-1) take points off. Six or more is high risk, three to five medium. The How it works page lists every rule.
 - **Notes.** A figure is compared with figures of the same kind in your notes (percentages with percentages, amounts with amounts, "14 tonnes" with other tonnes) where the note shares at least two content words with the sentence. The same value is a match; a different one in a note sharing three or more words is a conflict. Quotations are compared word by word.
 - **References.** Entries are split (mending broken lines and run-together entries) and parsed into author, year, title, journal, volume, pages, DOI and address, or read field by field from a RIS or BibTeX export. They are checked one by one and against each other, and matched to citations by first author's surname and year, by number, or by citation key (`[@hartwell2019]` in Pandoc Markdown, `\cite{hartwell2019}` in LaTeX).
+- **Looking DOIs up.** On a press, the app asks [Crossref](https://www.crossref.org) (free, no key) about each well-formed DOI, one at a time, sending only the DOI. It says whether the record's title, year and first author match your entry, and whether the work has been retracted, corrected or questioned. A DOI with no Crossref record is not called false, because datasets, theses and some reports are registered elsewhere. The Python version stays offline and does not look anything up.
 - **Changes.** A word in your final text counts as the AI's when it sits in a run of four or more words that appears, in order, in the AI draft. Citations are left out on both sides, since "(Hartwell et al., 2019)" reads the same whoever types it. Each sentence's share decides kept (85% or more), edited (30% or more), reworded (shares half its words with an AI sentence) or yours, and the closest AI sentence gives a word-level diff.
 - **Re-checking.** A mark belongs to the exact wording of a sentence (its key is a hash of the sentence's words), so it carries over while the sentence is unchanged. When you revise, each statement without a match in the recorded version is paired with the old statement it shares most words with (at least half), shown as edited with a word diff and the old mark; the rest are new, and old statements left over are gone.
 - **Declaration.** Built from the sessions logged for this assignment, your marks and the comparison, in four layouts (a university statement, a full log for an appendix, a short statement for a submission box, a note for a manager or client), always stating what is still unchecked. It warns when the level of AI use you chose does not fit what the comparison shows (for example "ideas and planning only" with 10% or more of the final text the AI's wording).
 
 ## Limitations
 
-- It never checks anything online, so it cannot tell whether a source exists or a figure is right: it tells you what to check and records what you say you checked. "Verified" means you looked, not that the tool did.
+- It never checks a claim online, so it cannot tell whether a figure is right, or whether a source with no DOI exists: it tells you what to check and records what you say you checked. "Verified" means you looked, not that the tool did.
 - It is not a plagiarism or AI-writing detector, and its "word for word" share only compares your text with the AI draft you paste.
 - Pattern rules miss claims made in plain words with no figure, name, quotation or citation, and flag some harmless ones ("the first chapter"). In an email, a human closing such as "I hope this helps" is still flagged as chat text; mark it verified if you meant it.
 - On a very long text (tens of thousands of words) each sentence is compared with the 25 AI sentences sharing most words with it, and the checklist shows a hundred statements at a time.
