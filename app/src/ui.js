@@ -28,7 +28,7 @@
   let project = null;
   let isSample = true;
   let deckName = 'Sample deck (invented learner)';
-  let view = 'in';
+  let view = 'drill';
   let session = null;
   const raw = new Map();
   let cache = null;
@@ -145,7 +145,9 @@
       // Contents entries you have already opened turn purple, like visited links.
       b.classList.toggle('seen', !on && seen.has(b.dataset.view));
     });
-    heroFigs(a);
+    // The marked word at the top belongs to the sample; a drill under way, or a deck of your own, has the page to itself.
+    doc.classList.toggle('own', !isSample);
+    doc.classList.toggle('drilling', view === 'drill' && !!session);
     const last = [a.lastDay].concat(project.sources.map(s => s.at)).filter(Boolean).sort().pop();
     const upd = $('#last-updated'); if (upd) upd.textContent = last ? LONG(last) : 'not yet';
     // The hero's one concrete detail, from whichever deck is open.
@@ -159,22 +161,31 @@
       fact.innerHTML = 'Your deck has <b>' + plural(a.cards, 'word') + '</b>. Drill a few days and the letters and tones you slip on will show up here.';
     }
   }
-  // The small table on the first screen: the open deck in five lines.
-  function heroFigs(a) {
-    const el = $('#hero-figs');
-    if (!el) return;
-    const n = x => Number(x).toLocaleString('en-GB');
-    const codes = Object.keys(a.langs).sort((x, y) => a.langs[y] - a.langs[x]);
-    const ret = a.retention;
-    const rows = [
-      ['Words', a.cards ? n(a.cards) + (codes.length > 1 ? ' (' + codes.map(k => a.langs[k] + ' ' + H.langName(k)).join(', ') + ')' : codes.length ? ', all ' + H.langName(codes[0]) : '') : 'none yet'],
-      ['Answers', a.answers ? n(a.answers) + ' on ' + plural(a.daysActive, 'day') : 'none yet'],
-      ['Slips most', a.top ? '<b>' + esc(a.top.letter) + '</b>: ' + a.top.slips + ' of ' + a.top.opp + ' answers (' + pct(a.top.slips, a.top.opp) + '%)' : 'after a few drills'],
-      ['Remembered', ret.recall[0] || ret.produce[0] ? pct(ret.recall[1], ret.recall[0]) + '% reading, ' + pct(ret.produce[1], ret.produce[0]) + '% writing' : 'after a few drills'],
-      ['Waiting today', plural(a.dueToday, 'review') + ', ' + a.newToday + ' new']
-    ];
-    el.innerHTML = '<caption>' + (isSample ? 'The sample deck at a glance' : 'Your deck at a glance') + '</caption><tbody>'
-      + rows.map(r => '<tr><th scope="row">' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('') + '</tbody>';
+  // How much room a word needs, for type that fills the width: the longest line, in letters.
+  function lettersWide(text) {
+    const w = s => Array.from(s).reduce((n, ch) => n + (CJK.test(ch) ? 1.5 : /[mwMW]/.test(ch) ? 1.4 : /[iljtI.,'()\/\- ]/.test(ch) ? .6 : 1), 0);
+    const parts = String(text).split(/\s+/).filter(Boolean);
+    const total = w(String(text)), lines = total > 34 ? 3 : total > 13 ? 2 : 1;
+    return Math.max(3.2, ...parts.map(w), total / lines * (lines > 1 ? 1.12 : 1)).toFixed(1);
+  }
+
+  // ---------------------------------------------------------------- the first screen: one word, marked as you type
+  const TRY_CARD = SAMPLE.deck.cards.find(c => c.lang === 'cs' && c.term === 'večeře');
+  let tryDeck = null;
+  function tryMark() {
+    const inp = $('#try-in');
+    if (!inp || !TRY_CARD) return;
+    if (!tryDeck) tryDeck = H.parseProject(JSON.stringify(SAMPLE.deck));
+    const typed = inp.value;
+    const out = $('#try-word'), tag = $('#try-mark'), say = $('#try-say');
+    tag.hidden = !typed.trim();
+    if (!typed.trim()) { say.textContent = 'Type it as you remember it, accents or not.'; out.textContent = TRY_CARD.term; return; }
+    const mark = H.markAnswer(tryDeck, TRY_CARD, 'produce', typed, {});
+    const [label, cls] = VERDICT[mark.verdict] || ['Checked', 'near'];
+    tag.textContent = label; tag.className = 'tag ' + cls;
+    out.innerHTML = diffHtml(TRY_CARD, { dir: 'produce' }, mark, typed);
+    const notes = (mark.slips || []).map(s => H.slipLabel(s));
+    say.textContent = notes.length ? notes.join(', ') + '. The word itself was right.' : mark.verdict === 'right' ? 'Every accent in place.' : (mark.notes || []).join(' ') || 'This is the word.';
   }
 
   function setView(v, opts) {
@@ -183,12 +194,9 @@
     render();
     const panel = $('#view-' + v);
     if (opts && opts.focus) panel.focus({ preventScroll: true });
-    // The new view starts at the top of the screen: beside the contents on a wide screen,
-    // under the contents bar on a narrow one. If you were further down, jump back to its top.
+    // The new view starts under the contents bar. If you were further down, jump back to its top.
     // The page has no motion of its own, so the jump is immediate, like following an anchor.
-    const route = $('.route');
-    const side = !!(window.matchMedia && window.matchMedia('(min-width: 900px)').matches);
-    const viewsTop = $('#views').getBoundingClientRect().top + window.scrollY - (side ? 0 : route.offsetHeight);
+    const viewsTop = $('#views').getBoundingClientRect().top + window.scrollY - $('.route').offsetHeight;
     if ((opts && opts.scroll && Math.abs(window.scrollY - viewsTop) > 4) || window.scrollY > viewsTop) window.scrollTo({ top: Math.max(0, viewsTop), behavior: 'auto' });
   }
 
@@ -317,6 +325,7 @@
     h += '<div><div class="source-name">' + esc(s.name) + '</div><div class="source-meta">' + esc(s.label || s.format) + ' &middot; ' + esc(H.langName(s.lang)) + (s.encoding && !['UTF-8', 'Excel workbook', 'OpenDocument spreadsheet'].includes(s.encoding) ? ' &middot; read as ' + esc(s.encoding) : '') + (s.at ? ' &middot; ' + esc(LONG(s.at)) : '') + '</div></div>';
     h += '<div class="source-figs"><b>' + s.added + '</b>new of ' + s.read + ' read' + (s.known ? ', ' + s.known + ' already in deck' : '') + '</div>';
     h += '<div class="source-body">';
+    const start = h.length;
     const ch = s.changes || {};
     const decided = Object.keys(ch).filter(k => CHANGE_TEXT[k]).map(k => {
       const ex = s.examples && s.examples[k] ? ' (' + s.examples[k].slice(0, 2).map(esc).join('; ') + ')' : '';
@@ -334,6 +343,8 @@
       }).join('') + '</div>';
       if (!canRemap) h += '<p class="subtle" style="margin-top:6px">Columns can be changed until the page is reloaded; bring the file in again to change them later.</p>';
     }
+    // What was decided folds away, except for the newest file; rows that could not be read always show.
+    if (h.length > start) h = h.slice(0, start) + '<details class="more"' + (i === 0 ? ' open' : '') + '><summary>What I decided while reading it</summary>' + h.slice(start) + '</details>';
     if (s.problems && s.problems.length) {
       h += '<ul class="decided skipped">' + s.problems.slice(0, 6).map(p => '<li>Line ' + p.line + (p.sheet ? ' of ' + esc(p.sheet) : '') + ': ' + esc(p.reason) + (p.text ? ' <span class="muted">' + esc(p.text.slice(0, 60)) + '</span>' : '') + '</li>').join('')
         + (s.problems.length > 6 ? '<li>and ' + (s.problems.length - 6) + ' more</li>' : '') + '</ul>';
@@ -609,12 +620,13 @@
   }
   function renderDrill() {
     const a = derived().analysis;
-    let h = '<div class="view-head"><div><h2>Drill</h2>';
-    if (!session) h += '<p class="result">' + (a.dueToday + a.newToday ? '<em>' + (a.dueToday + a.newToday) + '</em> waiting today: ' + plural(a.dueToday, 'review') + ' and ' + plural(a.newToday, 'new word') : 'Nothing waiting today') + '</p><p>Type each answer. Missing háčky, mixed-up tones and small typos are marked as slips, not as wrong, and Patterns keeps count of them.</p>';
+    const running = session && !session.finished;
+    let h = '<div class="view-head' + (running ? ' slim' : '') + '"><div><h2>Drill</h2>';
+    if (!session) h += '<p>Type each answer. Missing háčky, mixed-up tones and small typos are marked as slips, not as wrong, and Patterns keeps count of them.</p>';
     else if (session.finished) h += '<p class="result">Drill finished</p>';
-    else h += '<p class="result">' + esc(session.kind === 'due' ? 'Today’s drill' : session.kind === 'letters' ? 'Practising your weak letters' : session.kind === 'listen' ? 'Dictation: hear it, write it' : session.kind === 'write-new' ? 'Writing today\u2019s new words' : 'Practising stubborn words') + '</p>' + (session.kind !== 'due' ? '<p>Practice answers count in Patterns but do not move the schedule.</p>' : '');
+    else h += '<p class="result">' + esc(session.kind === 'due' ? 'Today’s drill' : session.kind === 'letters' ? 'Practising your weak letters' : session.kind === 'listen' ? 'Dictation: hear it, write it' : session.kind === 'write-new' ? 'Writing today\u2019s new words' : 'Practising stubborn words') + '</p>';
     h += '</div></div>';
-    h += '<div class="drill-wrap"><div>';
+    h += '<div class="drill-wrap' + (running ? ' running' : '') + '"><div>';
     if (!session) h += renderDrillStart(a);
     else if (session.finished) h += renderDone();
     else h += renderCard();
@@ -672,14 +684,14 @@
   }
   function renderDrillStart(a) {
     const total = a.dueToday + a.newToday;
-    let h = '<div class="flash"><div class="flash-top"><span>' + esc(LONG(TODAY)) + '</span><span>' + plural(a.cards, 'word') + ' in the deck</span></div>';
+    let h = '<div class="flash start"><div class="flash-top"><span>' + esc(LONG(TODAY)) + '</span><span>' + plural(a.cards, 'word') + ' in the deck</span></div>';
     if (total) {
-      h += '<p class="flash-ask">Ready when you are</p><p class="prompt meaning">' + plural(a.dueToday, 'word') + ' to review, ' + a.newToday + ' new</p>'
-        + '<p class="prompt-note">About ' + Math.max(1, Math.round(total * 9 / 60)) + ' minutes. Writing a word comes the day after you first read it.</p>'
-        + '<div class="row" style="margin-top:18px"><button type="button" class="btn primary big" data-act="start">Start the drill</button></div>';
+      h += '<p class="word count" style="--n:' + Math.max(3.2, String(total).length) + '">' + total + '</p><p class="prompt meaning">waiting today: ' + plural(a.dueToday, 'word') + ' to review, ' + a.newToday + ' new</p>'
+        + '<p class="prompt-note">About ' + plural(Math.max(1, Math.round(total * 9 / 60)), 'minute') + '. Writing a word comes the day after you first read it.</p>'
+        + '<div class="row"><button type="button" class="btn primary big huge" data-act="start">Start the drill</button></div>';
     } else {
       const next = a.forecast.find(f => f.due > 0 && f.date > TODAY);
-      h += '<p class="flash-ask">All done for today</p><p class="prompt meaning">' + (next ? plural(next.due, 'word') + ' come back ' + (H.dayNum(next.date) - H.dayNum(TODAY) === 1 ? 'tomorrow' : 'on ' + LONG(next.date)) : 'Bring in some words to start') + '</p>';
+      h += '<p class="flash-ask">All done for today</p><p class="prompt meaning big-line">' + (next ? plural(next.due, 'word') + ' come back ' + (H.dayNum(next.date) - H.dayNum(TODAY) === 1 ? 'tomorrow' : 'on ' + LONG(next.date)) : 'Bring in some words to start') + '</p>';
     }
     const can = speakableLangs();
     h += '<div class="flash-foot"><span>Want more?</span><span class="row" style="gap:4px 16px">'
@@ -692,28 +704,29 @@
   function promptHtml(card, dir) {
     if (dir === 'recall') {
       const zh = CJK.test(card.term);
-      return '<p class="prompt' + (zh ? ' zh' : '') + '"' + (zh ? ' lang="zh"' : ' lang="' + esc(card.lang) + '"') + '>' + esc(card.term) + '</p>'
+      return '<p class="prompt word' + (zh ? ' zh' : '') + '" style="--n:' + lettersWide(card.term) + '"' + (zh ? ' lang="zh"' : ' lang="' + esc(card.lang) + '"') + '>' + esc(card.term) + '</p>'
         + '<p class="prompt-sub">' + (isZh(card) && project.settings.showPinyin && card.reading && zh ? esc(card.reading) : '') + '</p>';
     }
-    return '<p class="prompt meaning">' + esc(card.meaning) + '</p><p class="prompt-sub"></p>';
+    return '<p class="prompt word meaning" style="--n:' + lettersWide(card.meaning) + '">' + esc(card.meaning) + '</p><p class="prompt-sub"></p>';
   }
   function renderCard() {
     const { item, card, mark } = session.cur;
     const left = session.queue.length - session.pos;
     let h = '<div class="journey" aria-live="polite"><span>' + (session.pos + 1) + ' of ' + session.queue.length + '</span><div class="track" aria-hidden="true"><span style="width:' + pct(session.pos, session.queue.length) + '%"></span></div><span>' + left + ' left</span></div>';
-    h += '<div class="flash" id="flash"><div class="flash-top"><span>' + langTag(card.lang) + (item.kind === 'new' ? 'New word' : item.kind === 'practice' ? 'Practice' : item.kind === 'review' ? 'Review' : 'Still learning') + '</span><span>' + esc(card.tags.slice(0, 2).join(', ')) + '</span></div>';
+    h += '<div class="flash' + (session.answered ? ' answered ' + item.dir : '') + '" id="flash"><div class="flash-top"><span>' + langTag(card.lang) + (item.kind === 'new' ? 'New word' : item.kind === 'practice' ? 'Practice' : item.kind === 'review' ? 'Review' : 'Still learning') + '</span><span>' + esc(card.tags.slice(0, 2).join(', ')) + '</span></div>';
     if (item.mode === 'listen') h += '<p class="flash-ask">Write what you hear' + (isZh(card) ? ', in pinyin with tones' : '') + '</p><div class="listen-row"><button type="button" class="hear big-hear" data-act="hear" data-id="' + card.id + '" aria-label="Play the word again">' + SPEAKER + '<span>Play it again</span></button></div>';
     else h += '<p class="flash-ask">' + esc(askFor(card, item.dir)) + '</p>' + promptHtml(card, item.dir).replace('</p>', (item.dir === 'recall' ? hearButton(card) : '') + '</p>');
     const hint = session.cur.hinted ? hintText(card, item.dir) : '';
     h += '<p class="prompt-note">' + esc([item.dir === 'produce' && card.notes && item.mode !== 'listen' ? card.notes : '', hint].filter(Boolean).join(' \u00b7 ')) + '</p>';
     if (!session.answered) {
       const ph = item.dir === 'recall' ? 'Type the meaning' : (isZh(card) && project.settings.zhAnswer !== 'hanzi' && card.reading ? 'e.g. xie4xie5 or xièxie' : 'Type it in ' + H.langName(card.lang));
-      h += '<form class="answer-row" data-act="answer"><label class="sr" for="answer">Your answer</label><input class="answer" id="answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="' + (item.dir === 'recall' ? 'en' : esc(card.lang)) + '" placeholder="' + esc(ph) + '" value="' + esc(session.cur.typed) + '"><button type="submit" class="btn primary big">Check</button></form>';
+      h += '<form class="answer-row" data-act="answer"><label class="sr" for="answer">Your answer</label><input class="answer" id="answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" lang="' + (item.dir === 'recall' ? 'en' : esc(card.lang)) + '" placeholder="' + esc(ph) + '" value="' + esc(session.cur.typed) + '"><button type="submit" class="btn primary big">Check</button></form>';
       if (item.dir === 'produce') {
         if (isZh(card) && project.settings.zhAnswer !== 'hanzi' && card.reading) h += '<div class="keys" aria-label="Tone marks">' + [1, 2, 3, 4].map(t => '<button type="button" class="key tone" data-act="tone" data-tone="' + t + '" aria-label="Tone ' + t + ' on the last syllable">' + ['ā', 'á', 'ǎ', 'à'][t - 1] + ' ' + t + '</button>').join('') + '<button type="button" class="key" data-act="key" data-ch="ü">ü</button></div>';
         else if (KEYS[card.lang]) h += '<div class="keys" aria-label="Accented letters">' + KEYS[card.lang].map(k => '<button type="button" class="key" data-act="key" data-ch="' + k + '" aria-label="Insert ' + k + '">' + k + '</button>').join('') + '</div>';
       }
       h += '<div class="flash-foot"><button type="button" class="btn link" data-act="hint">' + (session.cur.hinted ? 'Hint shown' : 'Show the first letter') + '</button><button type="button" class="btn link" data-act="dontknow">I don’t know</button></div>';
+      h += '<p class="key-tips"><kbd>Enter</kbd> checks it.' + (item.dir === 'produce' && (KEYS[card.lang] || isZh(card)) ? ' <kbd>\u2191</kbd> changes the ' + (isZh(card) ? 'tone of the last syllable.' : 'accent on the letter you just typed.') : '') + '</p>';
     } else h += renderVerdict(card, item, mark);
     h += '</div>';
     return h;
@@ -728,7 +741,8 @@
     tone: ['Nearly: tones', 'near'], typo: ['Nearly: a typo', 'near'], close: ['Close', 'near'], wrong: ['Not this time', 'wrong'], blank: ['Here it is', 'wrong'],
     synonym: ['Another word', 'retry'], 'other-language': ['Other language', 'retry']
   };
-  function diffHtml(card, item, mark) {
+  function diffHtml(card, item, mark, typed) {
+    if (typed === undefined) typed = session.cur.typed;
     if (item.dir === 'recall') return '<span class="ok">' + esc(card.meaning) + '</span>';
     if (isZh(card)) {
       const p = H.parsePinyin(card.reading || '');
@@ -737,14 +751,14 @@
       return (card.reading ? sy + ' ' : '') + '<span class="zh" lang="zh">' + esc(card.term) + '</span>';
     }
     if ((mark.verdict === 'accent' || mark.verdict === 'spelling') && mark.matched) {
-      const e = H.clusters(mark.matched), t = H.clusters(H.normTarget(session.cur.typed));
+      const e = H.clusters(mark.matched), t = H.clusters(H.normTarget(typed));
       return e.map((c, i) => (t[i] !== undefined && t[i] !== c ? '<span class="x">' + esc(c) + '</span>' : esc(c))).join('');
     }
     return esc(card.term);
   }
   function renderVerdict(card, item, mark) {
     const [label, cls] = VERDICT[mark.verdict] || ['Checked', 'near'];
-    let h = '<div class="verdict" aria-live="assertive"><span class="stamp ' + cls + '">' + esc(label) + '</span><div><div class="diff" lang="' + (item.dir === 'recall' ? 'en' : esc(card.lang)) + '">' + diffHtml(card, item, mark) + (item.dir === 'produce' ? hearButton(card, 'Hear it said') : '') + '</div>';
+    let h = '<div class="verdict" aria-live="assertive"><span class="stamp ' + cls + '">' + esc(label) + '</span><div class="answer-out"><div class="diff" style="--n:' + lettersWide(item.dir === 'recall' ? card.meaning : isZh(card) ? (card.reading || '') + ' ' + card.term : card.term) + '" lang="' + (item.dir === 'recall' ? 'en' : esc(card.lang)) + '">' + diffHtml(card, item, mark) + (item.dir === 'produce' ? hearButton(card, 'Hear it said') : '') + '</div>';
     if (item.mode === 'listen') h += '<div class="typed">It means: ' + esc(card.meaning) + '</div>';
     if (session.cur.typed && mark.verdict !== 'right') h += '<div class="typed">You wrote: <s>' + esc(session.cur.typed) + '</s></div>';
     h += '</div>';
@@ -763,7 +777,7 @@
       const g = i + 1;
       return '<button type="button" class="grade' + (g === mark.grade ? ' suggest' : '') + '" data-act="grade" data-g="' + g + '"' + (g === mark.grade ? ' id="suggested"' : '') + '>' + n + '<small>' + (iv ? esc(shortInterval(iv[g])) : 'practice') + '</small><kbd>' + g + '</kbd></button>';
     }).join('') + '</div>';
-    h += '<div class="flash-foot"><span>' + (mark.grade ? 'Enter takes the suggestion: ' + names[mark.grade - 1] : '') + '</span>' + (['right', 'override'].includes(mark.verdict) ? '' : '<button type="button" class="btn link" data-act="override">I was right</button>') + '</div>';
+    h += '<div class="flash-foot"><span>' + (mark.grade ? '<kbd>Enter</kbd> takes the suggestion, ' + names[mark.grade - 1] + '. <kbd>1</kbd> to <kbd>4</kbd> choose another.' : '') + '</span>' + (['right', 'override'].includes(mark.verdict) ? '' : '<button type="button" class="btn link" data-act="override">I was right</button>') + '</div>';
     return h;
   }
   function quietToast() { clearTimeout(toast.timer); $('#toast').classList.remove('show'); }
@@ -817,10 +831,9 @@
     if (session && !session.finished) {
       const done = session.results.length;
       const right = session.results.filter(x => x.g >= 3).length;
-      h += '<h3>This drill</h3><ul class="side-list"><li><span>Answered</span><b>' + done + '</b></li><li><span>Right</span><b>' + right + '</b></li><li><span>Left</span><b>' + (session.queue.length - session.pos) + '</b></li></ul>'
-        + '<button type="button" class="btn small quiet" data-act="end">Stop here</button><p class="subtle" style="margin-top:8px">Everything you answered is kept. The rest waits for next time.</p>';
+      h += '<p class="run-line">' + (done ? '<b>' + right + '</b> of <b>' + done + '</b> right so far. ' : '') + (session.kind !== 'due' ? 'Practice answers count in Patterns but do not move the schedule.' : 'Stop whenever you like: your answers are kept.') + ' <button type="button" class="btn link" data-act="end">Stop here</button></p>';
     } else {
-      h += '<h3>Today</h3><ul class="side-list"><li><span>Reviews due</span><b>' + a.dueToday + '</b></li><li><span>New words</span><b>' + a.newToday + '</b></li><li><span>Learnt so far</span><b>' + a.started + '</b></li></ul>';
+      h += '<p class="run-line"><b>' + a.started + '</b> of ' + plural(a.cards, 'word') + ' started so far.</p>';
     }
     h += '<details class="more"><summary>Drill settings</summary><div class="settings-grid" style="grid-template-columns:1fr">'
       + '<label class="field">Directions<select data-set="directions"><option value="both"' + (s.directions === 'both' ? ' selected' : '') + '>Read and write</option><option value="recall"' + (s.directions === 'recall' ? ' selected' : '') + '>Read only (word to meaning)</option><option value="produce"' + (s.directions === 'produce' ? ' selected' : '') + '>Write only (meaning to word)</option></select></label>'
@@ -1054,7 +1067,7 @@
       case 'reading-add': readingAdd(); break;
       case 'plan-use': if (ui.plan && !ui.plan.error) { project.settings.newPerDay = ui.plan.perDay; project.settings.tags = ui.plan.tag ? [ui.plan.tag] : []; project.settings.langs = ui.plan.lang ? [ui.plan.lang] : []; changed(); render(); toast('Drills now bring in ' + plural(ui.plan.perDay, 'new word') + ' a day' + (ui.plan.tag ? ' from \u201c' + ui.plan.tag + '\u201d' : '') + '. Change it any time under Drill settings.'); } break;
       case 'plan-ics': if (ui.plan && !ui.plan.error) { download(fileStem() + '-plan.ics', H.planIcs(ui.plan, { time: project.settings.reminderTime }), 'text/calendar;charset=utf-8'); toast('Saved the plan: open the file to add one entry a day to your calendar.'); } break;
-      case 'start': startSession(); break;
+      case 'start': startDrill(); break;
       case 'practice': startSession(el.dataset.kind); setView('drill', { scroll: true }); break;
       case 'key': insertAtCursor(el.dataset.ch); break;
       case 'tone': addTone(+el.dataset.tone); break;
@@ -1079,7 +1092,7 @@
         if (ui.confirm !== 'back') { ui.confirm = 'back'; el.textContent = 'Press again: this browser forgets your deck'; toast('Save your deck first if you want to come back to it.'); break; }
         ui.confirm = null;
         try { localStorage.removeItem('hacek-deck'); } catch (err) { /* nothing stored */ }
-        loadSample(); view = 'in'; render(); toast('Showing the sample deck again.');
+        loadSample(); view = 'drill'; render(); toast('Showing the sample deck again.');
         break;
       case 'save-sheet': saveSheet(el.dataset.sheet); break;
       default: break;
@@ -1159,14 +1172,42 @@
       e.preventDefault();
       return;
     }
+    if (e.key === 'ArrowUp' && (e.target.id === 'answer' || e.target.id === 'try-in') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const lang = e.target.id === 'try-in' ? 'cs' : session && session.cur && session.cur.item.dir === 'produce' ? session.cur.card.lang : '';
+      if (lang && turnAccent(e.target, lang)) { e.preventDefault(); if (e.target.id === 'try-in') tryMark(); }
+      return;
+    }
+    // Enter starts the day's drill when nothing else has the focus.
+    if (e.key === 'Enter' && view === 'drill' && !session && (e.target === document.body || e.target.id === 'view-drill')) { const b = $('[data-act=start]'); if (b) { e.preventDefault(); b.click(); } return; }
     if (view !== 'drill' || !session || session.finished || !session.answered || !session.cur.mark || session.cur.mark.retry) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (/^[1-4]$/.test(e.key)) { e.preventDefault(); grade(+e.key); }
     if (e.key === 'h' || e.key === 'H') { const c = session.cur.card; speak(sayable(c), c.lang); }
   });
 
-  function insertAtCursor(ch) {
-    const inp = $('#answer');
+  // The up arrow steps the letter before the cursor through its accents (e, é, ě), or the last syllable through its tones.
+  function turnAccent(inp, lang) {
+    if (lang === 'zh') {
+      const m = /([a-zA-ZüÜāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ:]+)$/.exec(inp.value.replace(/\s+$/, ''));
+      const p = m && H.parsePinyin(m[1]);
+      if (!p || !p.ok) return false;
+      addTone(((p.syllables[p.syllables.length - 1].tone || 0) % 4) + 1);
+      return true;
+    }
+    const at = inp.selectionStart, before = Array.from(inp.value.slice(0, at)), ch = before.pop();
+    if (!ch || !KEYS[lang]) return false;
+    const low = ch.toLowerCase(), base = H.stripMarks(low);
+    const ring = [base].concat(KEYS[lang].filter(k => k !== base && H.stripMarks(k) === base));
+    if (ring.length < 2) return false;
+    let next = ring[(ring.indexOf(low) + 1) % ring.length];
+    if (ch !== low) next = next.toUpperCase();
+    inp.value = before.join('') + next + inp.value.slice(at);
+    inp.setSelectionRange(at - ch.length + next.length, at - ch.length + next.length);
+    return true;
+  }
+
+  function insertAtCursor(ch, field) {
+    const inp = field || $('#answer');
     if (!inp) return;
     const s = inp.selectionStart == null ? inp.value.length : inp.selectionStart, en = inp.selectionEnd == null ? s : inp.selectionEnd;
     inp.value = inp.value.slice(0, s) + ch + inp.value.slice(en);
@@ -1210,6 +1251,17 @@
   $('#open-deck').addEventListener('click', () => $('#deck-input').click());
   $('#cta-open').addEventListener('click', () => $('#deck-input').click());
   $('#save-deck').addEventListener('click', () => { download(fileStem() + '.hacek.json', H.serialiseProject(project), 'application/json'); toast('Deck saved as ' + fileStem() + '.hacek.json. Open it here next time to carry on.'); });
+  const startDrill = () => { if (!session) startSession(); setView('drill', { scroll: true }); const inp = $('#answer'); if (inp) inp.focus({ preventScroll: true }); };
+  $('#cta-sample').addEventListener('click', startDrill);
+  $('#try-in').addEventListener('input', tryMark);
+  $('#try').addEventListener('submit', e => { e.preventDefault(); tryMark(); });
+  $$('[data-try]').forEach(b => b.addEventListener('click', () => {
+    // On the ready-made answer the button mends that letter; otherwise it types it.
+    const inp = $('#try-in'), ch = b.dataset.try, at = inp.value.lastIndexOf(H.stripMarks(ch));
+    if (/^ve[cč]e[rř]e$/.test(inp.value)) { if (at >= 0) inp.value = inp.value.slice(0, at) + ch + inp.value.slice(at + 1); inp.focus(); }
+    else insertAtCursor(ch, inp);
+    tryMark();
+  }));
   $('#cta-own').addEventListener('click', () => { setView('in', { scroll: true }); $('#file-input').click(); });
 
   let resizeTimer = null, lastWidth = window.innerWidth;
@@ -1220,5 +1272,6 @@
 
   boot();
   render();
+  tryMark();
   window.HacekApp = { get project() { return project; }, setView, get session() { return session; } };
 })();

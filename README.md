@@ -2,7 +2,7 @@
 
 **Drill the words you collected in Quizlet, Anki, Pleco, Google Translate or a spreadsheet, with marking that tells a missing háček or a wrong tone from a wrong word, and see the slips you keep making.**
 
-![The first screen: a plain grey page headed Háček, a sentence saying what it does, the sample learner's result (the háček left off ř in 10 of 37 answers), a bevelled "Drill your own words" button, a bordered table of the sample deck at a glance, and the numbered contents down the left](docs/01-hero.png)
+![The first screen: a raised grey page on a background of embossed accents. A white panel asks for "dinner" in Czech, holds the typed answer vecere, and shows večeře in very large black letters with č and ř highlighted in yellow, marked "Nearly: accents" with the two missing háčky named. Below are a "Drill your own words" button, a sample drill and the numbered contents](docs/01-hero.png)
 
 ## Who it is for and the job it does
 
@@ -80,30 +80,30 @@ Importing a folder skips any `.hacek.json` deck files inside it, so the sample d
 
 ![Check: two fixes worth making (combine the two meanings of prosím, merge dekuji into děkuji) beside the deck in Czech alphabetical order with search, language, tag and order filters](docs/03-check.png)
 
-![Drill: writing "dinner" as vecere is marked "Nearly: accents", with the missing háček on ř highlighted, and four grade buttons showing when the word would come back](docs/04-drill-accent-slip.png)
+![Drill: writing "dinner" as vecere is marked "Nearly: accents", with večeře set as large as the panel allows, č and ř highlighted, and four big grade buttons showing when the word would come back](docs/04-drill-accent-slip.png)
 
 ![Patterns: ř is the slipperiest letter, its háček missing in 10 of 37 answers, with bars for every accented letter and a table of the tones the learner needed against the tones they wrote](docs/05-patterns.png)
 
-![Ready by a date: to know all Czech words by 1 February 2027, 2 new words a day until 18 January, about 3 minutes a day, with a chart of minutes per day against a 20-minute budget](docs/06-ready-by-a-date.png)
+![Ready by a date: to know all Czech words by 16 February 2027, 2 new words a day until 29 January and then revision only, about 3 minutes a day, with a chart of minutes per day against a 20-minute budget](docs/06-ready-by-a-date.png)
 
 ![New words from a text: a pasted Czech paragraph, the share of its words already in the deck, and each new word with its sentence, a box for its dictionary form and a box for its meaning](docs/07-new-words-from-a-text.png)
 
 ![Take away: Anki deck, Quizlet set, spreadsheet, fold-over sheet, cut-out flashcards and weak-letter sheet, with the next step shown after downloading the Anki file](docs/08-take-away.png)
 
-![The first screen on a phone: the heading, what Háček does, the sample result, the "Drill your own words" button and the sample deck at a glance](docs/09-phone-hero.png)
+![The first screen on a phone: the same marked word filling the width, with big buttons under it](docs/09-phone-hero.png)
 
 ![A Mandarin writing drill on a phone, under the contents bar: "where" written as nar2 is marked "Nearly: tones", with nǎr highlighted and the note that it was written with tone 2](docs/10-phone-tone-slip.png)
 
-**How it looks.** Háček is laid out like a careful hand-coded web page from about 1998: one plain grey page, a numbered table of contents (a bar across the top on a phone), blue underlined links that turn purple once you have visited them, grooved rules, bordered tables and bevelled buttons and fields close to the browser's own. The suggested grade after an answer has the heavy black frame of a default button, so Enter takes it. Nothing moves, fades or slides. No fonts are bundled: text is set in Verdana where the device has it, or a close system sans (DejaVu Sans, Tahoma, Segoe UI, Arial, Helvetica), all of which carry every Czech and Slovak letter and the pinyin tone marks; Chinese uses the device's own Chinese font.
+**How it looks.** Háček is laid out like a careful hand-coded web page from about 1998: a raised grey page on a tiled background of embossed accents, a numbered contents bar of blue underlined links that turn purple once you have visited them, grooved rules, bordered tables and bevelled buttons and fields close to the browser's own. The drill comes first. The word you are working on sits in a sunken white panel in letters as large as will fit, so you can see exactly where each háček and tone mark goes, and after you answer the marks you missed are highlighted in yellow. It works from the keyboard: Enter checks the answer and takes the suggested grade, 1 to 4 choose another, H says the word if the device has a voice, and the up arrow steps the letter you just typed through its accents (e, é, ě) or the last pinyin syllable through its tones. On a phone the same steps are big buttons. Nothing moves, fades or slides. No fonts are bundled: text is set in Verdana where the device has it, or a close system sans (DejaVu Sans, Tahoma, Segoe UI, Arial, Helvetica), all of which carry every Czech and Slovak letter and the pinyin tone marks; Chinese uses the device's own Chinese font.
 
 ## Which language does what
 
 | Part | Language | Lines | What it does |
 |---|---|---|---|
-| `app/index.html` (built from `app/src/`) | HTML, CSS, JavaScript | about 3,900 | The whole tool in one offline file: the model (2,150), the interface (1,220), styles (420) and the page (80) |
+| `app/index.html` (built from `app/src/`) | HTML, CSS, JavaScript | about 4,000 | The whole tool in one offline file: the model (2,150), the interface (1,290), styles (460) and the page (80) |
 | `companion/hacek/` | Python | about 4,500 | The same model, line for line (3,500), plus Anki packages, folders, merging, the terminal drill, reports, plans, Kindle lookups and the weekly routine (1,000) |
 | `tests/` | Python, JavaScript | about 2,100 | Unit tests, JavaScript against Python agreement tests, the reference FSRS values, browser tests, Anki and calendar checks |
-| `samples/`, `tools/` | Python | about 650 | The seeded sample maker, the app builder and the scripts that recorded the test fixtures |
+| `samples/`, `tools/` | Python | about 750 | The seeded sample maker, the app builder, the screenshots and the scripts that recorded the test fixtures |
 
 The browser app does everything a learner needs. The companion adds what a page cannot do well:
 

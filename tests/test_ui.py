@@ -59,6 +59,21 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.errors, [])
         self.assertEqual(self.requests, [])
 
+    def test_first_screen_marks_a_word_as_you_type(self):
+        page = self.open()
+        self.assertEqual(page.inner_text('#try-mark'), 'Nearly: accents')
+        self.assertEqual(page.eval_on_selector_all('#try-word .x', 'els => els.map(e => e.textContent)'), ['č', 'ř'])
+        answers = page.evaluate('HacekApp.project.log.length')
+        page.click('[data-try="č"]')
+        self.assertEqual(page.eval_on_selector_all('#try-word .x', 'els => els.map(e => e.textContent)'), ['ř'])
+        page.fill('#try-in', 'večer')
+        page.press('#try-in', 'ArrowUp')
+        self.assertEqual(page.input_value('#try-in'), 'večeř')
+        page.type('#try-in', 'e')
+        self.assertEqual(page.inner_text('#try-mark'), 'Right')
+        self.assertEqual(page.evaluate('HacekApp.project.log.length'), answers, 'trying a word is not an answer')
+        self.assertEqual(self.errors, [])
+
     def test_phone_width_has_no_sideways_scroll(self):
         page = self.open(390)
         for v in ('in', 'check', 'drill', 'patterns', 'out'):
@@ -116,6 +131,7 @@ class AppTest(unittest.TestCase):
 
     def test_new_words_from_a_text(self):
         page = self.open()
+        page.click('#tab-in')
         page.fill('#reading-text', 'Babička peče buchty a babička má ráda kávu. Jedeme vlakem.')
         page.click('[data-act=reading-find]')
         self.assertIn('of the 9 words are in your deck', page.inner_text('#reading'))
