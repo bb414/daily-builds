@@ -245,8 +245,8 @@ function ringSvg() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'ring');
   svg.setAttribute('viewBox', '0 0 60 44');
-  svg.setAttribute('width', '60');
-  svg.setAttribute('height', '44');
+  svg.setAttribute('width', '46');
+  svg.setAttribute('height', '34');
   svg.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   p.setAttribute('d', 'M38 6C26 2 7 6 5 20c-2 14 18 21 33 18 15-3 20-14 14-24C48 6 36 3 24 6c-6 2-9 4-11 7');
@@ -288,7 +288,7 @@ function renderEncl(arrive) {
   const fromTnef = vis.filter(a => a.fromTnef).length;
   if (fromTnef) {
     const r = ringSvg();
-    r.style.left = '-23px'; r.style.top = '-10px';
+    r.style.left = '-17px'; r.style.top = '-6px';
     count.style.position = 'relative';
     count.append(r);
     box.append(h('p', { class: 'encl-intro', text: plural(fromTnef, 'file was', 'files were') + ' wrapped inside winmail.dat. Mail programs other than Outlook show only that one unreadable file.' }));

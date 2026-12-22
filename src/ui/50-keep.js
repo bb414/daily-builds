@@ -59,7 +59,7 @@ function keepSummary(msgs) {
   const attBytes = plan.reduce((n, p) => n + p.att.size, 0);
   const emlBytes = S.outputs.eml ? msgs.reduce((n, m) => n + (m.raw ? m.raw.length : 4096), 0) : 0;
   const estimate = attBytes * (S.outputs.archive ? 2.33 : 1) + emlBytes * (S.outputs.mbox ? 2 : 1) + msgs.length * 600;
-  return { root, text, plan, estimate, folders };
+  return { root, text, lines, plan, estimate, folders };
 }
 
 function renderKeepView() {
@@ -137,7 +137,9 @@ function renderKeepView() {
   const msgs = keepIndices().map(i => S.msgs[i]);
   const sum = keepSummary(msgs);
   side.append(h('h2', { class: 'section-title', text: 'Your keepsake' }));
-  side.append(h('pre', { class: 'tree', 'aria-label': 'What the zip will hold', text: sum.text }));
+  side.append(h('div', { class: 'tree tree-list', role: 'group', 'aria-label': 'What the zip will hold' },
+    h('div', { class: 'tree-root', text: sum.root + '/' }),
+    h('ul', null, sum.lines.map(([name, what]) => h('li', null, h('span', { class: 'tree-name', text: name }), h('span', { class: 'tree-what', text: what }))))));
   const any = msgs.length && (S.outputs.archive || S.outputs.eml || S.outputs.attachments || S.outputs.csv || S.outputs.mbox);
   const btn = h('button', { type: 'button', class: 'btn btn-big', disabled: any ? null : true,
     text: any ? 'Make the zip of ' + plural(msgs.length, 'message') : 'Choose something to keep' });

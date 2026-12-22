@@ -54,7 +54,7 @@ function renderInView() {
     const what = h('td', null, f.label + (inside.length ? ' (inside: ' + inside.join(', ') + ')' : '') +
       (f.madeBy && f.kind !== 'msg' && f.kind !== 'tnef' ? ', from ' + f.madeBy : ''));
     const actions = h('td');
-    if (f.count) actions.append(h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.onlyFile = fid; S.chip = 'all'; renderChips(); renderList(); showView('read'); }, text: 'Read only these' }));
+    if (f.count) actions.append(h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { S.onlyFile = fid; S.chip = 'all'; renderChips(); renderList(); showView('read'); }, text: 'Read only these' }));
     tb.append(h('tr', null, nameCell, what, h('td', { class: 'num', 'data-label': 'Messages', text: f.error ? '0' : String(f.count) }), h('td', { class: 'num', 'data-label': 'Size', text: CC.humanSize(f.size || 0) }), actions));
   });
   table.append(tb);

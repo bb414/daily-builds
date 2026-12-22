@@ -73,10 +73,10 @@ a { color: var(--carbon); }
 
 .slot-plate {
   position: relative; background: var(--ink); color: var(--pink-hi); border-radius: 10px;
-  padding: 16px 18px 14px; box-shadow: var(--lift);
+  padding: 12px 16px 12px; box-shadow: var(--lift);
 }
 .slot-mouth {
-  height: 22px; border-radius: 12px; background: #0f0b1a; margin: 0 0 12px;
+  height: 16px; border-radius: 10px; background: #0f0b1a; margin: 0 0 10px;
   box-shadow: inset 0 4px 6px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.12);
   position: relative; overflow: hidden; transition: height 220ms var(--ease-out);
 }
@@ -84,11 +84,11 @@ a { color: var(--carbon); }
   position: absolute; left: 12px; right: 12px; top: 0; height: 9px; border-radius: 0 0 6px 6px;
   background: #3a3050; transform-origin: top; transition: transform 220ms var(--ease-out);
 }
-.slot.is-over .slot-mouth { height: 34px; }
+.slot.is-over .slot-mouth { height: 30px; }
 .slot.is-over .slot-mouth span { transform: scaleY(0.2); }
 .slot-say { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin: 0; }
-.slot-lead { font-weight: 600; font-size: 17px; }
-.slot-small { margin: 8px 0 0; font-size: 13.5px; color: #cdbcd0; }
+.slot-lead { font-weight: 600; font-size: 16px; }
+.slot-small { margin: 6px 0 0; font-size: 13px; color: #cdbcd0; }
 .noscript { margin: 0 32px; padding: 12px 16px; background: var(--sheet); }
 
 /* --- buttons ------------------------------------------------------------- */
@@ -245,7 +245,7 @@ main { max-width: 1440px; margin: 0 auto; overflow-x: clip; }
 .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
 .field { display: grid; gap: 4px; }
 .field label { font-weight: 600; font-size: 14px; }
-select, input[type=text], input[type=date] {
+select, input[type=text], input[type=date], input[type=search] {
   min-height: 42px; border: 1.5px solid var(--ink-2); border-radius: 4px; background: #fff; padding: 6px 10px; font-size: 15px;
 }
 .choice { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: start; padding: 10px 12px; border-radius: 4px; cursor: pointer; }
@@ -425,6 +425,32 @@ select, input[type=text], input[type=date] {
 .folder.is-junk span:first-of-type { color: var(--muted); }
 .files .good { color: var(--ok); font-weight: 600; }
 
+/* --- the keepsake's contents, as a list rather than a fixed-width tree --- */
+.tree-list { white-space: normal; }
+.tree-root { font-weight: 600; margin-bottom: 4px; }
+.tree-list ul { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 1.5px solid var(--pink-3); }
+.tree-list li { display: grid; grid-template-columns: minmax(0, auto) 1fr; gap: 2px 12px; padding: 3px 0; }
+.tree-name { white-space: nowrap; }
+.tree-what { font-family: var(--font); font-size: 13px; color: var(--muted); }
+@media (max-width: 860px) {
+  .mast-line { font-size: 15px; }
+  .tabs { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .tabs [role=tab] { font-size: 16px; padding: 10px 9px 12px; }
+  .tree-list li { grid-template-columns: 1fr; }
+}
+
+/* On a phone the saving choices come before the long list of files. */
+@media (max-width: 860px) {
+  .view-encl { display: flex; flex-direction: column; gap: 16px; }
+  .encl-main { display: contents; }
+  .encl-main > .lede { order: 1; margin: 0; }
+  .encl-main > .encl-filters { order: 2; margin: 0; }
+  .encl-side { order: 3; }
+  .encl-gridbox { order: 4; }
+}
+.find input[type=search] { min-height: 44px; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: transparent; padding: 8px 2px; }
+@media (max-width: 860px) { .encl-filters .field, .encl-filters select, .encl-filters input { width: 100%; } }
+
 </style>
 </head>
 <body>
@@ -481,7 +507,7 @@ select, input[type=text], input[type=date] {
 </main>
 <footer class="foot">
   <p>The sample mail is invented: Ellis, the society, the letting agent, the sponsor and every address are made up, and the domains are reserved example ones.</p>
-  <p>Carbon copy reads files in your browser and keeps nothing once you close the page, apart from your settings and keep list if you choose to save them. Typefaces: Bricolage Grotesque and Spline Sans Mono, both SIL Open Font License.</p>
+  <p>Carbon copy reads your files in this browser and forgets them when you close the page. Only your settings, the messages you marked to keep and your notes stay in this browser, so you can carry on another day. Typefaces: Bricolage Grotesque and Spline Sans Mono, both SIL Open Font License.</p>
 </footer>
 <div class="look" id="look" role="dialog" aria-modal="true" aria-labelledby="look-title" hidden>
   <div class="look-box" id="look-box">
@@ -4375,8 +4401,8 @@ function ringSvg() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'ring');
   svg.setAttribute('viewBox', '0 0 60 44');
-  svg.setAttribute('width', '60');
-  svg.setAttribute('height', '44');
+  svg.setAttribute('width', '46');
+  svg.setAttribute('height', '34');
   svg.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   p.setAttribute('d', 'M38 6C26 2 7 6 5 20c-2 14 18 21 33 18 15-3 20-14 14-24C48 6 36 3 24 6c-6 2-9 4-11 7');
@@ -4418,7 +4444,7 @@ function renderEncl(arrive) {
   const fromTnef = vis.filter(a => a.fromTnef).length;
   if (fromTnef) {
     const r = ringSvg();
-    r.style.left = '-23px'; r.style.top = '-10px';
+    r.style.left = '-17px'; r.style.top = '-6px';
     count.style.position = 'relative';
     count.append(r);
     box.append(h('p', { class: 'encl-intro', text: plural(fromTnef, 'file was', 'files were') + ' wrapped inside winmail.dat. Mail programs other than Outlook show only that one unreadable file.' }));
@@ -4663,8 +4689,8 @@ function renderEnclView() {
   const view = $('#view-encl');
   view.textContent = '';
   const all = allAttachments();
-  const main = h('div', null);
-  const side = h('aside', { class: 'side-box', 'aria-label': 'Saving the files' });
+  const main = h('div', { class: 'encl-main' });
+  const side = h('aside', { class: 'side-box encl-side', 'aria-label': 'Saving the files' });
   view.append(main, side);
   if (!all.length) {
     main.append(h('p', { class: 'lede', text: S.msgs.length ? 'None of these messages came with files.' : 'Nothing open yet. Post some mail through the slot above.' }));
@@ -4692,7 +4718,7 @@ function renderEnclView() {
   filters.append(chipRow, h('div', { class: 'field' }, h('label', { for: 'encl-sender', text: 'From' }), sel),
     h('div', { class: 'field' }, h('label', { for: 'encl-q', text: 'Name' }), search));
   main.append(filters);
-  const gridBox = h('div', null);
+  const gridBox = h('div', { class: 'encl-gridbox' });
   main.append(gridBox);
 
   function drawGrid() {
@@ -4843,7 +4869,7 @@ function keepSummary(msgs) {
   const attBytes = plan.reduce((n, p) => n + p.att.size, 0);
   const emlBytes = S.outputs.eml ? msgs.reduce((n, m) => n + (m.raw ? m.raw.length : 4096), 0) : 0;
   const estimate = attBytes * (S.outputs.archive ? 2.33 : 1) + emlBytes * (S.outputs.mbox ? 2 : 1) + msgs.length * 600;
-  return { root, text, plan, estimate, folders };
+  return { root, text, lines, plan, estimate, folders };
 }
 
 function renderKeepView() {
@@ -4921,7 +4947,9 @@ function renderKeepView() {
   const msgs = keepIndices().map(i => S.msgs[i]);
   const sum = keepSummary(msgs);
   side.append(h('h2', { class: 'section-title', text: 'Your keepsake' }));
-  side.append(h('pre', { class: 'tree', 'aria-label': 'What the zip will hold', text: sum.text }));
+  side.append(h('div', { class: 'tree tree-list', role: 'group', 'aria-label': 'What the zip will hold' },
+    h('div', { class: 'tree-root', text: sum.root + '/' }),
+    h('ul', null, sum.lines.map(([name, what]) => h('li', null, h('span', { class: 'tree-name', text: name }), h('span', { class: 'tree-what', text: what }))))));
   const any = msgs.length && (S.outputs.archive || S.outputs.eml || S.outputs.attachments || S.outputs.csv || S.outputs.mbox);
   const btn = h('button', { type: 'button', class: 'btn btn-big', disabled: any ? null : true,
     text: any ? 'Make the zip of ' + plural(msgs.length, 'message') : 'Choose something to keep' });
@@ -5166,7 +5194,7 @@ function renderInView() {
     const what = h('td', null, f.label + (inside.length ? ' (inside: ' + inside.join(', ') + ')' : '') +
       (f.madeBy && f.kind !== 'msg' && f.kind !== 'tnef' ? ', from ' + f.madeBy : ''));
     const actions = h('td');
-    if (f.count) actions.append(h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.onlyFile = fid; S.chip = 'all'; renderChips(); renderList(); showView('read'); }, text: 'Read only these' }));
+    if (f.count) actions.append(h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { S.onlyFile = fid; S.chip = 'all'; renderChips(); renderList(); showView('read'); }, text: 'Read only these' }));
     tb.append(h('tr', null, nameCell, what, h('td', { class: 'num', 'data-label': 'Messages', text: f.error ? '0' : String(f.count) }), h('td', { class: 'num', 'data-label': 'Size', text: CC.humanSize(f.size || 0) }), actions));
   });
   table.append(tb);

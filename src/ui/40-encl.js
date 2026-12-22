@@ -67,8 +67,8 @@ function renderEnclView() {
   const view = $('#view-encl');
   view.textContent = '';
   const all = allAttachments();
-  const main = h('div', null);
-  const side = h('aside', { class: 'side-box', 'aria-label': 'Saving the files' });
+  const main = h('div', { class: 'encl-main' });
+  const side = h('aside', { class: 'side-box encl-side', 'aria-label': 'Saving the files' });
   view.append(main, side);
   if (!all.length) {
     main.append(h('p', { class: 'lede', text: S.msgs.length ? 'None of these messages came with files.' : 'Nothing open yet. Post some mail through the slot above.' }));
@@ -96,7 +96,7 @@ function renderEnclView() {
   filters.append(chipRow, h('div', { class: 'field' }, h('label', { for: 'encl-sender', text: 'From' }), sel),
     h('div', { class: 'field' }, h('label', { for: 'encl-q', text: 'Name' }), search));
   main.append(filters);
-  const gridBox = h('div', null);
+  const gridBox = h('div', { class: 'encl-gridbox' });
   main.append(gridBox);
 
   function drawGrid() {
