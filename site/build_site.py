@@ -16,6 +16,7 @@ Needs the `markdown` package; `Pillow` is optional and makes small thumbnails.
 """
 
 import argparse
+import colorsys
 import datetime
 import html
 import json
@@ -38,6 +39,8 @@ ROOT = os.path.dirname(HERE)
 # File types that are safe and useful to publish: the app and its media.
 PUBLISH_EXT = {".html", ".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp",
                ".csv", ".json", ".txt", ".pdf"}
+# The display face in static/fonts, used for the headline and for names.
+DISPLAY_FACE = "paytone-one"
 PUBLISH_DIRS = ("app/", "docs/", "examples/", "data/")
 MAX_FILE_BYTES = 8 * 1024 * 1024
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp")
@@ -50,8 +53,12 @@ WARN_SITE_BYTES = 800 * 1024 * 1024
 # Small, plain thumbnails for the index, made from each project's first screenshot.
 THUMB_SIZE = (640, 400)
 PAPER = (246, 245, 242)
-# The home page index shows this many builds at a time.
-INDEX_PAGE = 50
+# The home page index shows this many builds at a time, and the seafront at the top this many huts.
+INDEX_PAGE = 24
+FRONT_HUTS = 24
+# The two inks used on painted surfaces, and paints for a project with no picture to take one from.
+INK, WHITE = "#0b2530", "#ffffff"
+SPARE_PAINTS = ("#0f7f78", "#f2c230", "#c8344a", "#2f62b8", "#2f7d4f", "#e58fb0", "#5b4a9c", "#3aa7cf")
 
 # The two kinds of work on the site. Daily builds are numbered, counted and
 # shown on the calendar. Larger projects and hackathon entries have their own
@@ -185,6 +192,12 @@ def categorise(theme, branch, config):
         if any(k in low for k in cat["keywords"]):
             return cat["id"]
     return "other"
+
+
+def needs_of(row, config):
+    """The ids of every "I need to..." group whose keywords appear in a build's theme."""
+    low = row["theme"].lower()
+    return [n["id"] for n in config.get("needs", []) if any(k in low for k in n["keywords"])]
 
 
 def slugify(branch):
@@ -388,6 +401,7 @@ def read_branch(row, kind, out, config, cache=None):
             if made and thumb_cache:
                 shutil.copyfile(target, thumb_cache)
         thumb = "%s/%s/%s" % (kind["dir"], slug, "thumb.jpg" if made else shot)
+    paint, ink = paint_for(os.path.join(dest, "thumb.jpg"), slug)
 
     line = tagline(readme_text, row["what"], config.get("taglines", {}).get(row["branch"]))
     caps = image_captions(readme_text)
@@ -401,7 +415,7 @@ def read_branch(row, kind, out, config, cache=None):
     return {
         "kind": kind["key"], "slug": slug, "branch": row["branch"], "date": row["date"], "name": strip_md(row["name"]),
         "what": strip_md(row["what"]), "stack": strip_md(row["stack"]), "tagline": line,
-        "url": "%s/%s/index.html" % (kind["dir"], slug), "app": app, "shot": shot, "thumb": thumb,
+        "url": "%s/%s/index.html" % (kind["dir"], slug), "app": app, "shot": shot, "thumb": thumb, "paint": paint, "ink": ink,
         "findings": bool(findings_text), "shots": shots,
         "code": "%s/tree/%s" % (source["url"], row["branch"]) if source else None,
         "_readme": render_markdown(readme_text, published, page_map, line, source) if readme_text else "",
@@ -434,6 +448,7 @@ def build(out, config, cache=None):
             if kind is BUILD:
                 entry["theme"] = strip_md(row["theme"])
                 entry["category"] = categorise(row["theme"], row["branch"], config)
+                entry["needs"] = needs_of(row, config)
             else:
                 event = strip_md(row["event"])
                 entry["event"] = "" if event in ("-", "") else event
@@ -512,6 +527,58 @@ def make_thumb(src, dest, size=THUMB_SIZE):
         return False
 
 
+def luminance(rgb):
+    parts = [(c / 255 / 12.92) if c / 255 <= 0.03928 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+
+def contrast(a, b):
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def rgb_of(hexed):
+    return tuple(int(hexed[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def legible(rgb):
+    """The paint, nudged lighter or darker until one of the two inks reads on it at 4.5 to 1, and that ink."""
+    h, l, s = colorsys.rgb_to_hls(*(c / 255 for c in rgb))
+    ink = max((INK, WHITE), key=lambda i: contrast(rgb, rgb_of(i)))
+    step = 0.01 if ink == INK else -0.01
+    while contrast(rgb, rgb_of(ink)) < 4.6 and 0 < l < 1:
+        l = min(1, max(0, l + step))
+        rgb = tuple(round(c * 255) for c in colorsys.hls_to_rgb(h, l, s))
+    return "#%02x%02x%02x" % rgb, ink
+
+
+def paint_for(thumb, slug):
+    """The colour a project's hut is painted: the strongest colour in its own screenshot, and the ink that reads on it."""
+    spare = rgb_of(SPARE_PAINTS[sum(map(ord, slug)) % len(SPARE_PAINTS)])
+    if Image is None or not os.path.exists(thumb):
+        return legible(spare)
+    try:
+        with Image.open(thumb) as im:
+            small = im.convert("RGB").resize((96, 60))
+        seen = small.getcolors(96 * 60)
+    except (OSError, ValueError):
+        return legible(spare)
+    # Group the pixels by hue, weighted by how vivid they are, and take the strongest group's average.
+    hues = {}
+    for n, rgb in seen:
+        h, l, s = colorsys.rgb_to_hls(*(c / 255 for c in rgb))
+        chroma = s * (1 - abs(2 * l - 1))
+        group = hues.setdefault(round(h * 14) % 14, [0, 0, 0, 0])
+        weight = n * chroma ** 2.2
+        for i, c in enumerate(rgb):
+            group[i] += c * weight
+        group[3] += weight
+    best = max(hues.values(), key=lambda g: g[3])
+    if best[3] < 12:                    # a black and white page: paint the hut in its ink
+        return legible(min((rgb for _n, rgb in seen), key=luminance))
+    return legible(tuple(round(c / best[3]) for c in best[:3]))
+
+
 def site_size(out):
     total = 0
     for folder, _dirs, files in os.walk(out):
@@ -557,11 +624,26 @@ ARROW = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M
 EXTERNAL = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 4.5h5.5V10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 SEARCH = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
 
-NAV = [("builds", "index.html", "Daily builds"), ("projects", "projects.html", "Projects"),
+NAV = [("builds", "index.html", "Builds"), ("projects", "projects.html", "Projects"),
        ("archive", "archive.html", "By month"), ("about", "about.html", "About")]
 
+# The seafront: far (sky and downs), middle (whatever stands on the promenade) and near (the railings).
+# Lit from the upper left throughout.
+CLOUDS = ('<svg class="clouds" viewBox="0 0 1600 220" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><g fill="#fff">'
+          '<path opacity=".55" d="M905 96c4-24 38-34 58-18 14-30 66-32 80 2 26-10 52 4 54 24 22 0 34 12 34 22H880c0-16 8-28 25-30z"/>'
+          '<path opacity=".4" d="M1290 164c2-16 26-24 40-12 10-20 46-22 56 2 18-6 36 2 38 16 14 0 22 8 22 14h-174c0-12 6-18 18-20z"/>'
+          '<path opacity=".35" d="M560 60c2-14 22-20 34-10 8-18 40-18 48 2 16-6 30 2 32 14 12 0 20 6 20 12H544c0-10 6-16 16-18z"/></g></svg>')
+DOWNS = ('<svg class="downs far" viewBox="0 0 1600 200" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="df" x1="0" x2="1">'
+         '<stop stop-color="#bfe3d8"/><stop offset="1" stop-color="#8fc6bd"/></linearGradient></defs>'
+         '<path fill="url(#df)" d="M0 96C160 40 300 30 470 74s260 34 420-14 300-46 440 0 190 40 270 22v118H0z"/></svg>'
+         '<svg class="downs mid" viewBox="0 0 1600 200" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="dm" x1="0" x2="1">'
+         '<stop stop-color="#8fcf9f"/><stop offset="1" stop-color="#58a184"/></linearGradient></defs>'
+         '<path fill="url(#dm)" d="M0 60c130-34 270-18 420 26s330 50 520 8 330-70 660-34v140H0z"/></svg>')
+SKY = '<div class="sky" aria-hidden="true">%s%s</div>' % (CLOUDS, DOWNS)
+RAILINGS = '<div class="railings" aria-hidden="true"></div>'
 
-def page(title, body, depth, description, config, current=""):
+
+def page(title, body, depth, description, config, current="", kind="plain"):
     up = "../" * depth
     nav = "".join('<a href="%s%s"%s>%s</a>' % (up, href, ' aria-current="page"' if key == current else "", label)
                   for key, href, label in NAV)
@@ -574,13 +656,14 @@ def page(title, body, depth, description, config, current=""):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>%(title)s</title>
 <meta name="description" content="%(desc)s">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#7cc8ea">
 <meta name="color-scheme" content="light">
+<link rel="preload" href="%(up)sstatic/fonts/%(face)s-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="%(up)sstatic/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="%(up)sstatic/style.css">
 <link rel="icon" href="%(up)sstatic/icon.svg" type="image/svg+xml">
 </head>
-<body>
+<body class="%(kind)s-page">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="site-head"><div class="wrap head-row">
 <a class="brand" href="%(up)sindex.html">%(name)s</a>
@@ -595,9 +678,15 @@ def page(title, body, depth, description, config, current=""):
 </div></footer>
 </body>
 </html>
-""" % {"title": esc(title), "desc": esc(description), "up": up, "name": esc(config["name"]), "nav": nav,
+""" % {"title": esc(title), "desc": esc(description), "up": up, "name": esc(config["name"]), "nav": nav, "kind": kind, "face": DISPLAY_FACE,
        "navfoot": "".join('<a href="%s%s">%s</a>' % (up, href, label) for _k, href, label in NAV),
        "links": foot_links, "body": body, "foot": esc(config["footer"])}
+
+
+def scene_head(title, lede="", extra=""):
+    """The seafront with a page's title in the sky, for pages with no picture of their own."""
+    return ('<section class="scene scene-head">%s<div class="wrap"><h1>%s</h1>%s%s</div>%s</section>') % (
+        SKY, esc(title), '<p class="lede">%s</p>' % esc(lede) if lede else "", extra, RAILINGS)
 
 
 def fmt_date(iso, short=False):
@@ -615,30 +704,42 @@ def thumb_html(p, up="", cls="thumb"):
     return '<span class="%s blank" aria-hidden="true"></span>' % cls
 
 
+def painted(p):
+    """The project's own colours, for the parts of the page that are painted in them."""
+    return ' style="--c:%s;--on:%s"' % (esc(p["paint"]), esc(p["ink"]))
+
+
 def entry_html(p, cats, up=""):
     """One daily build in an index list. Mirrors entry() in static/site.js."""
-    return ('<li class="entry"><a href="%(up)s%(url)s"><span class="e-num"><span class="sr-only">No. </span>%(num)03d</span>'
-            '<time class="e-date" datetime="%(date)s">%(nice)s</time>%(thumb)s'
+    return ('<li class="entry"%(paint)s><a href="%(up)s%(url)s"><span class="e-num"><span class="sr-only">No. </span>%(num)03d</span>%(thumb)s'
             '<span class="e-main"><span class="e-title">%(name)s</span><span class="e-tag">%(tag)s</span></span>'
-            '<span class="e-topic">%(topic)s</span></a></li>') % {
-        "up": up, "url": esc(p["url"]), "num": p["number"], "date": esc(p["date"]), "nice": esc(fmt_date(p["date"], True)),
+            '<span class="e-topic">%(topic)s</span><time class="e-date" datetime="%(date)s">%(nice)s</time></a></li>') % {
+        "paint": painted(p), "up": up, "url": esc(p["url"]), "num": p["number"], "date": esc(p["date"]), "nice": esc(fmt_date(p["date"], True)),
         "thumb": thumb_html(p, up, "thumb e-thumb"), "name": esc(p["name"]), "tag": esc(p["tagline"]),
         "topic": esc(topic_name(cats, p["category"]))}
 
 
-INDEX_HEAD = ('<div class="index-head" aria-hidden="true"><span>No.</span><span>Date</span><span></span>'
-              '<span>Build</span><span>Topic</span></div>')
+ROOF = ('<svg class="h-roof" viewBox="0 0 324 92" preserveAspectRatio="none" aria-hidden="true"><path class="r-side" d="M151 16 173 2l151 74-22 14z"/>'
+        '<path class="r-trim" d="M151 14 302 90H0z"/><path class="r-gable" d="M151 25 283 92H19z"/></svg>')
 
 
-def feature_html(p, cats, label=""):
-    """A build in the 'Start here' row."""
-    return ('<li class="feature"><a href="%(url)s">%(thumb)s<span class="f-meta">%(label)s<span>No. %(num)03d</span>'
-            '<time datetime="%(date)s">%(nice)s</time></span><span class="f-title">%(name)s</span>'
-            '<span class="f-tag">%(tag)s</span><span class="f-topic">%(topic)s</span></a></li>') % {
-        "url": esc(p["url"]), "thumb": thumb_html(p, "", "thumb f-thumb"),
-        "label": '<span class="f-label">%s</span>' % esc(label) if label else "", "num": p["number"],
-        "date": esc(p["date"]), "nice": esc(fmt_date(p["date"], True)), "name": esc(p["name"]),
-        "tag": esc(p["tagline"]), "topic": esc(topic_name(cats, p["category"]))}
+def hut_html(p, eager=False):
+    """One daily build as a painted beach hut with its own screenshot for doors. Mirrors hut() in static/site.js."""
+    door = thumb_html(p, "", "thumb h-door")
+    if eager:
+        door = door.replace(' loading="lazy"', "")
+    return ('<li class="hut"%(paint)s><a href="%(url)s">%(roof)s<span class="h-no"><span class="sr-only">No. </span>%(num)d</span>'
+            '<span class="h-front">%(door)s<span class="h-name">%(name)s</span><span class="h-tag">%(tag)s</span></span></a></li>') % {
+        "paint": painted(p), "url": esc(p["url"]), "roof": ROOF, "num": p["number"], "door": door, "name": esc(p["name"]), "tag": esc(p["tagline"])}
+
+
+def feature_html(p, cats):
+    """A favourite, shown large."""
+    shot = "%s/%s" % (os.path.dirname(p["url"]), p["shot"]) if p.get("shot") else None
+    pic = ('<span class="f-pic"><img src="%s" alt="" loading="lazy"></span>' % esc(shot)) if shot else thumb_html(p, "", "f-pic")
+    return ('<li class="feature"%(paint)s><a href="%(url)s">%(pic)s<span class="f-title">%(name)s</span>'
+            '<span class="f-tag">%(tag)s</span></a></li>') % {
+        "paint": painted(p), "url": esc(p["url"]), "pic": pic, "name": esc(p["name"]), "tag": esc(p["tagline"])}
 
 
 def event_html(p, cls="event"):
@@ -656,10 +757,14 @@ def event_html(p, cls="event"):
 
 def work_html(p, up=""):
     """A larger project in a list."""
-    return ('<li class="work"><a href="%(up)s%(url)s">%(thumb)s<span class="w-body">%(event)s'
+    if p.get("shot"):
+        pic = '<span class="w-pic"><img src="%s%s/%s" alt="" loading="lazy"></span>' % (up, esc(os.path.dirname(p["url"])), esc(p["shot"]))
+    else:
+        pic = '<span class="w-pic blank" aria-hidden="true"><span>%s</span></span>' % esc(p["name"])
+    return ('<li class="work"%(paint)s><a href="%(up)s%(url)s">%(pic)s<span class="w-body">%(event)s'
             '<span class="w-title">%(name)s</span><span class="w-tag">%(tag)s</span>'
             '<span class="w-meta"><time datetime="%(date)s">%(nice)s</time><span>%(stack)s</span></span></span></a></li>') % {
-        "up": up, "url": esc(p["url"]), "thumb": thumb_html(p, up, "thumb w-thumb"), "event": event_html(p, "event w-event"),
+        "up": up, "url": esc(p["url"]), "pic": pic, "paint": painted(p), "event": event_html(p, "event w-event"),
         "name": esc(p["name"]), "tag": esc(p["tagline"]), "date": esc(p["date"]), "nice": esc(fmt_date(p["date"])),
         "stack": esc(p["stack"])}
 
@@ -678,11 +783,9 @@ def write_entry(out, p, newer, older, cats, config):
         fine = ("Everything runs on your device with synthetic data. Nothing you enter is sent anywhere." if is_build
                 else "The app runs in your browser, served from this site.")
         add("try", "Try it", (
-            '<div class="wrap"><div class="frame"><div class="frame-bar">'
-            '<span class="frame-title">%(name)s<span>, running in your browser</span></span>'
-            '<a class="frame-link" href="%(app)s" target="_blank" rel="noopener">Full screen %(ext)s</a></div>'
+            '<div class="stage"><div class="frame">'
             '<iframe src="%(app)s" title="%(name)s: the interactive app" allow="clipboard-write; fullscreen"></iframe></div>'
-            '<p class="fine">%(fine)s</p></div>') % {"app": esc(p["app"]), "name": esc(p["name"]), "ext": EXTERNAL, "fine": esc(fine)})
+            '<p class="fine">%(fine)s</p></div>') % {"app": esc(p["app"]), "name": esc(p["name"]), "fine": esc(fine)})
 
     when = '<time datetime="%s">%s</time>' % (esc(p["date"]), esc(fmt_date(p["date"])))
     if is_build:
@@ -709,61 +812,57 @@ def write_entry(out, p, newer, older, cats, config):
                 esc(path), esc(cap), i + 1, n, esc(cap)))
         intro = ("A walk through the app, one screen at a time." if p["app"]
                  else "This project has no app to run here, so this tour shows what it does, one screen at a time.")
-        add("tour", "Screenshots" if p["app"] else "Tour", (
+        add("tour", "Tour", (
             '<div class="wrap"><p class="tour-intro">%s</p><div class="tour">%s'
             '<div class="tour-nav" hidden><button type="button" class="btn" data-move="-1">Previous</button>'
             '<span class="tour-pos" aria-live="polite"></span><button type="button" class="btn" data-move="1">Next</button></div></div></div>') % (
                 intro, "".join(steps)))
 
-    actions = []
-    if p["app"]:
-        actions.append('<a class="btn primary" href="#try">Try it live %s</a>' % ARROW)
-        actions.append('<a class="btn" href="%s" target="_blank" rel="noopener">Open full screen %s</a>' % (esc(p["app"]), EXTERNAL))
-    elif p["shots"]:
-        actions.append('<a class="btn primary" href="#tour">Take the tour %s</a>' % ARROW)
-    if p["findings"]:
-        actions.append('<a class="btn" href="#findings">Read the findings</a>')
-    if p.get("code"):
-        actions.append('<a class="btn" href="%s" target="_blank" rel="noopener">View the code %s</a>' % (esc(p["code"]), EXTERNAL))
     if is_build:
-        crumbs = ('<a href="%sindex.html#archive">Daily builds</a><span aria-hidden="true">/</span>'
-                  '<a href="%sindex.html#category=%s">%s</a>') % (up, up, esc(p["category"]), esc(topic_name(cats, p["category"])))
-        meta = '<span class="p-kind">Daily build</span><span>No. %03d</span>%s' % (p["number"], when)
+        crumbs = '<a href="%sindex.html#category=%s">%s</a>' % (up, esc(p["category"]), esc(topic_name(cats, p["category"])))
+        meta = '<span class="p-kind">Daily build</span><span>No. %03d</span>%s%s' % (p["number"], when, crumbs)
         event = ""
     else:
-        crumbs = '<a href="%sprojects.html">Projects</a>' % up
-        meta = '<span class="p-kind">Project</span>%s' % when
+        crumbs = '<a href="%sprojects.html">All projects</a>' % up
+        meta = '<span class="p-kind">Project</span>%s%s' % (when, crumbs)
         event = event_html(p, "event p-event")
-    head = ('<section class="page-head"><div class="wrap"><nav class="crumbs" aria-label="Breadcrumb">%(crumbs)s</nav>'
-            '%(event)s<h1>%(name)s</h1><p class="lede">%(tag)s</p><p class="p-meta">%(meta)s</p>'
-            '<div class="actions">%(actions)s</div></div></section>') % {
-        "crumbs": crumbs, "event": event, "name": esc(p["name"]), "tag": esc(p["tagline"]), "meta": meta, "actions": "".join(actions)}
+    if p.get("code"):
+        meta += '<a href="%s" target="_blank" rel="noopener">Code %s</a>' % (esc(p["code"]), EXTERNAL)
+    head = ('<section class="tool-head"><div class="wide"><p class="p-meta">%s</p>%s<div class="name-row"><h1>%s</h1><p class="lede">%s</p></div></div></section>') % (
+        meta, event, esc(p["name"]), esc(p["tagline"]))
+    full = ('<a class="full" href="%s" target="_blank" rel="noopener">Full screen %s</a>' % (esc(p["app"]), EXTERNAL)) if p["app"] else ""
     word = "build" if is_build else "project"
+
+    def neighbour(q, cls, label):
+        return '<a class="%s"%s href="%s%s">%s<span class="n-text"><span>%s %s</span>%s</span></a>' % (
+            cls, painted(q), up, esc(q["url"]), thumb_html(q, up, "thumb n-thumb"), label, word, esc(q["name"]))
     nav = '<nav class="prev-next" aria-label="More %ss">' % word
-    nav += ('<a class="older" href="%s%s"><span>Previous %s</span>%s</a>' % (up, esc(older["url"]), word, esc(older["name"]))) if older else "<span></span>"
-    nav += ('<a class="newer" href="%s%s"><span>Next %s</span>%s</a>' % (up, esc(newer["url"]), word, esc(newer["name"]))) if newer else "<span></span>"
+    nav += neighbour(newer, "newer", "Next") if newer else ""
+    nav += neighbour(older, "older", "Previous") if older else ""
     nav += "</nav>"
     note = config["projectNote"] if is_build else config.get("projectsNote", "")
-    body = (head + '<div class="wrap tabs-row"><div class="tabs" role="tablist" aria-label="%s">%s</div></div>' % (esc(p["name"]), "".join(tabs)) +
-            "".join(panels) + '<div class="wrap">%s%s</div>' % ('<p class="note">%s</p>' % esc(note) if note else "", nav) +
+    body = ('<div class="tool"%s>' % painted(p) + head +
+            '<div class="tabs-row"><div class="wide"><div class="tabs" role="tablist" aria-label="%s">%s</div>%s</div></div>' % (esc(p["name"]), "".join(tabs), full) +
+            "".join(panels) + '</div><div class="wrap">%s%s</div>' % ('<p class="note">%s</p>' % esc(note) if note else "", nav) +
             '<script src="%sstatic/project.js"></script>' % up)
     current = "builds" if is_build else "projects"
     folder = os.path.join(out, os.path.dirname(p["url"]))
     with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f:
-        f.write(page("%s | %s" % (p["name"], config["name"]), body, 2, p["tagline"], config, current))
+        f.write(page("%s | %s" % (p["name"], config["name"]), body, 2, p["tagline"], config, current, "tool"))
     if p["findings"]:
-        fbody = ('<section class="page-head"><div class="wrap"><nav class="crumbs" aria-label="Breadcrumb">%(crumbs)s'
-                 '<span aria-hidden="true">/</span><a href="index.html">%(name)s</a></nav>'
-                 '<h1>Findings</h1><p class="lede">%(name)s</p><div class="actions">%(app)s<a class="btn" href="index.html#how">How it works</a></div></div></section>'
-                 '<div class="wrap read-grid single"><article class="prose">%(body)s</article></div>') % {
-            "crumbs": crumbs, "name": esc(p["name"]), "body": p["_findings"],
-            "app": ('<a class="btn primary" href="index.html#try">Try it live %s</a>' % ARROW) if p["app"] else ""}
+        fbody = ('<div class="tool"%(paint)s><section class="tool-head"><div class="wide"><p class="p-meta">%(crumbs)s<a href="index.html">%(name)s</a></p>'
+                 '<div class="name-row"><h1>Findings</h1><p class="lede">%(tag)s</p></div></div></section>'
+                 '<div class="tabs-row"><div class="wide"><nav class="tabs" aria-label="%(name)s">%(app)s<a href="index.html#how">How it works</a>'
+                 '<a href="findings.html" aria-current="page">Findings</a></nav></div></div>'
+                 '<div class="wrap read-grid single"><article class="prose">%(body)s</article></div></div>') % {
+            "paint": painted(p), "crumbs": crumbs, "name": esc(p["name"]), "tag": esc(p["tagline"]), "body": p["_findings"],
+            "app": '<a href="index.html#try">Try it</a>' if p["app"] else ""}
         with open(os.path.join(folder, "findings.html"), "w", encoding="utf-8") as f:
-            f.write(page("Findings: %s | %s" % (p["name"], config["name"]), fbody, 2, p["tagline"], config, current))
+            f.write(page("Findings: %s | %s" % (p["name"], config["name"]), fbody, 2, p["tagline"], config, current, "tool"))
 
 
 def year_grid(projects, config, today=None):
-    """One square per day of the first year, shaded by how many daily builds that day has."""
+    """The year as a row of days: a day with builds is a small hut painted in the colours of what was made that day."""
     length = int(config.get("yearLength", 365))
     if not projects:
         return "", 0
@@ -771,27 +870,26 @@ def year_grid(projects, config, today=None):
     today = today or datetime.date.today()
     per_day = {}
     for p in projects:
-        per_day[p["date"]] = per_day.get(p["date"], 0) + 1
+        per_day.setdefault(p["date"], []).append(p.get("paint") or SPARE_PAINTS[0])
     year = (today - start).days // length
     first = start + datetime.timedelta(days=year * length)
     day_no = min((today - first).days + 1, length)
     cells = ['<span class="d pad"></span>' for _ in range(first.weekday())]
     for i in range(length):
         d = first + datetime.timedelta(days=i)
-        n = per_day.get(d.isoformat(), 0)
-        if d > today:
-            cls = "d future"
-        else:
-            cls = "d l%d" % (0 if n == 0 else 1 if n == 1 else 2 if n <= 3 else 3 if n <= 6 else 4)
+        paints = per_day.get(d.isoformat(), [])
+        n = len(paints)
+        cls = "d future" if d > today else "d made" if n else "d"
+        stripes = ",".join("%s %.4g%% %.4g%%" % (c, 100 * k / n, 100 * (k + 1) / n) for k, c in enumerate(paints))
         label = "%s: %d build%s" % (fmt_date(d.isoformat()), n, "" if n == 1 else "s") if d <= today else ""
-        cells.append('<span class="%s"%s></span>' % (cls, ' title="%s"' % esc(label) if label else ""))
-    total = sum(per_day.values())
+        cells.append('<span class="%s"%s%s></span>' % (
+            cls, ' title="%s"' % esc(label) if label else "", ' style="background:linear-gradient(90deg,%s)"' % esc(stripes) if n and d <= today else ""))
+    total = sum(map(len, per_day.values()))
     days_with = sum(1 for k in per_day if first.isoformat() <= k <= today.isoformat())
     summary = "Year %d, day %d of %d: %s on %s so far." % (year + 1, day_no, length, plural(total, "build"), plural(days_with, "day"))
     html_out = ('<figure class="year"><figcaption><span>Year %d</span><span>Day %d of %d</span></figcaption>'
                 '<div class="year-scroll"><div class="year-grid" role="img" aria-label="%s">%s</div></div>'
-                '<div class="year-legend" aria-hidden="true"><span>None</span><i class="d l0"></i><i class="d l1"></i><i class="d l2"></i>'
-                '<i class="d l3"></i><i class="d l4"></i><span>More</span></div></figure>') % (
+                '</figure>') % (
         year + 1, day_no, length, esc(summary), "".join(cells))
     return html_out, day_no
 
@@ -816,25 +914,27 @@ def write_index(out, projects, larger, cats, config):
             featured.append(p)
     grid, day_no = year_grid(projects, config)
     data = [{"n": p["number"], "date": p["date"], "name": p["name"], "tag": p["tagline"], "what": p["what"], "theme": p["theme"],
-             "cat": p["category"], "url": p["url"], "thumb": p["thumb"]} for p in projects]
+             "cat": p["category"], "needs": p["needs"], "url": p["url"], "thumb": p["thumb"], "c": p["paint"], "on": p["ink"]} for p in projects]
 
-    stats = [("Daily builds", str(len(projects))), ("Topics", str(len(used)))]
-    if first:
-        stats.append(("Started", esc(fmt_date(first, True))))
-    if day_no:
-        stats.append(("Day", "%d of %d" % (day_no, int(config.get("yearLength", 365)))))
-    if larger:
-        stats.append(("Larger projects", '<a href="projects.html">%d</a>' % len(larger)))
-    if latest:
-        stats.append(("Latest", '<a href="%s">%s</a>' % (esc(latest["url"]), esc(latest["name"]))))
-    intro = ('<section class="intro"><div class="wrap"><h1>%s</h1><p class="lede">%s</p><dl class="stats">%s</dl></div></section>') % (
-        esc(config["title"]), esc(config["tagline"]), "".join("<div><dt>%s</dt><dd>%s</dd></div>" % (esc(k), v) for k, v in stats))
+    needs = [(n, sum(1 for p in projects if n["id"] in p["needs"])) for n in config.get("needs", [])]
+    chips = "".join('<a class="need" href="#need=%s" data-need="%s">%s</a>' % (esc(n["id"]), esc(n["id"]), esc(n["label"])) for n, k in needs if k)
+    search = ('<label class="search">%s<span class="sr-only">%s</span><input type="search" class="q" id="%s" placeholder="%s" autocomplete="off"></label>')
+    front = ('<section class="scene hero" id="front">%(sky)s<div class="wrap"><h1>%(title)s</h1>'
+             '<form class="finder" role="search" action="#archive"><p class="ask"><span>%(n)s to try in your browser.</span> What do you need to do?</p>'
+             '%(search)s<div class="needs" role="group" aria-label="What do you need to do?">%(chips)s</div></form></div>'
+             '<div class="promenade"><div class="strip" id="strip" tabindex="0" role="region" aria-label="Daily builds, newest first. Scroll sideways for more.">'
+             '<ol class="huts" id="huts" data-front="%(front)d">%(huts)s%(all)s</ol></div></div>%(rail)s'
+             '<div class="walk" hidden><button type="button" data-walk="-1" aria-label="Walk back">%(arrow)s</button>'
+             '<button type="button" data-walk="1" aria-label="Walk on">%(arrow)s</button></div></section>') % {
+        "sky": SKY, "title": esc(config["title"]), "n": "%d small %s" % (len(projects), "project" if len(projects) == 1 else "projects"),
+        "search": search % (SEARCH, "Search the builds", "q", "Try subtitles, payslip or EU AI Act"), "chips": chips, "front": FRONT_HUTS,
+        "huts": "".join(hut_html(p, i < 5) for i, p in enumerate(projects[:FRONT_HUTS])), "rail": RAILINGS, "arrow": ARROW,
+        "all": '<li class="hut-all"><a href="#archive">All %d, as a list %s</a></li>' % (len(projects), ARROW) if len(projects) > FRONT_HUTS else ""}
 
     start = ""
-    if latest:
-        items = feature_html(latest, cats, "Newest") + "".join(feature_html(p, cats) for p in featured)
-        start = ('<section class="section" aria-labelledby="h-start"><div class="wrap">%s<ol class="features">%s</ol></div></section>') % (
-            section_head("h-start", "Start here", '<p class="head-note">The newest build and a few favourites.</p>'), items)
+    if featured:
+        start = ('<section class="section favourites" aria-labelledby="h-start"><div class="wrap">%s<ol class="features">%s</ol></div></section>') % (
+            section_head("h-start", "Three to start with"), "".join(feature_html(p, cats) for p in featured))
     works = ""
     if larger:
         works = ('<section class="section" aria-labelledby="h-larger"><div class="wrap">%s<ol class="works">%s</ol></div></section>') % (
@@ -844,35 +944,38 @@ def write_index(out, projects, larger, cats, config):
     options = '<option value="">All topics (%d)</option>' % len(projects)
     options += "".join('<option value="%s">%s (%d)</option>' % (esc(c["id"]), esc(c["name"]), counts[c["id"]]) for c in used)
     archive = ('<section class="section" id="archive" aria-labelledby="h-index"><div class="wrap">%(head)s'
-               '<div class="filters"><label class="search">%(search)s<span class="sr-only">Search the builds</span>'
-               '<input type="search" id="q" placeholder="Search, for example forecasting or AI Act" autocomplete="off"></label>'
+               '<div class="filters">%(search)s'
                '<label class="select"><span class="sr-only">Topic</span><select id="topic">%(options)s</select></label>'
                '<label class="select"><span class="sr-only">Sort</span><select id="sort"><option value="new">Newest first</option>'
                '<option value="old">Oldest first</option><option value="az">A to Z</option></select></label>'
                '<div class="view" role="group" aria-label="Layout"><button type="button" id="view-list" aria-pressed="true">List</button>'
-               '<button type="button" id="view-grid" aria-pressed="false">Grid</button></div></div>'
+               '<button type="button" id="view-grid" aria-pressed="false">Huts</button></div></div>'
                '<p class="cat-blurb" id="cat-blurb"></p>'
-               '<div class="index" id="index">%(ihead)s<ol class="entries" id="grid" data-page="%(page)d">%(rows)s</ol></div>'
-               '<p class="empty" id="empty" hidden>No builds match. Try another word or topic.</p>'
+               '<div class="index" id="index"><ol class="entries" id="grid" data-page="%(page)d">%(rows)s</ol></div>'
+               '<p class="empty" id="empty" hidden>No builds match. Try another word, or <button type="button" class="clear">show them all</button>.</p>'
                '<div class="more"><button type="button" class="btn" id="more" hidden>Show more</button></div>'
                '<noscript><p class="more"><a class="text-link" href="archive.html">See every build, month by month</a></p></noscript>'
                '</div></section>') % {
         "head": section_head("h-index", "Every daily build", '<p class="count" id="count" role="status" aria-live="polite">%s</p>' % plural(len(projects), "build")),
-        "search": SEARCH, "options": options, "ihead": INDEX_HEAD, "page": INDEX_PAGE,
+        "search": search % (SEARCH, "Search the list", "q-list", "Search"), "options": options, "page": INDEX_PAGE,
         "rows": "".join(entry_html(p, cats) for p in projects[:INDEX_PAGE])}
-    topic_rows = "".join('<li><a href="#category=%s"><span>%s</span><span class="n">%d</span></a></li>' % (
-        esc(c["id"]), esc(c["name"]), counts[c["id"]]) for c in used)
-    topics = ('<section class="section" aria-labelledby="h-topics"><div class="wrap">%s<ul class="topic-index">%s</ul></div></section>') % (
-        section_head("h-topics", "Topics", '<p class="head-note">Pick one to filter the list above.</p>'), topic_rows)
-    challenge = ('<section class="section" aria-labelledby="h-chal"><div class="wrap">%s<div class="challenge"><div class="chal-copy"><p>%s</p>'
-                 '<p><a class="text-link" href="about.html">How I make them %s</a></p></div>%s</div></div></section>') % (
-        section_head("h-chal", "One a day, for a year"), esc(config["how"]), ARROW, grid)
+
+    stats = [("Daily builds", str(len(projects)))]
+    if first:
+        stats.append(("Started", esc(fmt_date(first, True))))
+    if day_no:
+        stats.append(("Day", "%d of %d" % (day_no, int(config.get("yearLength", 365)))))
+    stats.append(("Topics", str(len(used))))
+    challenge = ('<section class="section year-section" aria-labelledby="h-chal"><div class="wrap">%s<div class="challenge"><p>%s</p><p>%s</p></div>%s'
+                 '<dl class="stats">%s</dl><p><a class="text-link" href="about.html">Who makes them, and why %s</a></p></div></section>') % (
+        section_head("h-chal", "One a day, for a year"), esc(config["tagline"]), esc(config["how"]), grid,
+        "".join("<div><dt>%s</dt><dd>%s</dd></div>" % (esc(k), v) for k, v in stats), ARROW)
     cat_data = {c["id"]: {"name": c["name"], "blurb": c.get("blurb", "")} for c in cats.values()}
     script = ('<script type="application/json" id="data">%s</script><script type="application/json" id="cats">%s</script>'
               '<script src="static/site.js"></script>') % (json.dumps(data).replace("</", "<\\/"), json.dumps(cat_data).replace("</", "<\\/"))
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(page("%s: %s" % (config["name"], config["title"]), intro + start + works + archive + topics + challenge + script,
-                     0, config["tagline"], config, "builds"))
+        f.write(page("%s: %s" % (config["name"], config["title"]), front + start + archive + works + challenge + script,
+                     0, config["tagline"], config, "builds", "home"))
 
 
 def write_projects(out, larger, config):
@@ -881,8 +984,7 @@ def write_projects(out, larger, config):
         listing = '<ol class="works">%s</ol>' % "".join(work_html(p) for p in larger)
     else:
         listing = '<p class="empty-note">%s</p>' % esc(config.get("projectsEmpty", "Larger projects and hackathon work will appear here."))
-    body = ('<section class="page-head"><div class="wrap"><h1>Projects</h1><p class="lede">%s</p></div></section>'
-            '<div class="wrap"><div class="listing">%s</div></div>') % (esc(config.get("projectsIntro", "")), listing)
+    body = scene_head("Projects", config.get("projectsIntro", "")) + '<div class="wrap"><div class="listing">%s</div></div>' % listing
     with open(os.path.join(out, "projects.html"), "w", encoding="utf-8") as f:
         f.write(page("Projects | %s" % config["name"], body, 0, config.get("projectsIntro") or config["tagline"], config, "projects"))
 
@@ -894,30 +996,30 @@ def write_archive(out, projects, cats, config):
     order = sorted(months, reverse=True)
     jump = "".join('<li><a href="#m-%s">%s</a> <span>%d</span></li>' % (
         esc(m), esc(datetime.date.fromisoformat(m + "-01").strftime("%B %Y")), len(months[m])) for m in order)
-    parts = ['<section class="page-head"><div class="wrap"><h1>By month</h1><p class="lede">Every daily build, month by month. %d so far.</p>'
-             '<ul class="jump" aria-label="Months">%s</ul></div></section><div class="wrap">' % (len(projects), jump)]
+    parts = [scene_head("By month", "Every daily build, month by month. %d so far." % len(projects), '<ul class="jump" aria-label="Months">%s</ul>' % jump),
+             '<div class="wrap">']
     for m in order:
         d = datetime.date.fromisoformat(m + "-01")
         n = len(months[m])
-        parts.append('<section class="month section" id="m-%s" aria-labelledby="h-%s">%s<div class="index">%s<ol class="entries">%s</ol></div></section>' % (
+        parts.append('<section class="month section" id="m-%s" aria-labelledby="h-%s">%s<div class="index"><ol class="entries">%s</ol></div></section>' % (
             esc(m), esc(m), section_head("h-" + esc(m), d.strftime("%B %Y"), '<p class="count">%s</p>' % plural(n, "build")),
-            INDEX_HEAD, "".join(entry_html(p, cats) for p in months[m])))
+            "".join(entry_html(p, cats) for p in months[m])))
     parts.append("</div>")
     with open(os.path.join(out, "archive.html"), "w", encoding="utf-8") as f:
         f.write(page("By month | %s" % config["name"], "".join(parts), 0, config["tagline"], config, "archive"))
 
 
 def write_about(out, projects, cats, config):
-    paras = "".join("<p>%s</p>" % esc(t) for t in config["about"])
+    paras = "".join("<p%s>%s</p>" % (' class="opening"' if i == 0 else "", esc(t)) for i, t in enumerate(config["about"]))
     counts = {}
     for p in projects:
         counts[p["category"]] = counts.get(p["category"], 0) + 1
     topics = "".join('<li><a href="index.html#category=%s">%s</a><span>%d</span></li>' % (esc(c["id"]), esc(c["name"]), counts[c["id"]])
                      for c in cats.values() if counts.get(c["id"]))
-    body = ('<section class="page-head"><div class="wrap"><h1>About</h1><p class="lede">%s</p></div></section>'
+    body = scene_head(config.get("aboutTitle", "About")) + (
             '<div class="wrap read-grid"><article class="prose">%s<h2>How I make them</h2><p>%s</p></article>'
             '<aside class="facts"><h2 class="facts-title">Topics so far</h2><ul class="topic-list">%s</ul></aside></div>') % (
-        esc(config["tagline"]), paras, esc(config["how"]), topics)
+        paras, esc(config["how"]), topics)
     with open(os.path.join(out, "about.html"), "w", encoding="utf-8") as f:
         f.write(page("About | %s" % config["name"], body, 0, config["tagline"], config, "about"))
 

@@ -29,7 +29,88 @@
     "build/2026-11-24-pilot-purgatory-simulator",
     "build/2026-11-24-ai-act-triage"
   ],
+  "needs": [
+    {
+      "id": "file",
+      "label": "Fix or send a file",
+      "keywords": [
+        "everyday tools"
+      ]
+    },
+    {
+      "id": "money",
+      "label": "Sort out money",
+      "keywords": [
+        "fintech",
+        "financial literacy",
+        "bank statement",
+        "payslip",
+        "scam"
+      ]
+    },
+    {
+      "id": "study",
+      "label": "Study or apply",
+      "keywords": [
+        "study and careers",
+        "language learning",
+        "revision",
+        "ai-assisted writing"
+      ]
+    },
+    {
+      "id": "team",
+      "label": "Run a team or event",
+      "keywords": [
+        "sports leadership",
+        "societ",
+        "event",
+        "squad"
+      ]
+    },
+    {
+      "id": "work",
+      "label": "Make a case at work",
+      "keywords": [
+        "consulting",
+        "sales operations",
+        "innovation",
+        "adoption and scaling",
+        "business case"
+      ]
+    },
+    {
+      "id": "ai",
+      "label": "Weigh up AI",
+      "keywords": [
+        "human-ai",
+        "ai governance",
+        "explainable",
+        "adoption and scaling",
+        "predictive tool",
+        "human oversight"
+      ]
+    },
+    {
+      "id": "markets",
+      "label": "Test a market",
+      "keywords": [
+        "markets and trading",
+        "retail",
+        "sustainab",
+        "trading challenge"
+      ]
+    }
+  ],
   "categories": [
+    {
+      "id": "everyday",
+      "name": "Everyday tools",
+      "keywords": [
+        "everyday tools"
+      ],
+      "blurb": "Small jobs with files, photos, contacts and documents, done on your own device."
+    },
     {
       "id": "ai-adoption",
       "name": "AI adoption and scaling",
@@ -196,10 +277,37 @@
     }
   ],
   "categoryOverrides": {},
-  "taglines": {},
+  "taglines": {
+    "build/2026-12-22-carbon-copy": "Open the email files your mail program won't.",
+    "build/2026-12-21-carried-forward": "Turn PDF bank statements into checked spreadsheet rows.",
+    "build/2026-12-20-putting-you-through": "Move contacts between phones, Outlook and Google.",
+    "build/2026-12-19-nothing-underneath": "Redact documents so the details are really gone.",
+    "build/2026-12-18-on-cue": "Put subtitles back in time with your film.",
+    "build/2026-12-16-quiet-zone": "Make QR codes that cannot expire, and check yours.",
+    "build/2026-12-15-one-pdf-please": "Turn a pile of files into the one PDF you were asked for.",
+    "build/2026-12-14-travel-light": "Shrink photos and take out what they hide before you send them.",
+    "build/2026-12-13-dotted-line": "Sign, initial and date your PDFs on your own device.",
+    "build/2026-12-12-paid-right": "Check your payslips and tax code against HMRC's rules.",
+    "build/2026-12-11-hacek": "Drill the Czech, Slovak or Mandarin words you collected yourself.",
+    "build/2026-12-10-what-moved": "See what moved in your sales pipeline since last week.",
+    "build/2026-12-09-in-their-words": "Turn interview transcripts into themes you can defend.",
+    "build/2026-12-04-section-104": "Work out UK capital gains straight from your own broker exports.",
+    "build/2026-12-02-final-call": "See which master's deadlines really bind you.",
+    "build/2026-12-01-ghost-deck": "Check a slide deck's story and its numbers before it goes out.",
+    "build/2026-11-30-selection-night": "Turn your squad's replies into legal, fair matchday teams.",
+    "build/2026-11-29-fair-hearing": "Run a case or pitch competition from sign-ups to fair results.",
+    "build/2026-11-28-proof-of-value": "Turn staff ideas into AI pilots with a stop-or-scale rule.",
+    "build/2026-11-28-checked-by-me": "Check an AI-assisted draft before you hand it in.",
+    "build/2026-11-28-exam-season": "Turn your exam timetable into a revision plan you can follow.",
+    "build/2026-11-28-round-trips": "Get an honest trade journal from your own fills.",
+    "build/2026-11-28-still-paying": "Find every subscription in your own bank export.",
+    "project/compass": "An onboarding assistant for new starters: mentor, tutor and compliance record in one.",
+    "project/claim-guard": "Check a video for copyright problems before you post it, and fix the flagged seconds."
+  },
   "yearLength": 365,
   "repo": {
     "url": "https://github.com/bb414/daily-builds",
     "public": true
-  }
+  },
+  "aboutTitle": "Practice, not polish"
 }

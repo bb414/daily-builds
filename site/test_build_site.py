@@ -289,6 +289,41 @@ class Categories(unittest.TestCase):
         self.assertEqual(B.categorise("Innovation management", "build/x", cfg), "markets")
 
 
+class Paint(unittest.TestCase):
+    def test_lettering_reads_on_every_paint(self):
+        for rgb in [(r, g, b) for r in range(0, 256, 51) for g in range(0, 256, 51) for b in range(0, 256, 51)]:
+            paint, ink = B.legible(rgb)
+            self.assertGreaterEqual(B.contrast(B.rgb_of(paint), B.rgb_of(ink)), 4.5, rgb)
+
+    def test_a_project_without_a_picture_still_gets_a_paint(self):
+        paint, ink = B.paint_for("no-such-file.jpg", "some-project")
+        self.assertRegex(paint, r"^#[0-9a-f]{6}$")
+        self.assertIn(ink, (B.INK, B.WHITE))
+
+    @unittest.skipIf(B.Image is None, "needs Pillow")
+    def test_the_paint_comes_from_the_picture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "a.png")
+            with open(path, "wb") as f:
+                f.write(png(96, 60, (184, 50, 26)))
+            r, g, b = B.rgb_of(B.paint_for(path, "x")[0])
+        self.assertTrue(r > 2 * g and r > 2 * b)
+
+
+class Needs(unittest.TestCase):
+    def test_builds_are_found_by_what_they_are_for(self):
+        self.assertIn("file", B.needs_of({"theme": "Everyday tools: PDFs, signing"}, CONFIG))
+        self.assertIn("money", B.needs_of({"theme": "AI in consumer fintech and digital financial literacy"}, CONFIG))
+        self.assertEqual(B.needs_of({"theme": "Something new entirely"}, CONFIG), [])
+
+    def test_every_build_so_far_answers_a_need(self):
+        with open(os.path.join(B.ROOT, "README.md"), encoding="utf-8") as f:
+            rows = B.parse_table(f.read())
+        # A theme nobody has met before is allowed; most builds should still be reachable by need.
+        reached = sum(1 for r in rows if B.needs_of(r, CONFIG))
+        self.assertGreater(reached, len(rows) * 0.8)
+
+
 class Taglines(unittest.TestCase):
     def test_bold_question(self):
         self.assertEqual(B.tagline("# T\n\n**Why does it stall?**\n\nMore.", "what"), "Why does it stall?")

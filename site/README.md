@@ -12,7 +12,7 @@ Larger projects and hackathon entries have their own table at the end of the mai
 | 2026-03-14 | Steer Clear | One sentence on what it does | Pfizer hackathon (winner) | Python, React | [project/steer-clear](https://github.com/bb414/daily-builds/tree/project/steer-clear) |
 ```
 
-The builder reads a project branch exactly as it reads a build branch: the README, the screenshots in `docs/`, the app if there is one at `app/index.html` (or another `.html` file in `app/`, otherwise visitors get the tour) and FINDINGS.md. The Event column is shown above the project's name, with a Winner badge when it contains the word "winner"; a trailing "(winner)" is folded into the badge. Projects are not numbered and stay out of the daily count, the index, the list by month and the calendar. Each one gets a page at `project/<name>/`, and the home page shows the three newest above the index. Until the table has a row, the Projects page says that larger projects and hackathon work will appear there.
+The builder reads a project branch exactly as it reads a build branch: the README, the screenshots in `docs/`, the app if there is one at `app/index.html` (or another `.html` file in `app/`, otherwise visitors get the tour) and FINDINGS.md. The Event column is shown above the project's name, with a Winner badge when it contains the word "winner"; a trailing "(winner)" is folded into the badge. Projects are not numbered and stay out of the daily count, the index, the list by month and the calendar. Each one gets a page at `project/<name>/`, and the home page shows the three newest below the index. Until the table has a row, the Projects page says that larger projects and hackathon work will appear there.
 
 The site publishes the apps, screenshots, example outputs and write-ups, and links to the source code on GitHub rather than copying it.
 
@@ -32,19 +32,24 @@ Because the repository is public, every project page has a "View the code" butto
 
 Everything you might want to edit is in `site.json`:
 
-- `name`, `title`, `tagline`, `how`, `about`, `footer`, `projectNote`: the words on the site.
+- `name`, `title`, `tagline`, `how`, `about`, `footer`, `projectNote`: the words on the site. `aboutTitle` is the headline of the about page.
 - `projectsIntro`, `projectsEmpty`, `projectsNote`: the words on the Projects page, the line it shows while there are no larger projects, and the note at the foot of each project page.
 - `links`: links shown on the about page (add LinkedIn, for example).
-- `featured`: up to three build branches shown under "Start with these". Change these to your favourites.
+- `featured`: up to three build branches shown under "Three to start with". Change these to your favourites.
+- `needs`: the buttons under the headline on the home page. A build appears under every need whose keywords appear in its Theme.
 - `categories`: the topics. A project goes in the first topic whose keywords appear in its Theme in the index, so new themes sort themselves.
 - `categoryOverrides`: put a project in a different topic, for example `"build/2026-11-24-range-finder": "consulting"`.
-- `taglines`: replace a project's one-line hook, for example `"build/2026-11-24-ai-act-triage": "Where does your AI system sit under the EU AI Act?"`.
+- `taglines`: replace a project's one-line hook (about 60 characters fits a hut without being cut), for example `"build/2026-11-24-ai-act-triage": "Where does your AI system sit under the EU AI Act?"`.
 
 ## How it looks
 
-A plain, white archive, laid out like an exhibition catalogue: near-black text, hairline rules, one typeface (Instrument Sans, bundled in `static/fonts` with its SIL Open Font License in `OFL.txt`, so the site makes no outside requests) and one restrained accent colour, a deep vermilion (`--accent` in `static/style.css`), used for the current tab, links on hover, the calendar and the Winner badge. Topics are quiet grey labels.
+A seafront. Every build is a painted beach hut with its own screenshot for doors, standing on a promenade with the downs behind and turquoise railings in front, lit from the upper left. The page starts in the sky and ends at the sea. The headline and names are set in Paytone One and everything else in Instrument Sans, both bundled in `static/fonts` with their SIL Open Font License in `OFL.txt`, so the site makes no outside requests.
 
-The home page opens with the title, a line about the projects and a few plain facts, then the newest build and three favourites, then the index: every daily build as one row with its number, date, a small thumbnail, its name, a one-line description and its topic, with search, a topic filter, sorting and a grid view for browsing by picture. The topics and the year-long calendar, which fills in one day at a time, come last. Each thumbnail is the top-left corner of the project's first screenshot, cropped plainly. Nothing moves except quiet colour changes on hover, and those are switched off for visitors who ask their system for reduced motion. Every page works at phone width without sideways scrolling.
+Each hut is painted with the strongest colour in its own screenshot, nudged until dark or white lettering reads on it at 4.5 to 1 or better. The same paint is used on the project's own page, in the list when you point at a row, and in the year at the foot of the home page. Nobody has to choose a colour: `paint_for()` in `build_site.py` does it, so a new build turns up already painted.
+
+The home page opens with the title, a search box and a row of plain needs ("Fix or send a file", "Sort out money"). Both filter the huts on the front as you type or press, and the full list further down with them. The list has a topic filter, sorting and a view as rows of huts. A project's page puts its name on its own paint with the working app straight underneath, across the whole width.
+
+As you scroll or walk along the front, the hills, clouds and railings move at different speeds. That is switched off for visitors who ask their system for reduced motion, and nothing waits for it to appear. Every page works at phone width without sideways scrolling.
 
 ## Building it on your own computer
 
@@ -59,4 +64,4 @@ Then preview it through a local web server, for example `python -m http.server -
 
 ## Growing to thousands of projects
 
-The home page index shows 50 builds at a time and filters the rest in the browser. Screenshots are resized and compressed as they are published, which keeps each project to well under 1 MB, so the site stays under GitHub Pages' 1 GB limit for well over a thousand projects. The builder prints the site's size every time and warns if it passes 800 MB.
+The seafront holds the 24 newest builds, or the first 24 that match a search. The list shows 24 at a time (12 on a phone) and filters the rest in the browser. Screenshots are resized and compressed as they are published, which keeps each project to well under 1 MB, so the site stays under GitHub Pages' 1 GB limit for well over a thousand projects. The builder prints the site's size every time and warns if it passes 800 MB.
