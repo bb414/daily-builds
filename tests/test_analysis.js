@@ -142,7 +142,7 @@ test('the shipped page is self-contained and prerendered', () => {
   assert.ok(!/<script[^>]+src=/i.test(html), 'no external scripts');
   assert.ok(!/<link[^>]+href="http/i.test(html), 'no external stylesheets');
   assert.ok(!/(src|href)="https?:/i.test(html), 'no external resources');
-  assert.match(html, /On the sample payslips, the bar job&#39;s BR tax code|On the sample payslips, the bar job's BR tax code/);
+  assert.match(html, /what the bar job's BR tax code is on course to take, on the sample payslips/);
   assert.match(html, /<section class="view" id="hours"[^>]*><div class="view-head">/);
   assert.ok(html.includes('SIL Open Font License'));
 });

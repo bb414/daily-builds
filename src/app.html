@@ -13,7 +13,6 @@
 <script>document.documentElement.className += ' js';</script>
 </head>
 <body>
-<div class="paper">
 <header class="mast">
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Paid right, back to the top">
@@ -24,24 +23,17 @@
     <button class="btn btn-ghost btn-small" type="button" data-act="open-project">Open<span class="long"> a check</span></button>
     <button class="btn btn-ghost btn-small" type="button" data-act="save-project">Save<span class="long"> check</span></button>
   </div>
+  <svg class="sprocket left" viewBox="0 0 60 60" aria-hidden="true"><use href="#sprocket"/></svg><svg class="sprocket right" viewBox="0 0 60 60" aria-hidden="true"><use href="#sprocket"/></svg>
+  <svg width="0" height="0" class="defs" aria-hidden="true"><defs><g id="sprocket"><circle cx="30" cy="30" r="21" fill="#4a564f"/><circle cx="30" cy="30" r="21" fill="none" stroke="#7d8b83" stroke-width="1.5"/><g fill="#9aa8a0"><circle cx="30" cy="7" r="4"/><circle cx="30" cy="53" r="4"/><circle cx="7" cy="30" r="4"/><circle cx="53" cy="30" r="4"/><circle cx="13.7" cy="13.7" r="4"/><circle cx="46.3" cy="13.7" r="4"/><circle cx="13.7" cy="46.3" r="4"/><circle cx="46.3" cy="46.3" r="4"/></g><circle cx="30" cy="30" r="6" fill="#1a211d"/><path d="M30 12v8M30 40v8M12 30h8M40 30h8" stroke="#26302a" stroke-width="4"/></g></defs></svg>
 </header>
 
+<div class="paper">
 <section class="hero" id="top" aria-labelledby="hero-title">
   <div class="wrap">
     <div class="hero-copy">
-      <p class="hero-kicker">UK payslip, hours and tax code check</p>
-      <h1 id="hero-title"><span class="sr">Paid right</span><span class="banner" aria-hidden="true">PPPP   AAA  IIIII DDDD    RRRR  IIIII  GGG  H   H TTTTT
-P   P A   A   I   D   D   R   R   I   G   G H   H   T
-P   P A   A   I   D   D   R   R   I   G     H   H   T
-PPPP  AAAAA   I   D   D   RRRR    I   G GGG HHHHH   T
-P     A   A   I   D   D   R R     I   G   G H   H   T
-P     A   A   I   D   D   R  R    I   G   G H   H   T
-P     A   A IIIII DDDD    R   R IIIII  GGG  H   H   T</span></h1>
-      <p class="purpose">Checks every line of your payslips against HMRC's own rules, sets the shifts you worked against the hours you were paid, and works out whether your tax code will take too much tax by April.</p>
-      <div class="result">
-        <p class="result-tag">Result</p>
-        <p class="lede" id="hero-lede"><!--LEDE--></p>
-      </div>
+      <h1 id="hero-title">Is your pay right?</h1>
+      <div class="lede" id="hero-lede"><!--LEDE--></div>
+      <p class="purpose">Give it your UK payslips and the shifts you worked. It checks every line against HMRC's own rules and writes the message to send if something is wrong.</p>
       <div class="cta">
         <a class="btn btn-main" href="#payslips" data-go="payslips" data-focus="drop">Check your own payslips</a>
         <button class="link-btn" type="button" data-act="open-project">Open a saved check</button>

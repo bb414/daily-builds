@@ -70,15 +70,15 @@
     var p = state.project, an = state.an, ys = an.years[an.currentYear], u = unpaid(state);
     var msgs = an.actions.filter(function (a) { return a.message; }).length;
     var out = '<h2 class="run-h" id="run-h">Run summary</h2><p class="run-as">' + (state.sample ? 'Sample, as at ' : 'As at ') + esc(M.niceDate(an.asOf)) + '</p><div class="run calc">';
-    out += calcRow('Payslips read', String(p.payslips.length)) + calcRow('Jobs', String(p.jobs.length)) + calcRow('Shifts read', String(p.shifts.length));
-    out += calcRow('Payslips that do not add up', String(an.counts.problems), { flag: an.counts.problems > 0, cls: 'sp' }) + calcRow('Payslips with a question', String(an.counts.asks));
-    out += calcRow('Hours worked but not paid', p.shifts.length ? esc(M.fmtHours(u.hours)) : 'no shifts', { flag: u.hours > 0 });
-    if (u.hours > 0) out += calcRow('Pay missing for those hours', M.money(u.money), { flag: true });
-    if (u.wage > 0) out += calcRow('Short of the minimum wage', M.money(u.wage), { flag: true });
+    out += calcRow('Payslips read', String(p.payslips.length), { cls: 'read-row' }) + calcRow('Jobs', String(p.jobs.length), { cls: 'read-row' }) + calcRow('Shifts read', String(p.shifts.length), { cls: 'read-row' });
+    out += calcRow('Payslips not adding up', String(an.counts.problems), { flag: an.counts.problems > 0, cls: 'sp' }) + calcRow('Payslips with a question', String(an.counts.asks));
+    out += calcRow('Hours not paid', p.shifts.length ? esc(M.fmtHours(u.hours)) : 'no shifts', { flag: u.hours > 0 });
+    if (u.hours > 0) out += calcRow('Pay missing for them', M.money(u.money), { flag: true });
+    if (u.wage > 0) out += calcRow('Short of minimum wage', M.money(u.wage), { flag: true });
     if (ys) {
       var over = ys.overYear;
-      out += calcRow('Tax your codes will take by 5 April', M.money(ys.totals.projTax), { cls: 'sp' });
-      out += calcRow('Less the tax you owe for ' + esc(ys.label), M.money(ys.liabilityYear), { cls: 'less' });
+      out += calcRow('Tax taken by 5 April', M.money(ys.totals.projTax), { cls: 'sp' });
+      out += calcRow('Less the tax you owe', M.money(ys.liabilityYear), { cls: 'less' });
       out += calcRow(over > 2000 ? 'Too much tax by 5 April' : over < -2000 ? 'Too little tax by 5 April' : 'Difference, within ' + M.money(2000), M.money(Math.abs(over)), { cls: 'tot', flag: Math.abs(over) > 2000 });
     }
     out += calcRow('Messages ready to send', String(msgs), { cls: 'sp' });
@@ -88,20 +88,23 @@
     return out;
   };
 
+  /* The answer to "Is your pay right?": yes or no, by how much, and why, in that order. */
   V.lede = function (M, state) {
-    var an = state.an, ys = an.years[an.currentYear];
-    var mostly = ys && ys.jobs.filter(function (j) { return j.code.valid && (j.code.kind === 'BR' || j.code.kind === '0T'); })[0];
-    if (!state.project.payslips.length) return 'Load a payslip to start: text copied from a PDF payslip, a payroll export or your own spreadsheet.';
-    if (ys && ys.overYear > 2000) {
-      if (state.sample && mostly) return 'On the sample payslips, the bar job\'s ' + esc(mostly.code.canonical) + ' tax code is on course to take <strong>' + M.money(ys.overYear) + '</strong> too much tax by April.';
-      return 'On your payslips, the tax codes are on course to take <strong>' + M.money(ys.overYear) + '</strong> too much tax by 5 April.';
+    var an = state.an, ys = an.years[an.currentYear], u = unpaid(state);
+    function say(yn, fig, what, why, tone) {
+      return '<p class="answer ' + tone + '"><span class="yn">' + yn + '</span> <strong class="fig num" style="--n:' + fig.length + '">' + fig + '</strong> <span class="what">' + what + '</span></p>' + (why ? '<p class="why">' + why + '</p>' : '');
     }
-    if (ys && ys.overYear < -2000) return 'On your payslips, the tax codes are on course to take <strong>' + M.money(-ys.overYear) + '</strong> too little tax by 5 April, which HMRC will want back.';
-    var u = unpaid(state);
-    if (u.money > 0) return 'Your shifts show <strong>' + M.money(u.money) + '</strong> of pay missing from your payslips.';
-    if (u.wage > 0) return 'Your pay comes to <strong>' + M.money(u.wage) + '</strong> less than the minimum wage for your age.';
-    if (an.counts.problems) return '<strong>' + plural(an.counts.problems, 'payslip') + '</strong> ' + (an.counts.problems === 1 ? 'has a line' : 'have lines') + ' that ' + (an.counts.problems === 1 ? 'does' : 'do') + ' not add up.';
-    return 'All <strong>' + state.project.payslips.length + '</strong> payslips add up, line by line.';
+    var mostly = ys && ys.jobs.filter(function (j) { return j.code.valid && (j.code.kind === 'BR' || j.code.kind === '0T'); })[0];
+    if (!state.project.payslips.length) return say('', 'Find out', 'by loading a payslip', 'Text copied from a PDF payslip, a payroll export or your own spreadsheet all work.', 'none');
+    /* a second finding, said in a line rather than left for a later page */
+    var also = u.money > 0 ? ' Your shifts also show <b>' + M.money(u.money) + '</b> of pay missing, for ' + M.fmtHours(u.hours) + ' worked but not paid.' : '';
+    if (ys && ys.overYear > 2000) return say('No:', M.money(ys.overYear), 'too much tax by 5 April',
+      (state.sample && mostly ? 'That is what the bar job\'s ' + esc(mostly.code.canonical) + ' tax code is on course to take, on the sample payslips.' : 'That is what your tax codes are on course to take, on these payslips.') + also, 'bad');
+    if (ys && ys.overYear < -2000) return say('No:', M.money(-ys.overYear), 'too little tax by 5 April', 'Your tax codes are on course to take too little, and HMRC will want it back.' + also, 'bad');
+    if (u.money > 0) return say('No:', M.money(u.money), 'of pay is missing', 'Your shifts come to ' + M.fmtHours(u.hours) + ' more than your payslips pay for.', 'bad');
+    if (u.wage > 0) return say('No:', M.money(u.wage), 'below the minimum wage', 'That is how far your pay falls short of the minimum wage for your age.', 'bad');
+    if (an.counts.problems) return say('No:', String(an.counts.problems), (an.counts.problems === 1 ? 'payslip does' : 'payslips do') + ' not add up', 'Open Check to see which lines, and by how much.', 'bad');
+    return say('', 'Yes', 'as far as these payslips show', 'All ' + state.project.payslips.length + ' add up, line by line.' + (an.counts.asks ? ' ' + plural(an.counts.asks, 'question') + ' worth asking.' : ''), 'good');
   };
 
   var STEPS = [['payslips', 'Payslips'], ['check', 'Check'], ['hours', 'Hours'], ['year', 'Tax year'], ['takeaway', 'Take away']];
@@ -138,10 +141,9 @@
   /* ---------------------------------------------------------------- */
   V.payslips = function (M, state) {
     var p = state.project, an = state.an;
-    var out = head(1, 'payslips', 'Your payslips', 'Bring in payslips the way you have them: text copied out of a PDF payslip, the export from your staff app or payroll portal, or the spreadsheet you keep yourself. Add your shifts too (a timesheet export, a calendar file or rota lines) to check the hours.', '', asAt(M, state));
+    var out = head(1, 'payslips', 'Your payslips', 'Bring them in as you have them: text copied out of a PDF, an export from your staff app, or your own spreadsheet. Add your shifts to check the hours too.', '', asAt(M, state));
     out += '<div class="intake">';
     out += '<div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-hint" data-act="choose-files">' +
-      '<p class="drop-tag" aria-hidden="true">Input</p>' +
       '<p class="drop-title">Drop payslips, exports or shift files here</p>' +
       '<p class="drop-or"><span class="btn btn-ink">Choose files</span> <button type="button" class="btn btn-line" data-act="toggle-paste">Paste text</button> <button type="button" class="btn btn-line" data-act="toggle-type">Type one in</button></p>' +
       '<p class="hint" id="drop-hint">Reads .txt payslip text, .csv and .tsv tables in any column order, .ics calendars and saved checks. Files are read here and never uploaded.</p></div>';
@@ -220,15 +222,20 @@
       var slips = p.payslips.filter(function (s) { return s.jobId === job.id; }).sort(function (a, b) { return (a.payDate || '') > (b.payDate || '') ? -1 : 1; });
       if (!slips.length) return;
       out += '<div class="ledger"><h4>' + esc(job.name) + ' <span class="muted small">' + esc(M.FREQ[job.freq].label) + ', ' + plural(slips.length, 'payslip') + '</span></h4><div class="table-wrap"><table><thead><tr><th scope="col">Paid</th><th scope="col" class="opt">Period</th><th scope="col" class="num">Gross</th><th scope="col" class="num">Tax</th><th scope="col" class="num opt">NI</th><th scope="col" class="num opt">Take-home</th><th scope="col">Result</th></tr></thead><tbody>';
-      var cap = state.ui.open['all:' + job.id] ? slips.length : 26;
-      slips.slice(0, cap).forEach(function (s) {
+      var all = state.ui.open['all:' + job.id];
+      var LATEST = 8;
+      /* older rows that raise nothing are folded away on screen and still printed */
+      var flagged = function (r) { return r === 'differs' || r === 'missing' || r === 'ask'; };
+      slips.forEach(function (s, i) {
+        var older = !all && i >= LATEST && !flagged((an.slips[s.id] || {}).overall);
+        if (older && i >= 26) return;
         var c = an.slips[s.id] || {};
         var sel = state.ui.slipId === s.id;
-        out += '<tr class="pick' + (sel ? ' sel' : '') + '" data-slip="' + esc(s.id) + '" tabindex="0" aria-label="Check the payslip paid ' + esc(M.niceDate(s.payDate)) + '"><td class="nw">' + esc(M.niceDate(s.payDate)) + '</td><td class="muted opt nw">' + esc(c.period ? (c.freq === 'monthly' ? 'Month ' : 'Week ') + c.period : '') + '</td>' +
+        out += '<tr class="pick' + (sel ? ' sel' : '') + (older ? ' older' : '') + '" data-slip="' + esc(s.id) + '" tabindex="0" aria-label="Check the payslip paid ' + esc(M.niceDate(s.payDate)) + '"><td class="nw">' + esc(M.niceDate(s.payDate)) + '</td><td class="muted opt nw">' + esc(c.period ? (c.freq === 'monthly' ? 'Month ' : 'Week ') + c.period : '') + '</td>' +
           '<td class="num">' + M.money(M.slipGross(s)) + '</td><td class="num">' + M.money(M.itemAmount(s, 'tax') || 0) + '</td><td class="num opt">' + M.money(M.itemAmount(s, 'ni') || 0) + '</td><td class="num opt">' + M.money(s.totals.net) + '</td><td>' + stamp(c.overall || 'info') + '</td></tr>';
       });
       out += '</tbody></table></div>';
-      if (slips.length > 26) out += '<p class="small"><button type="button" class="link-btn" data-act="show-all" data-key="all:' + esc(job.id) + '">' + (cap < slips.length ? 'Show all ' + slips.length + ' payslips' : 'Show the latest 26 only') + '</button></p>';
+      if (slips.length > LATEST) out += '<p class="small"><button type="button" class="link-btn" data-act="show-all" data-key="all:' + esc(job.id) + '">' + (all ? 'Show the latest only' : 'Show all ' + slips.length + ' payslips') + '</button></p>';
       out += '</div>';
     });
     out += '</div>';
@@ -413,7 +420,9 @@
     if (!p.shifts.length) out += '<div class="empty"><p>No shifts loaded yet. Drop a timesheet export or a calendar file on the Payslips step, or paste rota lines below.</p></div>';
     else if (u.hours > 0 || u.wage > 0) out += '<p class="verdict-lead bad">' + (u.hours > 0 ? '<span class="big num">' + M.money(u.money) + '</span> missing: ' + M.fmtHours(u.hours) + ' worked but not paid.' : '') + (u.wage > 0 ? (u.hours > 0 ? '<br>' : '') + '<span class="big num">' + M.money(u.wage) + '</span> short of the minimum wage.' : '') + '</p>';
     else out += '<p class="verdict-lead good">Every payslip with shifts loaded pays the hours you worked.</p>';
-    an.jobs.forEach(function (jr) {
+    /* a job with hours missing comes first */
+    var short = function (jr) { return jr.hours.rows.some(function (r) { return r.verdict === 'differs'; }) ? 0 : 1; };
+    an.jobs.slice().sort(function (x, y) { return short(x) - short(y); }).forEach(function (jr) {
       var job = jr.job, h = jr.hours;
       var rows = h.rows.filter(function (r) { return r.paid != null || r.worked != null; });
       if (!rows.length) return;
@@ -422,13 +431,14 @@
       out += '<div class="table-wrap"><table class="hours-table"><thead><tr><th scope="col">Dates worked</th><th scope="col" class="opt">Paid on</th><th scope="col" class="num opt">Shifts</th><th scope="col" class="num">Worked</th><th scope="col" class="num">Paid</th><th scope="col" class="num opt">Per hour</th><th scope="col">Result</th></tr></thead><tbody>';
       var noShifts = rows.filter(function (r) { return r.worked == null; });
       var showAll = state.ui.open['noshift:' + job.id] || noShifts.length === rows.length;
-      var hcap = state.ui.open['hall:' + job.id] ? rows.length : 26, shown = 0;
+      var hall = state.ui.open['hall:' + job.id], HLATEST = 6, shown = 0;
       rows.slice().reverse().forEach(function (r) {
         if (r.worked == null && !showAll) return;
-        if (++shown > hcap) return;
+        var older = ++shown > HLATEST && !hall && r.verdict !== 'differs' && r.verdict !== 'missing' && r.verdict !== 'ask';
+        if (older && shown > 26) return;
         var key = 'hrs:' + r.slipId;
         var open = state.ui.open[key] || (r.verdict === 'differs' && state.ui.open[key] !== false);
-        out += '<tr class="' + esc(r.verdict) + '"><th scope="row"><button type="button" class="line-btn" data-act="toggle-hours" data-key="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + esc(M.niceDate(r.start, { year: false }) + ' to ' + M.niceDate(r.end, { year: false })) + '</button></th><td class="opt nw">' + esc(M.niceDate(r.payDate, { year: false })) + '</td><td class="num opt">' + (r.shifts.length || '') + '</td>' +
+        out += '<tr class="' + esc(r.verdict) + (older ? ' older' : '') + '"><th scope="row"><button type="button" class="line-btn" data-act="toggle-hours" data-key="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + esc(M.niceDate(r.start, { year: false }) + ' to ' + M.niceDate(r.end, { year: false })) + '</button></th><td class="opt nw">' + esc(M.niceDate(r.payDate, { year: false })) + '</td><td class="num opt">' + (r.shifts.length || '') + '</td>' +
           '<td class="num">' + (r.worked == null ? '<span class="muted">none</span>' : esc(M.fmtHours(r.worked))) + '</td><td class="num">' + (r.paid == null ? '' : esc(M.fmtHours(r.paid))) + '</td><td class="num opt">' + (r.nmw && r.nmw.perHour ? M.money(r.nmw.perHour) : '') + '</td><td>' + stamp(r.verdict, r.verdict === 'differs' && r.owed ? M.money(r.owed) + ' short' : null) + '</td></tr>';
         if (open) {
           var shifts = h.shifts.filter(function (s) { return r.shifts.indexOf(s.id) >= 0; });
@@ -437,16 +447,19 @@
         }
       });
       out += '</tbody></table></div>';
-      if (shown > 26) out += '<p class="small"><button type="button" class="link-btn" data-act="show-all" data-key="hall:' + esc(job.id) + '">' + (hcap < rows.length ? 'Show all ' + shown + ' pay periods' : 'Show the latest 26 only') + '</button></p>';
+      if (shown > HLATEST) out += '<p class="small"><button type="button" class="link-btn" data-act="show-all" data-key="hall:' + esc(job.id) + '">' + (hall ? 'Show the latest only' : 'Show all ' + shown + ' pay periods') + '</button></p>';
       if (noShifts.length && noShifts.length < rows.length) out += '<p class="small"><button type="button" class="link-btn" data-act="toggle-noshift" data-job="' + esc(job.id) + '" aria-expanded="' + (showAll ? 'true' : 'false') + '">' + (showAll ? 'Hide' : 'Show') + ' the ' + plural(noShifts.length, 'payslip') + ' with no shifts loaded</button></p>';
       var lg = h.holiday.ledger;
       var lyOpts = [['01-01', '1 January'], ['04-01', '1 April'], ['04-06', '6 April'], ['09-01', '1 September']];
       if (job.started && !lyOpts.some(function (o) { return o[0] === job.started.slice(5); })) lyOpts.push([job.started.slice(5), M.niceDate(job.started, { year: false }) + ' (your first payslip loaded)']);
       if (job.leaveYearStart && !lyOpts.some(function (o) { return o[0] === job.leaveYearStart; })) lyOpts.push([job.leaveYearStart, job.leaveYearStart]);
+      /* what to raise stays in view; the working behind it folds away */
+      var raise = lg && h.holiday.explain.length > 1 && (h.holiday.verdict === 'ask' || h.holiday.verdict === 'differs');
       out += '<div class="holiday ' + esc(h.holiday.verdict) + '"><h4>Holiday ' + stamp(h.holiday.verdict, h.holiday.verdict === 'ask' ? 'Ask' : null) + '</h4>' +
         (lg ? '<p class="hol-big"><span class="num">' + esc(M.fmtHours(Math.round(lg.balance * 10) / 10)) + '</span> left</p><p class="hol-sub">' + (lg.value ? 'Worth about <b class="num">' + M.money(lg.value) + '</b>, with ' : 'With ') + plural(lg.daysLeft, 'day') + ' to take it, until ' + esc(M.niceDate(lg.end)) + '.</p>' : '') +
-        h.holiday.explain.map(function (e) { return '<p class="small">' + esc(e) + '</p>'; }).join('') +
-        (lg ? '<div class="field hol-year" data-job="' + esc(job.id) + '"><label class="f" for="ly-' + esc(job.id) + '">Your holiday year at ' + esc(job.name) + ' starts on</label><select id="ly-' + esc(job.id) + '" data-jobfield="leaveYearStart">' + opts(lyOpts, job.leaveYearStart || '01-01') + '</select><p class="hint">Your contract or staff handbook says; if not, it starts on the day you started.</p></div>' : '') + '</div>';
+        (raise ? '<p class="small">' + esc(h.holiday.explain[0]) + '</p>' : '') +
+        '<details class="advanced hol-more"' + (lg ? '' : ' open') + '><summary>How it was worked out</summary>' + h.holiday.explain.slice(raise ? 1 : 0).map(function (e) { return '<p class="small">' + esc(e) + '</p>'; }).join('') +
+        (lg ? '<div class="field hol-year" data-job="' + esc(job.id) + '"><label class="f" for="ly-' + esc(job.id) + '">Your holiday year at ' + esc(job.name) + ' starts on</label><select id="ly-' + esc(job.id) + '" data-jobfield="leaveYearStart">' + opts(lyOpts, job.leaveYearStart || '01-01') + '</select><p class="hint">Your contract or staff handbook says; if not, it starts on the day you started.</p></div>' : '') + '</details></div>';
       out += '</section>';
     });
     out += V.nextPanel(M, state);

@@ -243,6 +243,9 @@
       if (state.ui.view !== 'payslips') setView('payslips', { focus: false });
       handleFiles(e.dataTransfer.files);
     });
+    /* workings folded away on screen are printed */
+    window.addEventListener('beforeprint', function () { $all('.hol-more:not([open])').forEach(function (d) { d.open = true; d.setAttribute('data-shut', ''); }); });
+    window.addEventListener('afterprint', function () { $all('.hol-more[data-shut]').forEach(function (d) { d.open = false; d.removeAttribute('data-shut'); }); });
     window.addEventListener('afterprint', function () { doc.documentElement.classList.remove('printing', 'print-messages'); setView(state.ui.view, { scroll: false, focus: false }); });
   }
   function hasFiles(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; }
@@ -502,34 +505,17 @@
       li.animate([{ opacity: 0, transform: 'translate(' + Math.round(d.left - r.left) * 0.25 + 'px,' + Math.round(d.top - r.top) * 0.25 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: i * 40, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
     });
   }
-  /* A line printer prints a block one line at a time, top to bottom. Each block is
-     uncovered in steps of one 24px line, then the next block starts. The blocks are
-     only clipped while the animation runs (fill: backwards), and none of this runs
-     when reduced motion is asked for. */
-  function printOut(blocks, start) {
-    var t = start || 0;
-    blocks.forEach(function (n) {
-      if (!n || !n.animate) return;
-      var lines = Math.max(1, Math.min(24, Math.round(n.offsetHeight / 24)));
-      var dur = Math.min(420, lines * 22);
-      n.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: dur, delay: t, easing: 'steps(' + lines + ', end)', fill: 'backwards' });
-      t += Math.min(dur, 160);
-    });
-  }
   function enterSection(sec) {
     if (!motionOK || !sec || !doc.documentElement.classList.contains('motion')) return;
-    /* the paper feeds up a few lines, then the page prints */
-    if (sec.animate) sec.animate([{ transform: 'translateY(48px)' }, { transform: 'none' }], { duration: 160, easing: 'steps(2, end)' });
-    printOut($all('.view-head, .verdict-lead, .intake, .card, .hours-job, .year-top, .achart, .findings, .todo-item, .files', sec).slice(0, 8), 60);
+    /* the paper feeds up a few lines; nothing is hidden while it does */
+    if (sec.animate) sec.animate([{ transform: 'translateY(72px)' }, { transform: 'none' }], { duration: 210, easing: 'steps(3, end)' });
   }
   function startMotion() {
     if (!motionOK) return;
     doc.documentElement.classList.add('motion');
-    /* the first page prints once: the banner, the copy, then the run summary line by line */
-    printOut($all('.hero-kicker, .banner, .purpose, .result, .cta, .fine'), 80);
-    printOut($all('#run-summary .run-h, #run-summary .run-as, #run-summary .r'), 260);
+    /* the stamp comes down once on the first page, already readable as it lands */
     var st = $('#run-summary .ink-stamp');
-    if (st && st.animate) st.animate([{ opacity: 0, transform: 'rotate(-7deg) scale(1.5)' }, { opacity: 1, transform: 'rotate(-7deg) scale(1)' }], { duration: 220, delay: 1500, easing: 'cubic-bezier(.3,.6,.2,1)', fill: 'backwards' });
+    if (st && st.animate) st.animate([{ transform: 'rotate(-7deg) scale(1.35)' }, { transform: 'rotate(-7deg) scale(1)' }], { duration: 200, delay: 350, easing: 'cubic-bezier(.5,0,.9,.4)', fill: 'backwards' });
     if ('IntersectionObserver' in window) {
       var io = new IntersectionObserver(function (entries) {
         entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('seen'); io.unobserve(en.target); } });

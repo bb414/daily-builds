@@ -40,7 +40,7 @@ def main():
                       "Array.from(document.querySelectorAll('#slip-pick option')).find(o => o.textContent.startsWith('24 Jul')).value")),
                       pg.wait_for_timeout(150), pg.click('.line-btn:has-text("Income tax")')))
         view_shot(page, 'hours', '04-hours.png', 2050,
-                  before=lambda pg: pg.evaluate("document.querySelectorAll('.hours-job')[0].remove()"))
+                  before=lambda pg: pg.evaluate("document.querySelectorAll('.hours-job')[1].remove()"))
         view_shot(page, 'year', '05-tax-year.png', 1400)
         view_shot(page, 'takeaway', '06-take-away.png', 1250,
                   before=lambda pg: pg.click('summary:has-text("Read the short version")'))

@@ -11,7 +11,7 @@ There are two versions, built on the same rules and tested against each other:
 - **The browser app** (`app/index.html`): one file that works offline when you double-click it. Everything you load is read on the page and never leaves your device.
 - **The Python companion** (`companion/`): the same checks from the command line, plus whole folders of payslips including PDFs, a payday routine for a saved check, HMRC-style tax tables for any code, merging checks from two devices, a forecast of the next payslip, a folder of ready-to-send message files and a whole-history HTML report. Standard library only.
 
-![The first screen: a computer printout on green and white banded paper with tractor-feed holes, a block-letter PAID RIGHT banner, what the app does, the sample result of £692.93 too much tax by April, and the run summary with its totals ruled off and a red ACTION NEEDED stamp](docs/01-first-screen.png)
+![The first screen: green-bar listing paper with tractor-feed holes coming out of a dark printer. It asks "Is your pay right?" and answers "No:" with £692.93 in very large red figures, too much tax by 5 April, and why. Beside it is the run summary with its totals ruled off and a red ACTION NEEDED stamp](docs/01-first-screen.png)
 
 ## Who it is for
 
@@ -74,7 +74,7 @@ On those 22 payslips and 73 shifts, Paid right finds:
 
 ## How it looks
 
-The app is laid out as a continuous computer printout: fan-fold listing paper in bands of pale green and white, tractor-feed holes down both edges and tear lines between sections. The first sheet is a banner page with a run summary of what was read and found. Each step opens like a page of a printed report, with a running header and its title ruled off in `=`. Figures sit in fixed-width columns with dot leaders, totals are ruled off with `-----` and `=====`, and anything that needs looking at is flagged with a red `**` or a red ink stamp. Options are printed in brackets, form fields are underlined blanks, tick boxes print as `[X]`, and the step you are on is marked with a highlighter. Unless reduced motion is asked for, each block prints line by line as it appears.
+The app is laid out as a continuous computer printout, on green and white listing paper that comes out of a dark printer casing, with tractor-feed holes down both edges and tear lines between sections. The first sheet asks one question, "Is your pay right?", and answers it with the amount in very large figures, then says why. The green bars are kept to that sheet and to the tables, where they follow the rows; running text sits on plain paper in ordinary upper and lower case, so the monospace stays comfortable to read. Figures sit in fixed-width columns with dot leaders, totals are ruled off with `-----` and `=====`, and anything that needs looking at is flagged with a red `**` or a red ink stamp. The main action is a solid green button, other options are printed in brackets, form fields are underlined blanks and tick boxes print as `[X]`. Nothing is hidden while it moves: the stamp comes down once, the printer's feed wheels turn as you scroll and each step feeds up a few lines, and all of it is off when reduced motion is asked for.
 
 Everything is set in **IBM Plex Mono** by IBM Corp., licensed under the SIL Open Font License 1.1 (`src/fonts/OFL-IBM-Plex-Mono.txt`). The Latin subsets come from Fontsource and are embedded in the page as woff2, so nothing is fetched from the network.
 
