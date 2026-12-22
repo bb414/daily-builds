@@ -29,7 +29,6 @@ function h(tag, attrs) {
   return el;
 }
 
-const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
 const reduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -167,7 +166,7 @@ function threadOf(i) { return (S.threads && S.threads.get(S.msgs[i]._thread)) ||
 
 function copiesOf(i) { return S.dups.get(keyOf(i)) || [i]; }
 
-function systemLabel(l) { return /^(opened|unread|important|starred|archived|category .*|spam|trash)$/i.test(l); }
+function systemLabel(l) { return /^(opened|unread|important|starred|archived|category .*)$/i.test(l); }
 
 function filtered() {
   const q = S.query.trim().toLowerCase();
@@ -176,7 +175,7 @@ function filtered() {
   return S.uniq.filter(i => {
     const m = S.msgs[i];
     if (S.grouped) { if (seen.has(m._thread)) return false; }
-    if (S.onlyFile && !copiesOf(i).some(j => S.msgs[j]._file === S.onlyFile)) return false;
+    if (S.onlyFile !== null && !copiesOf(i).some(j => S.msgs[j]._file === S.onlyFile)) return false;
     if (S.chip === 'files' && !m._files) return false;
     if (S.chip === 'kept' && !S.keep.has(m._key)) return false;
     if (S.chip === 'deleted' && !m.flags.deleted) return false;

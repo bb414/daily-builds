@@ -21,8 +21,10 @@
     <div class="slot-plate">
       <div class="slot-mouth" aria-hidden="true"><span></span></div>
       <p class="slot-say"><span class="slot-lead">Post your own mail files through here</span>
-        <label class="btn btn-pink" for="pick">Choose files</label></p>
+        <label class="btn btn-pink" for="pick">Choose files</label>
+        <label class="btn btn-folder" for="pick-folder">or a whole folder</label></p>
       <input type="file" id="pick" multiple class="vh" aria-label="Choose mail files to open">
+      <input type="file" id="pick-folder" webkitdirectory multiple class="vh" aria-label="Choose a folder of mail files to open">
       <p class="slot-small">winmail.dat, Outlook .msg, .eml, .emlx, a whole .mbox mailbox, or a zip of them such as a Google Takeout download. Or drop them anywhere on this page.</p>
     </div>
   </div>
@@ -63,12 +65,12 @@
   <section class="view view-in" id="view-in" role="tabpanel" aria-labelledby="tab-in" hidden></section>
 </main>
 <footer class="foot">
-  <p>The sample mail is invented: Ellis, the society, the letting agent, the sponsor and every address are made up, and the domains are reserved example ones.</p>
+  <p id="foot-sample">The sample mail is invented: Ellis, the society, the letting agent, the sponsor and every address are made up, and the domains are reserved example ones.</p>
   <p>Carbon copy reads your files in this browser and forgets them when you close the page. Only your settings, the messages you marked to keep and your notes stay in this browser, so you can carry on another day. Typefaces: Bricolage Grotesque and Spline Sans Mono, both SIL Open Font License.</p>
 </footer>
 <div class="look" id="look" role="dialog" aria-modal="true" aria-labelledby="look-title" hidden>
   <div class="look-box" id="look-box">
-    <div class="look-head"><h2 id="look-title"></h2><button type="button" class="btn btn-quiet" id="look-close">Close</button></div>
+    <div class="look-head"><h2 id="look-title"></h2><div class="look-acts"><button type="button" class="btn btn-line" id="look-save">Save</button><button type="button" class="btn btn-quiet" id="look-close">Close</button></div></div>
     <div class="look-body" id="look-body"></div>
   </div>
 </div>

@@ -281,11 +281,10 @@ class Archive:
                     for f in names:
                         out.write(os.path.join(self.folder, *paths[f].split('/')), data)
                         self.written.add(paths[f])
-        for f, p in before.items():
-            if paths.get(f) != p and os.path.exists(os.path.join(self.folder, *p.split('/'))):
-                os.unlink(os.path.join(self.folder, *p.split('/')))
-                self.removed.add(p)
-        self.data['mailboxes'] = {f: paths[f] for f in wanted}
+        # A folder not asked for this time keeps the mailbox file it already has: an archive never loses one.
+        kept = dict(before)
+        kept.update({f: paths[f] for f in wanted})
+        self.data['mailboxes'] = kept
         counts = {f['name']: f['count'] for f in listed}
         return [(f, counts[f], paths[f]) for f in wanted]
 

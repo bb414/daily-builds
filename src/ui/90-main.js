@@ -81,6 +81,7 @@ function wireKeys() {
     if (e.key === '/' && current === 'read' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); $('#q').focus(); }
   });
   $('#look-close').addEventListener('click', closeLook);
+  $('#look-save').addEventListener('click', () => { if ($('#look')._att) saveAtt($('#look')._att); });
   $('#look').addEventListener('click', e => { if (e.target.id === 'look') closeLook(); });
   $('#rail-toggle').addEventListener('click', () => {
     const rail = $('.rail');

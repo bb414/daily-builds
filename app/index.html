@@ -31,7 +31,7 @@
   --yellow-2: #ead26a;
   --ink: #241d38;
   --ink-2: #4b4060;
-  --muted: #6d5a70;
+  --muted: #5f4c62;
   --carbon: #3d3396;
   --carbon-2: #6159b5;
   --glue: #b3163d;
@@ -54,6 +54,7 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--carbon); }
 :focus-visible { outline: 3px solid var(--carbon); outline-offset: 2px; }
+.slot:has(#pick:focus-visible) label.btn, .slot:has(#pick-folder:focus-visible) label.btn-folder { outline: 3px solid #fff; outline-offset: 3px; }
 .vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [hidden] { display: none !important; }
 .mono { font-family: var(--mono); }
@@ -75,17 +76,18 @@ a { color: var(--carbon); }
   position: relative; background: var(--ink); color: var(--pink-hi); border-radius: 10px;
   padding: 12px 16px 12px; box-shadow: var(--lift);
 }
+/* A letterbox: a rimmed opening, its flap closed until files are dragged over. */
 .slot-mouth {
-  height: 16px; border-radius: 10px; background: #0f0b1a; margin: 0 0 10px;
-  box-shadow: inset 0 4px 6px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.12);
+  width: 72%; height: 20px; border-radius: 5px; background: #07050d; margin: 2px auto 12px;
+  border: 3px solid #8e86b8; box-shadow: inset 0 5px 7px rgba(0, 0, 0, 0.9);
   position: relative; overflow: hidden; transition: height 220ms var(--ease-out);
 }
 .slot-mouth span {
-  position: absolute; left: 12px; right: 12px; top: 0; height: 9px; border-radius: 0 0 6px 6px;
-  background: #3a3050; transform-origin: top; transition: transform 220ms var(--ease-out);
+  position: absolute; inset: 0; background: linear-gradient(#5b5384, #3a3358 60%, #2c2645);
+  border-bottom: 1px solid #1a1528; transform-origin: top; transition: transform 220ms var(--ease-out);
 }
 .slot.is-over .slot-mouth { height: 30px; }
-.slot.is-over .slot-mouth span { transform: scaleY(0.2); }
+.slot.is-over .slot-mouth span { transform: scaleY(0.18); }
 .slot-say { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin: 0; }
 .slot-lead { font-weight: 600; font-size: 16px; }
 .slot-small { margin: 6px 0 0; font-size: 13px; color: #cdbcd0; }
@@ -106,6 +108,8 @@ a { color: var(--carbon); }
 .btn-line:hover { background: var(--pink-hi); box-shadow: none; }
 .btn-quiet { background: transparent; border-color: transparent; color: var(--carbon); box-shadow: none; padding: 6px 10px; text-decoration: underline; text-underline-offset: 3px; }
 .btn-quiet:hover { box-shadow: none; transform: none; color: var(--ink); }
+.btn-folder { background: transparent; color: var(--pink-hi); border-color: transparent; box-shadow: none; text-decoration: underline; text-underline-offset: 3px; padding-left: 4px; padding-right: 4px; }
+.btn-folder:hover { box-shadow: none; transform: none; color: #fff; }
 .btn-big { min-height: 54px; font-size: 18px; padding: 12px 24px; }
 .btn[disabled] { opacity: 0.45; cursor: not-allowed; transform: none; }
 
@@ -154,6 +158,7 @@ main { max-width: 1440px; margin: 0 auto; overflow-x: clip; }
   cursor: pointer; min-height: 32px; color: var(--ink-2);
 }
 .chip[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.chip-junk { border-style: dashed; color: var(--muted); }
 .chip .n { color: inherit; opacity: 0.75; font-size: 12px; }
 .rail-count { margin: 4px 0 6px; font-size: 13px; color: var(--muted); }
 .mlist { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1; border-top: 1px solid var(--pink-3); }
@@ -259,7 +264,8 @@ select, input[type=text], input[type=date], input[type=search] {
 .encl-filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin: 0 0 16px; }
 .encl-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .encl-grid .slip { padding-left: 40px; }
-.encl-grid .slip input[type=checkbox] { position: absolute; left: 12px; top: 18px; width: 20px; height: 20px; accent-color: var(--carbon); }
+.encl-grid .slip-pick { position: absolute; left: 2px; top: 6px; width: 40px; height: 44px; display: grid; place-items: center; cursor: pointer; }
+.encl-grid .slip-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--carbon); }
 .group-title { grid-column: 1 / -1; margin: 10px 0 -2px; font-size: 16px; font-weight: 700; display: flex; gap: 10px; align-items: baseline; }
 .group-title .n { font-size: 13px; }
 .tree {
@@ -277,6 +283,7 @@ select, input[type=text], input[type=date], input[type=search] {
 }
 .done h3 { margin: 0 0 6px; font-size: 21px; padding-right: 96px; overflow-wrap: anywhere; }
 .done p { margin: 6px 0; }
+.nowrap { white-space: nowrap; }
 .kept-stamp {
   position: absolute; right: 14px; top: 16px; border: 3px solid var(--carbon); color: var(--carbon); font-weight: 800; font-size: 20px;
   padding: 2px 10px; transform: rotate(-6deg); border-radius: 5px; opacity: 0.85;
@@ -307,6 +314,7 @@ select, input[type=text], input[type=date], input[type=search] {
 @keyframes open-from { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
 .look-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 2px solid var(--ink); }
 .look-head h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.look-acts { display: flex; gap: 6px; flex: none; }
 .look-body { overflow: auto; padding: 16px; min-height: 200px; }
 .look-body iframe { width: 100%; height: 70vh; border: 0; }
 .look-body img { max-width: 100%; }
@@ -383,7 +391,9 @@ select, input[type=text], input[type=date], input[type=search] {
   .files td.num::before { content: attr(data-label) ' '; color: var(--muted); }
   .btn { min-height: 44px; }
   .slip-acts .btn { min-height: 44px; }
-  .chip { min-height: 38px; }
+  .chip { min-height: 44px; }
+  .sheet-foot summary, .csheet details summary { padding: 12px 0; }
+  select, input[type=text], input[type=date], input[type=search] { min-height: 44px; }
 }
 
 @media print {
@@ -419,7 +429,7 @@ select, input[type=text], input[type=date], input[type=search] {
 /* --- folders to keep ------------------------------------------------------ */
 .keep-sub { font-size: 17px; margin: 18px 0 6px; }
 .folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 10px; }
-.folder { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 4px; cursor: pointer; min-height: 40px; }
+.folder { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 4px; cursor: pointer; min-height: 44px; }
 .folder:hover { background: var(--pink-hi); }
 .folder input { width: 18px; height: 18px; accent-color: var(--carbon); margin: 0; }
 .folder.is-junk span:first-of-type { color: var(--muted); }
@@ -464,8 +474,10 @@ select, input[type=text], input[type=date], input[type=search] {
     <div class="slot-plate">
       <div class="slot-mouth" aria-hidden="true"><span></span></div>
       <p class="slot-say"><span class="slot-lead">Post your own mail files through here</span>
-        <label class="btn btn-pink" for="pick">Choose files</label></p>
+        <label class="btn btn-pink" for="pick">Choose files</label>
+        <label class="btn btn-folder" for="pick-folder">or a whole folder</label></p>
       <input type="file" id="pick" multiple class="vh" aria-label="Choose mail files to open">
+      <input type="file" id="pick-folder" webkitdirectory multiple class="vh" aria-label="Choose a folder of mail files to open">
       <p class="slot-small">winmail.dat, Outlook .msg, .eml, .emlx, a whole .mbox mailbox, or a zip of them such as a Google Takeout download. Or drop them anywhere on this page.</p>
     </div>
   </div>
@@ -506,12 +518,12 @@ select, input[type=text], input[type=date], input[type=search] {
   <section class="view view-in" id="view-in" role="tabpanel" aria-labelledby="tab-in" hidden></section>
 </main>
 <footer class="foot">
-  <p>The sample mail is invented: Ellis, the society, the letting agent, the sponsor and every address are made up, and the domains are reserved example ones.</p>
+  <p id="foot-sample">The sample mail is invented: Ellis, the society, the letting agent, the sponsor and every address are made up, and the domains are reserved example ones.</p>
   <p>Carbon copy reads your files in this browser and forgets them when you close the page. Only your settings, the messages you marked to keep and your notes stay in this browser, so you can carry on another day. Typefaces: Bricolage Grotesque and Spline Sans Mono, both SIL Open Font License.</p>
 </footer>
 <div class="look" id="look" role="dialog" aria-modal="true" aria-labelledby="look-title" hidden>
   <div class="look-box" id="look-box">
-    <div class="look-head"><h2 id="look-title"></h2><button type="button" class="btn btn-quiet" id="look-close">Close</button></div>
+    <div class="look-head"><h2 id="look-title"></h2><div class="look-acts"><button type="button" class="btn btn-line" id="look-save">Save</button><button type="button" class="btn btn-quiet" id="look-close">Close</button></div></div>
     <div class="look-body" id="look-body"></div>
   </div>
 </div>
@@ -3297,9 +3309,9 @@ function csvCell(v) {
 }
 
 const CSV_COLUMNS = ['Date', 'Time', 'Zone', 'From', 'From address', 'To', 'Cc', 'Subject', 'Attachments', 'Attachment names',
-  'Folders or labels', 'Source file', 'Message-ID', 'Saved as', 'Notes'];
+  'Folders or labels', 'Source file', 'Message-ID', 'Saved as', 'Notes', 'Your note'];
 
-// rows: [{msg, savedAs}]
+// rows: [{msg, savedAs, note}]: note is the user's own note for the record
 function csvIndex(rows) {
   const lines = [CSV_COLUMNS.map(csvCell).join(',')];
   for (const r of rows) {
@@ -3311,7 +3323,7 @@ function csvIndex(rows) {
       m.from ? m.from.name : '', m.from ? m.from.address : '',
       m.to.map(formatAddress).join('; '), m.cc.map(formatAddress).join('; '),
       m.subject, vis.length, vis.map(a => a.name).join('; '), m.labels.join('; '),
-      m.source ? m.source.file : '', m.messageId, r.savedAs || '', m.notes.map(n => n.code).join('; '),
+      m.source ? m.source.file : '', m.messageId, r.savedAs || '', m.notes.map(n => n.code).join('; '), r.note || '',
     ].map(csvCell).join(','));
   }
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
@@ -3472,7 +3484,7 @@ return {
   messageFromMime, parseEntity, parseHeaderText, decodeWords, parseParams, parseAddressList, parseDate, localParts, rfc2822Date,
   decodeText, base64Decode, base64Encode, qpDecode, qpEncode, crc32, rtfCrc, sha256, Sha256, decompressRtf, rtfConvert,
   sanitiseHtml, htmlToText, textToHtml, frameDoc, cidMap, listZip, zipEndInfo, zip64EndInfo, centralDirectory, localDataStart, ZipWriter, zipEntryData, writeZip, inflateRaw,
-  visibleAttachments, lightCopy, attachmentSha, messageKey, summarise, findDuplicates, folderNames, folderList, folderPath, normaliseSubject, conversationSubject, threadKeys, quotedSplit, conversations, groupKeys, fingerprint, displayDate, formatAddress,
+  visibleAttachments, lightCopy, attachmentSha, messageKey, summarise, findDuplicates, folderNames, folderList, folderPath, isLeftOut, normaliseSubject, conversationSubject, threadKeys, quotedSplit, conversations, groupKeys, fingerprint, displayDate, formatAddress,
   exportEml, exportMbox, emlFileName, safeName, planAttachments, csvIndex, recordHtml, recordDocument, archiveHtml, archiveRow, archiveDocument,
   checksumText, parseChecksums, compareChecksums, CHECKSUMS, humanSize, utf8Bytes, latin1, concat, NOTE_TEXT, FILE_ERRORS, SCHEMES, FormatError,
 };
@@ -3512,7 +3524,6 @@ function h(tag, attrs) {
   return el;
 }
 
-const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
 const reduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -3650,7 +3661,7 @@ function threadOf(i) { return (S.threads && S.threads.get(S.msgs[i]._thread)) ||
 
 function copiesOf(i) { return S.dups.get(keyOf(i)) || [i]; }
 
-function systemLabel(l) { return /^(opened|unread|important|starred|archived|category .*|spam|trash)$/i.test(l); }
+function systemLabel(l) { return /^(opened|unread|important|starred|archived|category .*)$/i.test(l); }
 
 function filtered() {
   const q = S.query.trim().toLowerCase();
@@ -3659,7 +3670,7 @@ function filtered() {
   return S.uniq.filter(i => {
     const m = S.msgs[i];
     if (S.grouped) { if (seen.has(m._thread)) return false; }
-    if (S.onlyFile && !copiesOf(i).some(j => S.msgs[j]._file === S.onlyFile)) return false;
+    if (S.onlyFile !== null && !copiesOf(i).some(j => S.msgs[j]._file === S.onlyFile)) return false;
     if (S.chip === 'files' && !m._files) return false;
     if (S.chip === 'kept' && !S.keep.has(m._key)) return false;
     if (S.chip === 'deleted' && !m.flags.deleted) return false;
@@ -3677,15 +3688,14 @@ const MAX_BYTES = 1536 * 1024 * 1024;
 
 function b64ToBytes(s) { return CC.base64Decode(s).bytes; }
 
-async function readOne(name, bytes, sample) {
+async function readOne(name, bytes) {
   const kind = CC.sniff(name, bytes);
-  if (kind === 'mbox' && bytes.length > 4 * 1024 * 1024) return readBigMbox(name, bytes, sample);
-  const r = await CC.readFile(name, bytes);
-  return r;
+  if (kind === 'mbox' && bytes.length > 4 * 1024 * 1024) return readBigMbox(name, bytes);
+  return CC.readFile(name, bytes);
 }
 
 // Large mailboxes are read a slice at a time so the page stays responsive.
-async function readBigMbox(name, bytes, sample) {
+async function readBigMbox(name, bytes) {
   const sc = new CC.MboxScanner();
   const step = 8 * 1024 * 1024;
   for (let o = 0; o < bytes.length; o += step) {
@@ -3727,15 +3737,19 @@ async function addFiles(items, opts) {
   if (!items.length) return;
   const own = !opts.sample;
   if (own && S.sampleMode) {
+    // The samples are put away, with any marks and notes made on them; marks kept from an earlier day stay.
+    for (const m of S.msgs) if (m._sample && m._key) { S.keep.delete(m._key); delete S.why[m._key]; }
+    saveKeep();
     S.files = S.files.filter(f => !f.sample);
     S.msgs = S.msgs.filter(m => !m._sample);
     S.sampleMode = false;
     S.sel = null; S.nested = []; S.onlyFile = null; S.chip = 'all';
-    S.keep = new Set(); S.why = {};
+    S.uniq = []; S.dups = new Map();
     S.msgs.forEach(m => { m._key = undefined; });
   }
   const before = S.msgs.length;
-  let firstNew = null, errors = 0;
+  const uniqBefore = S.uniq.length;
+  let firstNew = null, errors = 0, skipped = 0;
   const zips = [];
   for (let k = 0; k < items.length; k++) {
     const it = items[k];
@@ -3769,10 +3783,12 @@ async function addFiles(items, opts) {
     if (!r) {
       if (isKeepList(it.name, bytes)) { applyKeepList(bytes); continue; }
       if (/(^|\/)(Info\.plist|table_of_contents|\.DS_Store)$/i.test(it.name)) continue;
-      try { r = await readOne(it.name, bytes, !!opts.sample); } catch (e) {
+      try { r = await readOne(it.name, bytes); } catch (e) {
         r = { file: { name: it.name, size: bytes.length, kind: 'unknown', label: 'Could not be read', error: { code: 'crash', text: 'Something in this file stopped it being read (' + (e && e.message) + ').' }, notes: [], children: [], count: 0 }, messages: [] };
       }
     }
+    // Inside a whole folder, pictures, PDFs and other files that are not mail are left alone, as in a zip.
+    if (!opts.sample && it.name.indexOf('/') >= 0 && ['unknown', 'empty', 'pdf', 'image'].indexOf(r.file.kind) >= 0) { skipped++; continue; }
     const folder = /([^/]+)\.mbox\/mbox$/i.exec(it.name);
     if (folder) for (const m of r.messages) if (!m.labels.length) m.labels = [folder[1]];
     const fid = S.files.length;
@@ -3791,15 +3807,21 @@ async function addFiles(items, opts) {
   for (let i = before; i < S.msgs.length; i++) S.justLoaded.add(i);
   rebuildIndex();
   if (firstNew !== null) {
-    S.sel = opts.select !== undefined ? opts.select : S.uniq.find(i => i >= before);
+    // Files already open add only copies: then the first of them is shown where it already was.
+    const fresh = S.uniq.find(i => i >= before);
+    S.sel = opts.select !== undefined ? opts.select : fresh !== undefined ? fresh : copiesOf(before)[0];
     S.nested = [];
   }
   renderAll();
   const added = S.msgs.length - before;
+  const addedDistinct = S.uniq.length - uniqBefore;
   if (checks.length) { toast(checkSummary(checks[0])); showView('in'); }
   else if (!opts.sample) {
-    if (added) toast('Opened ' + plural(added, 'message') + (errors ? '; ' + plural(errors, 'file') + ' could not be read (see What came in)' : ''));
+    if (added) toast((addedDistinct ? 'Opened ' + plural(addedDistinct, 'message') + (added > addedDistinct ? ' (' + (added - addedDistinct) + ' more were copies of ones already here)' : '')
+      : 'Those messages were already open, so nothing new was added') + (errors ? '; ' + plural(errors, 'file') + ' could not be read (see What came in)' : '') +
+      (skipped ? '; ' + plural(skipped, 'other file') + ' in the folder ' + (skipped === 1 ? 'was' : 'were') + ' not mail and left alone' : ''));
     else if (errors) { toast('That file could not be opened as mail. What came in says why.'); showView('in'); }
+    else if (skipped) toast('Nothing in that folder looked like mail: ' + plural(skipped, 'file was', 'files were') + ' left alone.');
   }
   if (firstNew !== null && !opts.sample && !checks.length) showView('read');
 }
@@ -3828,6 +3850,13 @@ function wireIntake() {
   pick.addEventListener('change', () => {
     const items = Array.from(pick.files).map(f => ({ name: f.name, file: f }));
     pick.value = '';
+    addFiles(items);
+  });
+  // A whole folder (an Apple Mail or Thunderbird folder): its inside paths are kept, for the folder names.
+  const pickFolder = $('#pick-folder');
+  pickFolder.addEventListener('change', () => {
+    const items = Array.from(pickFolder.files).map(f => ({ name: f.webkitRelativePath || f.name, file: f }));
+    pickFolder.value = '';
     addFiles(items);
   });
   const slot = $('#slot');
@@ -4159,7 +4188,7 @@ function checkSummary(c) {
 
 function currentMsg() {
   if (S.nested.length) return S.nested[S.nested.length - 1];
-  return S.sel === null ? null : S.msgs[S.sel];
+  return S.sel === null || S.sel === undefined || !S.msgs[S.sel] ? null : S.msgs[S.sel];
 }
 
 function renderChips() {
@@ -4184,7 +4213,10 @@ function renderChips() {
   }
   if (counts.kept) box.append(chip('kept', 'Kept', counts.kept));
   if (counts.deleted) box.append(chip('deleted', 'Deleted', counts.deleted));
-  Object.keys(labels).sort((a, b) => labels[b] - labels[a]).slice(0, 7).forEach(l => box.append(chip('label:' + l, l, labels[l])));
+  // Spam and trash always get a chip of their own, quieter, after the rest.
+  const usual = Object.keys(labels).filter(l => !CC.isLeftOut(l)), junk = Object.keys(labels).filter(l => CC.isLeftOut(l));
+  usual.sort((a, b) => labels[b] - labels[a]).slice(0, 7).forEach(l => box.append(chip('label:' + l, l, labels[l])));
+  junk.sort().forEach(l => { const c = chip('label:' + l, l, labels[l]); c.classList.add('chip-junk'); box.append(c); });
   if (S.onlyFile !== null && S.files[S.onlyFile]) {
     box.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': 'true', title: 'Show messages from every file',
       onclick: () => { S.onlyFile = null; renderChips(); renderList(); } }, 'Only ' + S.files[S.onlyFile].file.name.split('/').pop() + ' \u00D7'));
@@ -4200,7 +4232,9 @@ function rowMeta(i) {
   const c = copiesOf(i).length;
   if (c > 1) bits.push('in ' + c + ' files');
   if (S.keep.has(m._key)) bits.push('kept');
-  const warn = m.flags.encrypted ? 'encrypted' : m.flags.cutShort ? 'cut short' : m.flags.deleted ? 'deleted' : '';
+  const folders = CC.folderNames(m);
+  const junk = folders.every(CC.isLeftOut) ? 'in ' + folders[0] : '';
+  const warn = m.flags.encrypted ? 'encrypted' : m.flags.cutShort ? 'cut short' : m.flags.deleted ? 'deleted' : junk;
   if (!bits.length && !warn) return null;
   return h('span', { class: 'mrow-meta' }, bits.join(' \u00B7 '), warn ? h('span', { class: 'warn', text: (bits.length ? ' \u00B7 ' : '') + warn }) : null);
 }
@@ -4233,8 +4267,9 @@ function renderList() {
   }
   if (!list.length) ol.append(h('li', { class: 'more-row', text: S.uniq.length ? 'Nothing matches. Try fewer words, or press All.' : 'No messages yet.' }));
   const total = S.uniq.length;
-  $('#rail-count').textContent = list.length === total ? plural(total, 'message') + ', newest first' : list.length.toLocaleString('en-GB') + ' of ' + plural(total, 'message');
-  const m = currentMsg();
+  $('#rail-count').textContent = (list.length === total ? plural(total, 'message') + ', newest first' : list.length.toLocaleString('en-GB') + ' of ' + plural(total, 'message')) +
+    (S.sampleMode ? ' \u00B7 sample mail, invented' : '');
+  $('#foot-sample').hidden = !S.sampleMode;
   $('#rail-toggle').textContent = plural(list.length, 'message') + (list.length > 1 ? ': choose another' : '');
 }
 
@@ -4279,7 +4314,7 @@ function shown(after) {
 function renderSheet(arrive) {
   const sheet = $('#sheet');
   const wrap = $('#sheet-wrap');
-  if (S.convo && !S.nested.length && S.sel !== null) { renderConversation(arrive); return; }
+  if (S.convo && !S.nested.length && currentMsg()) { renderConversation(arrive); return; }
   const m = shown(() => { renderSheet(arrive); renderEncl(arrive); });
   if (m === undefined) {
     sheet.textContent = '';
@@ -4336,7 +4371,7 @@ function renderSheet(arrive) {
   if (thread.length > 1) {
     const first = S.msgs[thread[0]], last = S.msgs[thread[thread.length - 1]];
     top.append(h('p', { class: 'convo-bar' }, h('span', { text: 'Part of a conversation of ' + thread.length + ' messages' +
-      (first.dateMs !== null && last.dateMs !== null ? ', ' + fmtDate(first, true) + ' to ' + fmtDate(last, true) : '') + '.' }),
+      (first.dateMs !== null && last.dateMs !== null ? (fmtDate(first, true) === fmtDate(last, true) ? ', all on ' + fmtDate(first, true) : ', ' + fmtDate(first, true) + ' to ' + fmtDate(last, true)) : '') + '.' }),
       h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = S.msgs[S.sel]._thread; renderSheet(true); renderEncl(true); }, text: 'Read the whole conversation' })));
   }
   sheet.append(top);
@@ -4434,7 +4469,7 @@ function attSlip(att, m, i, opts) {
 function renderEncl(arrive) {
   const box = $('#encl');
   box.textContent = '';
-  if (S.convo && !S.nested.length && S.sel !== null) { renderConvoEncl(box); return; }
+  if (S.convo && !S.nested.length && currentMsg()) { renderConvoEncl(box); return; }
   const m = shown(() => {});
   if (!m) return;
   const vis = CC.visibleAttachments(m);
@@ -4445,8 +4480,9 @@ function renderEncl(arrive) {
   const fromTnef = vis.filter(a => a.fromTnef).length;
   if (fromTnef) {
     const r = ringSvg();
-    r.style.left = '-17px'; r.style.top = '-6px';
+    r.style.left = '-14px'; r.style.top = '-6px';
     count.style.position = 'relative';
+    count.style.marginLeft = '0.4em';  // room for the ring, clear of the word
     count.append(r);
     box.append(h('p', { class: 'encl-intro', text: plural(fromTnef, 'file was', 'files were') + ' wrapped inside winmail.dat. Mail programs other than Outlook show only that one unreadable file.' }));
   } else if (vis.length) {
@@ -4561,6 +4597,7 @@ async function lookInside(att, origin) {
   }
   $('#look-close').focus();
   look._url = url;
+  look._att = att;
 }
 
 function closeLook() {
@@ -4570,6 +4607,7 @@ function closeLook() {
   look.classList.remove('opening');
   if (look._url) setTimeout(() => URL.revokeObjectURL(look._url), 1000);
   $('#look-body').textContent = '';
+  look._att = null;
   if (lookReturn && lookReturn.focus) lookReturn.focus();
 }
 
@@ -4699,6 +4737,13 @@ function enclVisible(list) {
     (!q || e.att.name.toLowerCase().indexOf(q) >= 0));
 }
 
+// Where one real file would go under a scheme, shown beside its choice.
+function schemeExample(e, s) {
+  if (!e) return SCHEME_TEXT[s][1];
+  const p = CC.planAttachments([e.msg], s).find(x => x.sha === e.sha);
+  return p ? p.path : SCHEME_TEXT[s][1];
+}
+
 function enclPlan(entries) {
   const msgs = Array.from(new Set(entries.map(e => e.msg)));
   const wanted = new Set(entries.map(e => e.sha));
@@ -4763,7 +4808,7 @@ function renderEnclView() {
         const cb = h('input', { type: 'checkbox', 'aria-label': 'Include ' + e.att.name });
         cb.checked = !S.enclOff.has(e.sha);
         cb.addEventListener('change', () => { if (cb.checked) S.enclOff.delete(e.sha); else S.enclOff.add(e.sha); drawSide(); });
-        slip.prepend(cb);
+        slip.prepend(h('label', { class: 'slip-pick' }, cb));
         ul.append(slip);
         n++;
       }
@@ -4780,7 +4825,7 @@ function renderEnclView() {
     CC.SCHEMES.forEach(s => {
       const input = h('input', { type: 'radio', name: 'scheme', value: s, checked: S.scheme === s ? true : null });
       input.addEventListener('change', () => { S.scheme = s; store.set('scheme', s); drawSide(); });
-      radios.append(h('label', { class: 'choice' }, input, h('b', { text: SCHEME_TEXT[s][0] }), h('span', { class: 'mono', style: 'font-size:12px', text: SCHEME_TEXT[s][1] })));
+      radios.append(h('label', { class: 'choice' }, input, h('b', { text: SCHEME_TEXT[s][0] }), h('span', { class: 'mono', style: 'font-size:12px', text: schemeExample(chosen[0] || all[0], s) })));
     });
     side.append(radios);
     const plan = enclPlan(chosen);
@@ -4883,12 +4928,15 @@ function keepSummary(msgs) {
   if (S.outputs.mbox) lines.push(['Mailboxes/', plural(folders.length, 'mailbox file') + ', one for each folder']);
   if (S.outputs.eml) lines.push(['Messages/', plural(msgs.length, '.eml file') + ' in ' + (S.emlBy === 'folder' ? plural(folders.length, 'folder') : plural(years.size, 'year folder'))]);
   if (S.outputs.attachments) lines.push(['Attachments/', plural(plan.length, 'file') + ', ' + SCHEME_TEXT[S.scheme][0].toLowerCase()]);
+  lines.push(['checksums.sha256', 'a fingerprint of every file']);
   lines.push(['Read me.txt', 'what is in here and how to open it']);
   const width = Math.max.apply(null, lines.map(l => l[0].length)) + 3;
   const text = [root + '/'].concat(lines.map((l, k) => (k === lines.length - 1 ? '\u2514\u2500 ' : '\u251C\u2500 ') + l[0].padEnd(width) + l[1])).join('\n');
   const attBytes = plan.reduce((n, p) => n + p.att.size, 0);
-  const emlBytes = S.outputs.eml ? msgs.reduce((n, m) => n + (m.raw ? m.raw.length : 4096), 0) : 0;
-  const estimate = attBytes * (S.outputs.archive ? 2.33 : 1) + emlBytes * (S.outputs.mbox ? 2 : 1) + msgs.length * 600;
+  const emlBytes = msgs.reduce((n, m) => n + (m.raw ? m.raw.length : 4096), 0);
+  // Zipped: mail text squeezes to about a third; attachments are mostly squeezed already.
+  const estimate = emlBytes * (0.35 * (S.outputs.eml ? 1 : 0) + (S.outputs.mbox ? 0.35 : 0) + (S.outputs.archive ? 0.3 : 0)) +
+    attBytes * ((S.outputs.attachments ? 1 : 0) + (S.outputs.archive ? 1.05 : 0)) + msgs.length * 300;
   return { root, text, lines, plan, estimate, folders };
 }
 
@@ -4942,7 +4990,10 @@ function renderKeepView() {
     colA.append(box);
     if (folders.length > 10) colA.append(h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { S.allFolders = !S.allFolders; renderKeepView(); }, text: S.allFolders ? 'Show fewer folders' : 'Show all ' + folders.length + ' folders' }));
     const junk = folders.filter(f => f.leftOut && off.has(f.name));
-    colA.append(h('p', { class: 'help', text: junk.length ? 'Spam and deleted mail (' + junk.map(f => f.name).join(', ') + ') are left out unless you tick them. A message filed in several folders is kept once.' : 'A message filed in several folders is kept once.' }));
+    const names = junk.map(f => f.name);
+    const named = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+    colA.append(h('p', { class: 'help', text: (junk.length ? named + (junk.length === 1 ? ' is' : ' are') + ' left out unless you tick ' + (junk.length === 1 ? 'it' : 'them') +
+      ', as spam and deleted mail usually are; a message you marked to keep is kept wherever it is. ' : '') + 'A message filed in several folders is kept once.' }));
   }
 
   colB.append(h('h2', { class: 'section-title', text: 'What goes in the zip' }));
@@ -5059,7 +5110,7 @@ async function makeKeepsake(msgs, sum, btn) {
     if (performance.now() - t0 > 30) { progress(k / msgs.length, 'Keeping message ' + (k + 1).toLocaleString('en-GB') + ' of ' + msgs.length.toLocaleString('en-GB')); await pause(); t0 = performance.now(); }
   }
   if (S.outputs.archive) await flushArchive();
-  if (S.outputs.csv) await add('index.csv', CC.utf8Bytes(CC.csvIndex(msgs.map(m => ({ msg: m, savedAs: savedAs.get(m) || '' })))), Date.now());
+  if (S.outputs.csv) await add('index.csv', CC.utf8Bytes(CC.csvIndex(msgs.map(m => ({ msg: m, savedAs: savedAs.get(m) || '', note: S.why[m._key] || '' })))), Date.now());
   if (S.outputs.mbox) {
     // One mailbox file per folder, written as a stream so a huge one never sits in memory.
     const boxNames = new Set();
@@ -5102,10 +5153,12 @@ async function makeKeepsake(msgs, sum, btn) {
   done.textContent = '';
   const stamp = h('span', { class: 'kept-stamp' + (reduced() ? '' : ' press'), 'aria-hidden': 'true', text: 'KEPT' });
   done.append(h('div', { class: 'done' }, stamp,
-    h('h3', { text: zips.length > 1 ? 'Saved ' + zips.length + ' zips' : 'Saved ' + names[0] }),
+    h('h3', null, 'Saved ', zips.length > 1 ? zips.length + ' zips' : names[0].replace(/ [^ ]+$/, ' '), zips.length > 1 ? null : h('span', { class: 'nowrap', text: names[0].split(' ').pop() })),
     h('p', { text: plural(msgs.length, 'message') + (S.outputs.attachments ? ' and ' + plural(sum.plan.length, 'attachment') : '') + ', ' + CC.humanSize(size) + ', in your downloads' +
       (zips.length > 1 ? ', split so no part is over 2 GB. Unzip them all into the same place.' : '.') }),
-    h('p', { text: archives.length ? 'Unzip it and open ' + (archives.length > 1 ? 'the Mail archive page for any year' : archives[0]) + ' to read everything in any browser. Copy the folder somewhere it will be backed up.' : 'Unzip it and copy the folder somewhere it will be backed up.' })));
+    h('p', { text: archives.length ? 'Unzip it and open ' + (archives.length > 1 ? 'the Mail archive page for any year' : archives[0]) + ' to read everything in any browser. Copy the folder somewhere it will be backed up.' : 'Unzip it and copy the folder somewhere it will be backed up.' }),
+    h('p', { class: 'help', text: 'To prove later that nothing in it has changed, post the zip back through the slot: Carbon copy checks every file against its fingerprint.' })));
+  done.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'nearest' });
   toast('Saved ' + (zips.length > 1 ? zips.length + ' zips' : names[0]) + ' (' + CC.humanSize(size) + ').');
 }
 
@@ -5175,6 +5228,7 @@ const AWKWARD_HINTS = {
 
 function fileState(f) {
   if (f.error) return ['no', 'Could not be read'];
+  if (f.check && (f.check.changed.length || f.check.missing.length || f.check.unreadable.length)) return ['no', 'Keepsake has changed'];
   if (!f.count) return ['no', 'No messages inside'];
   return [f.notes.length ? 'part' : 'ok', plural(f.count, 'message')];
 }
@@ -5202,7 +5256,10 @@ function renderInView() {
     const nameCell = h('td', null, h('div', { class: 'fname' }, h('span', { class: 'state-dot ' + state, 'aria-hidden': 'true' }), f.name.split('/').pop()),
       f.name.indexOf('/') >= 0 ? h('div', { class: 'help', style: 'margin:0', text: 'inside ' + f.name.split('/').slice(0, -1).join('/') }) : null);
     if (f.error) nameCell.append(h('p', { class: 'why-not bad', text: f.error.text }));
-    if (f.check) nameCell.append(h('p', { class: 'why-not ' + (f.check.noSums ? '' : f.check.changed.length || f.check.missing.length || f.check.unreadable.length ? 'bad' : 'good'), text: 'Keepsake check: ' + checkSummary(f.check) }));
+    if (f.check) {
+      const failed = !f.check.noSums && (f.check.changed.length || f.check.missing.length || f.check.unreadable.length);
+      nameCell.append(h('p', { class: 'why-not ' + (f.check.noSums ? '' : failed ? 'bad' : 'good') }, failed ? h('strong', { text: 'Keepsake check: ' }) : 'Keepsake check: ', checkSummary(f.check)));
+    }
     const extra = [];
     for (const n of f.notes) extra.push(n.text);
     if (f.deleted) extra.push(plural(f.deleted, 'message was', 'messages were') + ' deleted in your mail program but still in the file; they are listed with a line through them and left out of the keepsake unless you ask.');
@@ -5328,6 +5385,7 @@ function wireKeys() {
     if (e.key === '/' && current === 'read' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); $('#q').focus(); }
   });
   $('#look-close').addEventListener('click', closeLook);
+  $('#look-save').addEventListener('click', () => { if ($('#look')._att) saveAtt($('#look')._att); });
   $('#look').addEventListener('click', e => { if (e.target.id === 'look') closeLook(); });
   $('#rail-toggle').addEventListener('click', () => {
     const rail = $('.rail');

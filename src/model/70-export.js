@@ -225,9 +225,9 @@ function csvCell(v) {
 }
 
 const CSV_COLUMNS = ['Date', 'Time', 'Zone', 'From', 'From address', 'To', 'Cc', 'Subject', 'Attachments', 'Attachment names',
-  'Folders or labels', 'Source file', 'Message-ID', 'Saved as', 'Notes'];
+  'Folders or labels', 'Source file', 'Message-ID', 'Saved as', 'Notes', 'Your note'];
 
-// rows: [{msg, savedAs}]
+// rows: [{msg, savedAs, note}]: note is the user's own note for the record
 function csvIndex(rows) {
   const lines = [CSV_COLUMNS.map(csvCell).join(',')];
   for (const r of rows) {
@@ -239,7 +239,7 @@ function csvIndex(rows) {
       m.from ? m.from.name : '', m.from ? m.from.address : '',
       m.to.map(formatAddress).join('; '), m.cc.map(formatAddress).join('; '),
       m.subject, vis.length, vis.map(a => a.name).join('; '), m.labels.join('; '),
-      m.source ? m.source.file : '', m.messageId, r.savedAs || '', m.notes.map(n => n.code).join('; '),
+      m.source ? m.source.file : '', m.messageId, r.savedAs || '', m.notes.map(n => n.code).join('; '), r.note || '',
     ].map(csvCell).join(','));
   }
   return '\uFEFF' + lines.join('\r\n') + '\r\n';

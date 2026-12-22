@@ -19,7 +19,7 @@ It all happens in your browser on your own device. Nothing you open is uploaded 
 
 ## Using it on your own files
 
-Open `app/index.html` in any modern browser (double-click it; it works offline), then post your files through the slot at the top or drop them anywhere on the page. Folders and several files at once are fine.
+Open `app/index.html` in any modern browser (double-click it; it works offline), then post your files through the slot at the top or drop them anywhere on the page. Several files at once are fine, and so is a whole folder (drag it in, or use "or a whole folder" by the slot); files in it that are not mail are left alone.
 
 **What it reads**
 
@@ -38,13 +38,13 @@ Things it explains rather than reads: Outlook `.pst`/`.ost` data files and Outlo
 
 - Each attachment, saved on its own or all together in a zip arranged by sender, month, message or date.
 - Any message as an `.eml` file, which opens in Outlook, Apple Mail and Thunderbird. For `.msg` and winmail.dat files this is a faithful rebuild; for anything that was already MIME it is the original bytes, untouched.
-- **A keepsake zip**: a one-file `Mail archive.html` that reads and searches every message in any browser with no internet (a page per year for very large mailboxes), every message as `.eml` (by year or by folder), the attachments in folders (each distinct file once), `index.csv` with a row per message, optionally one `.mbox` per folder to import into Thunderbird or Apple Mail, a `Read me.txt` and `checksums.sha256`.
+- **A keepsake zip**: a one-file `Mail archive.html` that reads and searches every message in any browser with no internet (a page per year for very large mailboxes), every message as `.eml` (by year or by folder), the attachments in folders (each distinct file once), `index.csv` with a row per message (and your note on why each was kept), optionally one `.mbox` per folder to import into Thunderbird or Apple Mail, a `Read me.txt` and `checksums.sha256`.
 - **A printed record** of chosen messages or a whole conversation: sender, recipients, date, Message-ID, the text, your note on why it was kept, and the SHA-256 fingerprint of every attachment. A conversation record shows only what each person added, with the quoted history folded away, and numbers its pages.
 - **A keep list** (`.json`) remembering which messages you marked and your notes, so you can carry on another day.
 
 Spam, junk and trash folders (in English, Czech, Slovak, German and French) are left out of a keepsake unless you tick them. Messages you marked to keep are always kept, wherever they are filed.
 
-**Checking a keepsake later.** Post the keepsake zip (or all its parts together) back into Carbon copy and it checks every file against the fingerprints it was made with, naming anything changed, missing or added. On a Mac or Linux you can also run `shasum -a 256 -c checksums.sha256` in the unzipped folder.
+**Checking a keepsake later.** Post the keepsake zip (or all its parts together) back into Carbon copy and it checks every file against the fingerprints it was made with, naming anything changed, missing or added. You can also run `shasum -a 256 -c checksums.sha256` (Mac) or `sha256sum -c checksums.sha256` (Linux) in the unzipped folder.
 
 ## A worked example on the sample files
 
@@ -56,7 +56,7 @@ The app opens with six invented files belonging to Ellis, a final-year student w
 - **19 attachments**, among them the society's minutes as Word files, budget spreadsheets (one named in Czech with RFC 2231 encoding), a calendar invitation and two messages attached to other messages.
 - **40 pictures from the web held back**, 8 of them tracking pixels in the students' union newsletters that would have told the sender the message was opened.
 - **Folders put back** from Gmail's labels: Inbox 73, Sent 11, Committee 46, Events 13, Sponsors 2, Spam 2, Trash 1, plus 5 loose files.
-- **The keepsake** with the default choices holds 89 messages (spam and trash left out) and the 19 attachments: 112 files, about 140 KB zipped. Posting it back in reports "All 111 files in Carbon copy 2026-12-22 match the fingerprints it was made with: nothing in it has changed." (The 112th file is the list of fingerprints itself.)
+- **The keepsake** with the default choices holds 89 messages (spam and trash left out) and the 19 attachments: 112 files, 138 KB zipped. Posting it back in reports "All 111 files in Carbon copy 2026-12-22 match the fingerprints it was made with: nothing in it has changed." (The 112th file is the list of fingerprints itself.)
 
 The nine awkward samples (under **What came in**, "Add the awkward samples") show what happens with mail people actually have lying around: an old Thunderbird mailbox with deleted messages, a uuencoded attachment, a damaged one and text with no character set; a Takeout download that stopped part-way; a message missing its closing marker and labelled UTF-8 when it was not; a zipped Apple Mail export; a single `.emlx`; an encrypted message; a PDF renamed to `.eml`; an Outlook `.pst`; and an Outlook item cut short in transit.
 
@@ -75,7 +75,7 @@ python -m carboncopy open ~/Downloads/winmail.dat              # attachments and
 python -m carboncopy archive "Takeout/Mail" --out ~/Mail-archive  # a folder with an index, a website and fingerprints
 python -m carboncopy split ~/Downloads/takeout.zip --out ~/Mailboxes   # one .mbox per Gmail label
 python -m carboncopy extract ~/Mail-archive/Messages --kind documents --from accounts@ --since 2026-04-01 --out Invoices
-python -m carboncopy conversation samples --subject deposit --list
+python -m carboncopy conversation samples/society-inbox.mbox --subject "week 12" --list   # 4 messages, 4 people
 python -m carboncopy verify ~/Downloads/"Carbon copy 2026-12-22.zip"
 python -m carboncopy check ~/Downloads/*.msg                    # exit code 1 if anything could not be read
 python -m carboncopy watch ~/Downloads/to-open                  # opens every mail file that turns up
@@ -86,7 +86,8 @@ python -m carboncopy watch ~/Downloads/to-open                  # opens every ma
 **Tests.**
 
 ```bash
-node --test tests/                                   # the browser app's model, loaded from app/index.html
+node --test tests/                                   # the browser app's model, loaded from app/index.html (Node.js 22 or newer;
+                                                     # on older versions: node --test tests/test_model.js)
 python3 -m unittest discover -s tests -p "test_*.py" # the companion, the two versions agreeing, and the app in headless Chromium
 ```
 
@@ -115,9 +116,9 @@ The browser tests use Playwright for Python and are skipped if it is not install
 | Part | Language | Lines | What it does |
 |------|----------|------:|--------------|
 | `src/model/` | JavaScript | about 2,930 | Every format reader (MIME, mbox, emlx, zip, compound files, .msg, TNEF, compressed RTF and RTF to text or HTML), the HTML sanitiser, conversations, folders, every export, the zip writer and SHA-256. Runs in the browser and in Node.js. |
-| `src/ui/`, `src/style.css`, `src/shell.html` | JavaScript, CSS, HTML | about 2,400 | The interface: the four views, reading huge mailboxes from disk, saving, printing and checking keepsakes. |
+| `src/ui/`, `src/style.css`, `src/shell.html` | JavaScript, CSS, HTML | about 2,450 | The interface: the four views, reading huge mailboxes from disk, saving, printing and checking keepsakes. |
 | `carboncopy/` | Python | about 6,250 | The same model ported line for line (the tests prove the two agree), plus the command-line tool: folders and zips of any size streamed with flat memory, a growing archive folder, splitting by folder, extracting by rule, conversation records, verifying and watching a folder. |
-| `tests/` | JavaScript and Python | about 4,400 | 128 Node tests of the model; 126 Python tests of the companion, the agreement between the two versions on every sample and dozens of crafted files, and the app driven in headless Chromium. |
+| `tests/` | JavaScript and Python | about 4,400 | 128 Node tests of the model; 128 Python tests of the companion, the agreement between the two versions on every sample and dozens of crafted files, and the app driven in headless Chromium. |
 | `samples/` | Python | about 1,200 | Builds the invented sample mail, including real .msg compound files, TNEF and compressed RTF, written from Microsoft's published specifications. |
 
 There are no outside libraries: every format is read by code in this repository. The two typefaces, Bricolage Grotesque and Spline Sans Mono, are embedded in the page under the SIL Open Font License (licences in `src/fonts/`).

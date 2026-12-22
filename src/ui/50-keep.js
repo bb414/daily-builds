@@ -53,12 +53,15 @@ function keepSummary(msgs) {
   if (S.outputs.mbox) lines.push(['Mailboxes/', plural(folders.length, 'mailbox file') + ', one for each folder']);
   if (S.outputs.eml) lines.push(['Messages/', plural(msgs.length, '.eml file') + ' in ' + (S.emlBy === 'folder' ? plural(folders.length, 'folder') : plural(years.size, 'year folder'))]);
   if (S.outputs.attachments) lines.push(['Attachments/', plural(plan.length, 'file') + ', ' + SCHEME_TEXT[S.scheme][0].toLowerCase()]);
+  lines.push(['checksums.sha256', 'a fingerprint of every file']);
   lines.push(['Read me.txt', 'what is in here and how to open it']);
   const width = Math.max.apply(null, lines.map(l => l[0].length)) + 3;
   const text = [root + '/'].concat(lines.map((l, k) => (k === lines.length - 1 ? '\u2514\u2500 ' : '\u251C\u2500 ') + l[0].padEnd(width) + l[1])).join('\n');
   const attBytes = plan.reduce((n, p) => n + p.att.size, 0);
-  const emlBytes = S.outputs.eml ? msgs.reduce((n, m) => n + (m.raw ? m.raw.length : 4096), 0) : 0;
-  const estimate = attBytes * (S.outputs.archive ? 2.33 : 1) + emlBytes * (S.outputs.mbox ? 2 : 1) + msgs.length * 600;
+  const emlBytes = msgs.reduce((n, m) => n + (m.raw ? m.raw.length : 4096), 0);
+  // Zipped: mail text squeezes to about a third; attachments are mostly squeezed already.
+  const estimate = emlBytes * (0.35 * (S.outputs.eml ? 1 : 0) + (S.outputs.mbox ? 0.35 : 0) + (S.outputs.archive ? 0.3 : 0)) +
+    attBytes * ((S.outputs.attachments ? 1 : 0) + (S.outputs.archive ? 1.05 : 0)) + msgs.length * 300;
   return { root, text, lines, plan, estimate, folders };
 }
 
@@ -112,7 +115,10 @@ function renderKeepView() {
     colA.append(box);
     if (folders.length > 10) colA.append(h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { S.allFolders = !S.allFolders; renderKeepView(); }, text: S.allFolders ? 'Show fewer folders' : 'Show all ' + folders.length + ' folders' }));
     const junk = folders.filter(f => f.leftOut && off.has(f.name));
-    colA.append(h('p', { class: 'help', text: junk.length ? 'Spam and deleted mail (' + junk.map(f => f.name).join(', ') + ') are left out unless you tick them. A message filed in several folders is kept once.' : 'A message filed in several folders is kept once.' }));
+    const names = junk.map(f => f.name);
+    const named = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+    colA.append(h('p', { class: 'help', text: (junk.length ? named + (junk.length === 1 ? ' is' : ' are') + ' left out unless you tick ' + (junk.length === 1 ? 'it' : 'them') +
+      ', as spam and deleted mail usually are; a message you marked to keep is kept wherever it is. ' : '') + 'A message filed in several folders is kept once.' }));
   }
 
   colB.append(h('h2', { class: 'section-title', text: 'What goes in the zip' }));
@@ -229,7 +235,7 @@ async function makeKeepsake(msgs, sum, btn) {
     if (performance.now() - t0 > 30) { progress(k / msgs.length, 'Keeping message ' + (k + 1).toLocaleString('en-GB') + ' of ' + msgs.length.toLocaleString('en-GB')); await pause(); t0 = performance.now(); }
   }
   if (S.outputs.archive) await flushArchive();
-  if (S.outputs.csv) await add('index.csv', CC.utf8Bytes(CC.csvIndex(msgs.map(m => ({ msg: m, savedAs: savedAs.get(m) || '' })))), Date.now());
+  if (S.outputs.csv) await add('index.csv', CC.utf8Bytes(CC.csvIndex(msgs.map(m => ({ msg: m, savedAs: savedAs.get(m) || '', note: S.why[m._key] || '' })))), Date.now());
   if (S.outputs.mbox) {
     // One mailbox file per folder, written as a stream so a huge one never sits in memory.
     const boxNames = new Set();
@@ -272,10 +278,12 @@ async function makeKeepsake(msgs, sum, btn) {
   done.textContent = '';
   const stamp = h('span', { class: 'kept-stamp' + (reduced() ? '' : ' press'), 'aria-hidden': 'true', text: 'KEPT' });
   done.append(h('div', { class: 'done' }, stamp,
-    h('h3', { text: zips.length > 1 ? 'Saved ' + zips.length + ' zips' : 'Saved ' + names[0] }),
+    h('h3', null, 'Saved ', zips.length > 1 ? zips.length + ' zips' : names[0].replace(/ [^ ]+$/, ' '), zips.length > 1 ? null : h('span', { class: 'nowrap', text: names[0].split(' ').pop() })),
     h('p', { text: plural(msgs.length, 'message') + (S.outputs.attachments ? ' and ' + plural(sum.plan.length, 'attachment') : '') + ', ' + CC.humanSize(size) + ', in your downloads' +
       (zips.length > 1 ? ', split so no part is over 2 GB. Unzip them all into the same place.' : '.') }),
-    h('p', { text: archives.length ? 'Unzip it and open ' + (archives.length > 1 ? 'the Mail archive page for any year' : archives[0]) + ' to read everything in any browser. Copy the folder somewhere it will be backed up.' : 'Unzip it and copy the folder somewhere it will be backed up.' })));
+    h('p', { text: archives.length ? 'Unzip it and open ' + (archives.length > 1 ? 'the Mail archive page for any year' : archives[0]) + ' to read everything in any browser. Copy the folder somewhere it will be backed up.' : 'Unzip it and copy the folder somewhere it will be backed up.' }),
+    h('p', { class: 'help', text: 'To prove later that nothing in it has changed, post the zip back through the slot: Carbon copy checks every file against its fingerprint.' })));
+  done.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'nearest' });
   toast('Saved ' + (zips.length > 1 ? zips.length + ' zips' : names[0]) + ' (' + CC.humanSize(size) + ').');
 }
 

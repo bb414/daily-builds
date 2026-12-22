@@ -284,17 +284,17 @@ def csv_cell(v):
 
 
 CSV_COLUMNS = ['Date', 'Time', 'Zone', 'From', 'From address', 'To', 'Cc', 'Subject', 'Attachments', 'Attachment names',
-               'Folders or labels', 'Source file', 'Message-ID', 'Saved as', 'Notes']
+               'Folders or labels', 'Source file', 'Message-ID', 'Saved as', 'Notes', 'Your note']
 
 
-def csv_row(m, saved_as=''):
+def csv_row(m, saved_as='', note=''):
     lp = display_date(m)
     vis = visible_attachments(m)
     return [lp['date'] if lp else '', lp['time'] if lp else '', lp['zone'] if lp else '',
             m.from_.name if m.from_ else '', m.from_.address if m.from_ else '',
             '; '.join(map(hd.format_address, m.to)), '; '.join(map(hd.format_address, m.cc)),
             m.subject, len(vis), '; '.join(a.name for a in vis), '; '.join(m.labels),
-            m.source['file'] if m.source else '', m.message_id, saved_as or '', '; '.join(n.code for n in m.notes)]
+            m.source['file'] if m.source else '', m.message_id, saved_as or '', '; '.join(n.code for n in m.notes), note or '']
 
 
 def csv_text(rows, columns=CSV_COLUMNS):

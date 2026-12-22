@@ -5,15 +5,14 @@ const MAX_BYTES = 1536 * 1024 * 1024;
 
 function b64ToBytes(s) { return CC.base64Decode(s).bytes; }
 
-async function readOne(name, bytes, sample) {
+async function readOne(name, bytes) {
   const kind = CC.sniff(name, bytes);
-  if (kind === 'mbox' && bytes.length > 4 * 1024 * 1024) return readBigMbox(name, bytes, sample);
-  const r = await CC.readFile(name, bytes);
-  return r;
+  if (kind === 'mbox' && bytes.length > 4 * 1024 * 1024) return readBigMbox(name, bytes);
+  return CC.readFile(name, bytes);
 }
 
 // Large mailboxes are read a slice at a time so the page stays responsive.
-async function readBigMbox(name, bytes, sample) {
+async function readBigMbox(name, bytes) {
   const sc = new CC.MboxScanner();
   const step = 8 * 1024 * 1024;
   for (let o = 0; o < bytes.length; o += step) {
@@ -55,15 +54,19 @@ async function addFiles(items, opts) {
   if (!items.length) return;
   const own = !opts.sample;
   if (own && S.sampleMode) {
+    // The samples are put away, with any marks and notes made on them; marks kept from an earlier day stay.
+    for (const m of S.msgs) if (m._sample && m._key) { S.keep.delete(m._key); delete S.why[m._key]; }
+    saveKeep();
     S.files = S.files.filter(f => !f.sample);
     S.msgs = S.msgs.filter(m => !m._sample);
     S.sampleMode = false;
     S.sel = null; S.nested = []; S.onlyFile = null; S.chip = 'all';
-    S.keep = new Set(); S.why = {};
+    S.uniq = []; S.dups = new Map();
     S.msgs.forEach(m => { m._key = undefined; });
   }
   const before = S.msgs.length;
-  let firstNew = null, errors = 0;
+  const uniqBefore = S.uniq.length;
+  let firstNew = null, errors = 0, skipped = 0;
   const zips = [];
   for (let k = 0; k < items.length; k++) {
     const it = items[k];
@@ -97,10 +100,12 @@ async function addFiles(items, opts) {
     if (!r) {
       if (isKeepList(it.name, bytes)) { applyKeepList(bytes); continue; }
       if (/(^|\/)(Info\.plist|table_of_contents|\.DS_Store)$/i.test(it.name)) continue;
-      try { r = await readOne(it.name, bytes, !!opts.sample); } catch (e) {
+      try { r = await readOne(it.name, bytes); } catch (e) {
         r = { file: { name: it.name, size: bytes.length, kind: 'unknown', label: 'Could not be read', error: { code: 'crash', text: 'Something in this file stopped it being read (' + (e && e.message) + ').' }, notes: [], children: [], count: 0 }, messages: [] };
       }
     }
+    // Inside a whole folder, pictures, PDFs and other files that are not mail are left alone, as in a zip.
+    if (!opts.sample && it.name.indexOf('/') >= 0 && ['unknown', 'empty', 'pdf', 'image'].indexOf(r.file.kind) >= 0) { skipped++; continue; }
     const folder = /([^/]+)\.mbox\/mbox$/i.exec(it.name);
     if (folder) for (const m of r.messages) if (!m.labels.length) m.labels = [folder[1]];
     const fid = S.files.length;
@@ -119,15 +124,21 @@ async function addFiles(items, opts) {
   for (let i = before; i < S.msgs.length; i++) S.justLoaded.add(i);
   rebuildIndex();
   if (firstNew !== null) {
-    S.sel = opts.select !== undefined ? opts.select : S.uniq.find(i => i >= before);
+    // Files already open add only copies: then the first of them is shown where it already was.
+    const fresh = S.uniq.find(i => i >= before);
+    S.sel = opts.select !== undefined ? opts.select : fresh !== undefined ? fresh : copiesOf(before)[0];
     S.nested = [];
   }
   renderAll();
   const added = S.msgs.length - before;
+  const addedDistinct = S.uniq.length - uniqBefore;
   if (checks.length) { toast(checkSummary(checks[0])); showView('in'); }
   else if (!opts.sample) {
-    if (added) toast('Opened ' + plural(added, 'message') + (errors ? '; ' + plural(errors, 'file') + ' could not be read (see What came in)' : ''));
+    if (added) toast((addedDistinct ? 'Opened ' + plural(addedDistinct, 'message') + (added > addedDistinct ? ' (' + (added - addedDistinct) + ' more were copies of ones already here)' : '')
+      : 'Those messages were already open, so nothing new was added') + (errors ? '; ' + plural(errors, 'file') + ' could not be read (see What came in)' : '') +
+      (skipped ? '; ' + plural(skipped, 'other file') + ' in the folder ' + (skipped === 1 ? 'was' : 'were') + ' not mail and left alone' : ''));
     else if (errors) { toast('That file could not be opened as mail. What came in says why.'); showView('in'); }
+    else if (skipped) toast('Nothing in that folder looked like mail: ' + plural(skipped, 'file was', 'files were') + ' left alone.');
   }
   if (firstNew !== null && !opts.sample && !checks.length) showView('read');
 }
@@ -156,6 +167,13 @@ function wireIntake() {
   pick.addEventListener('change', () => {
     const items = Array.from(pick.files).map(f => ({ name: f.name, file: f }));
     pick.value = '';
+    addFiles(items);
+  });
+  // A whole folder (an Apple Mail or Thunderbird folder): its inside paths are kept, for the folder names.
+  const pickFolder = $('#pick-folder');
+  pickFolder.addEventListener('change', () => {
+    const items = Array.from(pickFolder.files).map(f => ({ name: f.webkitRelativePath || f.name, file: f }));
+    pickFolder.value = '';
     addFiles(items);
   });
   const slot = $('#slot');

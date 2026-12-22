@@ -49,7 +49,7 @@ def main():
         with page.expect_download() as dl:
             page.get_by_role('button', name=re.compile('Make the zip')).click()
         page.wait_for_timeout(500)
-        shot(page, '05-kept.png', clip={'x': 880, 'y': 240, 'width': 400, 'height': 560})
+        page.locator('#view-keep .keep-side').screenshot(path=os.path.join(DOCS, '05-kept.png'))
         folder = tempfile.mkdtemp()
         with zipfile.ZipFile(dl.value.path()) as z:
             z.extractall(folder)

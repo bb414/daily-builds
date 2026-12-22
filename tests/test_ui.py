@@ -186,12 +186,13 @@ class AppInBrowser(unittest.TestCase):
         page.click('#tab-keep')
         with page.expect_download() as dl:
             page.get_by_role('button', name=re.compile('Make the zip')).click()
-        kept = self.write('keepsake.zip', open(dl.value.path(), 'rb').read())
-        z = zipfile.ZipFile(kept)
-        sums = [n for n in z.namelist() if n.endswith('/checksums.sha256')]
-        self.assertEqual(len(sums), 1)
-        listed = z.read(sums[0]).decode().splitlines()
-        self.assertEqual(len(listed), len(z.namelist()) - 1)
+        with open(dl.value.path(), 'rb') as fh:
+            kept = self.write('keepsake.zip', fh.read())
+        with zipfile.ZipFile(kept) as z:
+            sums = [n for n in z.namelist() if n.endswith('/checksums.sha256')]
+            self.assertEqual(len(sums), 1)
+            listed = z.read(sums[0]).decode().splitlines()
+            self.assertEqual(len(listed), len(z.namelist()) - 1)
         page.set_input_files('#pick', kept)
         page.wait_for_selector('#view-in:not([hidden]) .why-not.good')
         self.assertIn('match the fingerprints it was made with', page.inner_text('#view-in'))
@@ -208,6 +209,48 @@ class AppInBrowser(unittest.TestCase):
         page2.wait_for_selector('#view-in:not([hidden]) .why-not.bad')
         self.assertIn('Meter readings 30 November.csv', page2.inner_text('#view-in'))
         self.assertIn('changed since', page2.inner_text('#view-in'))
+        self.assertEqual(page2.locator('#view-in .state-dot.no').count(), 1)  # a failed check never looks like a pass
+        self.assertEqual(page.errors + page2.errors, [])
+
+    def test_the_same_file_twice_then_your_own_keepsake_posted_back(self):
+        page = self.open()
+        eml = os.path.join(SAMPLES, 'deposit-reminder.eml')
+        page.set_input_files('#pick', eml)
+        page.wait_for_function("document.querySelector('#rail-count').textContent.startsWith('1 message')")
+        self.assertEqual(page.inner_text('#toast'), 'Opened 1 message')
+        self.assertNotIn('sample mail', page.inner_text('#rail-count'))
+        self.assertTrue(page.locator('#foot-sample').is_hidden())
+        page.set_input_files('#pick', eml)
+        page.wait_for_function("document.querySelector('#toast').textContent.includes('already open')")
+        self.assertTrue(page.inner_text('#rail-count').startswith('1 message'))
+        self.assertEqual(page.locator('#view-read .sheet .memo').count(), 1)
+        page.click('#tab-keep')
+        with page.expect_download() as dl:
+            page.get_by_role('button', name=re.compile('Make the zip of 1 message')).click()
+        with open(dl.value.path(), 'rb') as fh:
+            kept = self.write('own-keepsake.zip', fh.read())
+        page.wait_for_selector('#done-box .done')
+        page.set_input_files('#pick', kept)
+        page.wait_for_selector('#view-in:not([hidden]) .why-not.good')
+        self.assertIn('nothing in it has changed', page.inner_text('#view-in'))
+        self.assertTrue(page.inner_text('#rail-count').startswith('1 message'))
+        self.assertEqual(page.errors, [])
+
+    def test_marks_on_your_own_mail_outlast_the_samples(self):
+        page = self.open()
+        page.get_by_role('button', name='Keep a copy').first.click()  # a mark on a sample message
+        eml = self.write('own.eml', b'From: Sam <sam@own.example>\r\nTo: me@own.example\r\nSubject: Boiler service booked\r\n'
+                         b'Date: Mon, 14 Dec 2026 10:00:00 +0000\r\nMessage-ID: <own-1@own.example>\r\n\r\nThursday at 9.\r\n')
+        page.set_input_files('#pick', eml)
+        page.wait_for_function("document.querySelector('#rail-count').textContent.startsWith('1 message')")
+        self.assertEqual(page.locator('#chips .chip', has_text='Kept').count(), 0)  # the sample's mark went with the samples
+        page.get_by_role('button', name='Keep a copy').first.click()
+        page.reload()
+        page.wait_for_selector('#sheet .memo')
+        page.set_input_files('#pick', eml)
+        page.wait_for_function("document.querySelector('#rail-count').textContent.startsWith('1 message')")
+        self.assertEqual(page.locator('#chips .chip', has_text='Kept').inner_text().split(), ['Kept', '1'])
+        self.assertEqual(page.errors, [])
 
     def test_works_inside_a_frame(self):
         host = self.write('host.html', ('<!doctype html><title>Host</title><iframe id="f" src="file://%s" '

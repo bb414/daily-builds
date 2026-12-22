@@ -1201,19 +1201,20 @@ describe('exports', () => {
     const m = eml('From: "=HYPERLINK(1)" <evil@x.example>\nTo: "Moran, Ellis" <e@x.example>, Ama <a@x.example>\nSubject: placeholder\nDate: Tue, 1 Dec 2026 09:00:00 -0500\n\nbody\n');
     m.subject = 'Budget "final", v2\nsecond line';
     const saved = ['=1+1', '+cmd|calc', '-2+3', '@SUM(A1)', '\tTAB', '-1500', '+0000', '3.14', '12:30', 'plain'];
-    const csv = CC.csvIndex(saved.map(s => ({ msg: m, savedAs: s })).concat([{ msg: await first('Sponsorship terms 2027.msg') }]));
+    const csv = CC.csvIndex(saved.map(s => ({ msg: m, savedAs: s })).concat([{ msg: await first('Sponsorship terms 2027.msg'), note: '=Kept for the deposit claim, line 1\nline 2' }]));
     assert.ok(csv.startsWith('\uFEFFDate,Time,Zone,From,'));
     assert.ok(csv.endsWith('\r\n'));
     const rows = H.parseCsv(csv.slice(1));
     assert.deepEqual(rows[0], ['Date', 'Time', 'Zone', 'From', 'From address', 'To', 'Cc', 'Subject', 'Attachments', 'Attachment names',
-      'Folders or labels', 'Source file', 'Message-ID', 'Saved as', 'Notes']);
+      'Folders or labels', 'Source file', 'Message-ID', 'Saved as', 'Notes', 'Your note']);
     assert.equal(rows.length, saved.length + 2);
-    assert.ok(rows.every(r => r.length === 15));
+    assert.ok(rows.every(r => r.length === 16));
+    assert.equal(rows[1][15], '');
     const r = rows[1];
     assert.deepEqual(r.slice(0, 8), ['2026-12-01', '09:00', '-0500', "'=HYPERLINK(1)", 'evil@x.example', 'Moran, Ellis <e@x.example>; Ama <a@x.example>', '', 'Budget "final", v2\nsecond line']);
     assert.deepEqual(rows.slice(1, 1 + saved.length).map(x => x[13]), ["'=1+1", "'+cmd|calc", "'-2+3", "'@SUM(A1)", "'\tTAB", '-1500', '+0000', '3.14', '12:30', 'plain']);
     const last = rows[rows.length - 1];
-    assert.deepEqual([last[2], last[8], last[9], last[12]], ['+0000', '1', 'Sponsorship agreement draft v3.pdf', '<a3f29c1e7d.20261112104207@haldenrook.example>']);
+    assert.deepEqual([last[2], last[8], last[9], last[12], last[15]], ['+0000', '1', 'Sponsorship agreement draft v3.pdf', '<a3f29c1e7d.20261112104207@haldenrook.example>', "'=Kept for the deposit claim, line 1\nline 2"]);
   });
   test('recordHtml and recordDocument list every message and each attachment\u2019s SHA-256', async t => {
     const msgs = [await first('deposit-reminder.eml'), await first('Sponsorship terms 2027.msg'), await first('winmail.dat'), eml('Subject: <b>bold</b> & co\n\n<script>x</script>')];

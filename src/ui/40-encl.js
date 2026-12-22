@@ -57,6 +57,13 @@ function enclVisible(list) {
     (!q || e.att.name.toLowerCase().indexOf(q) >= 0));
 }
 
+// Where one real file would go under a scheme, shown beside its choice.
+function schemeExample(e, s) {
+  if (!e) return SCHEME_TEXT[s][1];
+  const p = CC.planAttachments([e.msg], s).find(x => x.sha === e.sha);
+  return p ? p.path : SCHEME_TEXT[s][1];
+}
+
 function enclPlan(entries) {
   const msgs = Array.from(new Set(entries.map(e => e.msg)));
   const wanted = new Set(entries.map(e => e.sha));
@@ -121,7 +128,7 @@ function renderEnclView() {
         const cb = h('input', { type: 'checkbox', 'aria-label': 'Include ' + e.att.name });
         cb.checked = !S.enclOff.has(e.sha);
         cb.addEventListener('change', () => { if (cb.checked) S.enclOff.delete(e.sha); else S.enclOff.add(e.sha); drawSide(); });
-        slip.prepend(cb);
+        slip.prepend(h('label', { class: 'slip-pick' }, cb));
         ul.append(slip);
         n++;
       }
@@ -138,7 +145,7 @@ function renderEnclView() {
     CC.SCHEMES.forEach(s => {
       const input = h('input', { type: 'radio', name: 'scheme', value: s, checked: S.scheme === s ? true : null });
       input.addEventListener('change', () => { S.scheme = s; store.set('scheme', s); drawSide(); });
-      radios.append(h('label', { class: 'choice' }, input, h('b', { text: SCHEME_TEXT[s][0] }), h('span', { class: 'mono', style: 'font-size:12px', text: SCHEME_TEXT[s][1] })));
+      radios.append(h('label', { class: 'choice' }, input, h('b', { text: SCHEME_TEXT[s][0] }), h('span', { class: 'mono', style: 'font-size:12px', text: schemeExample(chosen[0] || all[0], s) })));
     });
     side.append(radios);
     const plan = enclPlan(chosen);

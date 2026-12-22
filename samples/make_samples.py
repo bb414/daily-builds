@@ -600,7 +600,6 @@ def build_takeout():
 # Awkward files
 
 def thunderbird_mbox():
-    nl = "\n"
     msgs = []
 
     def tb(frm, subject, body_bytes, date_header=True, status="0001", extra_headers=""):

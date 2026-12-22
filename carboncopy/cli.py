@@ -275,7 +275,7 @@ def cmd_watch(args):
         state = {}
     waiting, done, left = {}, 0, 0
     if not args.once:
-        out('Watching %s for mail files every %g seconds. Press Ctrl+C to stop.' % (folder, args.interval))
+        out('Watching %s for mail files every %s. Press Ctrl+C to stop.' % (folder, 'second' if args.interval == 1 else '%g seconds' % args.interval))
     try:
         while True:
             for entry in sorted(os.scandir(folder), key=lambda e: e.name):

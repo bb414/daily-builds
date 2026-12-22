@@ -421,7 +421,7 @@ class ZippedMailboxTests(Temp):
 
         def index(folder):
             rows = slurp(os.path.join(folder, 'index.csv'), 'utf-8-sig').split('\r\n')
-            return [r.rsplit(',', 4)[0].rsplit(',', 1)[0] for r in rows]  # all but Source file and what follows it
+            return [r.rsplit(',', 5)[0].rsplit(',', 1)[0] for r in rows]  # all but Source file and what follows it
 
         def tree(folder):
             return sorted(os.path.relpath(os.path.join(r, f), folder) for r, _, names in os.walk(folder) for f in names
@@ -918,7 +918,6 @@ class ArchiveFolderTests(Temp):
         self.assertEqual(boxes, ['Committee.mbox', 'Events.mbox', 'Inbox.mbox', 'Sent.mbox', 'Sponsors.mbox'])
         self.assertIn('Mailboxes/', slurp(os.path.join(out, 'Read me.txt'), 'utf-8'))
         self.assertIn('in the folders they were filed in', slurp(os.path.join(out, 'Read me.txt'), 'utf-8'))
-        stamps = {n: os.stat(os.path.join(out, 'Mailboxes', n)).st_mtime_ns for n in boxes}
 
         # A later run: new messages go where the archive was set up to put them, and only the mailboxes they change are
         # written again; a folder now included gets its own.
@@ -937,10 +936,10 @@ class ArchiveFolderTests(Temp):
         self.assertEqual(slurp(os.path.join(out, 'index.csv'), 'utf-8'), export.csv_text(m['row'] for m in manifest['messages']))
         self.assertTrue(all(m['saved'].startswith('Messages/' + folders.folder_path(m['folders'][0]) + '/') for m in manifest['messages']))
 
-        # Nothing new, and Spam no longer asked for: its mailbox goes, its messages stay
+        # Nothing new, and Spam no longer asked for: its mailbox and its messages both stay
         code, text, _ = run('archive', box, '--out', out)
         self.assertIn('Nothing new to add', text)
-        self.assertNotIn('Spam.mbox', os.listdir(os.path.join(out, 'Mailboxes')))
+        self.assertIn('Spam.mbox', os.listdir(os.path.join(out, 'Mailboxes')))
         self.assertEqual(len(json.loads(slurp(os.path.join(out, archive.MANIFEST), 'utf-8'))['messages']), len(manifest['messages']))
 
     def test_mailboxes_from_the_eml_files_match_the_messages(self):

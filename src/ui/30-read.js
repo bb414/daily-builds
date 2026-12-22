@@ -3,7 +3,7 @@
 
 function currentMsg() {
   if (S.nested.length) return S.nested[S.nested.length - 1];
-  return S.sel === null ? null : S.msgs[S.sel];
+  return S.sel === null || S.sel === undefined || !S.msgs[S.sel] ? null : S.msgs[S.sel];
 }
 
 function renderChips() {
@@ -28,7 +28,10 @@ function renderChips() {
   }
   if (counts.kept) box.append(chip('kept', 'Kept', counts.kept));
   if (counts.deleted) box.append(chip('deleted', 'Deleted', counts.deleted));
-  Object.keys(labels).sort((a, b) => labels[b] - labels[a]).slice(0, 7).forEach(l => box.append(chip('label:' + l, l, labels[l])));
+  // Spam and trash always get a chip of their own, quieter, after the rest.
+  const usual = Object.keys(labels).filter(l => !CC.isLeftOut(l)), junk = Object.keys(labels).filter(l => CC.isLeftOut(l));
+  usual.sort((a, b) => labels[b] - labels[a]).slice(0, 7).forEach(l => box.append(chip('label:' + l, l, labels[l])));
+  junk.sort().forEach(l => { const c = chip('label:' + l, l, labels[l]); c.classList.add('chip-junk'); box.append(c); });
   if (S.onlyFile !== null && S.files[S.onlyFile]) {
     box.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': 'true', title: 'Show messages from every file',
       onclick: () => { S.onlyFile = null; renderChips(); renderList(); } }, 'Only ' + S.files[S.onlyFile].file.name.split('/').pop() + ' \u00D7'));
@@ -44,7 +47,9 @@ function rowMeta(i) {
   const c = copiesOf(i).length;
   if (c > 1) bits.push('in ' + c + ' files');
   if (S.keep.has(m._key)) bits.push('kept');
-  const warn = m.flags.encrypted ? 'encrypted' : m.flags.cutShort ? 'cut short' : m.flags.deleted ? 'deleted' : '';
+  const folders = CC.folderNames(m);
+  const junk = folders.every(CC.isLeftOut) ? 'in ' + folders[0] : '';
+  const warn = m.flags.encrypted ? 'encrypted' : m.flags.cutShort ? 'cut short' : m.flags.deleted ? 'deleted' : junk;
   if (!bits.length && !warn) return null;
   return h('span', { class: 'mrow-meta' }, bits.join(' \u00B7 '), warn ? h('span', { class: 'warn', text: (bits.length ? ' \u00B7 ' : '') + warn }) : null);
 }
@@ -77,8 +82,9 @@ function renderList() {
   }
   if (!list.length) ol.append(h('li', { class: 'more-row', text: S.uniq.length ? 'Nothing matches. Try fewer words, or press All.' : 'No messages yet.' }));
   const total = S.uniq.length;
-  $('#rail-count').textContent = list.length === total ? plural(total, 'message') + ', newest first' : list.length.toLocaleString('en-GB') + ' of ' + plural(total, 'message');
-  const m = currentMsg();
+  $('#rail-count').textContent = (list.length === total ? plural(total, 'message') + ', newest first' : list.length.toLocaleString('en-GB') + ' of ' + plural(total, 'message')) +
+    (S.sampleMode ? ' \u00B7 sample mail, invented' : '');
+  $('#foot-sample').hidden = !S.sampleMode;
   $('#rail-toggle').textContent = plural(list.length, 'message') + (list.length > 1 ? ': choose another' : '');
 }
 
@@ -123,7 +129,7 @@ function shown(after) {
 function renderSheet(arrive) {
   const sheet = $('#sheet');
   const wrap = $('#sheet-wrap');
-  if (S.convo && !S.nested.length && S.sel !== null) { renderConversation(arrive); return; }
+  if (S.convo && !S.nested.length && currentMsg()) { renderConversation(arrive); return; }
   const m = shown(() => { renderSheet(arrive); renderEncl(arrive); });
   if (m === undefined) {
     sheet.textContent = '';
@@ -180,7 +186,7 @@ function renderSheet(arrive) {
   if (thread.length > 1) {
     const first = S.msgs[thread[0]], last = S.msgs[thread[thread.length - 1]];
     top.append(h('p', { class: 'convo-bar' }, h('span', { text: 'Part of a conversation of ' + thread.length + ' messages' +
-      (first.dateMs !== null && last.dateMs !== null ? ', ' + fmtDate(first, true) + ' to ' + fmtDate(last, true) : '') + '.' }),
+      (first.dateMs !== null && last.dateMs !== null ? (fmtDate(first, true) === fmtDate(last, true) ? ', all on ' + fmtDate(first, true) : ', ' + fmtDate(first, true) + ' to ' + fmtDate(last, true)) : '') + '.' }),
       h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = S.msgs[S.sel]._thread; renderSheet(true); renderEncl(true); }, text: 'Read the whole conversation' })));
   }
   sheet.append(top);
@@ -278,7 +284,7 @@ function attSlip(att, m, i, opts) {
 function renderEncl(arrive) {
   const box = $('#encl');
   box.textContent = '';
-  if (S.convo && !S.nested.length && S.sel !== null) { renderConvoEncl(box); return; }
+  if (S.convo && !S.nested.length && currentMsg()) { renderConvoEncl(box); return; }
   const m = shown(() => {});
   if (!m) return;
   const vis = CC.visibleAttachments(m);
@@ -289,8 +295,9 @@ function renderEncl(arrive) {
   const fromTnef = vis.filter(a => a.fromTnef).length;
   if (fromTnef) {
     const r = ringSvg();
-    r.style.left = '-17px'; r.style.top = '-6px';
+    r.style.left = '-14px'; r.style.top = '-6px';
     count.style.position = 'relative';
+    count.style.marginLeft = '0.4em';  // room for the ring, clear of the word
     count.append(r);
     box.append(h('p', { class: 'encl-intro', text: plural(fromTnef, 'file was', 'files were') + ' wrapped inside winmail.dat. Mail programs other than Outlook show only that one unreadable file.' }));
   } else if (vis.length) {
@@ -405,6 +412,7 @@ async function lookInside(att, origin) {
   }
   $('#look-close').focus();
   look._url = url;
+  look._att = att;
 }
 
 function closeLook() {
@@ -414,6 +422,7 @@ function closeLook() {
   look.classList.remove('opening');
   if (look._url) setTimeout(() => URL.revokeObjectURL(look._url), 1000);
   $('#look-body').textContent = '';
+  look._att = null;
   if (lookReturn && lookReturn.focus) lookReturn.focus();
 }
 
