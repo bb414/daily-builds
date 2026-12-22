@@ -81,13 +81,13 @@ python3 -m oncue mux film.mkv film.cs.srt film.en.srt
 
 ## Screenshots
 
-![The first screen: a black clapperboard on a grey page saying 2.5 seconds late, the sample film's English subtitles, beside the button to open your own subtitles and film](docs/01-first-screen.png)
+![The first screen: a black clapperboard on a night film set saying 2.5 seconds late, with the first subtitles lined up under the voices in the sound, beside the button to open your own subtitles and film](docs/01-first-screen.png)
 
-![The Sync view: the film's screen with a subtitle, the timeline of the sound with the voices found, the subtitles as they came and on cue, and the result: 2.47 s late, with agreement up from 47% to 75%](docs/02-sync.png)
+![The Sync view: a drawing of the sample film with its subtitle and whoever is talking, the timeline of the sound with the voices found, the subtitles as they came and on cue, and the result: 2.47 s late, with agreement up from 47% to 75%](docs/02-sync.png)
 
 ![The director's cut file lined up in two parts on its own: lines 1 to 21 1.1 s late and lines 22 to 46 10.8 s late, with agreement up from 50% to 75% and a button to use one shift instead](docs/03-parts.png)
 
-![The Check view: 12 lines need a look against a streaming service's style, a reading-speed chart with two red bars, the problems by kind, and the 13 changes ready to make](docs/04-check.png)
+![The Check view: 12 lines need a look against a streaming service's style, a reading-speed chart with two red bars, the problems by kind, and the 13 changes ready to make, listed](docs/04-check.png)
 
 ![Captions from a script: 49 captions timed to the talking, open in the Edit view with the first line selected](docs/05-script.png)
 
