@@ -6,7 +6,7 @@ Consultants call it the ghost deck: the titles alone, read in order. A partner r
 
 Ghost deck reads your `.pptx` (or `.odp`, an outline or a spreadsheet of titles), reads it the way that partner would, and gives you a fix list you can act on tonight.
 
-![The first screen: a lilac block saying what Ghost deck does with the button to review your own deck, beside the sample deck's result as a sentence and four coloured tiles (5 of 10 titles are labels, 5 slides to fix, 7 figures and words to check, 11:20 for a 10 minute slot), above the six step tabs.](docs/01-first-screen.png)
+![The first screen: the sample deck laid out as 21 mounted slides on a lightbox in a dark room, each showing only its title. The five titles that make no point are ringed in red pencil, slides with another problem have a red cross, and a loupe at the side holds the count.](docs/01-first-screen.png)
 
 ## Who it is for
 
@@ -49,29 +49,29 @@ Paste the **case brief** or the client's questions on the Storyline step to chec
 ## The six steps
 
 1. **Deck.** Bring it in and check what was read: titles, roles (title slide, agenda, dividers, content, summary, recommendation, next steps, close, appendix), words, charts and notes per slide. Set whether it is presented live or sent round to read, the time slot, the speakers and where the appendix starts.
-2. **Storyline.** The titles read as one paragraph, with the labels marked in pink and underlined. Rewrite a title in place: the editor offers the slide's own lines that already make a point and the figures on it, and tells you as you type whether the new title makes a point. Beside it: **against the brief** (each question answered in a title, buried in a body, or missing) and the structure checks.
-3. **Slides.** Each slide as a printout, with its chart redrawn from the deck's own data, and the problems stuck beside it as notes.
+2. **Storyline.** The titles read as one paragraph, with the labels underlined in red. Rewrite a title in place: the editor offers the slide's own lines that already make a point and the figures on it, and tells you as you type whether the new title makes a point. Beside it: **against the brief** (each question answered in a title, buried in a body, or missing) and the structure checks.
+3. **Slides.** Each slide in the viewer, with its chart redrawn from the deck's own data, and its problems listed underneath.
 4. **Numbers.** Every figure grouped by what it measures, so the market quoted as £420m on one slide and £450m on another stands out; titles checked against their charts; acronyms, spellings and units.
 5. **Rehearse.** Time per slide from the speaker notes (or an estimate), the talk against the slot, what to move to the appendix, a fair split between speakers, and a clock for timed runs: press Space, the right arrow or a clicker to move on, and each run is compared with the plan.
 6. **Fix list.** Every issue with its fix, marked Open, Fixed or Fine as it is, with notes; then take the results away.
 
-![The first step: the drop zone drawn as an empty mint slide with a dashed outline, the slide counts as three coloured blocks and the settings.](docs/02-bring-in-the-deck.png)
+![The first step: the drop zone drawn as an empty slide mount, with the slide counts, how the deck will be used and the time slot beside it.](docs/02-bring-in-the-deck.png)
 
-![The storyline step: the deck read title by title as one paragraph on a yellow block with the labels marked in pink, the list of titles by section, and the brief's questions marked answered, buried or missing.](docs/03-storyline.png)
+![The storyline step: "5 of 10" ringed in the heading, the deck read title by title as one paragraph on a dark screen with the labels underlined in red, then the list of titles by section and the brief's questions.](docs/03-storyline.png)
 
 ![Rewriting a title: the editor offers three lines from the slide and its two figures, and confirms the new title makes a point.](docs/04-rewrite-a-title.png)
 
-![The slides step: slide 5 as a printout with its bar chart redrawn from the deck's data, and the note that its title says 25% while the chart rises 40%.](docs/05-slides.png)
+![The slides step: slide 5 redrawn in a dark viewer with every bar of its chart labelled, and underneath it the problem: the title says 25% while the chart rises 40%.](docs/05-slides.png)
 
-![The numbers step: the market figure quoted as £420m and £450m highlighted as a clash, with titles checked against their evidence and the words and units listed.](docs/06-numbers.png)
+![The numbers step: the market figure quoted as £420m and £450m, both ringed as a clash, with titles checked against their evidence beside the list of figures.](docs/06-numbers.png)
 
-![The rehearse step: 11 min 20 s for a 10 minute slot, the time bar with the slot marked by a sticker, and slides 4 and 11 hatched as suggested for the appendix.](docs/07-rehearse.png)
+![The rehearse step: 11 min 20 s for a 10 minute slot, the talk drawn as a strip of film with a frame per slide, a red line at the 10 minute mark, and slides 4 and 11 hatched as suggested for the appendix.](docs/07-rehearse.png)
 
 ![A timed rehearsal run in progress: slide 4 of 18 with its own clock against the plan, the whole talk against the slot, and Back, Pause, Next slide and Stop buttons.](docs/08-rehearsal-clock.png)
 
-![The fix list after one title is rewritten: 5 to fix first, 9 to fix and 16 to consider, each with Open, Fixed and Fine as it is buttons and a note, and the take-away panel led by the deck with the review as comments.](docs/09-fix-list.png)
+![The fix list after one title is rewritten: each issue with its fix and buttons to mark it fixed or fine as it is, and the take-away list led by the deck with the review as comments.](docs/09-fix-list.png)
 
-![The first screen on a phone: what Ghost deck does, the button to review your own deck, and the start of the sample's result below it.](docs/10-phone.png)
+![The first screen on a phone: what Ghost deck does, the button to review your own deck, and the sample deck as a tray of slides to swipe through.](docs/10-phone.png)
 
 ## A worked example
 
@@ -139,13 +139,13 @@ python3 -m unittest discover -s tests -p "test_*.py"  # companion, parity, the a
 
 The browser tests need Playwright for Python with Chromium, and the format tests use python-pptx and LibreOffice when they are installed (see `requirements-dev.txt`); each skips cleanly when its tool is missing. `tests/test_parity.py` runs the browser app's model in Node.js (through `tests/parity_dump.js`) and the companion (through `companion/ghostdeck/dump.py`) on the same files, every sample with six settings combinations including two briefs and two dozen awkward inputs, and requires identical results, down to every message.
 
-**Rebuilding the page.** `app/index.html` is assembled from `src/` (the model, the first screen's tiles, the interface, the styles and the page) with the fonts and samples inlined: run `python3 tools/build_app.py` after changing anything in `src/` or `samples/` (it uses Node.js to write the first screen's sentence and tiles from the sample's real result). `python3 samples/make_samples.py` regenerates the sample files, identically every time.
+**Rebuilding the page.** `app/index.html` is assembled from `src/` (the model, the first screen's lightbox, the interface, the styles and the page) with the fonts and samples inlined: run `python3 tools/build_app.py` after changing anything in `src/` or `samples/` (it uses Node.js to write the first screen's sentence and slides from the sample's real result). `python3 samples/make_samples.py` regenerates the sample files, identically every time.
 
 ## Which language does what
 
 | Part | Language | Lines (about) | What it does |
 |---|---|---|---|
-| Browser app (`src/`, built into `app/index.html`) | JavaScript, HTML, CSS | 5,340 | Everything a user needs: reading decks (its own unzip, inflate and XML reader, so no libraries), all the checks, the six steps, the rehearsal clock, writing comments and titles into a `.pptx`, every export |
+| Browser app (`src/`, built into `app/index.html`) | JavaScript, HTML, CSS | 5,440 | Everything a user needs: reading decks (its own unzip, inflate and XML reader, so no libraries), all the checks, the six steps, the rehearsal clock, writing comments and titles into a `.pptx`, every export |
 | Companion (`companion/ghostdeck/`) | Python, standard library | 5,270 | The same reader and checks (proved identical by the parity tests), plus folder batches with an HTML report, version comparison, the pre-submission gate, building a deck from an outline, bulk retitling, annotating from a saved review and merging rehearsal runs |
 | Samples and build (`samples/`, `tools/`) | Python | 570 | The seeded sample decks, outline, CSV and `.odp`, written with the companion's own `.pptx` writer; assembling the page |
 | Tests (`tests/`) | JavaScript, Python | 2,150 | Model tests, parity, the companion's commands, the app driven in Chromium (uploads, downloads, an iframe, a phone screen, a 300-slide deck), decks from python-pptx and LibreOffice, house rules |
@@ -186,6 +186,6 @@ The browser tests need Playwright for Python with Chromium, and the format tests
 
 ## How it looks
 
-Neo-brutalist pastel: flat blocks of lilac, mint, butter yellow and pink, each outlined in thick black with a hard black shadow that the buttons and tabs press into when used. Labels are stickers, set slightly askew; each step keeps its own colour from the first screen's tiles to its tab. There are no gradients and no pictures, and the motion (blocks landing, stickers going on) is switched off when the device asks for reduced motion.
+A lightbox in a dark room, the way slides used to be checked before a talk. The room is petrol, the lightbox is the only light, and the colour comes from the tinted film in each mount, one tint per section. Problems are marked by hand in red wax pencil, on the slides and in each step's heading, and marking an issue as dealt with rubs its mark out. On a wide screen a loupe rests on the count and moves to the slide you point at or tab to. The slide viewer and the rehearsal clock are back in the dark; the timing is a strip of film. Movement is small, hides nothing, and is switched off when the device asks for reduced motion.
 
-All sample content is invented. Fonts: Archivo Black for headings and Work Sans for text, both under the SIL Open Font License 1.1 (the licence texts are in `src/fonts/`).
+All sample content is invented. Font: Rubik, under the SIL Open Font License 1.1 (the licence text is in `src/fonts/`).

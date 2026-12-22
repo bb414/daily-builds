@@ -24,29 +24,40 @@
 </header>
 
 <section class="hero" id="top">
-  <div class="board landing">
-    <div class="slab slab-intro">
-      <p class="stickers"><span class="sticker sticker-black">Slide deck reviewer</span><span class="sticker sticker-butter">.pptx .odp .csv .md</span></p>
+  <!-- far: a shelf of slide boxes and trays on the back wall, lit from below by the lightbox -->
+  <svg class="far" id="far" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+    <g class="far-things">
+      <path d="M70 232V120h34v112zM110 232V104h40v128zM156 232V128h28v104zM190 232V112h36v120zM232 232V120h34v112z"/>
+      <path d="M320 232v-26h16v-14h128v14h16v26zM330 188a70 22 0 0 1 140 0z"/>
+      <path d="M560 232V150h118v82zM574 146v-56h92v56z"/>
+      <path d="M940 232v-18h22v-58h196v58h22v18zM1158 172h54v30h-54zM984 152v-34h152v34zM972 112a88 20 0 0 1 176 0z"/>
+      <path d="M1290 232V116h38v116zM1334 232V132h30v100zM1370 232V108h42v124zM1418 232V124h32v108zM1456 232V116h38v116z"/>
+    </g>
+    <g class="far-labels"><path d="M76 136h22v14H76zM117 120h26v14h-26zM196 128h24v14h-24zM586 168h66v16h-66zM590 104h60v14h-60zM1297 132h24v14h-24zM1378 124h26v14h-26zM1463 132h24v14h-24z"/></g>
+    <path class="far-shelf" d="M0 232h1600v9H0z"/>
+  </svg>
+  <div class="hero-in">
+    <div class="hero-copy">
       <h1 class="title">Ghost deck</h1>
-      <p class="lede">Reads your slide deck slide by slide, the way a partner would, and flags the problems: titles that make no point, figures that disagree, questions in the brief left unanswered and a talk that runs over.</p>
-      <div class="cta-row">
-        <button type="button" class="btn btn-primary btn-big" data-action="use-own">Review your own deck</button>
-        <button type="button" class="btn-link" data-action="open-review">Open a saved review</button>
-      </div>
-      <div class="gets">
-        <p class="gets-label">Hands back</p>
-        <ul class="gets-list">
-          <li>The deck with the review as comments</li>
-          <li>A fix list for the team</li>
-          <li>A run sheet and cue cards</li>
-        </ul>
+      <div class="pitch">
+        <p class="lede">Give it your slides. It reads only the titles, as a busy partner does, and marks the ones that make no point, the figures that disagree and the minutes you run over.</p>
+        <div class="cta-row">
+          <button type="button" class="btn btn-primary btn-big" data-action="use-own">Review your own deck</button>
+          <button type="button" class="btn-link on-dark" data-action="open-review">Open a saved review</button>
+        </div>
       </div>
     </div>
-    <div class="slab slab-result">
-      <p class="result-head"><span class="sticker sticker-pink" id="heroTag">The sample, read</span><span class="result-file" id="heroFile">case-deck-v1.pptx</span></p>
-      <p class="hero-detail" id="heroDetail">__HERO_DETAIL__</p>
-      <div class="tiles" id="heroTiles" role="group" aria-label="The review at a glance">__HERO_TILES__</div>
-      <p class="fineprint" id="heroFine">The sample deck and its company are invented. Your own deck never leaves this device.</p>
+    <div class="lightbox" id="lightbox">
+      <div class="lb-main">
+        <p class="hero-detail" id="heroDetail">__HERO_DETAIL__</p>
+        <ol class="mounts" id="heroMounts" aria-label="The deck, slide by slide, titles only">__HERO_MOUNTS__</ol>
+        <p class="fineprint" id="heroFine">The sample deck and its company are invented. Your own deck never leaves this device.</p>
+      </div>
+      <div class="lb-side" aria-hidden="true">
+        <div class="loupe-rest" id="loupeRest"></div>
+        <div class="loupe" id="loupe"><div class="glass" id="glass"><span class="g-big">__HERO_BIG__</span><span class="g-small">__HERO_SMALL__</span></div></div>
+        <ul class="key"><li><i class="k-ring"></i>Title makes no point</li><li><i class="k-cross"></i>Another problem to fix</li><li><i class="k-gel"></i>One tint per section</li></ul>
+      </div>
     </div>
   </div>
 </section>

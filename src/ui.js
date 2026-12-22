@@ -24,9 +24,9 @@
 
   var state = {
     deck: null, bytes: null, settings: G.settingsFrom({}), marks: {}, newTitles: {}, analysis: null,
-    view: 'deck', slide: null, sample: 'v1', isSample: true, editing: null, freshRows: false,
+    view: 'deck', slide: null, sample: 'v1', isSample: true, editing: null,
     filters: { sev: 'all', area: 'all', status: 'open' }, compare: null, loadError: null, stored: null,
-    recent: {}, rehearsals: [], clock: null
+    recent: {}, rehearsals: [], clock: null, folds: {}, noting: {}
   };
 
   // ---------------------------------------------------------------- helpers
@@ -92,8 +92,7 @@
     state.compare = null;
     state.slide = null;
     state.recent = {};
-    state.fixLimit = 60;
-    state.freshRows = true;
+    state.fixLimit = 0;
     analyse();
     renderAll();
     if (!state.isSample) autosave();
@@ -338,20 +337,46 @@
     if (el) el.innerHTML = G.headline(state.analysis, state.isSample);
     var fp = $('#heroFine');
     if (fp) fp.textContent = state.isSample ? 'The sample deck and its company are invented. Your own deck never leaves this device.' : 'Reviewing ' + state.deck.name + '. It stays on this device: nothing is uploaded.';
-    var tag = $('#heroTag');
-    if (tag) tag.textContent = state.isSample ? 'The sample, read' : 'Your deck, read';
-    var file = $('#heroFile');
-    if (file) file.textContent = state.deck.name || '';
-    renderTiles();
+    renderMounts();
   }
-  // the first screen's four tiles follow the fix list: marking an issue updates them
-  var lastTiles = null;
-  function renderTiles() {
-    var el = $('#heroTiles');
+
+  // the first screen's lightbox follows the fix list: marking an issue rubs its pencil mark out
+  var lastMounts = null;
+  function isOpenIssue(it) { return markOf(it.id) === 'open'; }
+  function renderMounts() {
+    var el = $('#heroMounts');
     if (!el || !Board) return;
-    var html = Board.tiles(G, state.analysis, state.newTitles, function (it) { return markOf(it.id) === 'open'; });
-    if (lastTiles === null) lastTiles = el.innerHTML;
-    if (html !== lastTiles) { el.innerHTML = html; lastTiles = html; }
+    var html = Board.mounts(G, state.analysis, state.newTitles, isOpenIssue);
+    if (lastMounts === null) lastMounts = el.innerHTML;
+    if (html !== lastMounts) { el.innerHTML = html; lastMounts = html; }
+    parkLoupe();
+    // on a phone the slides are a tray to swipe: start it at the first one marked
+    var first = $('.ringed', el) || $('.crossed', el);
+    if (first && el.scrollWidth > el.clientWidth + 4 && state.trayFor !== state.deck) {
+      state.trayFor = state.deck;
+      el.scrollLeft = Math.max(0, first.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft - 60);
+    }
+  }
+
+  // the loupe rests on the headline count and moves to whichever slide is pointed at or focused
+  function parkLoupe() {
+    var lp = $('#loupe'), gl = $('#glass');
+    if (!lp || !gl) return;
+    var k = Board.parked(G, state.analysis, state.newTitles, isOpenIssue);
+    lp.style.transform = '';
+    gl.className = 'glass';
+    gl.innerHTML = '<span class="g-big' + (k.big.length > 3 ? ' long' : '') + '">' + h(k.big) + '</span><span class="g-small">' + h(k.small) + '</span>';
+  }
+  function moveLoupe(mount) {
+    var lp = $('#loupe'), gl = $('#glass'), rest = $('#loupeRest');
+    if (!lp || !gl || !rest || !rest.offsetWidth) return;
+    var film = $('.film-t', mount), gel = (mount.className.match(/gel-\d/) || [''])[0], kind = (mount.className.match(/is-\w+/) || [''])[0];
+    var a = rest.getBoundingClientRect(), b = mount.getBoundingClientRect(), box = $('#lightbox').getBoundingClientRect();
+    var x = Math.max(box.left + 70, b.left + b.width / 2) - (a.left + a.width / 2), y = b.top + b.height / 2 - (a.top + a.height / 2);
+    lp.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
+    var t = film.textContent, why = mount.getAttribute('data-why') || '', fine = why === 'Nothing to fix';
+    gl.className = 'glass ' + gel + ' ' + kind;
+    gl.innerHTML = '<span class="g-t' + (t.length > 70 ? ' tiny' : '') + '">' + h(t) + '</span>' + (why && !fine ? '<span class="g-why">' + h(why) + '</span>' : '');
   }
 
   function renderNav() {
@@ -380,7 +405,7 @@
       b.setAttribute('aria-selected', state.view === v ? 'true' : 'false');
       b.tabIndex = state.view === v ? 0 : -1;
     });
-    renderTiles();
+    renderMounts();
   }
   function uniqSlides(issues) {
     var seen = {}, out = [];
@@ -418,6 +443,13 @@
     if (opts.focus) { var hd = $('.verdict', view); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: true }); } }
   }
 
+  // secondary detail folds away: open on a wide screen, closed on a phone, and it stays as you leave it
+  function isPhone() { return window.innerWidth <= 640; }
+  function fold(id, title, small, html, closed) {
+    var open = state.folds[id] === undefined ? !(closed || isPhone()) : state.folds[id];
+    return '<details class="fold" data-fold="' + id + '"' + (open ? ' open' : '') + '><summary><span>' + h(title) + (small ? ' <small>' + h(small) + '</small>' : '') + '</span></summary>' + html + '</details>';
+  }
+
   function head(step, eyebrow, verdictHtml, subHtml, actionsHtml) {
     return '<div class="view-head reveal"><div><p class="eyebrow">Step ' + step + ' of 6: ' + h(eyebrow) + '</p><h2 class="verdict">' + verdictHtml + '</h2>' +
       (subHtml ? '<p class="view-sub">' + subHtml + '</p>' : '') + '</div>' + (actionsHtml ? '<div class="head-actions">' + actionsHtml + '</div>' : '') + '</div>';
@@ -436,19 +468,19 @@
     var stored = !state.isSample ? null : storedReview();
     out.push('<div class="grid-2"><div class="reveal">');
     out.push('<div class="drop' + (state.loadError ? ' error' : '') + '" id="drop" tabindex="0" role="button" aria-describedby="dropHelp" aria-label="Choose or drop a deck file">' +
-      '<div><div class="drop-lines" aria-hidden="true"><span></span><span></span></div>' +
-      '<p class="drop-title">Drop your deck here</p>' +
-      '<p class="help" id="dropHelp">A .pptx from PowerPoint, Google Slides (File, Download, Microsoft PowerPoint), Keynote (File, Export To, PowerPoint) or Canva (Share, Download, PPTX), or an .odp from LibreOffice Impress. A ghost-deck CSV or a Markdown outline works too.</p>' +
+      '<div><p class="drop-title">Drop your deck here</p>' +
+      '<p class="help" id="dropHelp">.pptx, .odp, a ghost-deck CSV or a Markdown outline. It is read on this device and goes nowhere else.</p>' +
       (state.loadError ? '<p class="drop-error" role="alert">' + h(state.loadError) + '</p>' : '') +
       '<div class="drop-actions"><button type="button" class="btn btn-primary" data-action="choose-file">Choose a file</button></div></div></div>');
     out.push('<div class="alt-inputs"><button type="button" class="btn-link" data-action="template">Download the CSV template</button>' +
       '<button type="button" class="btn-link" data-action="compare">Compare with an earlier version</button>' +
       (stored ? '<button type="button" class="btn-link" data-action="resume">Resume your last review (' + h(stored.name) + ')</button>' : '') + '</div>');
+    out.push(fold('exports', 'How to get a .pptx', 'from Google Slides, Keynote or Canva', '<p class="help">Google Slides: File, Download, Microsoft PowerPoint. Keynote: File, Export To, PowerPoint. Canva: Share, Download, PPTX. LibreOffice Impress .odp files are read as they are.</p>', true));
     out.push('<details class="fold" id="pasteFold"><summary>Paste an outline or a list of titles instead</summary>' +
       '<label class="sr" for="pasteBox">Outline</label><textarea class="paste" id="pasteBox" placeholder="# Section&#10;## The title of slide one, as a full sentence&#10;- a supporting point&#10;Notes: what you will say&#10;&#10;Or simply one title per line."></textarea>' +
       '<p class="help">Markdown headings (# section, ## slide), numbered lines ("3. Title" or "Slide 3: Title"), --- between slides, or one title per line. Indented lines become bullets; "Notes:" lines become speaker notes.</p>' +
       '<button type="button" class="btn" data-action="read-paste">Read this outline</button></details>');
-    out.push('<div class="block-gap"><p class="eyebrow">Or look at another sample</p><div class="samples" role="group" aria-label="Samples">' +
+    out.push('<div><p class="samples-label">Or look at another sample</p><div class="samples" role="group" aria-label="Samples">' +
       SAMPLE_LIST.map(function (x) { return '<button type="button" class="chip-btn" data-sample="' + x.key + '" aria-pressed="' + (state.isSample && state.sample === x.key) + '">' + h(x.label) + '</button>'; }).join('') + '</div></div>');
     out.push('</div><div class="reveal" style="--i:1">');
     out.push('<dl class="facts"><div><dt>Presented</dt><dd>' + sm.presented + '<small>slides</small></dd></div><div><dt>Appendix and hidden</dt><dd>' + (sm.appendix + (sm.hidden && !a.slides.some(function (x) { return x.hidden && x.inAppendix; }) ? sm.hidden : 0)) + '<small>slides</small></dd></div><div><dt>Content titles</dt><dd>' + sm.checkedTitles + '<small>checked</small></dd></div></dl>');
@@ -474,18 +506,19 @@
     if (a.warnings.length) {
       out.push('<div class="block-gap reveal"><h2 class="block">What could not be read</h2><ul class="note-list">' + a.warnings.map(function (w) { return '<li>' + h(w.message) + '</li>'; }).join('') + '</ul></div>');
     }
-    out.push('<div class="block-gap reveal"><h2 class="block">What was read, slide by slide</h2><p class="help">Roles are worked out from each title and layout; they decide which checks apply. If one is wrong, set where the appendix starts above.</p><div class="table-scroll"><table class="readlist"><thead><tr><th class="num">#</th><th>Title</th><th class="opt">Title from</th><th>Role</th><th class="num">Words</th><th class="num opt">Charts, tables</th><th class="num opt">Notes</th></tr></thead><tbody>');
-    a.slides.forEach(function (x, i) {
+    out.push('<div class="block-gap reveal">');
+    var read = [];
+    read.push('<p class="help">Roles are worked out from each title and layout; they decide which checks apply. If one is wrong, set where the appendix starts above.</p><div class="table-scroll" style="margin-top:14px"><table class="readlist"><thead><tr><th class="num">#</th><th>Title</th><th class="opt">Title from</th><th>Role</th><th class="num">Words</th><th class="num opt">Charts, tables</th><th class="num opt">Notes</th></tr></thead><tbody>');
+    a.slides.forEach(function (x) {
       var dim = x.hidden || x.inAppendix;
-      var cls = (dim ? 'dim ' : '') + (state.freshRows ? 'from-drop' : '');
-      out.push('<tr class="' + cls + '" style="--i:' + Math.min(i, 24) + '"><td class="num">' + x.n + '</td><td class="t">' + (x.title ? h(x.title) : '<em class="muted">No title</em>') + (x.hidden ? ' <span class="badge steel">hidden</span>' : '') + '</td>' +
+      read.push('<tr class="' + (dim ? 'dim' : '') + '"><td class="num">' + x.n + '</td><td class="t">' + (x.title ? h(x.title) : '<em class="muted">No title</em>') + (x.hidden ? ' <span class="badge steel">hidden</span>' : '') + '</td>' +
         '<td class="opt where">' + h(SOURCE_NAME[x.titleSource] || x.titleSource) + '</td><td><span class="role ' + (x.role === 'content' ? 'content' : '') + '">' + h(x.inAppendix && x.role !== 'appendix' ? 'Appendix' : ROLE_NAME[x.role]) + '</span></td>' +
         '<td class="num">' + x.words + '</td><td class="num opt">' + (x.charts + x.tables + x.plannedCharts || '') + '</td><td class="num opt">' + (x.notesWords ? x.notesWords + ' words' : '') + '</td></tr>');
     });
-    out.push('</tbody></table></div></div>');
+    read.push('</tbody></table></div>');
+    out.push(fold('read', 'What was read, slide by slide', 'title, role, words, charts and notes', read.join(''), true) + '</div>');
     if (state.compare) out.push(renderCompare());
     $('#view-deck').innerHTML = out.join('');
-    state.freshRows = false;
   }
 
   function clip(s, n) { s = String(s); return s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, '') + '...'; }
@@ -502,7 +535,7 @@
     else verdict = '<span class="ok">All ' + sm.checkedTitles + '</span> content titles make a point.';
     var out = [];
     out.push(head(2, 'read only the titles', verdict,
-      'A busy reader skims the titles and stops. Below is what they take away. Rewrite the underlined titles here: the new ones flow into the read-across, the draft summary and the deck you download.',
+      'Rewrite the underlined ones here. New titles go into the draft summary and the deck you download.',
       '<button type="button" class="btn" data-export="storyline">Copy the storyline</button>'));
     var spans = a.storyline.flow.map(function (n) {
       var x = slideByN(n), nt = state.newTitles[n];
@@ -513,8 +546,8 @@
       if (x.verdict === 'label' || x.verdict === 'question') return '<span class="gap">' + txt + '</span>';
       return txt;
     });
-    out.push('<div class="readacross reveal"><span class="readacross-label">The deck, read title by title' + (Object.keys(state.newTitles).length ? ' (new titles highlighted)' : '') + '</span>' + (spans.join(' ') || 'No titles to read.') + '</div>');
-    out.push('<div class="grid-2"><div class="reveal"><h2 class="block">Every title, in order</h2><ol class="spine stagger">');
+    out.push('<div class="readacross reveal"><span class="readacross-label">All a busy reader takes away' + (Object.keys(state.newTitles).length ? ' (new titles highlighted)' : '') + '</span>' + (spans.join(' ') || 'No titles to read.') + '</div>');
+    out.push('<div class="grid-2"><div class="reveal"><h2 class="block">Every title, in order</h2><p class="help" style="margin:-6px 0 14px">Title slides, dividers and the appendix are not expected to make a point.</p><ol class="spine stagger">');
     var i = 0;
     a.sections.forEach(function (sc) {
       var shown = sc.slides.filter(function (n) { var x = slideByN(n); return x && (!x.hidden || state.settings.includeHidden); });
@@ -529,8 +562,8 @@
         else if (x.verdict === 'label') why = '<span class="badge pen">Label</span> ' + h(x.verdictWhy);
         else if (x.verdict === 'question') why = '<span class="badge pen">Question</span> Give the answer instead.';
         else if (x.verdict === 'missing') why = '<span class="badge pen">No title</span>';
-        else if (x.inAppendix) why = 'Appendix: read, not presented.';
-        else if (x.verdict === 'structural') why = h(ROLE_NAME[x.role]) + ': not expected to make a point.';
+        else if (x.inAppendix) why = 'Appendix';
+        else if (x.verdict === 'structural') why = h(ROLE_NAME[x.role]);
         out.push('<li class="trow ' + (x.inAppendix || x.verdict === 'structural' ? 'structural' : cls) + '" style="--i:' + (i++) + '" id="trow-' + n + '"><span class="n">' + n + '</span>' +
           '<span class="tt">' + h(nt || x.title || '(no title)') + '</span>' +
           (nt ? '<span class="was">' + h(x.title || '(no title)') + '</span>' : '') +
@@ -610,18 +643,19 @@
       { name: 'Each point once', bad: find('duplicate-title'), ok: 'No two slides make the same point.' },
       { name: 'One title style', bad: find('title-style'), ok: 'Titles use one case and one rule for full stops.' }
     ];
-    var out = [briefHtml(), '<h2 class="block block-gap">Structure</h2><ul class="checks">'];
+    var brief = briefHtml(), out = ['<ul class="checks">'], need = 0;
     rows.forEach(function (r) {
       var open = r.bad.filter(function (it) { return markOf(it.id) === 'open'; });
       var sev = open.some(function (it) { return it.severity !== 'low'; }) ? 'bad' : open.length ? 'warn' : 'ok';
+      if (sev !== 'ok') need++;
       out.push('<li><span class="tick ' + sev + '" aria-hidden="true">' + (sev === 'ok' ? '&#10003;' : '!') + '</span><div><strong>' + h(r.name) + (sev === 'ok' ? '' : '<span class="sr"> needs work</span>') + '</strong><span class="d">' +
         (open.length ? open.map(function (it) { return h(it.message); }).join(' ') : h(r.bad.length ? 'Marked as dealt with.' : r.ok)) + '</span></div></li>');
     });
     out.push('</ul>');
     var ex = G.execSummary(a, state.newTitles);
-    out.push('<div class="block-gap"><h3 class="block">Draft executive summary</h3><p class="help">Built from the titles that make a point, in order. ' + (ex ? 'Copy it, then tighten it by hand.' : 'Rewrite the label titles first.') + '</p>' +
-      (ex ? '<div class="notes-box">' + h(ex) + '</div><p><button type="button" class="btn" data-export="summary">Copy the summary</button></p>' : '') + '</div>');
-    return out.join('');
+    var sum = '<p class="help" style="margin-top:0">Built from the titles that make a point, in order. ' + (ex ? 'Copy it, then tighten it by hand.' : 'Rewrite the label titles first.') + '</p>' +
+      (ex ? '<div class="notes-box">' + h(ex) + '</div><p><button type="button" class="btn" data-export="summary">Copy the summary</button></p>' : '');
+    return brief + '<div class="block-gap">' + fold('structure', 'Structure', need ? need + ' of ' + rows.length + ' need work' : 'all ' + rows.length + ' hold', out.join('')) + fold('summary', 'Draft executive summary', '', sum) + '</div>';
   }
 
   // ---------------------------------------------------------------- 3. slides
@@ -633,7 +667,7 @@
     var n = state.slide;
     var x = slideByN(n);
     var out = [];
-    out.push(head(3, 'check each slide backs its title', verdict, firstHigh ? h(firstHigh.message) : 'Pick a slide to see it as a printout with the problems stuck beside it as notes.'));
+    out.push(head(3, 'check each slide backs its title', verdict, firstHigh ? h(firstHigh.message) : 'Pick a slide to see it with its problems listed underneath.'));
     out.push('<div class="grid-2 wide-right"><div class="reveal"><label class="sr" for="slideSelect">Slide</label><select class="txt slide-select" id="slideSelect">' +
       a.slides.map(function (y) { return '<option value="' + y.n + '"' + (y.n === n ? ' selected' : '') + '>' + y.n + '. ' + h(clip(y.title || '(no title)', 60)) + countLabel(y.n) + '</option>'; }).join('') + '</select>' +
       '<ul class="slide-pick">' + a.slides.map(function (y) {
@@ -662,26 +696,24 @@
     else if (raw.charts.length) visual = '<p class="p-empty">Planned exhibit: ' + h(raw.charts[0].title) + '</p>';
     var bullets = body.length ? '<ul>' + body.slice(0, 12).map(function (p) { return '<li class="l' + Math.min(2, p.level) + '">' + h(p.text) + '</li>'; }).join('') + (body.length > 12 ? '<li>... and ' + (body.length - 12) + ' more</li>' : '') + '</ul>' : '';
     var inner = bullets && visual ? '<div class="p-body two"><div>' + bullets + '</div><div>' + visual + '</div></div>' : '<div class="p-body">' + (bullets || visual || '<p class="p-empty">' + (x.role === 'divider' ? 'Section divider' : 'No body text') + (x.images ? ', ' + plural(x.images, 'picture') : '') + '.</p>') + '</div>';
-    var out = ['<article class="printout" aria-label="Slide ' + x.n + ' as a printout">'];
+    var out = ['<div class="viewer"><article class="printout" aria-label="Slide ' + x.n + ', redrawn from the file">'];
     out.push('<h3 class="p-title' + (titleFlag ? ' flagged' : '') + '">' + h(state.newTitles[x.n] || x.title || '(no title)') + '</h3>');
     out.push(inner);
     if (srcs.length) out.push('<p class="p-src">' + srcs.map(function (p) { return h(p.text); }).join(' ') + '</p>');
     out.push('<span class="p-num">' + x.n + (x.inAppendix ? ', appendix' : '') + (x.hidden ? ', hidden' : '') + '</span></article>');
+    var prev = slideNeighbour(x.n, -1), next = slideNeighbour(x.n, 1);
+    out.push('<p class="viewer-bar"><button type="button" class="btn" data-nav="prev" data-slide="' + (prev || x.n) + '"' + (prev ? '' : ' disabled') + '>Previous</button>' +
+      (x.presented && (x.role === 'content' || x.role === 'recommendation') ? '<button type="button" class="btn" data-goto-rewrite="' + x.n + '">Rewrite title</button>' : '') +
+      '<button type="button" class="btn" data-nav="next" data-slide="' + (next || x.n) + '"' + (next ? '' : ' disabled') + '>Next</button></p></div>');
     if (its.length) {
       out.push('<ul class="ann stagger">' + its.map(function (it, i) {
         var st = markOf(it.id);
         return '<li class="' + it.severity + '" style="--i:' + i + '"><span class="a-label">' + h(SEV_NAME[it.severity]) + ': ' + h(it.label) + (st !== 'open' ? ' <span class="badge ' + (st === 'fixed' ? 'ok' : 'steel') + '">' + (st === 'fixed' ? 'Fixed' : 'Fine as it is') + '</span>' : '') + '</span>' + h(it.message) + '<div class="a-fix">' + h(it.fix) + '</div></li>';
       }).join('') + '</ul>');
     } else {
-      out.push('<p class="ann"><span class="badge ok">Nothing to fix on this slide</span></p>');
+      out.push('<p class="ann"><span class="badge ok">Nothing to fix on this slide.</span></p>');
     }
-    var actions = [];
-    if (x.presented && (x.role === 'content' || x.role === 'recommendation')) actions.push('<button type="button" class="btn" data-goto-rewrite="' + x.n + '">Rewrite this title</button>');
-    var prev = slideNeighbour(x.n, -1), next = slideNeighbour(x.n, 1);
-    if (prev) actions.push('<button type="button" class="btn btn-quiet" data-slide="' + prev + '">Previous slide</button>');
-    if (next) actions.push('<button type="button" class="btn btn-quiet" data-slide="' + next + '">Next slide</button>');
-    out.push('<p class="editor-actions" style="margin-top:16px">' + actions.join('') + '</p>');
-    if (raw.notes) out.push('<h3 class="block block-gap">Speaker notes</h3><div class="notes-box">' + h(raw.notes) + '</div>');
+    if (raw.notes) out.push('<div class="block-gap">' + fold('notes', 'Speaker notes', plural(G.countWords(raw.notes), 'word'), '<div class="notes-box">' + h(raw.notes) + '</div>', true) + '</div>');
     return out.join('');
   }
   function slideNeighbour(n, dir) {
@@ -698,16 +730,16 @@
     }).join('') + '</table>' + (t.rows.length > 7 ? '<p class="p-empty">... ' + (t.rows.length - 7) + ' more rows</p>' : '');
   }
 
-  var CHART_COLOURS = ['#b7a4ff', '#ff9fc3', '#8ee3bb', '#ffdd66', '#9fd0ff', '#d7f28a'];
-  var CHART_INK = '#141414';
+  var CHART_COLOURS = ['#84cbff', '#ff9cc4', '#6fe3b2', '#ffd84a', '#bba6ff', '#cdec5e'];
+  var CHART_INK = '#0a2a32', CHART_GREY = '#45636c';
   function chartSvg(chart) {
-    var W = 360, H = 210, pad = { l: 40, r: 10, t: 22, b: 34 };
+    var W = 340, H = 214, pad = { l: 34, r: 6, t: 40, b: 34 };
     var ser = chart.series[0];
     var cats = ser.cats.length ? ser.cats : ser.vals.map(function (v, i) { return String(i + 1); });
     var vals = ser.vals.map(function (v) { return v === null || v === undefined || isNaN(v) ? null : v; });
     var title = chart.title || ser.name || '';
     var out = ['<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + h((chart.type === 'pie' || chart.type === 'doughnut' ? 'Pie chart' : chart.type === 'line' ? 'Line chart' : 'Bar chart') + ': ' + title + '. ' + cats.map(function (c, i) { return c + ' ' + (vals[i] === null ? 'no value' : vals[i]); }).join(', ')) + '">'];
-    out.push('<text x="0" y="13" font-size="12" font-weight="700" fill="' + CHART_INK + '">' + h(clip(title, 52)) + '</text>');
+    out.push('<text x="0" y="13" font-size="13" font-weight="700" fill="' + CHART_INK + '">' + h(clip(title, 46)) + '</text>');
     if (chart.type === 'pie' || chart.type === 'doughnut') {
       var tot = 0;
       vals.forEach(function (v) { if (v > 0) tot += v; });
@@ -717,14 +749,14 @@
         var a2 = ang + v / tot * Math.PI * 2;
         var large = a2 - ang > Math.PI ? 1 : 0;
         var p = 'M' + cx + ' ' + cy + 'L' + (cx + r * Math.cos(ang)).toFixed(1) + ' ' + (cy + r * Math.sin(ang)).toFixed(1) + 'A' + r + ' ' + r + ' 0 ' + large + ' 1 ' + (cx + r * Math.cos(a2)).toFixed(1) + ' ' + (cy + r * Math.sin(a2)).toFixed(1) + 'Z';
-        out.push('<path d="' + p + '" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '" stroke="' + CHART_INK + '" stroke-width="2.5" stroke-linejoin="round"/>');
+        out.push('<path d="' + p + '" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '" stroke="' + CHART_INK + '" stroke-width="1.5" stroke-linejoin="round"/>');
         ang = a2;
       });
       cats.slice(0, 6).forEach(function (c, i) {
         var shown = vals[i] === null ? '' : (tot > 0.85 && tot < 1.15 ? G.fixed(vals[i] * 100, 0) + '%' : fmtNum(vals[i]));
-        out.push('<rect x="206" y="' + (42 + i * 24) + '" width="12" height="12" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '" stroke="' + CHART_INK + '" stroke-width="2"/><text x="224" y="' + (53 + i * 24) + '" font-size="12" fill="' + CHART_INK + '">' + h(clip(c, 20)) + ' ' + shown + '</text>');
+        out.push('<rect x="206" y="' + (42 + i * 24) + '" width="12" height="12" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '" stroke="' + CHART_INK + '" stroke-width="1"/><text x="224" y="' + (53 + i * 24) + '" font-size="12" fill="' + CHART_INK + '">' + h(clip(c, 20)) + ' ' + shown + '</text>');
       });
-      if (tot && Math.abs(tot - 100) > 1.5 && tot > 85 && tot < 115) out.push('<text x="206" y="' + (60 + Math.min(6, cats.length) * 24) + '" font-size="12" font-weight="700" fill="#a3104a">Adds to ' + fmtNum(tot) + '%</text>');
+      if (tot && Math.abs(tot - 100) > 1.5 && tot > 85 && tot < 115) out.push('<text x="206" y="' + (60 + Math.min(6, cats.length) * 24) + '" font-size="12" font-weight="700" fill="#cf1030">Adds to ' + fmtNum(tot) + '%</text>');
     } else {
       var nums = vals.filter(function (v) { return v !== null; });
       var lo = Math.min(0, Math.min.apply(null, nums.length ? nums : [0])), hi = Math.max(0, Math.max.apply(null, nums.length ? nums : [1]));
@@ -732,30 +764,33 @@
       var pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
       var y = function (v) { return pad.t + (hi - v) / (hi - lo) * ph; };
       out.push('<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="' + CHART_INK + '" stroke-width="2"/>');
+      // each bar or point carries its own figure when there is room; otherwise the axis gives the range
+      var direct = vals.length <= 8;
       [hi, lo !== 0 ? lo : null].forEach(function (v) {
-        if (v === null) return;
-        out.push('<text x="' + (pad.l - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" font-size="11" text-anchor="end" fill="#3a3546">' + fmtNum(v) + '</text>');
+        if (v === null || direct) return;
+        out.push('<text x="' + (pad.l - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" font-size="12.5" text-anchor="end" fill="' + CHART_GREY + '">' + fmtNum(v) + '</text>');
       });
       var n = cats.length || 1, step = pw / n;
       if (chart.type === 'line' || chart.type === 'area') {
         var pts = [];
         vals.forEach(function (v, i) { if (v !== null) pts.push((pad.l + step * (i + 0.5)).toFixed(1) + ',' + y(v).toFixed(1)); });
         out.push('<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + CHART_INK + '" stroke-width="3" stroke-linejoin="round"/>');
-        vals.forEach(function (v, i) { if (v !== null) out.push('<circle cx="' + (pad.l + step * (i + 0.5)).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="5" fill="' + CHART_COLOURS[0] + '" stroke="' + CHART_INK + '" stroke-width="2"/>'); });
+        vals.forEach(function (v, i) { if (v !== null) out.push('<circle cx="' + (pad.l + step * (i + 0.5)).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="5" fill="' + CHART_COLOURS[0] + '" stroke="' + CHART_INK + '" stroke-width="1.5"/>' + valueLabel(pad.l + step * (i + 0.5), y(v) - 10, v)); });
       } else {
         var bw = Math.max(4, step * 0.62);
         vals.forEach(function (v, i) {
           if (v === null) return;
           var x0 = pad.l + step * i + (step - bw) / 2, y0 = y(Math.max(0, v)), y1 = y(Math.min(0, v));
-          out.push('<rect x="' + x0.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, y1 - y0).toFixed(1) + '" fill="' + (v < 0 ? CHART_COLOURS[1] : CHART_COLOURS[0]) + '" stroke="' + CHART_INK + '" stroke-width="2"/>');
+          out.push('<rect x="' + x0.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, y1 - y0).toFixed(1) + '" fill="' + (v < 0 ? CHART_COLOURS[1] : CHART_COLOURS[0]) + '" />' + valueLabel(x0 + bw / 2, v < 0 ? y1 + 13 : y0 - 6, v));
         });
       }
+      function valueLabel(x, yy, v) { return direct ? '<text x="' + x.toFixed(1) + '" y="' + yy.toFixed(1) + '" font-size="12.5" font-weight="700" text-anchor="middle" fill="' + CHART_INK + '">' + fmtNum(v) + '</text>' : ''; }
       var every = Math.ceil(n / 6);
       cats.forEach(function (c, i) {
         if (i % every) return;
-        out.push('<text x="' + (pad.l + step * (i + 0.5)).toFixed(1) + '" y="' + (H - pad.b + 16) + '" font-size="11" text-anchor="middle" fill="#3a3546">' + h(clip(c, 12)) + '</text>');
+        out.push('<text x="' + (pad.l + step * (i + 0.5)).toFixed(1) + '" y="' + (H - pad.b + 16) + '" font-size="12.5" text-anchor="middle" fill="' + CHART_GREY + '">' + h(clip(c, 12)) + '</text>');
       });
-      if (chart.series.length > 1) out.push('<text x="' + pad.l + '" y="' + (H - 4) + '" font-size="11" fill="#3a3546">Showing "' + h(clip(ser.name, 30)) + '" of ' + chart.series.length + ' series</text>');
+      if (chart.series.length > 1) out.push('<text x="' + pad.l + '" y="' + (H - 4) + '" font-size="12.5" fill="' + CHART_GREY + '">Showing "' + h(clip(ser.name, 30)) + '" of ' + chart.series.length + ' series</text>');
     }
     out.push('</svg>');
     return out.join('');
@@ -777,7 +812,7 @@
       verdict = d ? 'The ' + h(d.metric) + ' figure is <span class="pen">' + d.values.map(function (v) { return h(v.text) + ' on ' + slideWord(v.slides); }).join('</span> but <span class="pen">') + '</span>.' : h(clashes[0].message);
     } else verdict = '<span class="ok">Every figure</span> quoted more than once agrees.';
     var out = [];
-    out.push(head(4, 'make the numbers and words agree', verdict, 'Figures are grouped by what they measure (market, revenue, users and so on) from the words around them, so the same thing quoted two ways stands out. Rounding is allowed for: "£4bn" and "£4.2bn" agree.'));
+    out.push(head(4, 'make the numbers and words agree', verdict, 'Figures are grouped by the words around them, so the same thing quoted two ways stands out. Rounding is allowed for: "£4bn" and "£4.2bn" agree.'));
     var groups = {}, order = [];
     a.figures.forEach(function (f) {
       if (!f.anchor) return;
@@ -809,8 +844,7 @@
     out.push('<h2 class="block">Titles against their evidence</h2>');
     out.push(exhibit.length ? '<ul class="word-list">' + exhibit.map(issueLine).join('') + '</ul>' : '<p class="empty">Every figure in a title is shown on its slide, and the charts agree with their titles.</p>');
     var words = a.issues.filter(function (it) { return it.check === 'acronym' || it.check === 'spelling' || it.check === 'currency-mix' || it.check === 'scale-style'; });
-    out.push('<h2 class="block block-gap">Words and units</h2>');
-    out.push(words.length ? '<ul class="word-list">' + words.map(issueLine).join('') + '</ul>' : '<p class="empty">Acronyms are spelt out, spellings are consistent and units are written one way.</p>');
+    out.push('<div class="block-gap">' + fold('words', 'Words and units', words.length ? words.length + ' to look at' : 'consistent', words.length ? '<ul class="word-list">' + words.map(issueLine).join('') + '</ul>' : '<p class="help">Acronyms are spelt out, spellings are consistent and units are written one way.</p>') + '</div>');
     out.push('</div></div>');
     $('#view-numbers').innerHTML = out.join('');
   }
@@ -823,8 +857,8 @@
   }
 
   // ---------------------------------------------------------------- 5. rehearse
-  var SPEAKER_COLOURS = ['#b7a4ff', '#8ee3bb', '#ffdd66', '#ff9fc3', '#9fd0ff', '#d7f28a'];
-  var TALK_COLOUR = '#b7a4ff', FRAME_COLOUR = '#ffffff';
+  var SPEAKER_COLOURS = ['#84cbff', '#6fe3b2', '#ffd84a', '#ff9cc4', '#bba6ff', '#cdec5e'];
+  var TALK_COLOUR = '#84cbff', FRAME_COLOUR = '#e3f0f2';
   function renderRehearse() {
     var a = state.analysis, t = a.timing, s = state.settings;
     var out = [];
@@ -856,9 +890,6 @@
     if (s.mode === 'live') out.push('<span class="limit' + (at > 85 ? ' near-end' : '') + '" style="left:' + at.toFixed(2) + '%"><span>' + G.fmtTime(t.limit) + ' slot</span></span>');
     out.push('<div class="scale"><span>0:00</span><span>' + G.fmtTime(span) + '</span></div></div>');
     out.push('<p class="legend">' + (speakers.length ? t.speakers.map(function (sp, i) { return '<span><i style="background:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + '"></i>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</span>'; }).join('') : '<span><i style="background:' + TALK_COLOUR + '"></i>Content</span><span><i style="background:' + FRAME_COLOUR + '"></i>Title, agenda, dividers, close</span>') + (t.cuts.length ? '<span><i class="hatch"></i>Suggested for the appendix</span>' : '') + '</p>');
-    out.push('<div class="clock reveal" id="clock">' + clockHtml() + '</div>');
-    out.push(rehearsalHtml());
-    out.push('<div class="grid-2 block-gap"><div class="reveal">');
     if (t.cuts.length && s.mode === 'live') {
       var saved = t.cuts.reduce(function (acc, c) { return acc + c.secs; }, 0);
       // in slide order, with any rewritten title, so each number sits beside its own title
@@ -866,18 +897,23 @@
       var andJoin = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
       out.push('<div class="notes-box cutbox"><strong>To fit the slot,</strong> move ' + (cutsIn.length === 1 ? 'slide ' : 'slides ') + andJoin(cutsIn.map(function (c) { return String(c.n); })) + ' to the appendix (' + andJoin(cutsIn.map(function (c) { return '"' + h(clip(state.newTitles[c.n] || c.title || 'untitled', 40)) + '"'; })) + '). That brings it to about ' + G.fmtDuration(t.total - saved) + '. Titles that make no point go first, then slides the executive summary does not rely on.</div>');
     }
-    out.push('<h2 class="block' + (t.cuts.length ? ' block-gap' : '') + '">Run sheet</h2><div class="table-scroll"><table class="runsheet"><thead><tr><th>Starts</th><th>#</th><th>Title</th>' + (speakers.length ? '<th>Speaker</th>' : '') + '<th>Time</th></tr></thead><tbody>');
+    out.push('<div class="clock reveal" id="clock">' + clockHtml() + '</div>');
+    out.push(rehearsalHtml());
+    out.push('<div class="grid-2 block-gap"><div class="reveal">');
+    var sheet = [];
+    sheet.push('<div class="table-scroll"><table class="runsheet"><thead><tr><th>Starts</th><th>#</th><th>Title</th>' + (speakers.length ? '<th>Speaker</th>' : '') + '<th>Time</th></tr></thead><tbody>');
     var lastSpeaker = null;
     t.rows.forEach(function (r) {
       var hand = speakers.length && lastSpeaker !== null && r.speaker !== lastSpeaker;
       lastSpeaker = r.speaker;
-      out.push('<tr class="' + (cut[r.n] ? 'cut ' : '') + (hand ? 'handover' : '') + '"><td class="clock">' + G.fmtTime(r.start) + '</td><td>' + r.n + '</td><td><span class="tt">' + h(state.newTitles[r.n] || r.title || '(no title)') + '</span></td>' + (speakers.length ? '<td>' + h(r.speaker) + '</td>' : '') + '<td class="clock">' + G.fmtTime(r.secs) + '<br><span class="est">' + (r.fromNotes ? 'from notes' : 'estimate') + '</span></td></tr>');
+      sheet.push('<tr class="' + (cut[r.n] ? 'cut ' : '') + (hand ? 'handover' : '') + '"><td class="clock">' + G.fmtTime(r.start) + '</td><td>' + r.n + '</td><td><span class="tt">' + h(state.newTitles[r.n] || r.title || '(no title)') + '</span></td>' + (speakers.length ? '<td>' + h(r.speaker) + '</td>' : '') + '<td class="clock">' + (r.fromNotes ? '' : '<span class="est">about </span>') + G.fmtTime(r.secs) + '</td></tr>');
     });
-    out.push('</tbody></table></div></div><div class="reveal" style="--i:1"><h2 class="block">Who presents what</h2>' +
+    sheet.push('</tbody></table></div><p class="help">"About" marks an estimate; the rest are timed from the notes.</p>');
+    out.push(fold('sheet', 'Run sheet', plural(t.rows.length, 'slide'), sheet.join('')) + '</div><div class="reveal" style="--i:1"><h2 class="block">Who presents what</h2>' +
       '<div class="field"><label for="speakers2">Presenters, in speaking order</label><input class="txt" id="speakers2" value="' + h(s.speakers.join(', ')) + '" placeholder="For example: Ava, Ben, Cara"><p class="help">' + (t.speakersFromDeck ? 'Taken from the Speaker column of your file. Type names here instead to split the slides into runs of about equal time.' : 'Separate names with commas. Slides are split into runs of about equal time, handing over at section breaks where possible.') + '</p></div>');
     if (t.speakers.length > 1) {
       out.push('<ul class="checks block-gap">' + t.speakers.map(function (sp, i) {
-        return '<li><span class="tick" style="background:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + ';color:#141414">' + (i + 1) + '</span><div><strong>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</strong><span class="d">' + slideWord(sp.slides) + (sp.handoverMidSection ? '. Takes over mid-section.' : '') + '</span></div></li>';
+        return '<li><span class="tick who" style="background-color:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + '">' + (i + 1) + '</span><div><strong>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</strong><span class="d">' + slideWord(sp.slides) + (sp.handoverMidSection ? '. Takes over mid-section.' : '') + '</span></div></li>';
       }).join('') + '</ul>');
     }
     var hogs = a.issues.filter(function (it) { return it.area === 'timing' && it.check !== 'over-time' && it.check !== 'under-time'; });
@@ -893,7 +929,7 @@
   function clockHtml() {
     var c = state.clock, rows = state.analysis.timing.rows;
     if (!c) {
-      return '<div class="clock-idle"><div><h2 class="block">Rehearse against the clock</h2><p class="help">Talk through the deck as you will on the day. Press Space, the right arrow or your slide clicker to move on; Ghost deck times each slide and compares the run with the plan.</p></div>' +
+      return '<div class="clock-idle"><div><h2 class="block">Rehearse against the clock</h2><p class="help">Talk it through as you will on the day. Space, the right arrow or your clicker moves on, and each slide is timed against the plan.</p></div>' +
         '<button type="button" class="btn btn-primary btn-big" data-clock="start"' + (rows.length ? '' : ' disabled') + '>Start a timed run</button></div>';
     }
     if (!rows.length) { stopClock(); return clockHtml(); }
@@ -1003,7 +1039,7 @@
     var verdict = total ? (open.length ? (byS.high ? '<span class="pen">' + byS.high + ' to fix first</span>, ' : '') + byS.medium + ' to fix and ' + byS.low + ' to consider.' : '<span class="ok">Every issue</span> is dealt with.') : '<span class="ok">Nothing</span> to fix.';
     var out = [];
     out.push(head(6, 'work through the fixes and take the results away', verdict,
-      'Mark each issue as you go. Everything here can be taken away: the deck with the review as comments, the fix list for the team, the storyline and a draft summary.',
+      'Mark each one as you go, then take the deck away with the open ones written in as comments.',
       '<a class="btn" href="#takeaway" data-jump="takeaway">Take the results away</a>'));
     out.push('<div class="progress reveal"><div class="bar" role="progressbar" aria-label="Issues dealt with" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '"><i style="width:' + (total ? done / total * 100 : 100).toFixed(1) + '%"></i></div><span>' + done + ' of ' + total + ' dealt with</span></div>');
     out.push('<div class="grid-2 block-gap"><div class="reveal">');
@@ -1025,12 +1061,12 @@
     var folded = f.sev === 'all' && f.status !== 'done' ? shown.filter(function (it) { return it.severity === 'low' && !state.recent[it.id]; }) : [];
     if (folded.length) shown = shown.filter(function (it) { return it.severity !== 'low' || state.recent[it.id] || f.sev !== 'all' || f.status === 'done'; });
     // very big decks: draw the first rows and offer the rest, so the page stays quick
-    var limit = state.fixLimit || 60;
+    var limit = state.fixLimit || (isPhone() ? 8 : 60);
     out.push('<ul class="issues stagger">' + shown.slice(0, limit).map(issueRow).join('') + '</ul>');
     if (shown.length > limit) out.push('<p><button type="button" class="btn" data-more="fixes">Show ' + Math.min(100, shown.length - limit) + ' more of ' + (shown.length - limit) + '</button></p>');
     if (folded.length) out.push('<details class="fold" id="lowFold"' + (state.lowOpen ? ' open' : '') + '><summary>' + plural(folded.length, 'more thing') + ' to consider</summary><ul class="issues">' + folded.slice(0, limit).map(issueRow).join('') + '</ul>' +
       (folded.length > limit ? '<p><button type="button" class="btn" data-more="fixes">Show ' + Math.min(100, folded.length - limit) + ' more</button></p>' : '') + '</details>');
-    out.push('</div><aside class="side-panel reveal" style="--i:1" id="takeaway"><h2 class="block">Take it away</h2><div class="takeaway" style="grid-template-columns:1fr">');
+    out.push('</div><aside class="side-panel reveal" style="--i:1" id="takeaway"><h2 class="block">Take it away</h2><div class="takeaway">');
     var hasNew = Object.keys(state.newTitles).length > 0;
     takeawayHtml(a, hasNew, out);
   }
@@ -1039,8 +1075,9 @@
       var st = markOf(it.id), note = state.marks[it.id] && state.marks[it.id].note || '';
       return '<li class="issue sev-' + it.severity + (st !== 'open' ? ' done' : '') + '" style="--i:' + Math.min(i, 20) + '" data-issue="' + h(it.id) + '"><div class="where-col">' + (it.slide ? 'Slide ' + it.slide : it.slides.length ? 'Slides ' + h(G.listSlides(it.slides)) : 'Whole deck') + '<span class="sev badge ' + SEV_CLASS[it.severity] + '">' + SEV_NAME[it.severity] + '</span></div>' +
         '<div class="what"><strong>' + h(it.label) + '</strong><p>' + h(it.message) + '</p><p class="fixline">' + h(it.fix) + '</p></div>' +
-        '<div class="status" role="group" aria-label="Status">' + [['open', 'Open'], ['fixed', 'Fixed'], ['fine', 'Fine as it is']].map(function (o) { return '<button type="button" data-s="' + o[0] + '" data-mark="' + h(it.id) + '" aria-pressed="' + (st === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
-        '<div class="note-in"><label class="sr" for="note-' + idFor(it.id) + '">Note on this issue</label><input id="note-' + idFor(it.id) + '" data-note="' + h(it.id) + '" value="' + h(note) + '" placeholder="Note for the team (who, when)"></div></li>';
+        '<div class="status" role="group" aria-label="Status">' + (st === 'open' ? [['fixed', 'Mark fixed'], ['fine', 'Fine as it is']] : [[st, st === 'fixed' ? 'Fixed' : 'Fine as it is'], ['open', 'Reopen']]).map(function (o) { return '<button type="button" data-s="' + o[0] + '" data-mark="' + h(it.id) + '" aria-pressed="' + (st === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="note-in">' + (st !== 'open' || note || state.noting[it.id] ? '<label class="sr" for="note-' + idFor(it.id) + '">Note on this issue</label><input id="note-' + idFor(it.id) + '" data-note="' + h(it.id) + '" value="' + h(note) + '" placeholder="Note for the team (who, when)">' :
+          '<button type="button" class="btn-link" data-note-add="' + h(it.id) + '">Add a note<span class="sr"> to: ' + h(it.label) + '</span></button>') + '</div></li>';
   }
   function idFor(id) { var x = 0; for (var k = 0; k < id.length; k++) x = (x * 31 + id.charCodeAt(k)) >>> 0; return x.toString(36); }
 
@@ -1164,7 +1201,14 @@
     if (d.resetTitle) { delete state.newTitles[d.resetTitle]; state.editing = null; refreshAfterTitles(); focusRewrite(Number(d.resetTitle)); return; }
     if (d.pick) { var ta = $('#titleEdit'); ta.value = d.pick; ta.dispatchEvent(new Event('input')); ta.focus(); return; }
     if (d.insert) { var tb = $('#titleEdit'); var pos = tb.selectionStart || tb.value.length; tb.value = tb.value.slice(0, pos) + (pos && !/\s$/.test(tb.value.slice(0, pos)) ? ' ' : '') + d.insert + tb.value.slice(pos); tb.dispatchEvent(new Event('input')); tb.focus(); return; }
-    if (d.slide) { state.slide = Number(d.slide); renderSlides(); var cur = $('.slide-pick [aria-current="true"]'); if (cur) cur.focus({ preventScroll: true }); return; }
+    if (d.slide) {
+      state.slide = Number(d.slide); renderSlides();
+      var cur = $('.slide-pick [aria-current="true"]');
+      if (cur && cur.offsetParent) cur.scrollIntoView({ block: 'nearest' });
+      if (d.nav) { cur = $('[data-nav="' + d.nav + '"]:not([disabled])') || $('[data-nav]:not([disabled])'); }
+      if (cur) cur.focus({ preventScroll: true });
+      return;
+    }
     if (d.slideGoto) { state.slide = Number(d.slideGoto); renderSlides(); switchView('slides'); return; }
     if (d.mark) {
       var before = state.analysis.issues.filter(function (it) { return markOf(it.id) === 'open'; }).length;
@@ -1178,13 +1222,21 @@
       renderFixes(); renderNav(); renderStory(); renderSlides(); renderNumbers();
       window.scrollTo(0, y);
       var again2 = $('[data-mark="' + cssEsc(d.mark) + '"][data-s="' + d.s + '"]');
+      if (!again2) again2 = $('[data-mark="' + cssEsc(d.mark) + '"]');
       if (again2) again2.focus({ preventScroll: true });
       else { var list = $('.issues'); if (list) list.focus && list.focus(); }
       autosave();
       return;
     }
-    if (d.more) { var y0 = window.pageYOffset; state.fixLimit = (state.fixLimit || 60) + 100; renderFixes(); window.scrollTo(0, y0); var mb = $('[data-more="fixes"]'); if (mb) mb.focus({ preventScroll: true }); return; }
-    if (d.filter) { state.filters[d.filter] = d.val; state.recent = {}; state.fixLimit = 60; renderFixes(); var fb = $('[data-filter="' + d.filter + '"][data-val="' + d.val + '"]'); if (fb) fb.focus({ preventScroll: true }); return; }
+    if (d.noteAdd) {
+      state.noting[d.noteAdd] = true;
+      var y1 = window.pageYOffset;
+      renderFixes(); window.scrollTo(0, y1);
+      var ni = $('[data-note="' + cssEsc(d.noteAdd) + '"]'); if (ni) ni.focus({ preventScroll: true });
+      return;
+    }
+    if (d.more) { var y0 = window.pageYOffset; state.fixLimit = (state.fixLimit || (isPhone() ? 8 : 60)) + 100; renderFixes(); window.scrollTo(0, y0); var mb = $('[data-more="fixes"]'); if (mb) mb.focus({ preventScroll: true }); return; }
+    if (d.filter) { state.filters[d.filter] = d.val; state.recent = {}; state.fixLimit = 0; renderFixes(); var fb = $('[data-filter="' + d.filter + '"][data-val="' + d.val + '"]'); if (fb) fb.focus({ preventScroll: true }); return; }
   });
 
   function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
@@ -1225,7 +1277,11 @@
     autosave();
   }
 
-  doc.addEventListener('toggle', function (e) { if (e.target && e.target.id === 'lowFold') state.lowOpen = e.target.open; }, true);
+  doc.addEventListener('toggle', function (e) {
+    var t = e.target;
+    if (t && t.id === 'lowFold') state.lowOpen = t.open;
+    if (t && t.dataset && t.dataset.fold && t.isConnected) state.folds[t.dataset.fold] = t.open;
+  }, true);
 
   doc.addEventListener('input', function (e) {
     var t = e.target;
@@ -1309,10 +1365,31 @@
     if (now.length) { void view.offsetWidth; now.forEach(function (el) { el.classList.add('in'); }); }
   }
 
-  // the cover board's blocks, stickers and tiles land once, when the page opens
-  var board = $('.board');
-  if (board && !reduceMotion) setTimeout(function () { board.classList.remove('landing'); }, 1800);
-  else if (board) board.classList.remove('landing');
+  // the lightbox flickers on once, when the page opens
+  var hero = $('.hero');
+  if (hero && !reduceMotion) { hero.classList.add('landing'); setTimeout(function () { hero.classList.remove('landing'); }, 900); }
+
+  // the loupe follows the pointer or the keyboard over the slides and goes back to its rest after
+  (function () {
+    var el = $('#heroMounts');
+    if (!el) return;
+    function on(e) { var m = e.target.closest && e.target.closest('.mount'); if (m) moveLoupe(m); }
+    el.addEventListener('mouseover', on);
+    el.addEventListener('focusin', function (e) { if (e.target.matches(':focus-visible')) on(e); });
+    el.addEventListener('mouseleave', parkLoupe);
+    el.addEventListener('focusout', parkLoupe);
+  })();
+
+  // the shelf on the far wall drifts slower than the lightbox as the page scrolls
+  (function () {
+    var far = $('#far'), due = false;
+    if (!far || reduceMotion) return;
+    window.addEventListener('scroll', function () {
+      if (due) return;
+      due = true;
+      window.requestAnimationFrame(function () { due = false; if (window.pageYOffset < 900) far.style.transform = 'translateY(' + (window.pageYOffset * 0.28).toFixed(1) + 'px)'; });
+    }, { passive: true });
+  })();
 
   // ---------------------------------------------------------------- start
   loadSample('v1');

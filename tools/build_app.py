@@ -4,9 +4,9 @@
 
 It inlines src/style.css (with the fonts in src/fonts as base64 WOFF2),
 src/model.js, src/board.js, src/ui.js and the sample inputs from samples/,
-and writes the first screen's sentence and tiles from the sample's real
+and writes the first screen's sentence and slides from the sample's real
 result so the page reads correctly even before its script runs. Both come
-from the same model and cover-board code, run through Node.js (needed only
+from the same model and lightbox code, run through Node.js (needed only
 to rebuild, not to use the app).
 Run it after any change in src/ or samples/; tests/test_build.py checks
 that app/index.html is up to date.
@@ -24,11 +24,10 @@ SRC = os.path.join(ROOT, "src")
 SAMPLES = os.path.join(ROOT, "samples")
 
 FONTS = [
-    ("Archivo Black", 400, "archivo-black-latin-400-normal.woff2"),
-    ("Work Sans", 400, "work-sans-latin-400-normal.woff2"),
-    ("Work Sans", 500, "work-sans-latin-500-normal.woff2"),
-    ("Work Sans", 600, "work-sans-latin-600-normal.woff2"),
-    ("Work Sans", 700, "work-sans-latin-700-normal.woff2"),
+    ("Rubik", 400, "rubik-latin-400-normal.woff2"),
+    ("Rubik", 500, "rubik-latin-500-normal.woff2"),
+    ("Rubik", 700, "rubik-latin-700-normal.woff2"),
+    ("Rubik", 900, "rubik-latin-900-normal.woff2"),
 ]
 
 
@@ -50,13 +49,13 @@ def font_faces():
 
 
 def hero():
-    """The first screen's sentence and tiles for the sample, as the page draws them."""
+    """The first screen's sentence and slides for the sample, as the page draws them."""
     script = (
         "const M = require(process.argv[1]); const B = require(process.argv[2]); const fs = require('fs');"
         "const d = M.readPptx(new Uint8Array(fs.readFileSync(process.argv[3])), 'case-deck-v1.pptx');"
         "const brief = fs.readFileSync(process.argv[4], 'utf8');"
         "const a = M.analyse(d, { brief: brief });"
-        "process.stdout.write(JSON.stringify({ detail: M.headline(a, true), tiles: B.tiles(M, a, {}) }));"
+        "process.stdout.write(JSON.stringify({ detail: M.headline(a, true), mounts: B.mounts(M, a, {}), parked: B.parked(M, a, {}) }));"
     )
     res = subprocess.run(["node", "-e", script, os.path.join(SRC, "model.js"), os.path.join(SRC, "board.js"),
                           os.path.join(SAMPLES, "case-deck-v1.pptx"), os.path.join(SAMPLES, "case-brief.txt")],
@@ -85,7 +84,9 @@ def build():
                  .replace("/*__BOARD__*/", board.replace("</script", "<\\/script"))
                  .replace("/*__UI__*/", ui.replace("</script", "<\\/script"))
                  .replace("__HERO_DETAIL__", first["detail"])
-                 .replace("__HERO_TILES__", first["tiles"]))
+                 .replace("__HERO_MOUNTS__", first["mounts"])
+                 .replace("__HERO_BIG__", first["parked"]["big"])
+                 .replace("__HERO_SMALL__", first["parked"]["small"]))
     return page
 
 
