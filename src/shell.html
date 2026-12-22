@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carbon copy: open email files and keep copies</title>
+<meta name="description" content="Opens winmail.dat, Outlook .msg, .eml, .emlx and whole .mbox mailboxes on your own device, gets the attachments out, and keeps copies you can open for good.">
+<style>
+/*FONTS*/
+/*STYLE*/
+</style>
+</head>
+<body>
+<div class="glue" aria-hidden="true"><svg viewBox="0 0 1200 14" preserveAspectRatio="none"><path d="M0 0H1200V7C1150 8 1120 6 1080 8S1010 12 990 9 930 6 880 8 790 7 760 9 700 13 668 9 600 7 560 8 480 10 440 8 380 6 330 8 260 12 230 8 160 6 120 8 60 10 0 7Z"/></svg></div>
+<header class="mast">
+  <div class="mast-id">
+    <h1 class="mark">Carbon copy</h1>
+    <p class="mast-line">Opens the email files your mail program won&rsquo;t, gets the attachments out, and keeps copies you can open for good. It all happens on this device: nothing you open here is uploaded anywhere.</p>
+  </div>
+  <div class="slot" id="slot">
+    <div class="slot-plate">
+      <div class="slot-mouth" aria-hidden="true"><span></span></div>
+      <p class="slot-say"><span class="slot-lead">Post your own mail files through here</span>
+        <label class="btn btn-pink" for="pick">Choose files</label></p>
+      <input type="file" id="pick" multiple class="vh" aria-label="Choose mail files to open">
+      <p class="slot-small">winmail.dat, Outlook .msg, .eml, .emlx, a whole .mbox mailbox, or a zip of them such as a Google Takeout download. Or drop them anywhere on this page.</p>
+    </div>
+  </div>
+</header>
+<noscript><p class="noscript">Carbon copy needs JavaScript switched on to read your files. It still never sends them anywhere.</p></noscript>
+<div class="progress" id="progress" hidden><div class="progress-bar"><span id="progress-fill"></span></div><p id="progress-text">Reading&hellip;</p></div>
+<nav class="tabs" role="tablist" aria-label="Views">
+  <button role="tab" type="button" id="tab-read" aria-controls="view-read" aria-selected="true">Read <span class="n" id="n-read"></span></button>
+  <button role="tab" type="button" id="tab-encl" aria-controls="view-encl" aria-selected="false" tabindex="-1">Enclosures <span class="n" id="n-encl"></span></button>
+  <button role="tab" type="button" id="tab-keep" aria-controls="view-keep" aria-selected="false" tabindex="-1">Keep <span class="n" id="n-keep"></span></button>
+  <button role="tab" type="button" id="tab-in" aria-controls="view-in" aria-selected="false" tabindex="-1">What came in <span class="n" id="n-in"></span></button>
+</nav>
+<main id="main">
+  <section class="view view-read" id="view-read" role="tabpanel" aria-labelledby="tab-read">
+    <aside class="rail" aria-label="Messages">
+      <button type="button" class="rail-toggle" id="rail-toggle" aria-expanded="false" aria-controls="rail-body"></button>
+      <div class="rail-body" id="rail-body">
+        <div class="find">
+          <label for="q" class="vh">Search messages</label>
+          <input type="search" id="q" placeholder="Search sender, subject, text or file name" autocomplete="off">
+        </div>
+        <div class="chips" id="chips" role="group" aria-label="Show"></div>
+        <p class="rail-count" id="rail-count" aria-live="polite"></p>
+        <ol class="mlist" id="mlist"></ol>
+      </div>
+    </aside>
+    <div class="desk-centre">
+      <p class="crumb" id="crumb" hidden></p>
+      <div class="sheet-wrap" id="sheet-wrap">
+        <div class="copies" id="copies" aria-hidden="true"><span class="copy copy-y"></span><span class="copy copy-p"></span></div>
+        <article class="sheet" id="sheet" aria-live="polite"></article>
+      </div>
+    </div>
+    <aside class="encl" id="encl" aria-label="Enclosures in this message"></aside>
+  </section>
+  <section class="view view-encl" id="view-encl" role="tabpanel" aria-labelledby="tab-encl" hidden></section>
+  <section class="view view-keep" id="view-keep" role="tabpanel" aria-labelledby="tab-keep" hidden></section>
+  <section class="view view-in" id="view-in" role="tabpanel" aria-labelledby="tab-in" hidden></section>
+</main>
+<footer class="foot">
+  <p>The sample mail is invented: Ellis, the society, the letting agent, the sponsor and every address are made up, and the domains are reserved example ones.</p>
+  <p>Carbon copy reads files in your browser and keeps nothing once you close the page, apart from your settings and keep list if you choose to save them. Typefaces: Bricolage Grotesque and Spline Sans Mono, both SIL Open Font License.</p>
+</footer>
+<div class="look" id="look" role="dialog" aria-modal="true" aria-labelledby="look-title" hidden>
+  <div class="look-box" id="look-box">
+    <div class="look-head"><h2 id="look-title"></h2><button type="button" class="btn btn-quiet" id="look-close">Close</button></div>
+    <div class="look-body" id="look-body"></div>
+  </div>
+</div>
+<div class="veil" id="veil" hidden><p>Let go to open these files here</p></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="print-area" id="print-area"></div>
+<script type="application/json" id="samples">/*SAMPLES*/</script>
+<script>
+/*MODEL*/
+
+/*UI*/
+</script>
+</body>
+</html>

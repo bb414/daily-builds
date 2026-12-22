@@ -1,0 +1,25 @@
+From: Noor Haddad <noor@cafe-booking.example>
+To: Ellis Moran <e.moran@student.harbourside.example>
+Subject: Social booking confirmed
+Date: Mon, 14 Dec 2026 10:00:00 +0000
+Message-ID: <noend@cafe-booking.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="zz"
+
+--zz
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Hi Ellis,
+
+The café booking for the social is confirmed for 18 December. Menu attached.
+
+Noor
+--zz
+Content-Type: text/plain; name="menu.txt"
+Content-Disposition: attachment; filename="menu.txt"
+
+Starters
+Soup of the day
+Mains
+Risotto

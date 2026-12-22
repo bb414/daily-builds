@@ -1,0 +1,25 @@
+458
+From: Harbourside RFC fixtures <fixtures@harbourside-rfc.example>
+To: Ellis Moran <e.moran@student.harbourside.example>
+Subject: Training moves to Wednesday from January
+Date: Thu, 10 Dec 2026 18:02:00 +0000
+Message-ID: <57bc2999326231c3.6915@harbourside-rfc.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Hi all,
+
+From 6 January training moves to Wednesday at 7pm on the back pitch.
+
+Coach
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>date-received</key>
+	<integer>1797012120</integer>
+	<key>flags</key>
+	<integer>8590195713</integer>
+</dict>
+</plist>

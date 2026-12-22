@@ -1,0 +1,385 @@
+// ---------------------------------------------------------------------------
+// Read: the list of messages, the open message and what came with it
+
+function currentMsg() {
+  if (S.nested.length) return S.nested[S.nested.length - 1];
+  return S.sel === null ? null : S.msgs[S.sel];
+}
+
+function renderChips() {
+  const box = $('#chips');
+  box.textContent = '';
+  const counts = { all: S.uniq.length, files: 0, kept: 0, deleted: 0 };
+  const labels = {};
+  for (const i of S.uniq) {
+    const m = S.msgs[i];
+    if (m._files) counts.files++;
+    if (S.keep.has(m._key)) counts.kept++;
+    if (m.flags.deleted) counts.deleted++;
+    for (const l of m.labels) if (!systemLabel(l)) labels[l] = (labels[l] || 0) + 1;
+  }
+  const chip = (id, text, n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': S.chip === id ? 'true' : 'false',
+    onclick: () => { S.chip = S.chip === id && id !== 'all' ? 'all' : id; S.listLimit = 150; renderChips(); renderList(); } }, text, ' ', h('span', { class: 'n', text: String(n) }));
+  box.append(chip('all', 'All', counts.all), chip('files', 'With files', counts.files));
+  if (counts.kept) box.append(chip('kept', 'Kept', counts.kept));
+  if (counts.deleted) box.append(chip('deleted', 'Deleted', counts.deleted));
+  Object.keys(labels).sort((a, b) => labels[b] - labels[a]).slice(0, 7).forEach(l => box.append(chip('label:' + l, l, labels[l])));
+  if (S.onlyFile !== null && S.files[S.onlyFile]) {
+    box.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': 'true', title: 'Show messages from every file',
+      onclick: () => { S.onlyFile = null; renderChips(); renderList(); } }, 'Only ' + S.files[S.onlyFile].file.name.split('/').pop() + ' \u00D7'));
+  }
+}
+
+function rowMeta(i) {
+  const m = S.msgs[i];
+  const bits = [];
+  if (m._files) bits.push(plural(m._files, 'file'));
+  const c = copiesOf(i).length;
+  if (c > 1) bits.push('in ' + c + ' files');
+  if (S.keep.has(m._key)) bits.push('kept');
+  const warn = m.flags.encrypted ? 'encrypted' : m.flags.cutShort ? 'cut short' : m.flags.deleted ? 'deleted' : '';
+  if (!bits.length && !warn) return null;
+  return h('span', { class: 'mrow-meta' }, bits.join(' \u00B7 '), warn ? h('span', { class: 'warn', text: (bits.length ? ' \u00B7 ' : '') + warn }) : null);
+}
+
+function renderList() {
+  const list = filtered();
+  const ol = $('#mlist');
+  ol.textContent = '';
+  const shown = list.slice(0, S.listLimit);
+  let k = 0;
+  for (const i of shown) {
+    const m = S.msgs[i];
+    const fresh = S.justLoaded.has(i) && k < 24 && !reduced();
+    const row = h('button', {
+      type: 'button', class: 'mrow' + (m.flags.deleted ? ' is-deleted' : '') + (fresh ? ' arrive' : ''), 'data-i': i,
+      'aria-current': (i === S.sel && !S.nested.length) || (i === S.sel) ? 'true' : null,
+      style: fresh ? '--i:' + k : null,
+      onclick: () => selectMsg(i),
+    },
+    h('span', { class: 'mrow-from', text: m.from ? (m.from.name || m.from.address) : '(no sender)' }),
+    h('span', { class: 'mrow-date', text: fmtDate(m, true) }),
+    h('span', { class: 'mrow-subj', text: m.subject || '(no subject)' }),
+    rowMeta(i));
+    ol.append(h('li', null, row));
+    k++;
+  }
+  if (list.length > shown.length) {
+    ol.append(h('li', { class: 'more-row' }, h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.listLimit += 300; renderList(); } },
+      'Show ' + Math.min(300, list.length - shown.length).toLocaleString('en-GB') + ' more of ' + (list.length - shown.length).toLocaleString('en-GB'))));
+  }
+  if (!list.length) ol.append(h('li', { class: 'more-row', text: S.uniq.length ? 'Nothing matches. Try fewer words, or press All.' : 'No messages yet.' }));
+  const total = S.uniq.length;
+  $('#rail-count').textContent = list.length === total ? plural(total, 'message') + ', newest first' : list.length.toLocaleString('en-GB') + ' of ' + plural(total, 'message');
+  const m = currentMsg();
+  $('#rail-toggle').textContent = plural(list.length, 'message') + (list.length > 1 ? ': choose another' : '');
+}
+
+function selectMsg(i, focusSheet) {
+  S.sel = i;
+  S.nested = [];
+  S.justLoaded = new Set();
+  $$('#mlist .mrow').forEach(r => r.setAttribute('aria-current', +r.dataset.i === i ? 'true' : 'false'));
+  renderSheet(true);
+  renderEncl(true);
+  const rail = $('.rail');
+  if (window.matchMedia('(max-width: 860px)').matches && rail.classList.contains('open')) {
+    rail.classList.remove('open');
+    $('#rail-toggle').setAttribute('aria-expanded', 'false');
+    $('#sheet-wrap').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+  }
+  renderList();
+  if (focusSheet) $('#sheet').focus();
+}
+
+function addrLine(list) {
+  return list.map(a => (a.name || a.address) + (a.name && a.address ? ' <' + a.address + '>' : '')).join(', ');
+}
+
+function stampFor(m) {
+  if (m.format === 'tnef' || m.attachments.some(a => a.fromTnef)) return 'winmail.dat opened';
+  if (m.format === 'msg') return 'Outlook .msg opened';
+  if (m.flags.encrypted) return 'Encrypted';
+  return '';
+}
+
+function renderSheet(arrive) {
+  const sheet = $('#sheet');
+  const wrap = $('#sheet-wrap');
+  const m = currentMsg();
+  sheet.textContent = '';
+  sheet.classList.remove('arrive');
+  sheet.setAttribute('tabindex', '-1');
+  const crumb = $('#crumb');
+  if (!m) {
+    wrap.classList.remove('has-copies');
+    crumb.hidden = true;
+    sheet.append(h('div', { class: 'empty-sheet' }, h('h2', { text: S.files.length ? 'Nothing to read in these files' : 'Nothing open yet' }),
+      h('p', { text: S.files.length ? 'None of the files you posted held a message that could be read. What came in says why for each one.' : 'Post a mail file through the slot above, or drop one anywhere on the page.' }),
+      S.files.length ? h('button', { type: 'button', class: 'btn', onclick: () => showView('in'), text: 'See what came in' }) : null));
+    return;
+  }
+  if (S.nested.length) {
+    crumb.hidden = false;
+    crumb.textContent = '';
+    const parent = S.nested.length > 1 ? S.nested[S.nested.length - 2] : S.msgs[S.sel];
+    crumb.append('This message was attached to \u201C' + (parent.subject || '(no subject)') + '\u201D. ',
+      h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { S.nested.pop(); renderSheet(true); renderEncl(true); }, text: 'Back to it' }));
+  } else crumb.hidden = true;
+  const copies = S.nested.length ? [S.sel] : copiesOf(S.sel);
+  wrap.classList.toggle('has-copies', copies.length > 1);
+  const stamp = stampFor(m);
+  const top = h('div', { class: 'sheet-top' + (stamp ? ' has-stamp' : '') });
+  if (stamp) top.append(h('span', { class: 'stamp', text: stamp }));
+  const dl = h('dl', { class: 'memo' });
+  const row = (label, value, cls) => { if (value) dl.append(h('dt', { text: label }), h('dd', { class: cls || null }, value)); };
+  if (m.from) row('from', h('span', null, m.from.name || m.from.address, m.from.name && m.from.address ? h('span', { class: 'who-addr', text: ' <' + m.from.address + '>' }) : null));
+  else row('from', '(no sender)');
+  row('to', addrLine(m.to));
+  row('cc', addrLine(m.cc));
+  row('bcc', addrLine(m.bcc));
+  row('date', fmtDate(m));
+  row('re', m.subject || '(no subject)', 're');
+  top.append(dl);
+  const notes = h('ul', { class: 'sheet-notes' });
+  for (const n of m.notes) notes.append(h('li', { class: /encrypted|rights-protected|cut-short/.test(n.code) ? 'stop' : null, text: n.text + (n.extra ? ' (' + n.extra + ')' : '') }));
+  if (copies.length > 1) {
+    const names = Array.from(new Set(copies.filter(j => j !== S.sel).map(j => S.files[S.msgs[j]._file].file.name.split('/').pop())));
+    notes.append(h('li', { text: 'The same message is also in ' + names.join(', ') + '. It is listed and kept once.' }));
+  }
+  if (m.calendar.length) {
+    const ev = m.calendar[0];
+    const when = ev.start && ev.start.ms !== null ? new Date(ev.start.ms).toLocaleString('en-GB', LONG_DATE) : ev.start ? ev.start.text : '';
+    notes.append(h('li', { text: 'Invitation: ' + (ev.summary || 'an event') + (when ? ', ' + when : '') + (ev.location ? ', ' + ev.location : '') + '. Save invite.ics to add it to your calendar.' }));
+  }
+  if (notes.childNodes.length) top.append(notes);
+  sheet.append(top);
+  const allow = S.remote.has(m._key || m.messageId);
+  const fd = CC.frameDoc(m, { allowRemote: allow });
+  if (fd.stats.remote && !allow) {
+    top.append(h('p', { class: 'remote-bar' }, h('span', { text: plural(fd.stats.remote, 'picture') + ' from the web ' + (fd.stats.remote === 1 ? 'is' : 'are') + ' held back' +
+      (fd.stats.tracking ? ', including ' + plural(fd.stats.tracking, 'tracking pixel') + ' that would tell the sender you opened this' : '') + '.' }),
+      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.remote.add(m._key || m.messageId); renderSheet(false); }, text: 'Show the pictures' })));
+  }
+  const frame = h('iframe', { class: 'mailframe', title: 'The message itself', sandbox: 'allow-same-origin allow-popups allow-popups-to-escape-sandbox', referrerpolicy: 'no-referrer' });
+  frame.srcdoc = fd.doc;
+  frame.addEventListener('load', () => fitFrame(frame));
+  sheet.append(frame);
+  const foot = h('div', { class: 'sheet-foot' });
+  if (!S.nested.length) {
+    const kept = S.keep.has(m._key);
+    foot.append(h('button', { type: 'button', class: 'btn btn-line keep-toggle', 'aria-pressed': kept ? 'true' : 'false',
+      onclick: e => { toggleKeep(m._key); e.currentTarget.setAttribute('aria-pressed', S.keep.has(m._key) ? 'true' : 'false'); e.currentTarget.textContent = S.keep.has(m._key) ? 'Kept \u2713' : 'Keep a copy'; },
+      text: kept ? 'Kept \u2713' : 'Keep a copy' }));
+  }
+  foot.append(h('button', { type: 'button', class: 'btn btn-line', onclick: () => saveEml(m), text: 'Save as .eml' }),
+    h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => printRecord([m]), text: 'Print this one' }));
+  if (!S.nested.length) {
+    const why = h('textarea', { class: 'why', id: 'why', placeholder: 'For example: proof the deposit was agreed in full', 'aria-label': 'Note for the record' });
+    why.value = S.why[m._key] || '';
+    why.addEventListener('input', () => { if (why.value.trim()) S.why[m._key] = why.value; else delete S.why[m._key]; saveKeep(); });
+    foot.append(h('details', { open: S.why[m._key] ? true : null }, h('summary', { text: 'Note for the record (printed with it)' }), why));
+  }
+  const headers = m.headers && m.headers.length ? m.headers.map(x => x.name + ': ' + x.value).join('\n') : 'This message came from an Outlook file, which keeps its details as properties rather than headers.' + (m.messageClass ? '\nOutlook item type: ' + m.messageClass : '');
+  foot.append(h('details', null, h('summary', { text: 'Every header, as sent' }), h('pre', { class: 'raw', text: headers })));
+  sheet.append(foot);
+  if (arrive && !reduced()) { void sheet.offsetWidth; sheet.classList.add('arrive'); }
+}
+
+function fitFrame(frame) {
+  try {
+    const doc = frame.contentDocument;
+    const set = () => { frame.style.height = Math.max(200, Math.min(doc.documentElement.scrollHeight + 4, 20000)) + 'px'; };
+    set();
+    Array.from(doc.images || []).forEach(img => img.addEventListener('load', set));
+    setTimeout(set, 300);
+  } catch (e) { frame.style.height = '560px'; }
+}
+
+function toggleKeep(key) {
+  if (S.keep.has(key)) S.keep.delete(key); else S.keep.add(key);
+  saveKeep();
+  renderChips();
+  renderList();
+  updateCounts();
+}
+
+function saveEml(m) {
+  const data = CC.exportEml(m);
+  const name = CC.emlFileName(m);
+  download(name, data, 'message/rfc822');
+  toast('Saved ' + name + '. It opens in Outlook, Apple Mail, Thunderbird or by double-clicking.');
+}
+
+function ringSvg() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'ring');
+  svg.setAttribute('viewBox', '0 0 60 44');
+  svg.setAttribute('width', '60');
+  svg.setAttribute('height', '44');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', 'M38 6C26 2 7 6 5 20c-2 14 18 21 33 18 15-3 20-14 14-24C48 6 36 3 24 6c-6 2-9 4-11 7');
+  svg.style.setProperty('--len', '150');
+  svg.append(p);
+  return svg;
+}
+
+function attSlip(att, m, i, opts) {
+  opts = opts || {};
+  const kind = kindOf(att);
+  const li = h('li', { class: 'slip' + (opts.arrive ? ' arrive' : ''), style: opts.arrive ? '--i:' + i : null });
+  li.append(h('div', { class: 'slip-name', text: att.name }),
+    h('div', { class: 'slip-meta', text: typeWord(att) + ' \u00B7 ' + CC.humanSize(att.size) + (att.fromTnef ? ' \u00B7 was inside winmail.dat' : '') }));
+  if (opts.from) li.append(h('div', { class: 'slip-from', text: opts.from }));
+  if (kind === 'Pictures' && att.size < 6 * 1024 * 1024 && /^image\/(png|jpe?g|gif|webp)/.test(att.type)) {
+    const url = URL.createObjectURL(new Blob([att.data], { type: att.type }));
+    li.append(h('img', { class: 'slip-thumb', src: url, alt: 'Preview of ' + att.name }));
+  }
+  const acts = h('div', { class: 'slip-acts' });
+  acts.append(h('button', { type: 'button', class: 'btn', onclick: () => saveAtt(att), text: 'Save' }));
+  if (att.nested) acts.append(h('button', { type: 'button', class: 'btn btn-line', onclick: () => openNested(att.nested), text: 'Read it' }));
+  else if (canLook(att)) acts.append(h('button', { type: 'button', class: 'btn btn-line', onclick: e => lookInside(att, e.currentTarget), text: 'Look inside' }));
+  li.append(acts);
+  return li;
+}
+
+function renderEncl(arrive) {
+  const box = $('#encl');
+  box.textContent = '';
+  const m = currentMsg();
+  if (!m) return;
+  const vis = CC.visibleAttachments(m);
+  const head = h('h2', { class: 'encl-head' }, 'Enclosures ');
+  const count = h('span', { class: 'count', text: String(vis.length) });
+  head.append(count);
+  box.append(head);
+  const fromTnef = vis.filter(a => a.fromTnef).length;
+  if (fromTnef) {
+    const r = ringSvg();
+    r.style.left = '-23px'; r.style.top = '-10px';
+    count.style.position = 'relative';
+    count.append(r);
+    box.append(h('p', { class: 'encl-intro', text: plural(fromTnef, 'file was', 'files were') + ' wrapped inside winmail.dat. Mail programs other than Outlook show only that one unreadable file.' }));
+  } else if (vis.length) {
+    box.append(h('p', { class: 'encl-intro', text: vis.length === 1 ? 'One file came with this message.' : vis.length + ' files came with this message.' }));
+  } else {
+    box.append(h('p', { class: 'encl-none', text: m.flags.encrypted ? 'Anything attached is locked inside the encryption.' : 'Nothing was attached to this message.' }));
+  }
+  const ul = h('ul', { class: 'slips' });
+  vis.forEach((a, i) => ul.append(attSlip(a, m, i, { arrive: arrive && !reduced() })));
+  box.append(ul);
+  const acts = h('div', { class: 'encl-actions' });
+  if (vis.length > 1) acts.append(h('button', { type: 'button', class: 'btn', onclick: () => saveMessageZip(m), text: 'Save all ' + vis.length + ' as a zip' }));
+  const hiddenOnes = m.attachments.filter(a => a.hidden);
+  if (hiddenOnes.length) {
+    acts.append(h('details', null, h('summary', { text: 'Also in the message (' + hiddenOnes.length + ')' }),
+      h('ul', { class: 'slips' }, hiddenOnes.map((a, i) => attSlip(a, m, i, {})))));
+  }
+  box.append(acts);
+}
+
+function openNested(msg) {
+  S.nested.push(msg);
+  renderSheet(true);
+  renderEncl(true);
+  $('#sheet-wrap').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+function saveAtt(att) {
+  download(CC.safeName(att.name, 120), att.data, att.type);
+  toast('Saved ' + att.name + ' (' + CC.humanSize(att.size) + ') to your downloads.');
+}
+
+async function saveMessageZip(m) {
+  const vis = CC.visibleAttachments(m);
+  const used = new Set();
+  const entries = vis.map(a => ({ path: uniqueIn(CC.safeName(a.name, 120), used), data: a.data, ms: m.dateMs }));
+  const chunks = await CC.writeZip(entries);
+  const name = CC.safeName((m.subject || 'attachments').slice(0, 60), 70) + ' attachments.zip';
+  const size = download(name, chunks, 'application/zip');
+  toast('Saved ' + name + ': ' + plural(vis.length, 'file') + ', ' + CC.humanSize(size) + '.');
+}
+
+function uniqueIn(name, used) {
+  let p = name, n = 2;
+  const m = /^(.*?)(\.[A-Za-z0-9]{1,5})?$/.exec(name);
+  while (used.has(p.toLowerCase())) p = m[1] + ' (' + (n++) + ')' + (m[2] || '');
+  used.add(p.toLowerCase());
+  return p;
+}
+
+// --- looking inside an attachment without saving it -----------------------
+
+function canLook(att) {
+  const k = kindOf(att);
+  return k === 'Pictures' || /\.(pdf|txt|csv|tsv|ics|docx|md|json|xml|html?)$/i.test(att.name) || /^text\//.test(att.type) || /pdf/.test(att.type);
+}
+
+function parseCsvRows(text, max) {
+  const rows = [];
+  let row = [], cell = '', q = false;
+  const delim = (text.split('\n')[0].match(/;/g) || []).length > (text.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+  for (let i = 0; i < text.length && rows.length < max; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; continue; }
+    if (c === '"') q = true;
+    else if (c === delim) { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell.replace(/\r$/, '')); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+let lookReturn = null;
+async function lookInside(att, origin) {
+  const look = $('#look'), body = $('#look-body');
+  body.textContent = '';
+  $('#look-title').textContent = att.name;
+  const n = att.name.toLowerCase();
+  const url = URL.createObjectURL(new Blob([att.data], { type: att.type || 'application/octet-stream' }));
+  if (kindOf(att) === 'Pictures') body.append(h('img', { src: url, alt: att.name }));
+  else if (/\.pdf$/.test(n) || /pdf/.test(att.type)) {
+    body.append(h('iframe', { src: url, title: att.name }),
+      h('p', { class: 'help', text: 'If the PDF does not show here, your browser is keeping it out of this frame: save it and open it instead.' }));
+  } else if (/\.docx$/.test(n)) {
+    body.append(h('p', { class: 'help', text: 'The words of this Word document, without its layout:' }));
+    try {
+      const z = CC.listZip(att.data);
+      const e = z.entries.find(x => x.name === 'word/document.xml');
+      const xml = new TextDecoder().decode(await CC.zipEntryData(att.data, e));
+      const paras = xml.split(/<\/w:p>/).map(p => p.replace(/<w:tab\/>/g, '\t').replace(/<[^>]+>/g, '')).map(t => t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")).filter(t => t.trim());
+      paras.forEach(p => body.append(h('p', { text: p })));
+    } catch (e) { body.append(h('p', { text: 'This Word file could not be opened here. Save it and open it in Word, Pages or LibreOffice.' })); }
+  } else {
+    const text = CC.decodeText(att.data.subarray(0, 400000), '').text;
+    if (/\.(csv|tsv)$/.test(n) || /csv/.test(att.type)) {
+      const rows = parseCsvRows(text, 200);
+      const table = h('table', { class: 'csv-table' });
+      rows.forEach((r, k) => table.append(h('tr', null, r.map(c => h(k === 0 ? 'th' : 'td', { text: c })))));
+      body.append(table);
+    } else body.append(h('pre', { text: text }));
+  }
+  lookReturn = origin || document.activeElement;
+  look.hidden = false;
+  const box = $('#look-box');
+  if (origin && !reduced()) {
+    const r = origin.getBoundingClientRect(), b = box.getBoundingClientRect();
+    box.style.setProperty('--ox', (r.left + r.width / 2 - b.left) + 'px');
+    box.style.setProperty('--oy', (r.top + r.height / 2 - b.top) + 'px');
+    look.classList.remove('opening'); void look.offsetWidth; look.classList.add('opening');
+  }
+  $('#look-close').focus();
+  look._url = url;
+}
+
+function closeLook() {
+  const look = $('#look');
+  if (look.hidden) return;
+  look.hidden = true;
+  look.classList.remove('opening');
+  if (look._url) setTimeout(() => URL.revokeObjectURL(look._url), 1000);
+  $('#look-body').textContent = '';
+  if (lookReturn && lookReturn.focus) lookReturn.focus();
+}

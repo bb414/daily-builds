@@ -1,0 +1,205 @@
+// ---------------------------------------------------------------------------
+// Keep: a zip that will still open in twenty years, a printed record, a keep list
+
+const OUTPUTS = [
+  ['archive', 'One file to read everything', 'Mail archive.html: every message and attachment in a single page that opens in any browser, searchable, with no internet needed.'],
+  ['eml', 'Each message as an .eml file', 'The standard email file. Double-click to open in Outlook, Apple Mail or Thunderbird, or drag back into a mailbox.'],
+  ['attachments', 'The attachments, in folders', 'Every file sent with the mail, saved once even if it was sent several times.'],
+  ['csv', 'A spreadsheet of every message', 'index.csv: date, sender, recipients, subject, attachments and where each one was saved. Opens in Excel, Numbers or Sheets.'],
+  ['mbox', 'A mailbox file to import', 'For bringing the mail back into Thunderbird or Apple Mail in one go.'],
+];
+
+function todayStamp() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function keepIndices() {
+  let idx;
+  if (S.keepWhich === 'kept') idx = S.uniq.filter(i => S.keep.has(S.msgs[i]._key));
+  else if (S.keepWhich === 'shown') idx = filtered();
+  else idx = S.uniq.slice();
+  if (!S.outputs.deleted) idx = idx.filter(i => !S.msgs[i].flags.deleted);
+  return idx.slice().sort((a, b) => (S.msgs[a].dateMs === null ? Infinity : S.msgs[a].dateMs) - (S.msgs[b].dateMs === null ? Infinity : S.msgs[b].dateMs));
+}
+
+function keepSummary(msgs) {
+  const root = 'Carbon copy ' + todayStamp();
+  const lines = [];
+  const plan = S.outputs.attachments ? CC.planAttachments(msgs, S.scheme).filter(p => !p.dupOf) : [];
+  const years = new Set(msgs.map(m => m.dateMs === null ? 'undated' : CC.displayDate(m).date.slice(0, 4)));
+  if (S.outputs.archive) lines.push(['Mail archive.html', 'open this to read everything']);
+  if (S.outputs.csv) lines.push(['index.csv', 'a row for every message']);
+  if (S.outputs.mbox) lines.push(['Mailbox.mbox', 'to import into Thunderbird or Apple Mail']);
+  if (S.outputs.eml) lines.push(['Messages/', plural(msgs.length, '.eml file') + ' in ' + plural(years.size, 'year folder')]);
+  if (S.outputs.attachments) lines.push(['Attachments/', plural(plan.length, 'file') + ', ' + SCHEME_TEXT[S.scheme][0].toLowerCase()]);
+  lines.push(['Read me.txt', 'what is in here and how to open it']);
+  const width = Math.max.apply(null, lines.map(l => l[0].length)) + 3;
+  const text = [root + '/'].concat(lines.map((l, k) => (k === lines.length - 1 ? '\u2514\u2500 ' : '\u251C\u2500 ') + l[0].padEnd(width) + l[1])).join('\n');
+  const attBytes = plan.reduce((n, p) => n + p.att.size, 0);
+  const emlBytes = S.outputs.eml ? msgs.reduce((n, m) => n + (m.raw ? m.raw.length : 4096), 0) : 0;
+  const estimate = attBytes * (S.outputs.archive ? 2.33 : 1) + emlBytes * (S.outputs.mbox ? 2 : 1) + msgs.length * 600;
+  return { root, text, plan, estimate };
+}
+
+function renderKeepView() {
+  const view = $('#view-keep');
+  view.textContent = '';
+  const colA = h('div', { class: 'keep-col rise' }), colB = h('div', { class: 'keep-col rise', style: '--i:1' }), side = h('aside', { class: 'keep-side side-box rise', style: '--i:2' });
+  view.append(colA, colB, side);
+  if (!S.uniq.length) {
+    colA.append(h('p', { class: 'lede', text: 'Nothing open yet, so nothing to keep. Post some mail through the slot above.' }));
+    return;
+  }
+  const keptCount = S.uniq.filter(i => S.keep.has(S.msgs[i]._key)).length;
+  const shownCount = filtered().length;
+  const deletedCount = S.uniq.filter(i => S.msgs[i].flags.deleted).length;
+  colA.append(h('h2', { class: 'section-title', text: 'Which messages' }));
+  const which = [['all', 'Everything', S.uniq.length - (S.outputs.deleted ? 0 : deletedCount)],
+    ['kept', 'Only the ones marked \u201CKeep a copy\u201D', keptCount],
+    ['shown', 'Only what Read is showing now', shownCount]];
+  const rg = h('div', { role: 'radiogroup', 'aria-label': 'Which messages to keep' });
+  which.forEach(([id, label, n]) => {
+    const input = h('input', { type: 'radio', name: 'keepwhich', value: id, checked: S.keepWhich === id ? true : null, disabled: n ? null : true });
+    input.addEventListener('change', () => { S.keepWhich = id; renderKeepView(); });
+    const hint = id === 'kept' ? (n ? 'Marked while reading.' : 'Open a message in Read and press Keep a copy to mark it.') :
+      id === 'shown' ? (S.query || S.chip !== 'all' || S.onlyFile !== null ? 'Your search or filter in Read.' : 'Search or filter in Read to narrow this.') : 'Every distinct message in every file, each once.';
+    rg.append(h('label', { class: 'choice' }, input, h('b', null, label + ' ', h('span', { class: 'n', text: '(' + n.toLocaleString('en-GB') + ')' })), h('span', { text: hint })));
+  });
+  colA.append(rg);
+  if (deletedCount) {
+    const cb = h('input', { type: 'checkbox' });
+    cb.checked = !!S.outputs.deleted;
+    cb.addEventListener('change', () => { S.outputs.deleted = cb.checked; store.set('outputs', S.outputs); renderKeepView(); });
+    colA.append(h('label', { class: 'choice' }, cb, h('b', { text: 'Include ' + plural(deletedCount, 'deleted message') }), h('span', { text: 'Your mail program had deleted these but not yet cleared them from the file.' })));
+  }
+  const noted = Object.keys(S.why).filter(k => S.dups.has(k)).length;
+  colA.append(h('p', { class: 'help', text: noted ? plural(noted, 'message has', 'messages have') + ' a note for the record, printed with it.' : 'You can add a note for the record to any message under it in Read.' }));
+
+  colB.append(h('h2', { class: 'section-title', text: 'What goes in the zip' }));
+  OUTPUTS.forEach(([id, label, hint]) => {
+    const cb = h('input', { type: 'checkbox' });
+    cb.checked = !!S.outputs[id];
+    cb.addEventListener('change', () => { S.outputs[id] = cb.checked; store.set('outputs', S.outputs); renderKeepView(); });
+    colB.append(h('label', { class: 'choice' }, cb, h('b', { text: label }), h('span', { text: hint })));
+  });
+  if (S.outputs.attachments) {
+    const sel = h('select', { id: 'keep-scheme', onchange: e => { S.scheme = e.target.value; store.set('scheme', S.scheme); renderKeepView(); } },
+      CC.SCHEMES.map(s => h('option', { value: s, selected: S.scheme === s ? true : null, text: SCHEME_TEXT[s][0] })));
+    colB.append(h('div', { class: 'field', style: 'margin:6px 12px 0 42px' }, h('label', { for: 'keep-scheme', text: 'Arrange the attachments' }), sel));
+  }
+
+  const msgs = keepIndices().map(i => S.msgs[i]);
+  const sum = keepSummary(msgs);
+  side.append(h('h2', { class: 'section-title', text: 'Your keepsake' }));
+  side.append(h('pre', { class: 'tree', 'aria-label': 'What the zip will hold', text: sum.text }));
+  const any = msgs.length && (S.outputs.archive || S.outputs.eml || S.outputs.attachments || S.outputs.csv || S.outputs.mbox);
+  const btn = h('button', { type: 'button', class: 'btn btn-big', disabled: any ? null : true,
+    text: any ? 'Make the zip of ' + plural(msgs.length, 'message') : 'Choose something to keep' });
+  btn.addEventListener('click', () => makeKeepsake(msgs, sum, btn));
+  side.append(btn, h('p', { class: 'help', text: 'About ' + CC.humanSize(Math.round(sum.estimate)) + '. Made here on this device.' }));
+  side.append(h('div', { id: 'done-box' }));
+  side.append(h('div', { class: 'row' },
+    h('button', { type: 'button', class: 'btn btn-line', disabled: msgs.length ? null : true, onclick: () => printRecord(msgs), text: 'Print a record' }),
+    h('button', { type: 'button', class: 'btn btn-quiet', disabled: msgs.length ? null : true, onclick: () => saveRecordPage(msgs), text: 'Save the record as a page' })));
+  side.append(h('p', { class: 'help', text: 'The record lists each message with its sender, date, text and a fingerprint (SHA-256) of every attachment, so you can show later that a copy is unchanged.' }));
+  side.append(h('div', { class: 'row' },
+    h('button', { type: 'button', class: 'btn btn-quiet', onclick: saveKeepList, text: 'Save the keep list' }),
+    h('label', { class: 'btn btn-quiet', for: 'pick', text: 'Open a keep list' })));
+  side.append(h('p', { class: 'help', text: 'The keep list remembers which messages you marked and your notes, so you can finish another day with the same files.' }));
+}
+
+function readmeText(msgs, sum) {
+  return [
+    'Carbon copy keepsake, made ' + todayStamp(),
+    '',
+    plural(msgs.length, 'message') + ', oldest first.',
+    '',
+    S.outputs.archive ? 'Mail archive.html  Open this in any web browser to read every message. It needs no internet connection.' : '',
+    S.outputs.eml ? 'Messages/          One .eml file per message. Double-click one to open it in your mail program.' : '',
+    S.outputs.attachments ? 'Attachments/       Every attached file, saved once. ' + SCHEME_TEXT[S.scheme][0] + '.' : '',
+    S.outputs.csv ? 'index.csv          A spreadsheet with a row for every message and where it was saved.' : '',
+    S.outputs.mbox ? 'Mailbox.mbox       Import into Thunderbird (ImportExportTools NG) or Apple Mail (File, Import Mailboxes).' : '',
+    '',
+    'Made on this device. Nothing was uploaded.',
+  ].filter((l, k, a) => l || (a[k - 1] && a[k - 1] !== '')).join('\r\n') + '\r\n';
+}
+
+async function makeKeepsake(msgs, sum, btn) {
+  btn.disabled = true;
+  const root = sum.root;
+  const files = [];
+  const used = new Set();
+  const savedAs = new Map();
+  const total = msgs.length;
+  let t0 = performance.now();
+  for (let k = 0; k < msgs.length; k++) {
+    const m = msgs[k];
+    if (S.outputs.eml) {
+      const year = m.dateMs === null ? 'undated' : CC.displayDate(m).date.slice(0, 4);
+      const path = uniqueIn('Messages/' + year + '/' + CC.emlFileName(m), used);
+      files.push({ path: root + '/' + path, data: CC.exportEml(m), ms: m.dateMs });
+      savedAs.set(m, path);
+    }
+    if (performance.now() - t0 > 30) { progress(k / total * 0.5, 'Writing message ' + (k + 1) + ' of ' + total); await pause(); t0 = performance.now(); }
+  }
+  const paths = {};
+  if (S.outputs.attachments) {
+    for (const p of sum.plan) {
+      files.push({ path: root + '/Attachments/' + p.path, data: p.att.data, ms: p.msg.dateMs });
+      paths[p.sha] = 'Attachments/' + p.path;
+    }
+  }
+  if (S.outputs.csv) files.push({ path: root + '/index.csv', data: CC.utf8Bytes(CC.csvIndex(msgs.map(m => ({ msg: m, savedAs: savedAs.get(m) || '' })))), ms: Date.now() });
+  if (S.outputs.mbox) { progress(0.55, 'Writing the mailbox file'); await pause(); files.push({ path: root + '/Mailbox.mbox', data: CC.exportMbox(msgs), ms: Date.now() }); }
+  if (S.outputs.archive) {
+    progress(0.6, 'Writing the one-file archive'); await pause();
+    const html = CC.archiveHtml(msgs, { title: 'Kept mail, ' + todayStamp(), made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), paths });
+    files.push({ path: root + '/Mail archive.html', data: CC.utf8Bytes(html), ms: Date.now() });
+  }
+  files.push({ path: root + '/Read me.txt', data: CC.utf8Bytes(readmeText(msgs, sum)), ms: Date.now() });
+  const chunks = await CC.writeZip(files, { onProgress: (i, n) => { if (i % 25 === 0) progress(0.7 + 0.3 * i / n, 'Packing ' + (i + 1) + ' of ' + n + ' files'); } });
+  progress(null);
+  const name = root + '.zip';
+  const size = download(name, chunks, 'application/zip');
+  btn.disabled = false;
+  const done = $('#done-box');
+  done.textContent = '';
+  const stamp = h('span', { class: 'kept-stamp' + (reduced() ? '' : ' press'), 'aria-hidden': 'true', text: 'KEPT' });
+  const attCount = sum.plan.length;
+  done.append(h('div', { class: 'done' }, stamp,
+    h('h3', { text: 'Saved ' + name }),
+    h('p', { text: plural(msgs.length, 'message') + (S.outputs.attachments ? ' and ' + plural(attCount, 'attachment') : '') + ', ' + CC.humanSize(size) + ', in your downloads.' }),
+    h('p', { text: S.outputs.archive ? 'Unzip it and open Mail archive.html to read everything in any browser. Copy the folder somewhere it will be backed up.' : 'Unzip it and copy the folder somewhere it will be backed up.' })));
+  toast('Saved ' + name + ' (' + CC.humanSize(size) + ').');
+}
+
+function printRecord(msgs) {
+  const area = $('#print-area');
+  const notes = msgs.map(m => S.why[m._key] || '');
+  area.innerHTML = '<style>' + 'body{background:#fff}' + '</style>' + CC.recordHtml(msgs, { title: msgs.length === 1 ? (msgs[0].subject || 'Email record') : 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
+  const style = document.createElement('style');
+  style.textContent = '@media print{' + PRINT_STYLE + '}';
+  area.prepend(style);
+  try { window.print(); } catch (e) { saveRecordPage(msgs); }
+}
+
+const PRINT_STYLE = '.record{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#000}.record h1{font-size:20pt;margin:0 0 4px}.rec-msg{page-break-before:always;border-top:2px solid #000;padding-top:10px}' +
+  '.rec-msg h2{font-size:13pt}dl{display:grid;grid-template-columns:110px 1fr;gap:2px 10px;margin:8px 0}dt{font-weight:bold}dd{margin:0}' +
+  '.rec-body{white-space:pre-wrap;border-left:3px solid #999;padding-left:10px;margin:10px 0}.mono{font-family:Menlo,Consolas,monospace;font-size:8.5pt;word-break:break-all}' +
+  '.rec-atts{border-collapse:collapse;width:100%;font-size:9pt}.rec-atts td,.rec-atts th{border:1px solid #999;padding:3px 6px;text-align:left}';
+
+function saveRecordPage(msgs) {
+  const notes = msgs.map(m => S.why[m._key] || '');
+  const html = CC.recordDocument(msgs, { title: 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
+  const name = 'Email record ' + todayStamp() + '.html';
+  download(name, CC.utf8Bytes(html), 'text/html');
+  toast('Saved ' + name + '. Open it and print it, or keep it as it is.');
+}
+
+function saveKeepList() {
+  const data = { app: 'carbon-copy', version: 1, saved: new Date().toISOString(), keep: Array.from(S.keep), why: S.why, scheme: S.scheme,
+    files: S.files.map(f => f.file.name) };
+  download('carbon-copy keep list ' + todayStamp() + '.json', CC.utf8Bytes(JSON.stringify(data, null, 1)), 'application/json');
+  toast('Saved the keep list: ' + plural(S.keep.size, 'message') + ' marked. Post it through the slot with the same mail files to carry on.');
+}

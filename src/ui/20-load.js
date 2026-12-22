@@ -1,0 +1,194 @@
+// ---------------------------------------------------------------------------
+// Bringing files in: the slot, drag and drop anywhere, and the samples
+
+const MAX_BYTES = 1536 * 1024 * 1024;
+
+function b64ToBytes(s) { return CC.base64Decode(s).bytes; }
+
+async function readOne(name, bytes, sample) {
+  const kind = CC.sniff(name, bytes);
+  if (kind === 'mbox' && bytes.length > 4 * 1024 * 1024) return readBigMbox(name, bytes, sample);
+  const r = await CC.readFile(name, bytes);
+  return r;
+}
+
+// Large mailboxes are read a slice at a time so the page stays responsive.
+async function readBigMbox(name, bytes, sample) {
+  const sc = new CC.MboxScanner();
+  const step = 8 * 1024 * 1024;
+  for (let o = 0; o < bytes.length; o += step) {
+    sc.push(bytes.subarray(o, Math.min(bytes.length, o + step)), o);
+    progress(o / bytes.length * 0.2, 'Finding the messages in ' + name + '\u2026');
+    await pause();
+  }
+  const ranges = sc.finish();
+  const messages = [];
+  let t0 = performance.now();
+  for (let i = 0; i < ranges.length; i++) {
+    const one = CC.mboxMessageBytes(bytes, ranges[i][0], ranges[i][1]);
+    const msg = CC.messageFromMime(one.bytes, { format: 'mbox', fromLineDate: one.fromLineDate });
+    msg.source = { file: name, index: i, offset: ranges[i][0] };
+    if (!one.endedCleanly && !msg.flags.cutShort) { msg.flags.cutShort = true; msg.notes.push({ code: 'cut-short', text: CC.NOTE_TEXT['cut-short'] }); }
+    messages.push(msg);
+    if (performance.now() - t0 > 30) {
+      progress(0.2 + 0.8 * i / ranges.length, 'Opening message ' + (i + 1).toLocaleString('en-GB') + ' of ' + ranges.length.toLocaleString('en-GB') + ' in ' + name);
+      await pause();
+      t0 = performance.now();
+    }
+  }
+  const tm = messages.some(m => m.threadId) ? 'Google Takeout mailbox' : messages.some(m => m.headers.some(x => x.lname === 'x-mozilla-status')) ? 'Thunderbird mailbox' : 'Mailbox';
+  return {
+    file: { name, size: bytes.length, kind: 'mbox', label: tm, notes: [], error: null, children: [], count: messages.length,
+      deleted: messages.filter(m => m.flags.deleted).length, madeBy: '' },
+    messages,
+  };
+}
+
+function isKeepList(name, bytes) {
+  if (!/\.json$/i.test(name) || bytes.length > 5 * 1024 * 1024) return false;
+  const head = CC.latin1(bytes, 0, Math.min(200, bytes.length));
+  return /"app"\s*:\s*"carbon-copy"/.test(head);
+}
+
+async function addFiles(items, opts) {
+  opts = opts || {};
+  if (!items.length) return;
+  const own = !opts.sample;
+  if (own && S.sampleMode) {
+    S.files = S.files.filter(f => !f.sample);
+    S.msgs = S.msgs.filter(m => !m._sample);
+    S.sampleMode = false;
+    S.sel = null; S.nested = []; S.onlyFile = null; S.chip = 'all';
+    S.keep = new Set(); S.why = {};
+    S.msgs.forEach(m => { m._key = undefined; });
+  }
+  const before = S.msgs.length;
+  let firstNew = null, errors = 0;
+  for (let k = 0; k < items.length; k++) {
+    const it = items[k];
+    progress(k / items.length, 'Opening ' + it.name + '\u2026');
+    await pause();
+    let bytes;
+    if (it.bytes) bytes = it.bytes;
+    else {
+      if (it.file.size > MAX_BYTES) {
+        S.files.push({ file: { name: it.name, size: it.file.size, kind: 'big', label: 'Too big to open here', error: { code: 'too-big',
+          text: 'This file is ' + CC.humanSize(it.file.size) + ', more than this page can hold at once. The command-line companion reads files of any size a piece at a time: python -m carboncopy archive "' + it.name + '".' }, notes: [], children: [], count: 0 }, messages: [], sample: false });
+        errors++;
+        continue;
+      }
+      try { bytes = new Uint8Array(await it.file.arrayBuffer()); } catch (e) {
+        S.files.push({ file: { name: it.name, size: it.file.size, kind: 'unreadable', label: 'Could not be read', error: { code: 'read', text: 'Your browser could not read this file from your device.' }, notes: [], children: [], count: 0 }, messages: [], sample: false });
+        errors++;
+        continue;
+      }
+    }
+    if (isKeepList(it.name, bytes)) { applyKeepList(bytes); continue; }
+    if (/(^|\/)(Info\.plist|table_of_contents|\.DS_Store)$/i.test(it.name)) continue;
+    let r;
+    try { r = await readOne(it.name, bytes, !!opts.sample); } catch (e) {
+      r = { file: { name: it.name, size: bytes.length, kind: 'unknown', label: 'Could not be read', error: { code: 'crash', text: 'Something in this file stopped it being read (' + (e && e.message) + ').' }, notes: [], children: [], count: 0 }, messages: [] };
+    }
+    const folder = /([^/]+)\.mbox\/mbox$/i.exec(it.name);
+    if (folder) for (const m of r.messages) if (!m.labels.length) m.labels = [folder[1]];
+    const fid = S.files.length;
+    for (const m of r.messages) { m._file = fid; m._sample = !!opts.sample; S.msgs.push(m); }
+    S.files.push({ file: r.file, messages: r.messages, sample: !!opts.sample, id: fid });
+    if (r.file.error) errors++;
+    if (firstNew === null && r.messages.length) firstNew = S.msgs.length - r.messages.length;
+  }
+  progress(null);
+  if (opts.sample) S.sampleMode = true;
+  S.justLoaded = new Set();
+  for (let i = before; i < S.msgs.length; i++) S.justLoaded.add(i);
+  rebuildIndex();
+  if (firstNew !== null) {
+    S.sel = opts.select !== undefined ? opts.select : S.uniq.find(i => i >= before);
+    S.nested = [];
+  }
+  renderAll();
+  const added = S.msgs.length - before;
+  if (!opts.sample) {
+    if (added) toast('Opened ' + plural(added, 'message') + (errors ? '; ' + plural(errors, 'file') + ' could not be read (see What came in)' : ''));
+    else if (errors) { toast('That file could not be opened as mail. What came in says why.'); showView('in'); }
+  }
+  if (firstNew !== null && !opts.sample) showView('read');
+}
+
+function applyKeepList(bytes) {
+  let data;
+  try { data = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { toast('That keep list could not be read.'); return; }
+  const keys = new Set(S.msgs.map(m => m._key));
+  let found = 0, missing = 0;
+  for (const k of data.keep || []) { if (keys.has(k)) { S.keep.add(k); found++; } else missing++; }
+  Object.assign(S.why, data.why || {});
+  if (data.scheme && CC.SCHEMES.indexOf(data.scheme) >= 0) S.scheme = data.scheme;
+  saveKeep();
+  toast('Keep list opened: ' + plural(found, 'message') + ' ticked' + (missing ? '; ' + missing + ' are in files not open yet' : ''));
+}
+
+function loadSamples(awkward) {
+  let list;
+  try { list = JSON.parse($('#samples').textContent); } catch (e) { list = []; }
+  const items = list.filter(s => s.awkward === !!awkward).map(s => ({ name: s.name, bytes: b64ToBytes(s.data) }));
+  return addFiles(items, { sample: true });
+}
+
+function wireIntake() {
+  const pick = $('#pick');
+  pick.addEventListener('change', () => {
+    const items = Array.from(pick.files).map(f => ({ name: f.name, file: f }));
+    pick.value = '';
+    addFiles(items);
+  });
+  const slot = $('#slot');
+  let depth = 0;
+  const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
+  window.addEventListener('dragenter', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    depth++;
+    $('#veil').hidden = false;
+    slot.classList.add('is-over');
+  });
+  window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('dragleave', e => {
+    if (!hasFiles(e)) return;
+    depth = Math.max(0, depth - 1);
+    if (!depth) { $('#veil').hidden = true; slot.classList.remove('is-over'); }
+  });
+  window.addEventListener('drop', async e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    depth = 0;
+    $('#veil').hidden = true;
+    slot.classList.remove('is-over');
+    const items = [];
+    const entries = Array.from(e.dataTransfer.items || []).map(it => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+    if (entries.some(en => en.isDirectory)) {
+      for (const en of entries) await walkEntry(en, '', items);
+    } else {
+      for (const f of Array.from(e.dataTransfer.files)) items.push({ name: f.name, file: f });
+    }
+    addFiles(items);
+  });
+}
+
+// A dropped folder (an Apple Mail export, a folder of saved messages) is read whole.
+function walkEntry(entry, prefix, items) {
+  return new Promise(resolve => {
+    if (entry.isFile) {
+      entry.file(f => { items.push({ name: prefix + f.name, file: f }); resolve(); }, () => resolve());
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const all = [];
+      const more = () => reader.readEntries(async ents => {
+        if (!ents.length) {
+          for (const en of all) await walkEntry(en, prefix + entry.name + '/', items);
+          resolve();
+        } else { all.push(...ents); more(); }
+      }, () => resolve());
+      more();
+    } else resolve();
+  });
+}
