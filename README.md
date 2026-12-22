@@ -9,7 +9,7 @@ It comes in two parts built on the same model:
 - **The browser app** (`app/index.html`). Double-click it and it works: no installs, no internet connection, nothing sent anywhere.
 - **The Python companion** (`skill_fade/`). The same model on the command line, plus a virtual randomised experiment with noisy tests and a power analysis: how many participants a real study would need to detect the effects. Standard library only.
 
-![Skill Fade on a desktop: the verdict, the reasons behind it and the headline numbers](docs/desktop.png)
+![Skill Fade on a desktop: the choices, the eye drawn from the result, and the verdict](docs/desktop.png)
 
 ## Why it matters
 
@@ -45,7 +45,7 @@ What you can do in it:
 
 - **Pick a scenario**: scam checks by 16 to 18-year-olds, invoice fraud screening by a finance team, or lead triage by new sales reps. Every setting can then be changed.
 - **Choose how the AI is used**: *No AI* (the comparison group), *AI first* (the answer is shown straight away), *Human first* (people commit to an answer, then see the AI's) or *On request* (people ask only when unsure).
-- **Read the verdict** (Helper, Crutch, No lift or Liability), a small map showing where the result lands, and plain-English reasons built from the numbers.
+- **Read the verdict** (Helper, Crutch, No lift or Liability), an eye that fades or sharpens with people's own judgement, a small map showing where the result lands, and plain-English reasons built from the numbers.
 - **Watch it over time**: accuracy with the AI, own judgement, own judgement without the AI, and trust.
 - **Stress-test it**: make the AI silently worse part-way through (a new kind of scam it has never seen) while it keeps sounding just as sure.
 - **Compare all four workflows** on the same people and cases, including time per case.
@@ -53,7 +53,7 @@ What you can do in it:
 - **See where disagreements go**: how often the AI could have misled people and did, and how often it could have rescued them and did.
 - **Save and share**: copy a link that holds every setting, or download the settings as a file that the Python version can read.
 
-It works on a phone as well as a desktop, and every control can be used with a keyboard. On a phone the settings fold away into sections so the verdict is never far down the page. It is laid out like a pencil sketchbook: graphite lines on toothy paper, red ink for the AI, and a header study of the same eye drawn five times with less and less practice. The two typefaces (Caveat and Literata, under the SIL Open Font License, see `app/FONT-LICENCE.txt`) are built into the file, so it still needs no internet connection.
+It works on a phone as well as a desktop, and every control can be used with a keyboard. On a phone the assumptions and the longer sections fold away, and the verdict is on the first screen. It is one sheet of blue drawing paper worked in three chalks: black for people, red for the AI, white for the light. The large eye is drawn from the result. It has full detail when people's own judgement is level with practising alone, and loses strokes until only a bare outline is left at 6 points behind. Five small eyes show the same thing along the run, and dragging the pencil beneath them steps through it. The two typefaces (Caveat Brush for headings, Literata for everything you read, under the SIL Open Font License, see `app/FONT-LICENCE.txt`) are built into the file, so it still needs no internet connection.
 
 <img src="docs/phone.png" alt="Skill Fade on a phone" width="260">
 
@@ -116,9 +116,9 @@ The accuracy gain during training is obvious (about +17 points, p < 0.001), but 
 
 | Part | Language | Lines (approx.) | What it does |
 |---|---|---|---|
-| `app/index.html` | HTML and CSS | 630 | Layout, sketchbook styling and drawings, embedded fonts, phone layout |
+| `app/index.html` | HTML and CSS | 540 | Layout, blue paper and chalk styling, embedded fonts, phone layout |
 | `app/index.html` (model block) | JavaScript | 550 | The simulation, verdicts, explanations, robustness check, settings links and files |
-| `app/index.html` (interface) | JavaScript | 600 | Controls, charts, tables, chunked running so large simulations never freeze the page |
+| `app/index.html` (interface) | JavaScript | 990 | Controls, the pencil eye, charts, tables, chunked running so large simulations never freeze the page |
 | `skill_fade/model.py` | Python | 640 | A line-for-line port of the model block |
 | `skill_fade/experiment.py`, `stats.py`, `cli.py` | Python | 600 | Virtual experiment, power analysis, Welch's t-test, command-line tool and exports |
 | `tests/` | JavaScript and Python | 960 | Model tests in Node.js, Python tests, a parity test and browser tests |

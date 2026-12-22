@@ -1,7 +1,7 @@
 Fonts embedded in app/index.html
 
-Caveat (latin, weight 600), from the @fontsource/caveat package
-Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
+Caveat Brush (basic Latin subset, weight 400), from the @fontsource/caveat-brush package
+Copyright 2015 Google Inc. All Rights Reserved.
 
 Literata (latin, weights 400 and 600, and 400 italic), from the @fontsource/literata package
 Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata) Literata-Italic[opsz,wght].ttf: Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata)
