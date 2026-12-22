@@ -267,6 +267,8 @@ ul.list { list-style: none; padding: 0; margin: 0; }
 ul.list > li { padding: 9px 0; border-top: 1px dotted var(--shade); }
 ul.list > li:first-child { border-top: 0; }
 .problem { display: flex; gap: 12px; align-items: flex-start; }
+.problem > span:not(.dot) { min-width: 0; }
+.problem .form-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
 .problem .dot { width: 11px; height: 11px; background: var(--blue); border: 1px solid var(--ink); flex: none; margin-top: 5px; box-shadow: inset 1px 1px rgba(255, 255, 255, 0.55); }
 .problem.block .dot { background: var(--red); }
 .problem.warn .dot { background: var(--rope); }

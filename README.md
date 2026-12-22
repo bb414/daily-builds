@@ -8,7 +8,7 @@ Section 104 does the job from the files you already have. Drop in the exports fr
 
 There are two versions, built on the same model and checked against each other:
 
-- **The browser app** (`app/index.html`): one file that works offline when you double-click it. Your files are read in the page and never uploaded.
+- **The browser app** (`app/index.html`): one file that works offline when you double-click it. Your files are read in the page and never uploaded. It goes online only if you press **Get the Bank of England's daily rates**, which sends a currency and the years, never a trade.
 - **The Python companion** (`companion/`): the same results from the command line, plus whole folders of exports at once, a report on every tax year as one printable page, a pre-filing check that fails loudly, a sale planner for every holding and a merged ledger. Standard library only.
 
 It is a working to check, not tax advice. See HMRC's helpsheet HS284 (Shares and Capital Gains Tax).
@@ -32,7 +32,7 @@ Drop any of these into the **Statements** step, in any order and as many as you 
 | Share plan history | RSU releases (at market value), shares sold to cover tax, ESPP purchases (at market value, with the price you paid noted) and sales | Usually in US dollars |
 | Crypto history | Coinbase-style exports, including lines above the header, conversions between coins (a disposal and an acquisition), staking rewards and sends to your own wallet | Each coin is its own pool |
 | Anything else | Any layout with a date, a buy or sell (or a signed quantity), a ticker or name and a quantity, plus a price or a total | Semicolons and decimal commas, a currency in the next unnamed column or in the heading (`Price (USD)`, `Charges (£)`), UK, US or ISO dates. If it guesses a column wrong, choose the columns yourself from the headings in the file |
-| Exchange rates | A Bank of England database download (`DATE`, `XUDLUSS` and so on), HMRC monthly rates, or `Date, Currency, Rate` | Needed for trades priced in another currency with no pound value in the file. At a pinch you can type one rate |
+| Exchange rates | A Bank of England database download (`DATE`, `XUDLUSS` and so on), HMRC monthly rates, or `Date, Currency, Rate` | Needed for trades priced in another currency with no pound value in the file. The app can also get the Bank of England's daily rates for you at the press of a button. At a pinch you can type one rate |
 | Fund distributions | A fund's distribution history: ex-dividend date and pence per unit | For accumulation units the income is added to the cost of the units you held on each ex-dividend date |
 | Holdings statement | Any positions file with a ticker, ISIN or name and a quantity | Checked against what your files add up to on that date, to catch a missing export |
 | Price list | A ticker, ISIN or name and a price in pounds (or pence) | Used for today's prices when planning sales; not part of the gains |
@@ -153,7 +153,7 @@ The Python model is longer than the JavaScript because it carries small helpers 
 - Takeovers paid partly in cash, demergers, rights issues, scrip dividends, equalisation and offshore non-reporting funds are not handled. Share-for-share exchanges, splits and consolidations are.
 - Net-settled share plan releases (where shares are withheld rather than sold) are read as the quantity the file shows released.
 - It works out the tax on gains only, using UK rates for the year. It does not do income tax on dividends, fund income, staking rewards or share-plan income, and it treats everyone as UK resident for the whole year.
-- Exchange rates come from the files you give it; it cannot fetch them. How far an export runs is judged from the dates in it (or an Interactive Brokers statement's period), since most exports do not say.
+- The app can fetch the Bank of England's daily rates when you press the button (through [Frankfurter](https://frankfurter.dev), free and keyless), and keeps them as an ordinary rates file in your project. They are middle rates, for the currencies the Bank publishes. The Python version stays offline: give it that file or the saved project. How far an export runs is judged from the dates in it (or an Interactive Brokers statement's period), since most exports do not say.
 - Rates and allowances are built in up to 2026-27; later years reuse 2026-27's and say so.
 
 ## What could come next

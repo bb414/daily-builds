@@ -321,12 +321,39 @@ function problemList() {
   var ul = h('ul', { class: 'list' });
   probs.sort(function (a, b) { var o = { block: 0, warn: 1, info: 2 }; return o[a.level] - o[b.level]; }).forEach(function (x) {
     var act = null;
-    if (x.where === 'rates' && x.ccy) act = h('span', { class: 'form-row', style: { 'max-width': '360px' } }, fxFallback(x.ccy));
+    if (x.where === 'rates' && x.ccy) act = h('div', null, fxOnline(x.ccy), h('span', { class: 'form-row', style: { 'max-width': '360px' } }, fxFallback(x.ccy)));
     if (x.where === 'match' && x.asset) act = h('button', { type: 'button', class: 'btn small', onclick: function () { addOpeningFor(x.asset); } }, 'Add an opening position');
     ul.appendChild(h('li', { class: 'problem ' + x.level }, h('span', { class: 'dot' }), h('span', { style: { flex: '1' } }, x.text, act ? h('div', { style: { 'margin-top': '8px' } }, act) : null)));
   });
   var blocks = probs.filter(function (x) { return x.level === 'block'; }).length;
   return h('div', { class: 'sign ' + (blocks ? 'block' : 'must') }, h('span', { class: 'st' }, blocks ? plural(blocks, 'thing') + ' to fix before the figures are final' : 'Worth a look'), h('div', { style: { 'grid-column': '1 / -1' } }, ul));
+}
+// Fetch the Bank of England's daily rates, only on a press. Nothing about the trades is sent.
+function fxOnline(ccy) {
+  var req = S.ratesRequest(ccy, ((R.ledger.fxNeeded || {})[ccy] || []).map(function (t) { return t.date; }), S.todayIso());
+  if (!req || !window.fetch) return null;
+  var said = h('p', { class: 'hint small', role: 'status', style: { margin: '4px 0 12px' } }, 'Needs the internet. Asks frankfurter.dev for the Bank of England\'s ' + ccy + ' rates for ' + req.years + '. Only the currency and those years are sent, never your trades.');
+  var btn = h('button', { type: 'button', class: 'btn', onclick: function () {
+    btn.disabled = true; btn.textContent = 'Asking for the rates\u2026';
+    var stop = window.AbortController ? new AbortController() : null, late = setTimeout(function () { if (stop) stop.abort(); }, 20000);
+    fetch(req.url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: stop ? stop.signal : undefined }).then(function (r) {
+      if (!r.ok) throw new Error(r.status === 429 ? 'busy' : 'refused');
+      return r.json();
+    }).then(function (data) {
+      var file = S.ratesAnswer(req, data);
+      if (!file) throw new Error('refused');
+      clearTimeout(late);
+      addFiles([file]);
+      toast('Added ' + file.count + ' daily ' + ccy + ' rates from the Bank of England.');
+    }).catch(function (e) {
+      clearTimeout(late);
+      btn.disabled = false; btn.textContent = 'Try again';
+      said.textContent = e && e.message === 'busy' ? 'The rates service is busy. Wait a minute and try again.'
+        : e && e.message === 'refused' ? 'The Bank of England has no daily ' + ccy + ' rates there. Use a rates file or type one rate instead.'
+          : 'The rates could not be fetched. Check your connection, or use a rates file or type one rate instead.';
+    });
+  } }, 'Get the Bank of England\'s daily rates');
+  return h('div', null, btn, said);
 }
 function fxFallback(ccy) {
   var man = state.project.manual;

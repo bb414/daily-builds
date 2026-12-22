@@ -120,7 +120,7 @@ return {
   VERSION: VERSION, RULES: RULES, LAYOUTS: LAYOUTS, RULE_LABEL: RULE_LABEL, FIELD_LABELS: FIELD_LABELS, SYN: SYN,
   r2: r2, r8: r8, parseCSV: parseCSV, sniffDelimiter: sniffDelimiter, parseDate: parseDate, decideOrder: decideOrder, parseAmount: parseAmount, fmtMoney: fmtMoney, fmtQty: fmtQty,
   taxYearOf: taxYearOf, taxYearBounds: taxYearBounds, taxYearStart: taxYearStart, taxYearLabel: taxYearLabel, rulesFor: rulesFor, longDate: longDate, shortDate: shortDate, addDays: addDays, dayNum: dayNum,
-  readFile: readFile, detectLayout: detectLayout, buildLedger: buildLedger, lookupRate: lookupRate, nameSimilarity: nameSimilarity,
+  readFile: readFile, detectLayout: detectLayout, buildLedger: buildLedger, lookupRate: lookupRate, ratesRequest: ratesRequest, ratesAnswer: ratesAnswer, nameSimilarity: nameSimilarity,
   matchAsset: matchAsset, matchAll: matchAll, explainMatch: explainMatch, cgtDue: cgtDue, summariseYears: summariseYears, personalAllowance: personalAllowance,
   regularBuys: regularBuys, holdingsNow: holdingsNow, coverage: coverage, readiness: readiness, sharesForGain: sharesForGain, planSales: planSales, reconcile: reconcile,
   computationCSV: computationCSV, poolCSV: poolCSV, ledgerCSV: ledgerCSV, templateCSV: templateCSV, summaryText: summaryText, icsFile: icsFile,

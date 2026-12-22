@@ -281,6 +281,8 @@ ul.list { list-style: none; padding: 0; margin: 0; }
 ul.list > li { padding: 9px 0; border-top: 1px dotted var(--shade); }
 ul.list > li:first-child { border-top: 0; }
 .problem { display: flex; gap: 12px; align-items: flex-start; }
+.problem > span:not(.dot) { min-width: 0; }
+.problem .form-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
 .problem .dot { width: 11px; height: 11px; background: var(--blue); border: 1px solid var(--ink); flex: none; margin-top: 5px; box-shadow: inset 1px 1px rgba(255, 255, 255, 0.55); }
 .problem.block .dot { background: var(--red); }
 .problem.warn .dot { background: var(--rope); }
@@ -2597,6 +2599,31 @@ function readiness(res, year) {
 }
 function plural0(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
 
+// ---- Daily rates from the Bank of England, asked for only when the button is pressed ----
+// Frankfurter (frankfurter.dev) passes on the Bank's own daily spot rates. The request holds
+// a currency code and whole calendar years, never a trade. The answer becomes an ordinary
+// rates file, so it is saved with the project and read like one you downloaded yourself.
+var RATES_HOST = 'https://api.frankfurter.dev/v2/rates';
+function ratesRequest(ccy, dates, today) {
+  ccy = clean(ccy).toUpperCase();
+  var ds = (dates || []).filter(function (d) { return /^\d{4}-\d\d-\d\d$/.test(d) && d <= today; }).sort();
+  if (!/^[A-Z]{3}$/.test(ccy) || ccy === 'GBP' || !ds.length) return null;
+  var y1 = ds[0].slice(0, 4), y2 = ds[ds.length - 1].slice(0, 4);
+  // From a week before New Year, so the first trades of January have a rate to fall back on.
+  var from = addDays(y1 + '-01-01', -10), to = y2 + '-12-31' > today ? today : y2 + '-12-31';
+  return { ccy: ccy, from: from, to: to, years: y1 === y2 ? y1 : y1 + ' to ' + y2,
+    url: RATES_HOST + '?from=' + from + '&to=' + to + '&base=GBP&quotes=' + ccy + '&providers=boe',
+    name: 'bank-of-england-' + ccy + '-' + (y1 === y2 ? y1 : y1 + '-' + y2) + '.csv' };
+}
+function ratesAnswer(req, data) {
+  var rows = (Array.isArray(data) ? data : []).filter(function (r) {
+    return r && r.base === 'GBP' && r.quote === req.ccy && /^\d{4}-\d\d-\d\d$/.test(r.date) && typeof r.rate === 'number' && r.rate > 0 && isFinite(r.rate);
+  });
+  if (!rows.length) return null;
+  rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  return { name: req.name, count: rows.length, text: 'Date,Currency,Rate\n' + rows.map(function (r) { return r.date + ',' + r.quote + ',' + r.rate; }).join('\n') + '\n' };
+}
+
 // ---------------------------------------------------------------------------
 // 07 Things to take away: CSVs, a plain-text summary, calendar reminders,
 // the template and the project file.
@@ -3076,7 +3103,7 @@ return {
   VERSION: VERSION, RULES: RULES, LAYOUTS: LAYOUTS, RULE_LABEL: RULE_LABEL, FIELD_LABELS: FIELD_LABELS, SYN: SYN,
   r2: r2, r8: r8, parseCSV: parseCSV, sniffDelimiter: sniffDelimiter, parseDate: parseDate, decideOrder: decideOrder, parseAmount: parseAmount, fmtMoney: fmtMoney, fmtQty: fmtQty,
   taxYearOf: taxYearOf, taxYearBounds: taxYearBounds, taxYearStart: taxYearStart, taxYearLabel: taxYearLabel, rulesFor: rulesFor, longDate: longDate, shortDate: shortDate, addDays: addDays, dayNum: dayNum,
-  readFile: readFile, detectLayout: detectLayout, buildLedger: buildLedger, lookupRate: lookupRate, nameSimilarity: nameSimilarity,
+  readFile: readFile, detectLayout: detectLayout, buildLedger: buildLedger, lookupRate: lookupRate, ratesRequest: ratesRequest, ratesAnswer: ratesAnswer, nameSimilarity: nameSimilarity,
   matchAsset: matchAsset, matchAll: matchAll, explainMatch: explainMatch, cgtDue: cgtDue, summariseYears: summariseYears, personalAllowance: personalAllowance,
   regularBuys: regularBuys, holdingsNow: holdingsNow, coverage: coverage, readiness: readiness, sharesForGain: sharesForGain, planSales: planSales, reconcile: reconcile,
   computationCSV: computationCSV, poolCSV: poolCSV, ledgerCSV: ledgerCSV, templateCSV: templateCSV, summaryText: summaryText, icsFile: icsFile,
@@ -3415,12 +3442,39 @@ function problemList() {
   var ul = h('ul', { class: 'list' });
   probs.sort(function (a, b) { var o = { block: 0, warn: 1, info: 2 }; return o[a.level] - o[b.level]; }).forEach(function (x) {
     var act = null;
-    if (x.where === 'rates' && x.ccy) act = h('span', { class: 'form-row', style: { 'max-width': '360px' } }, fxFallback(x.ccy));
+    if (x.where === 'rates' && x.ccy) act = h('div', null, fxOnline(x.ccy), h('span', { class: 'form-row', style: { 'max-width': '360px' } }, fxFallback(x.ccy)));
     if (x.where === 'match' && x.asset) act = h('button', { type: 'button', class: 'btn small', onclick: function () { addOpeningFor(x.asset); } }, 'Add an opening position');
     ul.appendChild(h('li', { class: 'problem ' + x.level }, h('span', { class: 'dot' }), h('span', { style: { flex: '1' } }, x.text, act ? h('div', { style: { 'margin-top': '8px' } }, act) : null)));
   });
   var blocks = probs.filter(function (x) { return x.level === 'block'; }).length;
   return h('div', { class: 'sign ' + (blocks ? 'block' : 'must') }, h('span', { class: 'st' }, blocks ? plural(blocks, 'thing') + ' to fix before the figures are final' : 'Worth a look'), h('div', { style: { 'grid-column': '1 / -1' } }, ul));
+}
+// Fetch the Bank of England's daily rates, only on a press. Nothing about the trades is sent.
+function fxOnline(ccy) {
+  var req = S.ratesRequest(ccy, ((R.ledger.fxNeeded || {})[ccy] || []).map(function (t) { return t.date; }), S.todayIso());
+  if (!req || !window.fetch) return null;
+  var said = h('p', { class: 'hint small', role: 'status', style: { margin: '4px 0 12px' } }, 'Needs the internet. Asks frankfurter.dev for the Bank of England\'s ' + ccy + ' rates for ' + req.years + '. Only the currency and those years are sent, never your trades.');
+  var btn = h('button', { type: 'button', class: 'btn', onclick: function () {
+    btn.disabled = true; btn.textContent = 'Asking for the rates\u2026';
+    var stop = window.AbortController ? new AbortController() : null, late = setTimeout(function () { if (stop) stop.abort(); }, 20000);
+    fetch(req.url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: stop ? stop.signal : undefined }).then(function (r) {
+      if (!r.ok) throw new Error(r.status === 429 ? 'busy' : 'refused');
+      return r.json();
+    }).then(function (data) {
+      var file = S.ratesAnswer(req, data);
+      if (!file) throw new Error('refused');
+      clearTimeout(late);
+      addFiles([file]);
+      toast('Added ' + file.count + ' daily ' + ccy + ' rates from the Bank of England.');
+    }).catch(function (e) {
+      clearTimeout(late);
+      btn.disabled = false; btn.textContent = 'Try again';
+      said.textContent = e && e.message === 'busy' ? 'The rates service is busy. Wait a minute and try again.'
+        : e && e.message === 'refused' ? 'The Bank of England has no daily ' + ccy + ' rates there. Use a rates file or type one rate instead.'
+          : 'The rates could not be fetched. Check your connection, or use a rates file or type one rate instead.';
+    });
+  } }, 'Get the Bank of England\'s daily rates');
+  return h('div', null, btn, said);
 }
 function fxFallback(ccy) {
   var man = state.project.manual;

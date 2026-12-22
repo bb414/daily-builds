@@ -58,6 +58,36 @@ class AppInBrowser(unittest.TestCase):
         self.assertEqual(self.requests, [])
         ctx.close()
 
+    def test_bank_of_england_rates_only_when_asked(self):
+        ctx, page = self.open()
+        asked = []
+
+        def answer(route):
+            asked.append(route.request.url)
+            if len(asked) == 1:
+                route.abort()
+            else:
+                route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+                              body='[{"date":"2024-01-02","base":"GBP","quote":"USD","rate":1.25},{"date":"2024-06-03","base":"GBP","quote":"USD","rate":1.28}]')
+        page.route("https://api.frankfurter.dev/**", answer)
+        page.evaluate("(f) => S104UI.addFiles([f])", {"name": "dollars.csv", "text": (
+            "Date,Type,Ticker,Quantity,Price,Currency,Fees\n2024-01-02,Buy,ZZT,10,100,USD,0\n2024-06-03,Sell,ZZT,10,128,USD,0\n")})
+        page.wait_for_timeout(200)
+        self.assertEqual(asked, [])
+        page.set_viewport_size({"width": 390, "height": 844})
+        panel, inside = (page.locator(x).first.bounding_box() for x in (".sign.block", ".sign.block .form-row"))
+        self.assertLessEqual(inside["x"] + inside["width"], panel["x"] + panel["width"])
+        page.get_by_role("button", name="Get the Bank of England's daily rates").click()
+        page.get_by_text("The rates could not be fetched").wait_for()
+        page.get_by_role("button", name="Try again").click()
+        page.get_by_text("bank-of-england-USD-2024.csv").first.wait_for()
+        self.assertEqual(len(asked), 2)
+        self.assertNotIn("ZZT", "".join(asked))
+        self.assertEqual(page.evaluate("S104UI.result().problems.filter(p => p.where === 'rates').length"), 0)
+        # 1,000 dollars at 1.25 is 800 pounds; 1,280 at 1.28 is 1,000 pounds.
+        self.assertEqual(page.evaluate("S104UI.result().match.disposals[0].gain"), 200)
+        ctx.close()
+
     def test_every_control_has_a_name(self):
         ctx, page = self.open()
         for tab in ("statements", "matching", "year", "plan", "out"):

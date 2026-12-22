@@ -238,3 +238,23 @@ test('the broker\'s own result is read from Trading 212, Interactive Brokers and
   assert.equal(d.brokerWhy.rest, -0.5);     // the £1 fee is half in this sale's cost
   assert.ok(d.brokerWhy.reasons.some((x) => /30-day/.test(x)) && d.brokerWhy.reasons.some((x) => /stamp duty/.test(x)));
 });
+
+test('daily rates fetched on request: only a currency and whole years go out, and the answer is an ordinary rates file', () => {
+  const { loadModel: lm, project: pj } = require('./helpers');
+  const S = lm();
+  const req = S.ratesRequest('usd', ['2024-01-02', '2023-12-27'], '2026-12-22');
+  assert.equal(req.url, 'https://api.frankfurter.dev/v2/rates?from=2022-12-22&to=2024-12-31&base=GBP&quotes=USD&providers=boe');
+  assert.equal(S.ratesRequest('USD', ['2026-03-02'], '2026-12-22').to, '2026-12-22');
+  assert.equal(S.ratesRequest('GBP', ['2024-01-02'], '2026-12-22'), null);
+  assert.equal(S.ratesRequest('USD', [], '2026-12-22'), null);
+  assert.equal(S.ratesRequest('U&x', ['2024-01-02'], '2026-12-22'), null);
+  // Real rows from the service: no row for the Christmas and New Year bank holidays.
+  const rows = [['2023-12-22', 1.2716], ['2023-12-27', 1.2789], ['2023-12-29', 1.2747], ['2024-01-02', 1.2625]].map((x) => ({ date: x[0], base: 'GBP', quote: 'USD', rate: x[1] }));
+  const file = S.ratesAnswer(req, rows.concat([{ date: '2024-01-03', base: 'EUR', quote: 'USD', rate: 1.1 }, { date: '=1', base: 'GBP', quote: 'USD', rate: 1 }, null]));
+  assert.equal(file.count, 4);
+  const read = S.readFile(file.name, file.text, {});
+  assert.equal(read.kind, 'rates');
+  assert.equal(read.rateCount, 4);
+  assert.equal(S.lookupRate(read.rates, 'USD', '2024-01-01').rate, 1.2747);
+  for (const bad of [null, {}, [], { status: 422, message: 'invalid currency: ABC' }]) assert.equal(S.ratesAnswer(req, bad), null);
+});
