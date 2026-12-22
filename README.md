@@ -33,14 +33,14 @@ start app\index.html       # Windows
 
 What you can do in it:
 
-- **Take the test.** Three parts: six messages on your own, sixteen with the checker, six more on your own. Every message comes with what "Alex", the persona you play, already knows. Keyboard shortcuts: `S` scam, `G` genuine, `1` to `6` for how sure you are, `Enter` to continue.
-- **Read your results.** Your reliance profile and where you sit on the reliance map; your score at each stage against the checker alone; the four kinds of moment (both right, checker right and you wrong, you right and checker wrong, both wrong); how well your confidence matched your accuracy; and a message-by-message debrief with the warning signs.
+- **Take the test.** Three parts: six messages on your own, sixteen with the checker, six more on your own. Every message comes with what "Alex", the persona you play, already knows. Keyboard shortcuts: `S` scam, `G` genuine, `1` to `6` for how sure you are, `Enter` to continue or to begin a part.
+- **Read your results.** Your reliance profile and where you sit on the reliance map; your score at each stage beside the checker's own, on one chart; the four kinds of moment (both right, checker right and you wrong, you right and checker wrong, both wrong); how well your confidence matched your accuracy; and a message-by-message debrief with the warning signs.
 - **See what a simple rule would have done.** Twelve rules (always keep your first answer, always go with the checker, go with it only when you were unsure, go with it only when it was confident) are replayed on your own answers.
 - **See whether your trust changed** after the checker's first mistake, on a timeline of all sixteen checker messages.
 - **Run it as an experiment.** Under "Running this as an experiment? Settings": show the checker's verdict only, add its confidence, or add its reason too; assign one of those at random to each participant; and optionally show the right answer after each checker message.
 - **Keep or share results.** Download your answers as JSON or CSV, open a saved file later, or see an example result without taking the test. If you close the page halfway, it offers to resume.
 
-It is styled as a detective's case file on a desk at night: each message is an exhibit in a manila folder, the checker's advice is a carbon note pinned to it with red string, and verdicts land as rubber stamps. The two typewriter fonts are embedded in the file (licences in `app/FONT-LICENCE.txt`). It works on a phone as well as a desktop, and every control can be used with a keyboard.
+It is styled as a detective's desk at night, lit by one hanging lamp. Each message appears on Alex's phone as a text, chat, direct message or email, what Alex already knows is a note tied to it with red string, the checker's advice is a torn paper slip, and verdicts land as rubber stamps. The two fonts are embedded in the file: Special Elite for headings and stamps, Alegreya Sans for reading (licences in `app/FONT-LICENCE.txt`). It works on a phone as well as a desktop, with the answer buttons fixed under your thumb, and every control can be used with a keyboard.
 
 ![An example result](docs/results.png)
 
@@ -79,7 +79,7 @@ The Python suite also runs the Node.js tests. Tests that need Node.js, or Playwr
 
 | Part | Language | Roughly | What it does |
 |---|---|---|---|
-| `app/index.html` | HTML, CSS, JavaScript | 2,280 lines: 580 of styles (with the embedded fonts), 780 of model (340 of them the message bank), 770 of interface, 140 of page markup and the header drawing | The whole test, scoring and results, in one offline file |
+| `app/index.html` | HTML, CSS, JavaScript | 2,200 lines: 540 of styles (with the embedded fonts), 780 of model (340 of them the message bank), 830 of interface, 40 of page markup and the lamp | The whole test, scoring and results, in one offline file |
 | `second_opinion/` | Python | 1,370 lines | Scoring (a line-for-line mirror of the app's), synthetic participants, pooling and statistics, power by simulation, text and HTML reports |
 | `tests/` | Python and JavaScript | 1,320 lines | Unit tests for both, agreement tests, and end-to-end browser tests |
 
