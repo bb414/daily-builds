@@ -4,7 +4,7 @@
 
 Everything is synthetic and runs offline. It is a learning tool about explanations of automated decisions, not a hiring tool.
 
-![The one-applicant view, styled as an application dossier: the applicant's form on the left and four routes to being shortlisted, each on a clipped slip with the changes highlighted and a check against next year's retrain](docs/applicant.png)
+![The one-applicant view: the applicant's form stands on a red block marked No, blue steps show each change with the old value struck out, and a lit door stands open on the green block marked Yes. Four routes are listed to one effort scale on the left](docs/applicant.png)
 
 ## Why it matters
 
@@ -16,15 +16,15 @@ Everything is synthetic and runs offline. It is a learning tool about explanatio
 
 Download or clone this branch, then double-click `app/index.html`. It opens in any modern browser, needs no internet connection and sends nothing anywhere.
 
-- **One applicant:** pick an example or set the six features yourself. You get the decision, up to one route to being shortlisted per feature that can change (each the exact cheapest plan that puts most of its effort into that feature), the Shapley values behind the score, and a decision map of any two features with the routes drawn on it. "Try this" applies a route.
+- **One applicant:** pick an example or set the six features yourself. The main picture is the climb from "no" to "yes", one step per change. You get the decision, up to one route to being shortlisted per feature that can change (each the exact cheapest plan that puts most of its effort into that feature), the Shapley values behind the score, and a decision map of any two features with the routes drawn on it. "Try this" applies a route and "Undo and compare routes" takes it back. On a phone the rules, the map and the notice start folded.
 - **What counts as a realistic change:** which features can move, by how much and how hard each is, the most features a route may change and a safety margin. Degree result and past gaps are fixed by default.
 - **What the applicant would be told:** a plain-English notice built from the score, the three biggest Shapley drags (flagging the ones that cannot change), every route phrased as a counterfactual ("an aptitude test score of 73 instead of 66") and how many routes survive next year's retrain. One click copies it.
 - **Save or share this setup:** download the applicant, rules and retrain settings as a JSON file, load one back, or copy a link that carries the setup. The same file works with the Python companion (`--setup`).
 - **Whole cohort:** 500 new applicants scored by the model, split by whether they are the first in their family at university: shortlist rates, the share of rejected applicants with any route within the limits, the effort of the cheapest route and what the routes ask people to change.
 - **Explanation versus advice:** for every rejected applicant, the feature with the most negative Shapley value set against what the cheapest route changes. With the default rules about 30% of cheapest routes never touch the applicant's biggest drag, and for about 9% the biggest drag is something they cannot change.
-- **Will it hold?** A route is a promise about this year's model. The tool retrains the model on next year's applicants (the same kind of pool, or a stronger one, with the same quota) and checks how many routes still work, at seven safety margins. With no margin only about a third of the cheapest routes survive a routine retrain; it takes a margin of +0.25 to keep 90% of them on average, which nearly doubles the median effort and leaves a third of rejected applicants with no route at all. Each route card on the first tab also says whether it survives.
+- **Will it hold?** A route is a promise about this year's model. The tool retrains the model on next year's applicants (the same kind of pool, or a stronger one, with the same quota) and checks how many routes still work, at seven safety margins. With no margin only about a third of the cheapest routes survive a routine retrain; it takes a margin of +0.25 to keep 90% of them on average, which nearly doubles the median effort and leaves a third of rejected applicants with no route at all. Each route on the first tab also says whether it survives.
 
-![The cohort view: shortlist rates, routes and route effort by group, then how often the biggest Shapley drag matches what the cheapest route changes](docs/cohort.png)
+![The cohort view: the median effort of the cheapest route drawn as two roads, 29.2 and 40.0 percentile points long, with shortlist rates and routes by group beneath](docs/cohort.png)
 
 ## What it shows (default rules, synthetic data)
 
@@ -39,7 +39,7 @@ Download or clone this branch, then double-click `app/index.html`. It opens in a
 
 Across 20 retrains on a same-sized fresh pool, 34% of the cheapest routes still work on average (between 24% and 45%). A safety margin of +0.25 keeps 93% on average, but the median effort rises from 33.5 to 60.6 and the share of rejected applicants with any route falls from 90% to 66%. If next year's pool is two test points stronger, even +0.3 keeps only 87%. These come from `python3 -m whatwouldittake audit` and `hold`. The audit figures match the app's cohort tab exactly; the app's "Will it hold?" tab shows one retrain at a time (the first keeps 33% with no margin).
 
-![The app on a phone: the folder cover, the applicant's form and its "Not shortlisted" stamp](docs/phone.png)
+![The app on a phone: the "Not shortlisted" stamp, the step from No to Yes, the list of routes and the start of the applicant's form](docs/phone.png)
 
 ## Run the Python companion
 
@@ -74,7 +74,7 @@ Node.js 18 or later runs the JavaScript tests. The agreement tests run the app's
 
 | Part | Language | Lines (approx.) | Does |
 |---|---|---|---|
-| `app/index.html` | HTML, CSS, JavaScript | 2,390 (about 740 of model logic, 440 of CSS, the rest layout and drawing) | The whole interactive tool, offline, with its two typefaces (Fraunces and IBM Plex Mono, see `app/FONT-LICENCE.txt`) embedded. Model logic sits between `MODEL START` and `MODEL END` so Node.js can run it. |
+| `app/index.html` | HTML, CSS, JavaScript | 2,400 (about 740 of model logic, 310 of CSS, the rest layout and drawing) | The whole interactive tool, offline, with its typefaces (Encode Sans, Encode Sans Condensed and IBM Plex Mono, see `app/FONT-LICENCE.txt`) embedded. Model logic sits between `MODEL START` and `MODEL END` so Node.js can run it. |
 | `whatwouldittake/` | Python (standard library) | 1,390 (740 model, 640 command line) | The same model, line for line, plus batch routes and notices for a CSV of applicants, audit reports and the many-retrain `hold` analysis. |
 | `tests/` | JavaScript and Python | 990 | Exactness against brute force, Shapley against the textbook definition, the score bound, cross-language agreement, the command line and the browser UI. |
 | `docs/make_screenshots.py` | Python (Playwright, Pillow) | 45 | Regenerates the screenshots. |

@@ -37,8 +37,8 @@ def main():
             path = os.path.join(OUT, name)
             page.screenshot(path=path, full_page=full)
             page.close()
-            # The paper grain makes full-colour PNGs large; 256 colours keep them small.
-            Image.open(path).convert("RGB").quantize(256, method=Image.Quantize.FASTOCTREE).save(path, optimize=True)
+            # The shading makes full-colour PNGs large; 256 colours keep them small.
+            Image.open(path).convert("RGB").quantize(256, method=Image.Quantize.MEDIANCUT).save(path, optimize=True)
             print("Wrote docs/" + name)
         browser.close()
 
