@@ -15,8 +15,14 @@
 <style>
 /* Arcade high-score cabinet: deep indigo, neon magenta, cyan and yellow. */
 :root {
+  --art-far: url(data:image/png;base64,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);
+  --art-near: url(data:image/png;base64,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);
+  --art-carpet: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABABAMAAABYR2ztAAAAFVBMVEUZFgYJGA4GFxgZEAYMCRkKCCAZBxJbB0AlAAAAtUlEQVR42uWVzQ3DIAyFHz/30hW6Qq49dAmmzBKMwAhs0HCuCD3GcSJQ5FaqGt+AT8/wbBnl0Q6NPwaeYoVrC1Cqo1Avjqzsjv4EFCO9ZIytFACGD1g9ihX8GhjF5fZHFOok7SjlfqOrnVuAmXUCACDnTj9UkiIlelIKf/TxAZJ6wKsDzKYD6NvXrY5ShY2TmlYOgBkYYIHMtgIea6Ay4M4VsBU9y7SnQAhNwDLjdgB74n9ziTc7+h6129JuwQAAAABJRU5ErkJggg==);
+}
+:root {
   color-scheme: dark;
   --bg: #0d0b1e;
+  --page: #0a0820;
   --bg-deep: #08061a;
   --surface: #131030;
   --surface-2: #1f1a4a;
@@ -54,15 +60,14 @@
 }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+html { -webkit-text-size-adjust: 100%; background: var(--page); }
 body {
   margin: 0; color: var(--ink); font: 17px/1.55 var(--text); font-synthesis: none;
-  background-color: var(--bg);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'%3E%3Crect x='11' y='11' width='2' height='2' fill='%23221d4d'/%3E%3C/svg%3E");
+  background-color: var(--page);
+  background-image: var(--art-carpet); background-size: 256px; image-rendering: pixelated;
 }
 h1, h2, h3 { font-family: var(--pixel); font-weight: 400; line-height: 1.6; margin: 0 0 0.75rem; letter-spacing: 0; text-transform: uppercase; }
-h2 { font-size: 1rem; }
-h3 { font-size: 0.875rem; }
+h2, h3 { font-size: 1rem; }
 h4 { font-family: var(--text); font-weight: 700; }
 p { margin: 0 0 0.75rem; }
 a { color: var(--cyan); text-underline-offset: 3px; }
@@ -73,39 +78,15 @@ strong { font-weight: 700; color: var(--ink); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .px { width: 16px; height: 16px; flex: none; display: inline-block; vertical-align: -2px; shape-rendering: crispEdges; }
 
-/* header: the cabinet marquee */
-.top { background: var(--bg-deep); background-image: var(--scanlines); border-bottom: 3px solid var(--line-strong); }
-.top .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 40px; align-items: center; padding-top: 36px; padding-bottom: 28px; }
-.eyebrow { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; font: 700 0.8125rem/1.2 var(--text); letter-spacing: 0.16em; text-transform: uppercase; color: var(--cyan); }
-.eyebrow .px { color: var(--yellow); }
-.brand h1 { margin: 0; font-size: clamp(1.5rem, 4.4vw, 2.75rem); line-height: 1.35; color: var(--magenta); text-shadow: 4px 4px 0 #3a1268; }
-.brand h1 span { color: var(--yellow); text-shadow: 4px 4px 0 #5c3a00; }
-.tagline { color: var(--ink-2); font-size: 1.1875rem; line-height: 1.5; margin: 20px 0 0; max-width: 44ch; }
-.marquee-art { display: block; width: min(540px, 44vw); height: auto; }
 .lights { height: 6px; background: repeating-linear-gradient(90deg, var(--magenta) 0 12px, transparent 12px 24px, var(--cyan) 24px 36px, transparent 36px 48px, var(--yellow) 48px 60px, transparent 60px 72px); }
-@media (max-width: 760px) {
-  .top .wrap { grid-template-columns: minmax(0, 1fr); padding-top: 24px; padding-bottom: 22px; }
-  .marquee-art { order: -1; width: 100%; max-width: 440px; }
-  .tagline { font-size: 1.0625rem; margin-top: 14px; }
-  .eyebrow { margin-bottom: 12px; }
-}
-
-main { padding: 28px 0 56px; }
-.stack > * + * { margin-top: 24px; }
-main > * + * { margin-top: 28px; }
 footer { color: var(--muted); font-size: 0.9375rem; padding: 0 0 40px; }
 footer .lights { opacity: 0.55; margin-bottom: 20px; }
 
 /* panels: pixel-cornered cabinet frames */
 .card { --surface: #131030; background: var(--surface); border: 3px solid var(--line-strong); padding: 20px; clip-path: var(--notch); position: relative; }
-.setup { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-@media (max-width: 900px) { .setup { grid-template-columns: minmax(0, 1fr); } }
-.setup .card { border-color: var(--panel-c); padding-top: 18px; }
 .panel-you { --panel-c: var(--yellow); --panel-dark: #5c4d00; }
 .panel-field { --panel-c: var(--magenta); --panel-dark: #6e1550; }
 .panel-rules { --panel-c: var(--cyan); --panel-dark: #0f5a62; }
-.setup h2 { display: flex; align-items: center; gap: 10px; font-size: 0.875rem; text-transform: uppercase; color: var(--panel-c); margin: 0 0 18px; padding: 4px 0 14px; border-bottom: 2px dashed var(--line); }
-.slot { position: absolute; top: 0; right: 0; padding: 4px 10px 4px 12px; background: var(--panel-c); color: var(--bg-deep); font: 700 0.6875rem/1.3 var(--text); letter-spacing: 0.16em; text-transform: uppercase; }
 .slider { margin-bottom: 18px; }
 .slider label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 600; font-size: 1rem; }
 .slider output { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.0625rem; white-space: nowrap; color: var(--panel-c, var(--yellow)); }
@@ -169,12 +150,6 @@ legend { font-weight: 600; font-size: 1rem; padding: 0; margin-bottom: 8px; }
 .more-settings[open] summary { margin-bottom: 10px; }
 .sub { margin: 8px 0 12px; padding: 12px 0 0 14px; border-left: 3px dashed var(--panel-c, var(--cyan)); }
 
-/* the control deck: a full-width band */
-.deck { --surface: #17133a; background: var(--surface); background-image: var(--scanlines); border: 0; border-top: 3px solid var(--line-strong); border-bottom: 3px solid var(--line-strong); clip-path: none; padding: 20px 0 16px; }
-.deck .select { max-width: 360px; }
-.deck .hint { margin-top: 10px; }
-.deck .hint:empty { display: none; }
-
 /* status: a segmented loading bar */
 .status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 0.9375rem; color: var(--muted); }
 .bar { width: 168px; height: 14px; padding: 2px; border: 2px solid var(--line-strong); background: var(--bg-deep); }
@@ -195,26 +170,10 @@ legend { font-weight: 600; font-size: 1rem; padding: 0; margin-bottom: 8px; }
   .tile .k { font-size: 0.8125rem; letter-spacing: 0.08em; }
 }
 
-/* the message box */
-.message { --surface: #100d2a; border-color: var(--ink-2); box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 5px var(--line-strong); padding: 22px 24px 22px 56px; }
-.message::before {
-  content: ""; position: absolute; left: 22px; top: 27px; width: 18px; height: 18px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 6' shape-rendering='crispEdges'%3E%3Cpath fill='%23ffe23d' d='M0 0h2v1h-2zM0 1h4v1h-4zM0 2h6v1h-6zM0 3h6v1h-6zM0 4h4v1h-4zM0 5h2v1h-2z'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
-}
 .insight { font-size: 1.1875rem; line-height: 1.6; margin: 0; }
-#insight::after { content: ""; display: inline-block; width: 0.55em; height: 1em; margin-left: 6px; vertical-align: -0.15em; background: var(--yellow); animation: blink 1.1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-@media (max-width: 600px) {
-  .card.message { padding: 18px 16px 18px 44px; }
-  .message::before { left: 16px; top: 24px; width: 14px; height: 14px; background-size: 14px 14px; }
-  .insight { font-size: 1.0625rem; }
-}
-
 /* charts */
-.two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 32px; align-items: start; }
-@media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
 .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.card h3, .list-card h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; }
+.card h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; }
 .title-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .title-row h3 { margin: 0; }
 .chart-head .hint { font-size: 0.9375rem; letter-spacing: 0.02em; color: var(--cyan); font-weight: 700; }
@@ -237,17 +196,6 @@ legend { font-weight: 600; font-size: 1rem; padding: 0; margin-bottom: 8px; }
 .screen-card h3 { color: var(--cyan); }
 .screen-card h3 .px { color: var(--cyan); }
 
-/* who wins: an unframed high-score list */
-.list-card { background: none; border: 0; clip-path: none; padding: 6px 0 0; border-top: 3px solid var(--magenta); padding-top: 18px; }
-.list-card h3 { color: var(--magenta); }
-.bars { list-style: none; margin: 14px 0 0; padding: 0; }
-.bars li { margin-bottom: 16px; }
-.bars .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 1rem; }
-.bars .row span { flex: 1; display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.bars .row span::after { content: ""; flex: 1; min-width: 16px; border-bottom: 3px dotted var(--line-strong); }
-.bars .row b { font-family: var(--pixel); font-weight: 400; font-size: 0.875rem; color: var(--ink); font-variant-numeric: tabular-nums; }
-.bars .track { height: 16px; margin-top: 8px; border-radius: 0; overflow: hidden; background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 8px); }
-.bars .track span { display: block; height: 100%; border-radius: 0; -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
 .facts { margin: 18px 0 0; padding: 14px 16px; border: 2px dashed var(--line-strong); font-size: 1rem; }
 .facts p { margin: 0 0 8px; }
 .facts p:last-child { margin: 0; }
@@ -257,8 +205,8 @@ legend { font-weight: 600; font-size: 1rem; padding: 0; margin-bottom: 8px; }
 table.data { border-collapse: collapse; width: 100%; font-size: 1rem; font-variant-numeric: tabular-nums; margin-top: 12px; }
 table.data th, table.data td { padding: 8px 10px; border-bottom: 1px dashed var(--line); text-align: right; white-space: nowrap; }
 table.data th:nth-child(-n+2), table.data td:nth-child(-n+2) { text-align: left; }
-table.data thead th { color: var(--cyan); font-weight: 700; font-size: 0.8125rem; letter-spacing: 0.1em; text-transform: uppercase; border-bottom: 3px solid var(--line-strong); padding-bottom: 10px; }
-#sample-table tbody th, #check-table tbody th { font-family: var(--pixel); font-weight: 400; font-size: 0.8125rem; color: var(--ink-2); text-transform: uppercase; }
+table.data thead th { color: var(--cyan); font-weight: 700; font-size: 0.875rem; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 3px solid var(--line-strong); padding-bottom: 10px; }
+#sample-table tbody th, #check-table tbody th { font-weight: 700; color: var(--ink-2); text-transform: uppercase; }
 #sample-table tbody tr:nth-child(1) th, #check-table tbody tr:nth-child(1) th { color: var(--yellow); }
 #sample-table tbody tr:nth-child(2) th, #check-table tbody tr:nth-child(2) th { color: var(--cyan); }
 #sample-table tbody tr:nth-child(3) th, #check-table tbody tr:nth-child(3) th { color: var(--magenta); }
@@ -270,7 +218,6 @@ table.data tr.you th { box-shadow: inset 4px 0 0 var(--yellow); }
   #sample-table .wide-col { display: none; }
   #sample-table td, #sample-table th { padding: 7px 5px; }
   #sample-table { font-size: 0.9375rem; }
-  #sample-table tbody th { font-size: 0.625rem; }
   #sample-table thead th { white-space: normal; vertical-align: bottom; letter-spacing: 0.04em; font-size: 0.75rem; }
   #sample-table .status-note { display: block; }
   .tag { margin-right: 6px; }
@@ -304,15 +251,14 @@ table.data tr.you th { box-shadow: inset 4px 0 0 var(--yellow); }
 @media (max-width: 600px) {
   #check-table .wide-col { display: none; }
   #check-table td, #check-table th { padding: 6px 3px; }
-  #check-table { font-size: 0.8125rem; }
-  #check-table tbody th { font-size: 0.625rem; }
-  #check-table thead th { white-space: normal; font-size: 0.6875rem; letter-spacing: 0.04em; }
+  #check-table { font-size: 0.875rem; }
+  #check-table thead th { white-space: normal; font-size: 0.75rem; letter-spacing: 0; }
   #check-table td:nth-child(2) { white-space: normal; }
   #check-table .edge-range { display: block; font-size: 0.75rem; }
   #check-table .tag { display: none; }
 }
 .status-note { display: none; font-size: 0.8125rem; font-weight: 400; color: var(--muted); white-space: normal; }
-.stale #results, .stale-chart { opacity: 0.55; transition: opacity 0.2s; }
+.stale #results, .stale .screen-grid, .stale-chart { opacity: 0.55; transition: opacity 0.2s; }
 
 /* the high-score table card and the check card */
 .hiscore { border-color: var(--yellow); }
@@ -342,21 +288,143 @@ details.about summary::after {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 4' shape-rendering='crispEdges'%3E%3Cpath fill='%23ff4fb8' d='M0 0h7v1h-7zM1 1h5v1h-5zM2 2h3v1h-3zM3 3h1v1h-1z'/%3E%3C/svg%3E") center / 14px 8px no-repeat;
 }
 details.about[open] summary::after { transform: rotate(180deg); }
-.prose h3 { margin-top: 26px; font-size: 0.75rem; color: var(--yellow); }
+.prose h3 { margin-top: 26px; font-size: 0.875rem; color: var(--yellow); }
 .prose ul { padding-left: 0; list-style: none; }
 .prose li { margin-bottom: 10px; padding-left: 22px; position: relative; }
 .prose li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 8px; height: 8px; background: var(--cyan); }
 .prose em { color: var(--ink); }
 
 @media (max-width: 600px) {
-  h3 { font-size: 0.75rem; }
+  h2, h3 { font-size: 0.875rem; }
   .card { padding: 16px; }
   .card.screen-card { padding: 18px 14px 12px; border-radius: 12px; }
   .card.check-card { padding: 18px 16px; }
   .card.about { padding: 18px 16px; }
-  .card.list-card { padding: 18px 0 0; }
   details.about summary h2 { font-size: 0.875rem; }
 }
+/* ---------- the arcade: a room, a cabinet in it, and its controls ---------- */
+.room { position: relative; overflow-x: clip; --cab: 960px; }
+.room-far, .room-near { position: absolute; left: 0; right: 0; top: 0; height: 1320px; background-position: 50% 0; background-repeat: no-repeat; background-size: max(1920px, 100%) auto; image-rendering: pixelated; pointer-events: none; }
+.room-far { background-image: var(--art-far); transform: translateY(var(--drift, 0)); }
+.room-near { background-image: var(--art-near); transform: translateY(calc(var(--drift, 0px) * 0.4)); }
+.marquee, .crt, .deck { position: relative; margin-left: auto; margin-right: auto; }
+.marquee {
+  width: min(calc(var(--cab) + 24px), 100%); margin-top: 28px; padding: 18px 24px 16px; text-align: center;
+  background: linear-gradient(#ffe98a, #ffd92e 45%, #ffb52e); border: 4px solid #1c1a55; box-shadow: 0 0 0 4px #7f86f0, 0 0 70px 4px rgba(255, 217, 70, 0.28);
+}
+.marquee h1 { margin: 0; font-size: clamp(1.0625rem, 4.7vw, 2.375rem); line-height: 1.3; color: #2a0f63; text-shadow: 3px 3px 0 rgba(255, 255, 255, 0.45); }
+.marquee h1 span { color: #b3005f; }
+.crt { width: min(var(--cab), 100%); padding: 20px 24px 22px; background: linear-gradient(90deg, #2d2a80, #191748 5%, #14123c 50%, #191748 95%, #2d2a80); border: solid #06051a; border-width: 0 4px; }
+.glass {
+  position: relative; padding: 22px 28px 14px; border-radius: 18px; border: 4px solid #06051a;
+  background: var(--scanlines), radial-gradient(120% 110% at 50% 40%, #171a55, #0b0a2a 62%, #060519);
+  box-shadow: inset 0 0 0 2px #3b3fa0, inset 0 0 60px rgba(62, 230, 242, 0.12), 0 0 60px rgba(95, 110, 255, 0.35);
+}
+.ask { margin: 0 0 18px; font-size: 1.3125rem; font-weight: 600; line-height: 1.35; }
+.screen-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 20px 44px; }
+.glass h2 { margin: 0 0 10px; font-size: 1.0625rem; color: var(--cyan); }
+.score { container-type: inline-size; }
+.big { margin: 0; font-family: var(--pixel); font-size: min(124px, calc(98cqi / var(--n, 3.5))); line-height: 1.06; color: var(--yellow); text-shadow: 0.05em 0.05em 0 #a3341a; white-space: nowrap; }
+.big .wait { color: #6f69b8; text-shadow: none; }
+.big.hit { animation: hit 0.42s steps(4); }
+@keyframes hit { 0% { color: #fff; } 50% { color: var(--magenta); } }
+.of { margin: 10px 0 14px; font-size: 1.0625rem; line-height: 1.45; color: var(--ink-2); max-width: 50ch; min-height: 3em; }
+.cups { display: grid; grid-template-columns: repeat(25, 1fr); gap: 3px 2px; }
+.cups i { aspect-ratio: 1; background: #423d88; -webkit-mask: var(--cup) center / 100% 100%; mask: var(--cup) center / 100% 100%; }
+.cups i.lit { background: var(--yellow); animation: cup 0.5s steps(3) calc(var(--k) * 45ms); }
+@keyframes cup { 0% { background: #fff; transform: translateY(-5px); } }
+.room { --cup: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h5v1h2v2h-1v1h-1v1h-1v1h-1v1h1v1h1v1h-5v-1h1v-1h1v-1h-1v-1h-1v-1h-1v-1h-1v-2h2z'/%3E%3C/svg%3E"); }
+.cups-key { margin: 8px 0 0; font-size: 0.9375rem; color: var(--ink-2); }
+.winners .bars { list-style: none; margin: 0; padding: 0; }
+.bars li { padding: 11px 0 12px; border-top: 2px dashed #3b3785; }
+.bars li:first-child { border-top: 0; padding-top: 4px; }
+.bars .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 1.0625rem; font-weight: 600; }
+.bars .row span { flex: 1; min-width: 0; }
+.bars .row i { flex: none; width: 2.2em; font-style: normal; font-weight: 700; color: var(--c); text-transform: uppercase; }
+.big .dot { margin: 0 -0.25em; }
+.bars .row b { flex: none; font-family: var(--pixel); font-weight: 400; font-size: 1.125rem; line-height: 1.2; color: var(--c); }
+.bars .track { height: 16px; margin-top: 8px; background: repeating-linear-gradient(90deg, #302b6c 0 6px, transparent 6px 8px); }
+.bars .track span { display: block; height: 100%; -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
+.glass .facts { margin: 4px 0 0; padding: 0; border: 0; color: var(--ink-2); font-size: 1rem; line-height: 1.45; }
+.glass .status { margin-top: 14px; padding-top: 10px; border-top: 2px solid #2c2970; color: var(--ink-2); min-height: 38px; flex-wrap: nowrap; }
+.glass .bar { flex: none; width: 104px; }
+
+.deck {
+  width: min(calc(var(--cab) + 144px), 100%); padding: 26px 40px 30px; background: linear-gradient(#2a2778, #1a1850 90px, #13113c); border-top: 4px solid #7f86f0;
+  clip-path: polygon(72px 0, calc(100% - 72px) 0, 100% 100px, 100% 100%, 0 100%, 0 100px); border-bottom: 10px solid #35319a;
+}
+.deck-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 0 44px; }
+.deck-top .select { flex: 1 1 210px; width: auto; }
+.btn.plain { background: transparent; border-color: transparent; box-shadow: none; padding: 10px 6px; letter-spacing: 0; text-transform: none; font-size: 1rem; text-decoration: underline; text-underline-offset: 4px; }
+.btn.plain:hover { color: #fff; background: transparent; }
+.deck > .hint { padding: 10px 44px 0; color: var(--ink-2); }
+.deck > .hint:empty { display: none; }
+.zone { margin-top: 24px; }
+.zone h2 { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--panel-c); }
+.zone-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 8px 40px; margin-top: 14px; }
+.zones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; margin-top: 6px; border-top: 2px dashed #3b3785; }
+.zones .zone { margin-top: 18px; }
+.fold > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin-bottom: 8px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ""; flex: none; width: 14px; height: 14px; background: linear-gradient(var(--panel-c), var(--panel-c)) center / 14px 4px no-repeat, linear-gradient(var(--panel-c), var(--panel-c)) center / 4px 14px no-repeat; }
+.fold[open] > summary::after { background: linear-gradient(var(--panel-c), var(--panel-c)) center / 14px 4px no-repeat; }
+.deck .seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 8px; }
+.deck .seg span { height: 100%; min-height: 44px; padding-top: 9px; }
+.deck .hint { color: #bdb7e6; }
+.deck .slider input[type="range"] { min-height: 34px; }
+.more-settings summary, details.more summary { min-height: 44px; }
+
+.wrap.stack { max-width: 1104px; padding-top: 40px; padding-bottom: 56px; }
+.stack > * + * { margin-top: 32px; }
+footer { color: var(--muted); font-size: 0.9375rem; padding: 0 0 40px; background: var(--page); }
+.team-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 28px 40px; align-items: start; }
+.team-say h2 { display: flex; gap: 12px; align-items: center; color: var(--yellow); line-height: 1.5; }
+.team-say .insight { font-size: 1.125rem; line-height: 1.55; }
+.team-say .tiles { display: block; border-bottom: 0; margin-top: 20px; }
+.team-say .tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 12px 0; border: 0; border-bottom: 2px dashed var(--line); }
+.team-say .tile .k { text-transform: none; letter-spacing: 0; font-size: 1.0625rem; font-weight: 600; color: var(--ink); }
+.team-say .tile .v { grid-row: span 2; grid-column: 2; grid-row-start: 1; margin: 0; font-size: 1.5rem; }
+.story { margin: 14px 0 6px; font-size: 1.375rem; font-weight: 600; line-height: 1.4; max-width: 62ch; }
+.check-ask { font-size: 1.125rem; margin: 8px 0 4px; max-width: 68ch; }
+#risk-note { margin-top: 8px; }
+#one { scroll-margin-top: 16px; }
+.race { animation: race 1.3s linear backwards; }
+@keyframes race { from { stroke-dashoffset: var(--len); } }
+
+@media (max-width: 1100px) { .deck { clip-path: none; padding: 24px 28px 28px; } .deck-top, .deck > .hint { padding-left: 0; padding-right: 0; } }
+@media (max-width: 860px) {
+  .screen-grid, .zone-body, .zones, .team-grid { grid-template-columns: minmax(0, 1fr); }
+  .zones .zone + .zone { margin-top: 0; border-top: 2px dashed #3b3785; }
+  .zones .zone { margin-top: 0; }
+  .fold > summary { min-height: 56px; margin-bottom: 0; }
+}
+@media (max-width: 600px) {
+  .room-far, .room-near { background-size: 1440px auto; background-position: 50% -20px; }
+  .marquee { width: calc(100% - 16px); margin-top: 56px; padding: 14px 8px 12px; }
+  .crt { padding: 12px 8px 14px; }
+  .glass { padding: 18px 16px 10px; border-radius: 12px; }
+  .ask { font-size: 1.1875rem; margin-bottom: 14px; }
+  .of { min-height: 0; }
+  .deck { padding: 20px 16px 20px; }
+  .deck-top .btn.primary, .deck-top .select { flex: 1 1 100%; }
+  .deck-top .btn { flex: 1 1 auto; }
+  .story { font-size: 1.125rem; }
+  .btn-row .btn { flex: 1 1 auto; }
+  .chart-head .btn-row { width: 100%; gap: 8px; }
+  .chart-head .btn { flex: 1 1 auto; padding: 10px 8px; font-size: 0.875rem; letter-spacing: 0; }
+  .table-wrap:has(#check-table) { max-height: 440px; overflow-y: auto; border-bottom: 3px solid var(--line-strong); }
+  #check-table { margin-top: 0; }
+  #check-table thead th { position: sticky; top: 0; background: var(--surface); }
+}
+#check-results .insight { font-size: 1.25rem; font-weight: 600; max-width: 72ch; margin-top: 28px; }
+@media (min-width: 761px) { #check-tiles .k { min-height: 2.7em; } }
+.ticker { display: none; position: sticky; bottom: 0; z-index: 3; margin: 20px -40px -30px; padding: 12px 40px; gap: 6px 32px; background: #06051a; border-top: 3px solid var(--yellow); font-weight: 600; color: var(--ink-2); }
+.ticker.on { display: flex; }
+.ticker b { margin-left: 8px; font-size: 1.25rem; color: var(--yellow); font-variant-numeric: tabular-nums; }
+.stale .ticker b { opacity: 0.55; }
+@media (max-width: 1100px) { .ticker { margin: 16px -28px -28px; padding: 12px 28px; } }
+@media (max-width: 600px) { .ticker { margin: 12px -16px -20px; padding: 10px 16px; gap: 16px; justify-content: space-between; font-size: 0.9375rem; } .ticker b { margin-left: 4px; font-size: 1.0625rem; } }
+@media (min-width: 861px) { .screen-grid { min-height: 350px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .btn:active { transform: none; }
@@ -365,97 +433,106 @@ details.about[open] summary::after { transform: rotate(180deg); }
 </head>
 <body>
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><symbol id="px-coin" viewBox="0 0 8 8"><rect x="2" y="0" width="4" height="1" fill="currentColor"/><rect x="1" y="1" width="6" height="1" fill="currentColor"/><rect x="0" y="2" width="3" height="1" fill="currentColor"/><rect x="4" y="2" width="4" height="1" fill="currentColor"/><rect x="0" y="3" width="3" height="1" fill="currentColor"/><rect x="4" y="3" width="4" height="1" fill="currentColor"/><rect x="0" y="4" width="3" height="1" fill="currentColor"/><rect x="4" y="4" width="4" height="1" fill="currentColor"/><rect x="0" y="5" width="3" height="1" fill="currentColor"/><rect x="4" y="5" width="4" height="1" fill="currentColor"/><rect x="1" y="6" width="6" height="1" fill="currentColor"/><rect x="2" y="7" width="4" height="1" fill="currentColor"/></symbol><symbol id="px-die" viewBox="0 0 8 8"><rect x="0" y="0" width="8" height="1" fill="currentColor"/><rect x="0" y="1" width="1" height="1" fill="currentColor"/><rect x="7" y="1" width="1" height="1" fill="currentColor"/><rect x="0" y="2" width="1" height="1" fill="currentColor"/><rect x="2" y="2" width="1" height="1" fill="currentColor"/><rect x="5" y="2" width="1" height="1" fill="currentColor"/><rect x="7" y="2" width="1" height="1" fill="currentColor"/><rect x="0" y="3" width="1" height="1" fill="currentColor"/><rect x="7" y="3" width="1" height="1" fill="currentColor"/><rect x="0" y="4" width="1" height="1" fill="currentColor"/><rect x="7" y="4" width="1" height="1" fill="currentColor"/><rect x="0" y="5" width="1" height="1" fill="currentColor"/><rect x="2" y="5" width="1" height="1" fill="currentColor"/><rect x="5" y="5" width="1" height="1" fill="currentColor"/><rect x="7" y="5" width="1" height="1" fill="currentColor"/><rect x="0" y="6" width="1" height="1" fill="currentColor"/><rect x="7" y="6" width="1" height="1" fill="currentColor"/><rect x="0" y="7" width="8" height="1" fill="currentColor"/></symbol><symbol id="px-flag" viewBox="0 0 8 8"><rect x="0" y="0" width="8" height="1" fill="currentColor"/><rect x="0" y="1" width="2" height="1" fill="currentColor"/><rect x="4" y="1" width="2" height="1" fill="currentColor"/><rect x="7" y="1" width="1" height="1" fill="currentColor"/><rect x="0" y="2" width="1" height="1" fill="currentColor"/><rect x="2" y="2" width="2" height="1" fill="currentColor"/><rect x="6" y="2" width="2" height="1" fill="currentColor"/><rect x="0" y="3" width="2" height="1" fill="currentColor"/><rect x="4" y="3" width="2" height="1" fill="currentColor"/><rect x="7" y="3" width="1" height="1" fill="currentColor"/><rect x="0" y="4" width="8" height="1" fill="currentColor"/><rect x="0" y="5" width="1" height="1" fill="currentColor"/><rect x="0" y="6" width="1" height="1" fill="currentColor"/><rect x="0" y="7" width="1" height="1" fill="currentColor"/></symbol><symbol id="px-chart" viewBox="0 0 8 8"><rect x="7" y="0" width="1" height="1" fill="currentColor"/><rect x="6" y="1" width="2" height="1" fill="currentColor"/><rect x="5" y="2" width="1" height="1" fill="currentColor"/><rect x="7" y="2" width="1" height="1" fill="currentColor"/><rect x="0" y="3" width="1" height="1" fill="currentColor"/><rect x="4" y="3" width="1" height="1" fill="currentColor"/><rect x="0" y="4" width="2" height="1" fill="currentColor"/><rect x="3" y="4" width="1" height="1" fill="currentColor"/><rect x="0" y="5" width="1" height="1" fill="currentColor"/><rect x="2" y="5" width="1" height="1" fill="currentColor"/><rect x="0" y="6" width="1" height="1" fill="currentColor"/><rect x="0" y="7" width="8" height="1" fill="currentColor"/></symbol><symbol id="px-trophy" viewBox="0 0 8 8"><rect x="0" y="0" width="8" height="1" fill="currentColor"/><rect x="0" y="1" width="1" height="1" fill="currentColor"/><rect x="2" y="1" width="4" height="1" fill="currentColor"/><rect x="7" y="1" width="1" height="1" fill="currentColor"/><rect x="0" y="2" width="1" height="1" fill="currentColor"/><rect x="2" y="2" width="4" height="1" fill="currentColor"/><rect x="7" y="2" width="1" height="1" fill="currentColor"/><rect x="1" y="3" width="6" height="1" fill="currentColor"/><rect x="2" y="4" width="4" height="1" fill="currentColor"/><rect x="3" y="5" width="2" height="1" fill="currentColor"/><rect x="2" y="6" width="4" height="1" fill="currentColor"/><rect x="1" y="7" width="6" height="1" fill="currentColor"/></symbol><symbol id="px-hourglass" viewBox="0 0 8 8"><rect x="0" y="0" width="8" height="1" fill="currentColor"/><rect x="1" y="1" width="1" height="1" fill="currentColor"/><rect x="6" y="1" width="1" height="1" fill="currentColor"/><rect x="2" y="2" width="4" height="1" fill="currentColor"/><rect x="3" y="3" width="2" height="1" fill="currentColor"/><rect x="3" y="4" width="2" height="1" fill="currentColor"/><rect x="2" y="5" width="1" height="1" fill="currentColor"/><rect x="5" y="5" width="1" height="1" fill="currentColor"/><rect x="1" y="6" width="6" height="1" fill="currentColor"/><rect x="0" y="7" width="8" height="1" fill="currentColor"/></symbol><symbol id="px-lens" viewBox="0 0 8 8"><rect x="1" y="0" width="4" height="1" fill="currentColor"/><rect x="0" y="1" width="1" height="1" fill="currentColor"/><rect x="5" y="1" width="1" height="1" fill="currentColor"/><rect x="0" y="2" width="1" height="1" fill="currentColor"/><rect x="2" y="2" width="1" height="1" fill="currentColor"/><rect x="5" y="2" width="1" height="1" fill="currentColor"/><rect x="0" y="3" width="1" height="1" fill="currentColor"/><rect x="5" y="3" width="1" height="1" fill="currentColor"/><rect x="1" y="4" width="4" height="1" fill="currentColor"/><rect x="4" y="5" width="2" height="1" fill="currentColor"/><rect x="5" y="6" width="2" height="1" fill="currentColor"/><rect x="6" y="7" width="2" height="1" fill="currentColor"/></symbol><symbol id="px-block" viewBox="0 0 8 8"><rect x="0" y="0" width="8" height="1" fill="currentColor"/><rect x="0" y="1" width="1" height="1" fill="currentColor"/><rect x="3" y="1" width="2" height="1" fill="currentColor"/><rect x="7" y="1" width="1" height="1" fill="currentColor"/><rect x="0" y="2" width="1" height="1" fill="currentColor"/><rect x="2" y="2" width="1" height="1" fill="currentColor"/><rect x="5" y="2" width="1" height="1" fill="currentColor"/><rect x="7" y="2" width="1" height="1" fill="currentColor"/><rect x="0" y="3" width="1" height="1" fill="currentColor"/><rect x="5" y="3" width="1" height="1" fill="currentColor"/><rect x="7" y="3" width="1" height="1" fill="currentColor"/><rect x="0" y="4" width="1" height="1" fill="currentColor"/><rect x="4" y="4" width="1" height="1" fill="currentColor"/><rect x="7" y="4" width="1" height="1" fill="currentColor"/><rect x="0" y="5" width="1" height="1" fill="currentColor"/><rect x="7" y="5" width="1" height="1" fill="currentColor"/><rect x="0" y="6" width="1" height="1" fill="currentColor"/><rect x="4" y="6" width="1" height="1" fill="currentColor"/><rect x="7" y="6" width="1" height="1" fill="currentColor"/><rect x="0" y="7" width="8" height="1" fill="currentColor"/></symbol><symbol id="px-joystick" viewBox="0 0 8 8"><rect x="2" y="0" width="3" height="1" fill="currentColor"/><rect x="2" y="1" width="3" height="1" fill="currentColor"/><rect x="3" y="2" width="1" height="1" fill="currentColor"/><rect x="3" y="3" width="1" height="1" fill="currentColor"/><rect x="3" y="4" width="1" height="1" fill="currentColor"/><rect x="0" y="5" width="7" height="1" fill="currentColor"/><rect x="0" y="6" width="1" height="1" fill="currentColor"/><rect x="6" y="6" width="2" height="1" fill="currentColor"/><rect x="0" y="7" width="8" height="1" fill="currentColor"/></symbol></svg>
-<header class="top">
-  <div class="wrap">
-    <div class="marquee-text">
-      <p class="eyebrow" aria-hidden="true"><svg class="px"><use href="#px-joystick"></use></svg>Monte Carlo high-score table</p>
-      <div class="brand">
-        <h1>Leaderboard <span>luck</span></h1>
+<div class="room">
+  <div class="room-far" aria-hidden="true"></div>
+  <div class="room-near" aria-hidden="true"></div>
+  <header class="marquee"><h1>Leaderboard <span>luck</span></h1></header>
+  <main>
+  <section class="crt" aria-labelledby="ask">
+    <div class="glass">
+      <p class="ask" id="ask">Is a trading challenge won by skill, or by luck?</p>
+      <div class="screen-grid">
+        <div class="score">
+          <h2>The best team wins</h2>
+          <p class="big" id="best-wins"><span class="wait">?%</span></p>
+          <p class="of" id="best-of">Playing thousands of challenges to find out.</p>
+          <div class="cups" id="cups" aria-hidden="true"></div>
+          <p class="cups-key" id="cups-key" aria-hidden="true"></p>
+        </div>
+        <div class="winners">
+          <h2>Who actually wins?</h2>
+          <ol class="bars" id="winner-bars"><li>Scores coming in.</li></ol>
+          <div class="facts" id="winner-facts"></div>
+        </div>
       </div>
-      <p class="tagline">Run a trading challenge thousands of times. How much of the leaderboard is skill, who usually wins, and how much risk should your team take?</p>
+      <div class="status" role="status" aria-live="polite"><span class="bar" aria-hidden="true"><span id="status-bar"></span></span><span id="status-text"></span></div>
     </div>
-    <svg class="marquee-art" viewBox="0 0 128 52" width="512" height="208" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><g fill="var(--px-dim)"><rect x="2" y="3" width="1" height="1"/><rect x="8" y="3" width="1" height="1"/><rect x="14" y="3" width="1" height="1"/><rect x="20" y="3" width="1" height="1"/><rect x="26" y="3" width="1" height="1"/><rect x="32" y="3" width="1" height="1"/><rect x="38" y="3" width="1" height="1"/><rect x="44" y="3" width="1" height="1"/><rect x="50" y="3" width="1" height="1"/><rect x="56" y="3" width="1" height="1"/><rect x="62" y="3" width="1" height="1"/><rect x="68" y="3" width="1" height="1"/><rect x="74" y="3" width="1" height="1"/><rect x="80" y="3" width="1" height="1"/><rect x="86" y="3" width="1" height="1"/><rect x="92" y="3" width="1" height="1"/><rect x="98" y="3" width="1" height="1"/><rect x="104" y="3" width="1" height="1"/><rect x="110" y="3" width="1" height="1"/><rect x="116" y="3" width="1" height="1"/><rect x="122" y="3" width="1" height="1"/><rect x="2" y="9" width="1" height="1"/><rect x="8" y="9" width="1" height="1"/><rect x="14" y="9" width="1" height="1"/><rect x="20" y="9" width="1" height="1"/><rect x="26" y="9" width="1" height="1"/><rect x="32" y="9" width="1" height="1"/><rect x="38" y="9" width="1" height="1"/><rect x="44" y="9" width="1" height="1"/><rect x="50" y="9" width="1" height="1"/><rect x="56" y="9" width="1" height="1"/><rect x="62" y="9" width="1" height="1"/><rect x="68" y="9" width="1" height="1"/><rect x="74" y="9" width="1" height="1"/><rect x="80" y="9" width="1" height="1"/><rect x="86" y="9" width="1" height="1"/><rect x="92" y="9" width="1" height="1"/><rect x="98" y="9" width="1" height="1"/><rect x="104" y="9" width="1" height="1"/><rect x="110" y="9" width="1" height="1"/><rect x="116" y="9" width="1" height="1"/><rect x="122" y="9" width="1" height="1"/><rect x="2" y="15" width="1" height="1"/><rect x="8" y="15" width="1" height="1"/><rect x="14" y="15" width="1" height="1"/><rect x="20" y="15" width="1" height="1"/><rect x="26" y="15" width="1" height="1"/><rect x="32" y="15" width="1" height="1"/><rect x="38" y="15" width="1" height="1"/><rect x="44" y="15" width="1" height="1"/><rect x="50" y="15" width="1" height="1"/><rect x="56" y="15" width="1" height="1"/><rect x="62" y="15" width="1" height="1"/><rect x="68" y="15" width="1" height="1"/><rect x="74" y="15" width="1" height="1"/><rect x="80" y="15" width="1" height="1"/><rect x="86" y="15" width="1" height="1"/><rect x="92" y="15" width="1" height="1"/><rect x="98" y="15" width="1" height="1"/><rect x="104" y="15" width="1" height="1"/><rect x="110" y="15" width="1" height="1"/><rect x="116" y="15" width="1" height="1"/><rect x="122" y="15" width="1" height="1"/><rect x="2" y="21" width="1" height="1"/><rect x="8" y="21" width="1" height="1"/><rect x="14" y="21" width="1" height="1"/><rect x="20" y="21" width="1" height="1"/><rect x="26" y="21" width="1" height="1"/><rect x="32" y="21" width="1" height="1"/><rect x="38" y="21" width="1" height="1"/><rect x="44" y="21" width="1" height="1"/><rect x="50" y="21" width="1" height="1"/><rect x="56" y="21" width="1" height="1"/><rect x="62" y="21" width="1" height="1"/><rect x="68" y="21" width="1" height="1"/><rect x="74" y="21" width="1" height="1"/><rect x="80" y="21" width="1" height="1"/><rect x="86" y="21" width="1" height="1"/><rect x="92" y="21" width="1" height="1"/><rect x="98" y="21" width="1" height="1"/><rect x="104" y="21" width="1" height="1"/><rect x="110" y="21" width="1" height="1"/><rect x="116" y="21" width="1" height="1"/><rect x="122" y="21" width="1" height="1"/><rect x="2" y="27" width="1" height="1"/><rect x="8" y="27" width="1" height="1"/><rect x="14" y="27" width="1" height="1"/><rect x="20" y="27" width="1" height="1"/><rect x="26" y="27" width="1" height="1"/><rect x="32" y="27" width="1" height="1"/><rect x="38" y="27" width="1" height="1"/><rect x="44" y="27" width="1" height="1"/><rect x="50" y="27" width="1" height="1"/><rect x="56" y="27" width="1" height="1"/><rect x="62" y="27" width="1" height="1"/><rect x="68" y="27" width="1" height="1"/><rect x="74" y="27" width="1" height="1"/><rect x="80" y="27" width="1" height="1"/><rect x="86" y="27" width="1" height="1"/><rect x="92" y="27" width="1" height="1"/><rect x="98" y="27" width="1" height="1"/><rect x="104" y="27" width="1" height="1"/><rect x="110" y="27" width="1" height="1"/><rect x="116" y="27" width="1" height="1"/><rect x="122" y="27" width="1" height="1"/><rect x="2" y="33" width="1" height="1"/><rect x="8" y="33" width="1" height="1"/><rect x="14" y="33" width="1" height="1"/><rect x="20" y="33" width="1" height="1"/><rect x="26" y="33" width="1" height="1"/><rect x="32" y="33" width="1" height="1"/><rect x="38" y="33" width="1" height="1"/><rect x="44" y="33" width="1" height="1"/><rect x="50" y="33" width="1" height="1"/><rect x="56" y="33" width="1" height="1"/><rect x="62" y="33" width="1" height="1"/><rect x="68" y="33" width="1" height="1"/><rect x="74" y="33" width="1" height="1"/><rect x="80" y="33" width="1" height="1"/><rect x="86" y="33" width="1" height="1"/><rect x="92" y="33" width="1" height="1"/><rect x="98" y="33" width="1" height="1"/><rect x="104" y="33" width="1" height="1"/><rect x="110" y="33" width="1" height="1"/><rect x="116" y="33" width="1" height="1"/><rect x="122" y="33" width="1" height="1"/><rect x="2" y="39" width="1" height="1"/><rect x="8" y="39" width="1" height="1"/><rect x="14" y="39" width="1" height="1"/><rect x="20" y="39" width="1" height="1"/><rect x="26" y="39" width="1" height="1"/><rect x="32" y="39" width="1" height="1"/><rect x="38" y="39" width="1" height="1"/><rect x="44" y="39" width="1" height="1"/><rect x="50" y="39" width="1" height="1"/><rect x="56" y="39" width="1" height="1"/><rect x="62" y="39" width="1" height="1"/><rect x="68" y="39" width="1" height="1"/><rect x="74" y="39" width="1" height="1"/><rect x="80" y="39" width="1" height="1"/><rect x="86" y="39" width="1" height="1"/><rect x="92" y="39" width="1" height="1"/><rect x="98" y="39" width="1" height="1"/><rect x="104" y="39" width="1" height="1"/><rect x="110" y="39" width="1" height="1"/><rect x="116" y="39" width="1" height="1"/><rect x="122" y="39" width="1" height="1"/><rect x="2" y="45" width="1" height="1"/><rect x="8" y="45" width="1" height="1"/><rect x="14" y="45" width="1" height="1"/><rect x="20" y="45" width="1" height="1"/><rect x="26" y="45" width="1" height="1"/><rect x="32" y="45" width="1" height="1"/><rect x="38" y="45" width="1" height="1"/><rect x="44" y="45" width="1" height="1"/><rect x="50" y="45" width="1" height="1"/><rect x="56" y="45" width="1" height="1"/><rect x="62" y="45" width="1" height="1"/><rect x="68" y="45" width="1" height="1"/><rect x="74" y="45" width="1" height="1"/><rect x="80" y="45" width="1" height="1"/><rect x="86" y="45" width="1" height="1"/><rect x="92" y="45" width="1" height="1"/><rect x="98" y="45" width="1" height="1"/><rect x="104" y="45" width="1" height="1"/><rect x="110" y="45" width="1" height="1"/><rect x="116" y="45" width="1" height="1"/><rect x="122" y="45" width="1" height="1"/></g><g fill="var(--magenta)"><rect x="12" y="38" width="1" height="1"/><rect x="12" y="39" width="2" height="1"/><rect x="21" y="30" width="1" height="1"/><rect x="35" y="30" width="2" height="1"/><rect x="21" y="31" width="2" height="1"/><rect x="36" y="31" width="1" height="1"/><rect x="22" y="32" width="3" height="1"/><rect x="23" y="33" width="3" height="1"/><rect x="25" y="34" width="1" height="1"/><rect x="33" y="27" width="1" height="1"/><rect x="33" y="28" width="2" height="1"/><rect x="34" y="29" width="2" height="1"/><rect x="46" y="20" width="1" height="1"/><rect x="60" y="20" width="3" height="1"/><rect x="46" y="21" width="2" height="1"/><rect x="62" y="21" width="1" height="1"/><rect x="47" y="22" width="2" height="1"/><rect x="48" y="23" width="2" height="1"/><rect x="49" y="24" width="2" height="1"/><rect x="50" y="25" width="1" height="1"/><rect x="58" y="17" width="1" height="1"/><rect x="58" y="18" width="2" height="1"/><rect x="59" y="19" width="3" height="1"/><rect x="71" y="12" width="1" height="1"/><rect x="71" y="13" width="2" height="1"/><rect x="72" y="14" width="3" height="1"/><rect x="73" y="15" width="2" height="1"/><rect x="84" y="7" width="1" height="1"/><rect x="84" y="8" width="2" height="1"/><rect x="85" y="9" width="3" height="1"/><rect x="86" y="10" width="2" height="1"/></g><g fill="var(--cyan)"><rect x="6" y="44" width="2" height="1"/><rect x="6" y="45" width="1" height="1"/><rect x="7" y="43" width="2" height="1"/><rect x="8" y="42" width="2" height="1"/><rect x="9" y="41" width="2" height="1"/><rect x="13" y="41" width="1" height="1"/><rect x="10" y="40" width="2" height="1"/><rect x="13" y="40" width="2" height="1"/><rect x="11" y="39" width="1" height="1"/><rect x="14" y="39" width="2" height="1"/><rect x="15" y="38" width="1" height="1"/><rect x="15" y="37" width="2" height="1"/><rect x="16" y="36" width="2" height="1"/><rect x="17" y="35" width="2" height="1"/><rect x="26" y="35" width="1" height="1"/><rect x="18" y="34" width="2" height="1"/><rect x="26" y="34" width="2" height="1"/><rect x="19" y="33" width="1" height="1"/><rect x="27" y="33" width="2" height="1"/><rect x="19" y="32" width="2" height="1"/><rect x="28" y="32" width="2" height="1"/><rect x="37" y="32" width="1" height="1"/><rect x="20" y="31" width="1" height="1"/><rect x="29" y="31" width="2" height="1"/><rect x="37" y="31" width="2" height="1"/><rect x="30" y="30" width="2" height="1"/><rect x="38" y="30" width="2" height="1"/><rect x="31" y="29" width="2" height="1"/><rect x="39" y="29" width="1" height="1"/><rect x="32" y="28" width="1" height="1"/><rect x="39" y="28" width="2" height="1"/><rect x="40" y="27" width="2" height="1"/><rect x="41" y="26" width="2" height="1"/><rect x="51" y="26" width="1" height="1"/><rect x="42" y="25" width="2" height="1"/><rect x="51" y="25" width="2" height="1"/><rect x="43" y="24" width="2" height="1"/><rect x="52" y="24" width="2" height="1"/><rect x="44" y="23" width="1" height="1"/><rect x="53" y="23" width="2" height="1"/><rect x="44" y="22" width="2" height="1"/><rect x="54" y="22" width="2" height="1"/><rect x="63" y="22" width="1" height="1"/><rect x="45" y="21" width="1" height="1"/><rect x="55" y="21" width="1" height="1"/><rect x="63" y="21" width="2" height="1"/><rect x="55" y="20" width="2" height="1"/><rect x="64" y="20" width="2" height="1"/><rect x="56" y="19" width="2" height="1"/><rect x="65" y="19" width="2" height="1"/><rect x="57" y="18" width="1" height="1"/><rect x="66" y="18" width="2" height="1"/><rect x="67" y="17" width="1" height="1"/><rect x="67" y="16" width="2" height="1"/><rect x="75" y="16" width="1" height="1"/><rect x="68" y="15" width="2" height="1"/><rect x="75" y="15" width="2" height="1"/><rect x="69" y="14" width="2" height="1"/><rect x="76" y="14" width="2" height="1"/><rect x="70" y="13" width="1" height="1"/><rect x="77" y="13" width="2" height="1"/><rect x="78" y="12" width="3" height="1"/><rect x="79" y="11" width="3" height="1"/><rect x="88" y="11" width="1" height="1"/><rect x="81" y="10" width="2" height="1"/><rect x="88" y="10" width="2" height="1"/><rect x="82" y="9" width="2" height="1"/><rect x="89" y="9" width="2" height="1"/><rect x="83" y="8" width="1" height="1"/><rect x="90" y="8" width="2" height="1"/><rect x="91" y="7" width="3" height="1"/><rect x="92" y="6" width="3" height="1"/><rect x="94" y="5" width="2" height="1"/><rect x="95" y="4" width="2" height="1"/><rect x="96" y="3" width="1" height="1"/></g><g fill="var(--yellow)"><rect x="96" y="0" width="1" height="3"/><rect x="97" y="0" width="3" height="1"/><rect x="97" y="1" width="2" height="1"/></g><g fill="var(--line-strong)"><rect x="0" y="50" width="2" height="1"/><rect x="4" y="50" width="2" height="1"/><rect x="8" y="50" width="2" height="1"/><rect x="12" y="50" width="2" height="1"/><rect x="16" y="50" width="2" height="1"/><rect x="20" y="50" width="2" height="1"/><rect x="24" y="50" width="2" height="1"/><rect x="28" y="50" width="2" height="1"/><rect x="32" y="50" width="2" height="1"/><rect x="36" y="50" width="2" height="1"/><rect x="40" y="50" width="2" height="1"/><rect x="44" y="50" width="2" height="1"/><rect x="48" y="50" width="2" height="1"/><rect x="52" y="50" width="2" height="1"/><rect x="56" y="50" width="2" height="1"/><rect x="60" y="50" width="2" height="1"/><rect x="64" y="50" width="2" height="1"/><rect x="68" y="50" width="2" height="1"/><rect x="72" y="50" width="2" height="1"/><rect x="76" y="50" width="2" height="1"/><rect x="80" y="50" width="2" height="1"/><rect x="84" y="50" width="2" height="1"/><rect x="88" y="50" width="2" height="1"/><rect x="92" y="50" width="2" height="1"/><rect x="96" y="50" width="2" height="1"/><rect x="100" y="50" width="2" height="1"/><rect x="104" y="50" width="2" height="1"/><rect x="108" y="50" width="2" height="1"/><rect x="112" y="50" width="2" height="1"/><rect x="116" y="50" width="2" height="1"/><rect x="120" y="50" width="2" height="1"/><rect x="124" y="50" width="2" height="1"/></g><g fill="var(--px-outline)"><rect x="3" y="37" width="11" height="1"/><rect x="2" y="38" width="1" height="1"/><rect x="14" y="38" width="1" height="1"/><rect x="2" y="39" width="1" height="1"/><rect x="14" y="39" width="1" height="1"/><rect x="2" y="40" width="1" height="1"/><rect x="14" y="40" width="1" height="1"/><rect x="2" y="41" width="1" height="1"/><rect x="14" y="41" width="1" height="1"/><rect x="2" y="42" width="1" height="1"/><rect x="14" y="42" width="1" height="1"/><rect x="2" y="43" width="1" height="1"/><rect x="14" y="43" width="1" height="1"/><rect x="2" y="44" width="1" height="1"/><rect x="14" y="44" width="1" height="1"/><rect x="2" y="45" width="1" height="1"/><rect x="14" y="45" width="1" height="1"/><rect x="2" y="46" width="1" height="1"/><rect x="14" y="46" width="1" height="1"/><rect x="2" y="47" width="1" height="1"/><rect x="14" y="47" width="1" height="1"/><rect x="2" y="48" width="1" height="1"/><rect x="14" y="48" width="1" height="1"/><rect x="3" y="49" width="11" height="1"/></g><g fill="var(--px-face)"><rect x="3" y="38" width="10" height="1"/><rect x="3" y="39" width="1" height="1"/><rect x="6" y="39" width="5" height="1"/><rect x="3" y="40" width="1" height="1"/><rect x="6" y="40" width="5" height="1"/><rect x="3" y="41" width="10" height="1"/><rect x="3" y="42" width="10" height="1"/><rect x="3" y="43" width="4" height="1"/><rect x="9" y="43" width="4" height="1"/><rect x="3" y="44" width="4" height="1"/><rect x="9" y="44" width="4" height="1"/><rect x="3" y="45" width="10" height="1"/><rect x="3" y="46" width="1" height="1"/><rect x="6" y="46" width="5" height="1"/><rect x="3" y="47" width="1" height="1"/><rect x="6" y="47" width="5" height="1"/></g><g fill="var(--px-shade)"><rect x="13" y="38" width="1" height="1"/><rect x="13" y="39" width="1" height="1"/><rect x="13" y="40" width="1" height="1"/><rect x="13" y="41" width="1" height="1"/><rect x="13" y="42" width="1" height="1"/><rect x="13" y="43" width="1" height="1"/><rect x="13" y="44" width="1" height="1"/><rect x="13" y="45" width="1" height="1"/><rect x="13" y="46" width="1" height="1"/><rect x="13" y="47" width="1" height="1"/><rect x="3" y="48" width="11" height="1"/></g><g fill="var(--magenta)"><rect x="4" y="39" width="2" height="1"/><rect x="11" y="39" width="2" height="1"/><rect x="4" y="40" width="2" height="1"/><rect x="11" y="40" width="2" height="1"/><rect x="7" y="43" width="2" height="1"/><rect x="7" y="44" width="2" height="1"/><rect x="4" y="46" width="2" height="1"/><rect x="11" y="46" width="2" height="1"/><rect x="4" y="47" width="2" height="1"/><rect x="11" y="47" width="2" height="1"/></g><g fill="var(--px-outline)"><rect x="20" y="27" width="11" height="1"/><rect x="19" y="28" width="1" height="1"/><rect x="31" y="28" width="1" height="1"/><rect x="19" y="29" width="1" height="1"/><rect x="31" y="29" width="1" height="1"/><rect x="19" y="30" width="1" height="1"/><rect x="31" y="30" width="1" height="1"/><rect x="19" y="31" width="1" height="1"/><rect x="31" y="31" width="1" height="1"/><rect x="19" y="32" width="1" height="1"/><rect x="31" y="32" width="1" height="1"/><rect x="19" y="33" width="1" height="1"/><rect x="31" y="33" width="1" height="1"/><rect x="19" y="34" width="1" height="1"/><rect x="31" y="34" width="1" height="1"/><rect x="19" y="35" width="1" height="1"/><rect x="31" y="35" width="1" height="1"/><rect x="19" y="36" width="1" height="1"/><rect x="31" y="36" width="1" height="1"/><rect x="19" y="37" width="1" height="1"/><rect x="31" y="37" width="1" height="1"/><rect x="19" y="38" width="1" height="1"/><rect x="31" y="38" width="1" height="1"/><rect x="20" y="39" width="11" height="1"/></g><g fill="var(--px-face)"><rect x="20" y="28" width="10" height="1"/><rect x="20" y="29" width="1" height="1"/><rect x="23" y="29" width="7" height="1"/><rect x="20" y="30" width="1" height="1"/><rect x="23" y="30" width="7" height="1"/><rect x="20" y="31" width="10" height="1"/><rect x="20" y="32" width="10" height="1"/><rect x="20" y="33" width="4" height="1"/><rect x="26" y="33" width="4" height="1"/><rect x="20" y="34" width="4" height="1"/><rect x="26" y="34" width="4" height="1"/><rect x="20" y="35" width="10" height="1"/><rect x="20" y="36" width="8" height="1"/><rect x="20" y="37" width="8" height="1"/></g><g fill="var(--px-shade)"><rect x="30" y="28" width="1" height="1"/><rect x="30" y="29" width="1" height="1"/><rect x="30" y="30" width="1" height="1"/><rect x="30" y="31" width="1" height="1"/><rect x="30" y="32" width="1" height="1"/><rect x="30" y="33" width="1" height="1"/><rect x="30" y="34" width="1" height="1"/><rect x="30" y="35" width="1" height="1"/><rect x="30" y="36" width="1" height="1"/><rect x="30" y="37" width="1" height="1"/><rect x="20" y="38" width="11" height="1"/></g><g fill="var(--cyan)"><rect x="21" y="29" width="2" height="1"/><rect x="21" y="30" width="2" height="1"/><rect x="24" y="33" width="2" height="1"/><rect x="24" y="34" width="2" height="1"/><rect x="28" y="36" width="2" height="1"/><rect x="28" y="37" width="2" height="1"/></g><g fill="var(--px-dim)"><rect x="14" y="27" width="3" height="1"/><rect x="12" y="30" width="5" height="1"/><rect x="14" y="33" width="3" height="1"/></g><g fill="var(--px-outline)"><rect x="106" y="46" width="10" height="1"/><rect x="105" y="47" width="1" height="1"/><rect x="116" y="47" width="1" height="1"/><rect x="105" y="48" width="1" height="1"/><rect x="116" y="48" width="1" height="1"/><rect x="106" y="49" width="10" height="1"/></g><g fill="var(--yellow)"><rect x="106" y="47" width="1" height="1"/><rect x="109" y="47" width="6" height="1"/></g><g fill="var(--px-coin-hi)"><rect x="107" y="47" width="2" height="1"/></g><g fill="var(--px-coin-edge)"><rect x="115" y="47" width="1" height="1"/><rect x="106" y="48" width="10" height="1"/></g><g fill="var(--px-outline)"><rect x="105" y="43" width="10" height="1"/><rect x="104" y="44" width="1" height="1"/><rect x="115" y="44" width="1" height="1"/><rect x="104" y="45" width="1" height="1"/><rect x="115" y="45" width="1" height="1"/><rect x="105" y="46" width="10" height="1"/></g><g fill="var(--yellow)"><rect x="105" y="44" width="1" height="1"/><rect x="108" y="44" width="6" height="1"/></g><g fill="var(--px-coin-hi)"><rect x="106" y="44" width="2" height="1"/></g><g fill="var(--px-coin-edge)"><rect x="114" y="44" width="1" height="1"/><rect x="105" y="45" width="10" height="1"/></g><g fill="var(--px-outline)"><rect x="106" y="40" width="10" height="1"/><rect x="105" y="41" width="1" height="1"/><rect x="116" y="41" width="1" height="1"/><rect x="105" y="42" width="1" height="1"/><rect x="116" y="42" width="1" height="1"/><rect x="106" y="43" width="10" height="1"/></g><g fill="var(--yellow)"><rect x="106" y="41" width="1" height="1"/><rect x="109" y="41" width="6" height="1"/></g><g fill="var(--px-coin-hi)"><rect x="107" y="41" width="2" height="1"/></g><g fill="var(--px-coin-edge)"><rect x="115" y="41" width="1" height="1"/><rect x="106" y="42" width="10" height="1"/></g><g fill="var(--px-outline)"><rect x="105" y="37" width="10" height="1"/><rect x="104" y="38" width="1" height="1"/><rect x="115" y="38" width="1" height="1"/><rect x="104" y="39" width="1" height="1"/><rect x="115" y="39" width="1" height="1"/><rect x="105" y="40" width="10" height="1"/></g><g fill="var(--yellow)"><rect x="105" y="38" width="1" height="1"/><rect x="108" y="38" width="6" height="1"/></g><g fill="var(--px-coin-hi)"><rect x="106" y="38" width="2" height="1"/></g><g fill="var(--px-coin-edge)"><rect x="114" y="38" width="1" height="1"/><rect x="105" y="39" width="10" height="1"/></g><g fill="var(--px-outline)"><rect x="106" y="34" width="10" height="1"/><rect x="105" y="35" width="1" height="1"/><rect x="116" y="35" width="1" height="1"/><rect x="105" y="36" width="1" height="1"/><rect x="116" y="36" width="1" height="1"/><rect x="106" y="37" width="10" height="1"/></g><g fill="var(--yellow)"><rect x="106" y="35" width="1" height="1"/><rect x="109" y="35" width="6" height="1"/></g><g fill="var(--px-coin-hi)"><rect x="107" y="35" width="2" height="1"/></g><g fill="var(--px-coin-edge)"><rect x="115" y="35" width="1" height="1"/><rect x="106" y="36" width="10" height="1"/></g><g fill="var(--px-outline)"><rect x="113" y="4" width="6" height="1"/><rect x="112" y="5" width="1" height="1"/><rect x="119" y="5" width="1" height="1"/><rect x="111" y="6" width="1" height="1"/><rect x="120" y="6" width="1" height="1"/><rect x="110" y="7" width="1" height="1"/><rect x="121" y="7" width="1" height="1"/><rect x="110" y="8" width="1" height="1"/><rect x="121" y="8" width="1" height="1"/><rect x="110" y="9" width="1" height="1"/><rect x="121" y="9" width="1" height="1"/><rect x="110" y="10" width="1" height="1"/><rect x="121" y="10" width="1" height="1"/><rect x="110" y="11" width="1" height="1"/><rect x="121" y="11" width="1" height="1"/><rect x="111" y="12" width="1" height="1"/><rect x="120" y="12" width="1" height="1"/><rect x="112" y="13" width="1" height="1"/><rect x="119" y="13" width="1" height="1"/><rect x="113" y="14" width="6" height="1"/></g><g fill="var(--yellow)"><rect x="113" y="5" width="6" height="1"/><rect x="112" y="6" width="1" height="1"/><rect x="115" y="6" width="4" height="1"/><rect x="111" y="7" width="1" height="1"/><rect x="113" y="7" width="2" height="1"/><rect x="117" y="7" width="3" height="1"/><rect x="111" y="8" width="1" height="1"/><rect x="113" y="8" width="1" height="1"/><rect x="115" y="8" width="2" height="1"/><rect x="118" y="8" width="2" height="1"/><rect x="111" y="9" width="3" height="1"/><rect x="115" y="9" width="2" height="1"/><rect x="118" y="9" width="2" height="1"/><rect x="111" y="10" width="4" height="1"/><rect x="117" y="10" width="3" height="1"/><rect x="111" y="11" width="9" height="1"/><rect x="112" y="12" width="7" height="1"/></g><g fill="var(--px-coin-hi)"><rect x="113" y="6" width="2" height="1"/><rect x="112" y="7" width="1" height="1"/><rect x="112" y="8" width="1" height="1"/></g><g fill="var(--px-coin-edge)"><rect x="119" y="6" width="1" height="1"/><rect x="115" y="7" width="2" height="1"/><rect x="120" y="7" width="1" height="1"/><rect x="114" y="8" width="1" height="1"/><rect x="117" y="8" width="1" height="1"/><rect x="120" y="8" width="1" height="1"/><rect x="114" y="9" width="1" height="1"/><rect x="117" y="9" width="1" height="1"/><rect x="120" y="9" width="1" height="1"/><rect x="115" y="10" width="2" height="1"/><rect x="120" y="10" width="1" height="1"/><rect x="120" y="11" width="1" height="1"/><rect x="119" y="12" width="1" height="1"/><rect x="113" y="13" width="6" height="1"/></g><g fill="var(--px-outline)"><rect x="87" y="36" width="6" height="1"/><rect x="86" y="37" width="1" height="1"/><rect x="93" y="37" width="1" height="1"/><rect x="85" y="38" width="1" height="1"/><rect x="94" y="38" width="1" height="1"/><rect x="84" y="39" width="1" height="1"/><rect x="95" y="39" width="1" height="1"/><rect x="84" y="40" width="1" height="1"/><rect x="95" y="40" width="1" height="1"/><rect x="84" y="41" width="1" height="1"/><rect x="95" y="41" width="1" height="1"/><rect x="84" y="42" width="1" height="1"/><rect x="95" y="42" width="1" height="1"/><rect x="84" y="43" width="1" height="1"/><rect x="95" y="43" width="1" height="1"/><rect x="85" y="44" width="1" height="1"/><rect x="94" y="44" width="1" height="1"/><rect x="86" y="45" width="1" height="1"/><rect x="93" y="45" width="1" height="1"/><rect x="87" y="46" width="6" height="1"/></g><g fill="var(--yellow)"><rect x="87" y="37" width="6" height="1"/><rect x="86" y="38" width="1" height="1"/><rect x="89" y="38" width="4" height="1"/><rect x="85" y="39" width="1" height="1"/><rect x="87" y="39" width="2" height="1"/><rect x="91" y="39" width="3" height="1"/><rect x="85" y="40" width="1" height="1"/><rect x="87" y="40" width="1" height="1"/><rect x="89" y="40" width="2" height="1"/><rect x="92" y="40" width="2" height="1"/><rect x="85" y="41" width="3" height="1"/><rect x="89" y="41" width="2" height="1"/><rect x="92" y="41" width="2" height="1"/><rect x="85" y="42" width="4" height="1"/><rect x="91" y="42" width="3" height="1"/><rect x="85" y="43" width="9" height="1"/><rect x="86" y="44" width="7" height="1"/></g><g fill="var(--px-coin-hi)"><rect x="87" y="38" width="2" height="1"/><rect x="86" y="39" width="1" height="1"/><rect x="86" y="40" width="1" height="1"/></g><g fill="var(--px-coin-edge)"><rect x="93" y="38" width="1" height="1"/><rect x="89" y="39" width="2" height="1"/><rect x="94" y="39" width="1" height="1"/><rect x="88" y="40" width="1" height="1"/><rect x="91" y="40" width="1" height="1"/><rect x="94" y="40" width="1" height="1"/><rect x="88" y="41" width="1" height="1"/><rect x="91" y="41" width="1" height="1"/><rect x="94" y="41" width="1" height="1"/><rect x="89" y="42" width="2" height="1"/><rect x="94" y="42" width="1" height="1"/><rect x="94" y="43" width="1" height="1"/><rect x="93" y="44" width="1" height="1"/><rect x="87" y="45" width="6" height="1"/></g></svg>
-  </div>
-  <div class="lights" aria-hidden="true"></div>
-</header>
+  </section>
 
-<main>
-  <div class="wrap">
-  <section class="setup" aria-label="Settings">
-    <form class="card panel-you" id="you-form" aria-labelledby="you-h">
-      <span class="slot" aria-hidden="true">Player 1</span>
-      <h2 id="you-h"><svg class="px" aria-hidden="true"><use href="#px-coin"></use></svg>Your team</h2>
-      <div id="sliders-you"></div>
-      <label class="check"><input type="checkbox" id="catch-up"> Go for broke if outside the top 3 at a checkpoint</label>
-      <div id="catch-up-box" class="sub" hidden><div id="sliders-catch"></div></div>
+  <section class="deck" aria-label="Settings">
+    <div class="deck-top">
+      <button type="button" class="btn primary" id="play-one">Play one challenge</button>
+      <label class="visually-hidden" for="preset">Start from a scenario</label>
+      <select id="preset" class="select"></select>
+      <button type="button" class="btn" id="new-luck" title="Run every challenge again on different luck">New luck</button>
+      <button type="button" class="btn plain" id="copy-link">Copy link to these settings</button>
+    </div>
+    <p class="hint" id="preset-hint"></p>
+    <p class="hint" id="link-status" aria-live="polite"></p>
+    <form class="zone panel-rules" id="rules-form" aria-labelledby="rules-h">
+      <h2 id="rules-h"><svg class="px" aria-hidden="true"><use href="#px-flag"></use></svg>The rules</h2>
+      <div class="zone-body">
+        <div>
+          <div id="sliders-rules"></div>
+          <label class="check"><input type="checkbox" id="leverage-cap"> Cap every team's volatility</label>
+          <div id="cap-box" class="sub" hidden><div id="sliders-cap"></div></div>
+        </div>
+        <div>
+          <fieldset>
+            <legend>How teams are ranked</legend>
+            <div class="seg" id="rule-seg"></div>
+          </fieldset>
+          <div id="slider-dd"></div>
+          <details class="more-settings" id="rules-more">
+            <summary>More about the markets</summary>
+            <label class="check"><input type="checkbox" id="fat-tails"> Fat tails: a few days with moves three times the usual size</label>
+            <div id="sliders-markets"></div>
+          </details>
+        </div>
+      </div>
     </form>
-    <form class="card panel-field" id="field-form" aria-labelledby="field-h">
-      <span class="slot" aria-hidden="true">Rivals</span>
-      <h2 id="field-h"><svg class="px" aria-hidden="true"><use href="#px-die"></use></svg>The field</h2>
+    <div class="zones">
+    <form class="zone panel-field" id="field-form" aria-labelledby="field-h">
+      <details class="fold" open>
+      <summary><h2 id="field-h"><svg class="px" aria-hidden="true"><use href="#px-die"></use></svg>The field</h2></summary>
       <div id="sliders-field"></div>
       <details class="more-settings" id="field-more">
         <summary>More about the field</summary>
         <div id="sliders-field-more"></div>
       </details>
-    </form>
-    <form class="card panel-rules" id="rules-form" aria-labelledby="rules-h">
-      <span class="slot" aria-hidden="true">House rules</span>
-      <h2 id="rules-h"><svg class="px" aria-hidden="true"><use href="#px-flag"></use></svg>The rules</h2>
-      <div id="sliders-rules"></div>
-      <fieldset>
-        <legend>How teams are ranked</legend>
-        <div class="seg" id="rule-seg"></div>
-      </fieldset>
-      <div id="slider-dd"></div>
-      <label class="check"><input type="checkbox" id="leverage-cap"> Cap every team's volatility</label>
-      <div id="cap-box" class="sub" hidden><div id="sliders-cap"></div></div>
-      <details class="more-settings" id="rules-more">
-        <summary>More about the markets</summary>
-        <label class="check"><input type="checkbox" id="fat-tails"> Fat tails: a few days with moves three times the usual size</label>
-        <div id="sliders-markets"></div>
       </details>
     </form>
-  </section>
-  </div>
-
-  <section class="card deck">
-    <div class="wrap">
-    <div class="btn-row">
-      <label class="field-label visually-hidden" for="preset">Start from a scenario</label>
-      <select id="preset" class="select" style="max-width: 340px"></select>
-      <button type="button" class="btn" id="new-luck">New luck</button>
-      <button type="button" class="btn" id="copy-link">Copy link to these settings</button>
-      <div class="status" role="status" aria-live="polite"><span id="status-text"></span><span class="bar" aria-hidden="true"><span id="status-bar"></span></span></div>
+    <form class="zone panel-you" id="you-form" aria-labelledby="you-h">
+      <details class="fold" open>
+      <summary><h2 id="you-h"><svg class="px" aria-hidden="true"><use href="#px-coin"></use></svg>Your team</h2></summary>
+      <div id="sliders-you"></div>
+      <label class="check"><input type="checkbox" id="catch-up"> Go for broke if outside the top 3 at a checkpoint</label>
+      <div id="catch-up-box" class="sub" hidden><div id="sliders-catch"></div></div>
+      </details>
+    </form>
     </div>
-    <p class="hint" id="preset-hint" style="margin-top: 8px"></p>
-    <p class="hint" id="link-status" aria-live="polite"></p>
-    </div>
+    <p class="ticker" id="ticker" aria-hidden="true"><span>Best team wins <b id="tick-best"></b></span><span>Your team wins <b id="tick-you"></b></span></p>
   </section>
 
   <div class="wrap stack">
-  <section aria-label="Results" class="stack" id="results">
-    <div class="tiles" id="tiles"></div>
-    <div class="card message"><p class="insight" id="insight"></p></div>
-    <div class="two">
+  <section aria-labelledby="team-h" class="stack" id="results">
+    <div class="team-grid">
+      <div class="team-say">
+        <h2 id="team-h"><svg class="px" aria-hidden="true"><use href="#px-coin"></use></svg>How would your team do?</h2>
+        <p class="insight" id="insight"></p>
+        <div class="tiles" id="tiles"></div>
+      </div>
       <div class="card screen-card">
-        <div class="chart-head"><h3><svg class="px" aria-hidden="true"><use href="#px-chart"></use></svg>How much risk should your team take?</h3><span class="hint" id="risk-rule"></span></div>
-        <div class="legend" aria-hidden="true">
-          <span><i class="sw line" style="background:var(--you)"></i>Chance of winning</span>
-          <span><i class="sw line" style="background:var(--accent)"></i>Chance of a top-3 finish</span>
-        </div>
+        <div class="chart-head"><h3>How much risk should your team take?</h3><span class="hint" id="risk-rule"></span></div>
         <div class="chart" id="risk-chart"></div>
         <p class="hint" id="risk-note"></p>
       </div>
-      <div class="card list-card">
-        <h3><svg class="px" aria-hidden="true"><use href="#px-trophy"></use></svg>Who actually wins?</h3>
-        <ul class="bars" id="winner-bars"></ul>
-        <div class="facts" id="winner-facts"></div>
-      </div>
     </div>
-    <div class="card hiscore">
+    <div class="card hiscore" id="one">
       <div class="chart-head"><div class="title-row"><svg class="px" aria-hidden="true"><use href="#px-joystick"></use></svg><h3 id="sample-title">One simulated challenge</h3></div>
         <div class="btn-row"><button type="button" class="btn" id="prev-sample">Previous</button><button type="button" class="btn" id="next-sample">Run another challenge</button></div>
       </div>
+      <p class="story" id="sample-story" aria-live="polite"></p>
       <div class="legend" aria-hidden="true">
         <span><i class="sw line" style="background:var(--you)"></i>Your team</span>
         <span><i class="sw line" style="background:var(--gambler)"></i>Gambler</span>
@@ -469,7 +546,7 @@ details.about[open] summary::after { transform: rotate(180deg); }
   <section class="card screen-card skill-card" aria-labelledby="skill-h">
     <div class="chart-head"><h3 id="skill-h"><svg class="px" aria-hidden="true"><use href="#px-hourglass"></use></svg>How long before skill shows?</h3><span class="hint" id="skill-status" role="status"></span></div>
     <p class="hint">How often the most skilled team in the field finishes first, by length of challenge and scoring rule. Each point is 300 simulated challenges with your other settings.</p>
-    <div class="legend" aria-hidden="true">
+    <div class="legend" id="skill-legend" aria-hidden="true">
       <span><i class="sw line" style="background:var(--rule-return)"></i>Highest return</span>
       <span><i class="sw line" style="background:var(--rule-sharpe)"></i>Highest Sharpe ratio</span>
       <span><i class="sw line dashed" style="--c:var(--rule-sharpe)"></i>Highest Sortino ratio</span>
@@ -485,7 +562,8 @@ details.about[open] summary::after { transform: rotate(180deg); }
 
   <section class="card check-card" id="check-card" aria-labelledby="check-h">
     <div class="chart-head"><h3 id="check-h"><svg class="px" aria-hidden="true"><use href="#px-lens"></use></svg>Check a real leaderboard</h3><span class="hint">Nothing you paste leaves this page.</span></div>
-    <p class="hint">Paste the final table from a past challenge, or open a CSV file: one row per team, with a header row naming the columns. The check needs each team's return and, ideally, its annualised volatility, or else its Sharpe ratio, so that teams that took more risk are judged fairly. It then asks how much of the table luck alone could explain.</p>
+    <p class="check-ask">How much of a past challenge could luck alone explain? Paste its final table, or open a CSV file, with one row per team and a header row.</p>
+    <details class="more"><summary>What the table needs</summary><p class="hint">The check needs each team's return and, ideally, its annualised volatility, or else its Sharpe ratio, so that teams that took more risk are judged fairly. It then asks how much of the table luck alone could explain.</p></details>
     <div class="check-grid">
       <div>
         <label class="field-label" for="check-text">Final table</label>
@@ -532,7 +610,7 @@ details.about[open] summary::after { transform: rotate(180deg); }
     </div>
   </section>
 
-  <details class="card prose about" id="about-box" open>
+  <details class="card prose about" id="about-box">
     <summary><svg class="px" aria-hidden="true"><use href="#px-block"></use></svg><h2 id="about-h">How it works</h2></summary>
     <div id="about">
       <div class="about-main">
@@ -566,10 +644,11 @@ details.about[open] summary::after { transform: rotate(180deg); }
   </details>
   </div>
 </main>
+</div>
 
 <footer>
   <div class="lights" aria-hidden="true"></div>
-  <div class="wrap">Leaderboard luck. Every team, price move and result is simulated; nothing leaves this page and it works offline.</div>
+  <div class="wrap">Every team, price move and result is simulated; nothing leaves this page and it works offline.</div>
 </footer>
 <script>
 /* MODEL START */
@@ -1974,8 +2053,10 @@ if (typeof module !== 'undefined' && module.exports) {
     box.classList.remove('stale-chart');
     box.innerHTML = '';
     var W = Math.max(280, box.clientWidth || 600);
-    var H = 240;
-    var m = { l: 44, r: 16, t: 12, b: 34 };
+    var roomy = W >= 720;
+    var H = roomy ? 300 : 240;
+    var m = { l: 44, r: roomy ? 292 : 16, t: 12, b: 34 };
+    $('#skill-legend').hidden = roomy;
     var axis = niceAxis(Math.max.apply(null, rows.map(function (r) { return r.pBestWins; }).concat([0.05])) * 1.1);
     var yMax = axis.max;
     var D = M.DURATIONS;
@@ -2008,6 +2089,20 @@ if (typeof module !== 'undefined' && module.exports) {
         svgEl('circle', { cx: sx(k), cy: sy(get(rule, days).pBestWins), r: 3.5, fill: RULE_COLOUR[rule] }, s);
       });
     });
+    if (roomy) {
+      var ends = RULE_ORDER.map(function (rule) {
+        var v = get(rule, 250).pBestWins;
+        return { rule: rule, at: sy(v), y: sy(v), text: pct(v) + '  ' + skillRuleName(rule) };
+      }).sort(function (x, y) { return x.y - y.y; });
+      for (var e = 1; e < ends.length; e++) ends[e].y = Math.max(ends[e].y, ends[e - 1].y + 20);
+      var over = Math.max(0, ends[ends.length - 1].y - (H - m.b));
+      ends.forEach(function (n) {
+        n.y -= over;
+        svgEl('path', { d: 'M' + (W - m.r + 6) + ' ' + n.at + 'L' + (W - m.r + 20) + ' ' + n.y + 'H' + (W - m.r + 44), fill: 'none',
+          stroke: RULE_COLOUR[n.rule], 'stroke-width': 2, 'stroke-dasharray': RULE_DASH[n.rule] || 'none' }, s);
+        svgText(s, W - m.r + 50, n.y + 5, n.text, { style: 'font-weight:' + (n.rule === params.rule ? 700 : 400) + ';font-size:14px;fill:var(--ink)' });
+      });
+    }
     box.appendChild(s);
     var table = $('#skill-table');
     table.innerHTML = '';
@@ -2108,10 +2203,37 @@ if (typeof module !== 'undefined' && module.exports) {
     tiles.appendChild(tile('Chance your team wins', pct(r.you.pWin, 1), 'Fair share: ' + pct(1 / p.teams, 1)));
     tiles.appendChild(tile('Chance of a top-3 finish', pct(r.you.pTop3, 1), 'Fair share: ' + pct(Math.min(3, p.teams) / p.teams, 1)));
     tiles.appendChild(tile('Average finishing place', ordinal(Math.round(r.you.meanRank)), 'Out of ' + p.teams + ' teams'));
-    tiles.appendChild(tile('Most skilled team wins', pct(r.winners.mostSkilled, 1), 'Whoever it is'));
+    renderHeadline(r);
     $('#insight').textContent = insightText(r);
     drawRiskChart(r);
     drawWinners(r);
+  }
+
+  // The headline: how often the most skilled team in the field comes first.
+  function renderHeadline(r) {
+    var p = r.params;
+    var share = r.winners.mostSkilled;
+    var text = pct(share, 1);
+    var big = $('#best-wins');
+    big.innerHTML = text.replace('.', '<span class="dot">.</span>');
+    big.style.setProperty('--n', text.length - 0.5);
+    big.classList.remove('hit');
+    void big.offsetWidth;
+    big.classList.add('hit');
+    $('#tick-best').textContent = text;
+    $('#tick-you').textContent = pct(r.you.pWin, 1);
+    $('#best-of').textContent = 'of ' + lengthAdjective(p.days) + ' challenges. Best means the most skilled of the ' + p.teams +
+      ' teams. A name pulled from a hat would win ' + pct(1 / p.teams, 1) + '.';
+    var cups = $('#cups');
+    if (!cups.children.length) for (var i = 0; i < 100; i++) cups.appendChild(el('i'));
+    var lit = Math.round(share * 100);
+    for (var k = 0; k < 100; k++) {
+      var cup = cups.children[(k * 37 + 14) % 100];
+      cup.className = k < lit ? 'lit' : '';
+      cup.style.setProperty('--k', k);
+    }
+    $('#cups-key').textContent = lit === 0 ? 'Of every 100 cups, fewer than one goes to the best team.' :
+      'Of every 100 cups, about ' + lit + (lit === 1 ? ' goes' : ' go') + ' to the best team.';
   }
 
   // Where your team's skill stands against the rivals', in words.
@@ -2200,8 +2322,8 @@ if (typeof module !== 'undefined' && module.exports) {
     box.innerHTML = '';
     var p = r.params;
     var W = Math.max(280, box.clientWidth || 600);
-    var H = 260;
-    var m = { l: 44, r: 16, t: 14, b: 38 };
+    var H = 290;
+    var m = { l: 44, r: 16, t: 14, b: 42 };
     var showOut = r.curve.some(function (c) { return c.pOut > 0; });
     var axis = niceAxis(Math.max.apply(null, r.curve.map(function (c) { return Math.max(c.pTop3, showOut ? c.pOut : 0); }).concat([r.you.pTop3, 0.04])) * 1.1);
     var yMax = axis.max;
@@ -2230,6 +2352,12 @@ if (typeof module !== 'undefined' && module.exports) {
     if (showOut) line('pOut', 'var(--other)', '5 4');
     line('pTop3', 'var(--accent)');
     line('pWin', 'var(--you)');
+    var at = r.curve.filter(function (c) { return Math.abs(c.vol - 0.75) < 1e-6; })[0] || r.curve[r.curve.length - 5];
+    var names = [['pTop3', 'Top-3 finish', 'var(--accent)'], ['pWin', 'Win', 'var(--you)']];
+    if (showOut) names.push(['pOut', 'Knocked out', 'var(--other)']);
+    names = names.map(function (n) { return { y: sy(at[n[0]]) - 10, text: n[1], c: n[2] }; }).sort(function (x, y) { return x.y - y.y; });
+    for (var q = names.length - 2; q >= 0; q--) names[q].y = Math.max(m.t + 10, Math.min(names[q].y, names[q + 1].y - 17));
+    names.forEach(function (n) { svgText(s, sx(at.vol), n.y, n.text, { 'text-anchor': 'end', style: 'font-weight:700;font-size:15px;fill:' + n.c }); });
     svgEl('line', { x1: sx(p.yourVol), x2: sx(p.yourVol), y1: m.t, y2: H - m.b, stroke: 'var(--ink-2)', 'stroke-dasharray': '3 3' }, s);
     svgText(s, clamp(sx(p.yourVol) + 4, m.l, W - 90), m.t + 10, 'You: ' + pct(p.yourVol), { style: 'font-weight:600;fill:var(--ink)' });
     [[r.you.pTop3, 'var(--accent)'], [r.you.pWin, 'var(--you)']].forEach(function (pt) {
@@ -2283,10 +2411,13 @@ if (typeof module !== 'undefined' && module.exports) {
       { label: 'A gambler (' + nGamblers + ' in the field)', v: w.gambler, c: 'var(--gambler)' },
       { label: 'A steady team (' + (p.teams - 1 - nGamblers) + ' in the field)', v: w.steady, c: 'var(--steady)' }
     ];
-    if (w.none > 0) rows.push({ label: 'Nobody: every team was knocked out', v: w.none, c: 'var(--other)' });
-    rows.forEach(function (row) {
+    rows.sort(function (x, y) { return y.v - x.v; });
+    if (w.none > 0) rows.push({ nobody: true, label: 'Nobody: every team was knocked out', v: w.none, c: 'var(--other)' });
+    rows.forEach(function (row, i) {
       var li = el('li');
+      li.style.setProperty('--c', row.c);
       var head = el('div', { class: 'row' });
+      head.appendChild(el('i', {}, row.nobody ? '' : ordinal(i + 1)));
       head.appendChild(el('span', {}, row.label));
       head.appendChild(el('b', {}, pct(row.v, 1)));
       li.appendChild(head);
@@ -2300,7 +2431,6 @@ if (typeof module !== 'undefined' && module.exports) {
     });
     var facts = $('#winner-facts');
     facts.innerHTML = '';
-    facts.appendChild(el('p', {}, 'The most skilled team in the field won ' + pct(w.mostSkilled, 1) + ' of challenges.'));
     facts.appendChild(el('p', {}, 'In ' + pct(w.noEdge, 1) + ' the winner had no real edge at all (a true Sharpe ratio of zero or below).'));
     if (p.catchUp || p.rivalsCatchUp > 0) {
       facts.appendChild(el('p', {}, 'In ' + pct(w.switched, 1) + ' the winner was a team that went for broke at the checkpoint.'));
@@ -2313,11 +2443,27 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function kindOf(t) { return t.you ? 'you' : (t.gambler ? 'gambler' : 'steady'); }
 
+  // Who won this one challenge, and where the most skilled team came.
+  function storyOf(teams) {
+    var skills = teams.map(function (t) { return t.sharpe; }).sort(function (x, y) { return y - x; });
+    var champ = teams[0];
+    var best = teams.filter(function (t) { return t.sharpe === skills[0]; });
+    if (champ.out) return 'Nobody won: every team was knocked out.';
+    var won = champ.name + ' won.';
+    if (best.length > 1) return won;
+    if (champ === best[0]) return champ.name + ' won, and ' + (champ.you ? 'was' : 'it was') + ' the most skilled team in the field. This time, skill paid.';
+    var place = skills.indexOf(champ.sharpe) + 1;
+    var top = best[0];
+    return won + ' On true skill it ranked ' + ordinal(place) + ' of ' + teams.length + '. The most skilled, ' +
+      (top.you ? 'your team' : top.name) + ', ' + (top.out ? 'was knocked out.' : 'came ' + ordinal(top.rank) + '.');
+  }
+
   function drawSample() {
     var teams = M.sampleCompetition(params, sampleIndex);
     var p = M.normalise(params);
     $('#sample-title').textContent = 'One simulated challenge (number ' + (sampleIndex + 1) + ' of ' + p.sims.toLocaleString('en-GB') + ')';
     $('#prev-sample').disabled = sampleIndex === 0;
+    $('#sample-story').textContent = storyOf(teams);
     var shown = teams.filter(function (t) { return t.rank <= 5 || t.you; });
     var box = $('#sample-chart');
     box.innerHTML = '';
@@ -2421,9 +2567,32 @@ if (typeof module !== 'undefined' && module.exports) {
     t.appendChild(body);
   }
 
-  $('#next-sample').addEventListener('click', function () {
+  // Draws the race along its days once, then leaves the finished chart in place.
+  function race() {
+    var svg = $('#sample-chart svg');
+    if (!svg || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    $$('path', svg).forEach(function (line) {
+      var n = Math.ceil(line.getTotalLength());
+      line.style.strokeDasharray = n;
+      line.style.setProperty('--len', n);
+      line.classList.add('race');
+    });
+  }
+
+  function nextSample() {
     sampleIndex = Math.min(sampleIndex + 1, M.normalise(params).sims - 1);
     drawSample();
+    race();
+  }
+  $('#next-sample').addEventListener('click', nextSample);
+  // The big button plays the challenge on show the first time, then a new one each time after.
+  var played = false;
+  $('#play-one').addEventListener('click', function () {
+    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (played) nextSample(); else race();
+    played = true;
+    $('#one').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    $('#next-sample').focus({ preventScroll: true });
   });
   $('#prev-sample').addEventListener('click', function () {
     sampleIndex = Math.max(0, sampleIndex - 1);
@@ -2734,8 +2903,26 @@ if (typeof module !== 'undefined' && module.exports) {
     }, 150);
   });
 
-  if (window.matchMedia && window.matchMedia('(max-width: 600px)').matches) {
-    $('#about-box').open = false;
+  if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) {
+    $$('.fold').forEach(function (d) { d.open = false; });
+  }
+  // While the headline is off screen, the deck carries a small copy of the score.
+  if (window.IntersectionObserver) {
+    new IntersectionObserver(function (seen) {
+      $('#ticker').classList.toggle('on', !seen[0].isIntersecting && seen[0].boundingClientRect.top < 0);
+    }).observe($('#best-wins'));
+  }
+  // The room moves a little slower than the machine in front of it.
+  if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    var ticking = false;
+    window.addEventListener('scroll', function () {
+      if (ticking || window.scrollY > 1400) return;
+      ticking = true;
+      requestAnimationFrame(function () {
+        ticking = false;
+        document.documentElement.style.setProperty('--drift', Math.round(window.scrollY / 4) + 'px');
+      });
+    }, { passive: true });
   }
   readHash();
   buildControls();

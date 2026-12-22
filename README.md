@@ -6,7 +6,7 @@ University trading challenges usually last a few weeks and rank teams on return.
 
 It is written for people who captain or coach trading-challenge teams and run society seminars: captains deciding how hard to push, coaches explaining why last term's winner may not have been the best team, and organisers choosing a format that rewards skill rather than leverage.
 
-![The app with its default settings: a four-week challenge of 30 teams ranked on return](docs/app.png)
+![The app with its default settings: an arcade cabinet whose high score is how often the best team wins a four-week challenge](docs/app.png)
 
 There are two parts:
 
@@ -60,14 +60,15 @@ These are results from a deliberately simple model, not forecasts for any real c
 
 Download or clone the branch and double-click `app/index.html`. It opens in any modern browser and needs no internet connection, server or installation.
 
-![How much risk should your team take, and who actually wins](docs/risk-and-winners.png)
+![How your team would do, and how much risk it should take](docs/risk-and-winners.png)
 
-- **Your team, the field and the rules** are three cards of sliders. Secondary settings sit behind "More about the field" (how much rivals' skill varies, typical rival risk, how much riskier gamblers are, market correlation, and how many rivals go for broke when behind) and "More about the markets" (fat tails, and a cost of risk: return lost each year for every 100% of volatility a team runs). The rules card can also cap every team's volatility, gamblers included; the risk chart then shades the levels above the cap.
+- **The best team wins** is the high score on the machine's screen: how often the most skilled team in the field finishes first, against the chance of a name pulled from a hat. Beside it, **Who actually wins?** splits the wins between your team, the gamblers and the steady teams, and says how often the winner had no real edge.
+- **Play one challenge** runs a single challenge day by day and says who won it, where the winner ranked on true skill and where the most skilled team came.
+- **Your team, the field and the rules** are the controls under the screen. On a phone, the field and your team start folded away. While the screen is out of sight, a strip along the bottom of the controls repeats the score. Secondary settings sit behind "More about the field" (how much rivals' skill varies, typical rival risk, how much riskier gamblers are, market correlation, and how many rivals go for broke when behind) and "More about the markets" (fat tails, and a cost of risk: return lost each year for every 100% of volatility a team runs). The rules card can also cap every team's volatility, gamblers included; the risk chart then shades the levels above the cap.
 - **Start from a scenario** loads one of ten presets, from a society league of eight to a full year of trading.
 - **New luck** reruns everything with a different random seed. The same settings and luck number always give the same results.
 - **Copy link to these settings** puts the settings in the page address, so you can send a scenario to your team or put it on a seminar slide.
 - **How much risk should your team take?** plots your chances of winning and of a top-3 finish at 20 levels of volatility, all on the same simulated luck, so the curve shows the effect of risk alone. Click the chart to set your risk.
-- **Who actually wins?** splits the wins between your team, the gamblers and the steady teams, and says how often the most skilled team wins and how often the winner had no real edge.
 - **One simulated challenge** shows a single challenge place by place: the top five teams' paths, your team's path, and the top ten of the final table (plus your team, wherever it finished) with each team's true skill, risk, return and worst drawdown. Step through challenges one at a time.
 - **How long before skill shows?** runs every scoring rule at seven lengths, from one week to a year, with your other settings.
 - **How it works** explains the model, its limits and its sources.
@@ -76,9 +77,9 @@ Download or clone the branch and double-click `app/index.html`. It opens in any 
 
 ![How long before skill shows, by scoring rule](docs/skill-by-length.png)
 
-It works on a phone too: the tiles stack in pairs, and the least important table columns are hidden on narrow screens.
+It works on a phone too: the answer comes first, and the least important table columns are hidden on narrow screens.
 
-<img src="docs/phone.png" alt="The results on a phone" width="300">
+<img src="docs/phone.png" alt="The answer on a phone" width="300">
 
 ### Ideas for a society session
 
