@@ -7,8 +7,8 @@
   // ------------------------------------------------------------------
   // Small helpers
   // ------------------------------------------------------------------
-  // The palette, for charts drawn in code: one muted sage and a deep ink on white.
-  var C = { ink: '#1b2631', ink2: '#3d4a55', muted: '#5e6a72', grey: '#9aa5ae', rule: '#e1e6e3', ruleStrong: '#c3ccc7', sage: '#7d9a88', sageInk: '#4a6a57', sageSoft: '#cfdcd3', wash: '#f1f5f2', paper: '#ffffff' };
+  // The palette, for charts drawn in code: pine and snow, with lingonberry for what needs a look.
+  var C = { ink: '#12241f', ink2: '#33463f', muted: '#55665f', grey: '#8fa19a', rule: '#dce6e3', ruleStrong: '#b4c5bf', sage: '#5f9482', sageInk: '#1d5445', sageSoft: '#b9d3ca', wash: '#edf4f2', paper: '#ffffff', berry: '#b0263f' };
   function reducedMotion() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -148,6 +148,8 @@
       var on = b.getAttribute('data-view') === view;
       b.setAttribute('aria-selected', on ? 'true' : 'false');
       b.tabIndex = on ? 0 : -1;
+      var row = b.parentNode;
+      if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2;
     });
     if (view === 'draw') fillDrawForm();
     if (view === 'results') fillResultsForm();
@@ -155,9 +157,9 @@
     if (view === 'signups') fillSignupsForm();
     renderAll();
     if (focus) {
-      var tabs = $('#workspace');
-      var y = tabs.getBoundingClientRect().top + window.pageYOffset - 4;
-      if (window.pageYOffset > y) window.scrollTo(0, y);
+      // to the top of the view: up from a long page, or down from the opening screen
+      var y = $('#main').getBoundingClientRect().top + window.pageYOffset - $('.tabs').offsetHeight;
+      if (window.pageYOffset > y || focus === 'jump') window.scrollTo({ top: y, behavior: focus === 'jump' && !reducedMotion() ? 'smooth' : 'auto' });
       $('#main').focus({ preventScroll: true });
     }
   }
@@ -166,10 +168,11 @@
     $('#sub-signups').textContent = o.teams.length ? plural(o.teams.length, 'team') + ', ' + plural(o.judges.length, 'judge') : 'Teams and judges';
     var bad = o.drawInfo ? o.drawInfo.problems.filter(function (p) { return p.level === 'error'; }).length : 0;
     if (o.final) bad += o.final.problems.filter(function (p) { return p.level === 'error'; }).length;
-    $('#sub-draw').textContent = !S.project.draw ? 'Rooms, times, panels' : bad ? plural(bad, 'problem') + ' to fix' : 'No clashes';
-    var exp = expectedCount();
-    $('#sub-scores').textContent = o.heatResults && o.heatResults.n ? o.heatResults.n + ' of ' + exp + ' sheets in' : 'Read and check';
-    $('#sub-results').textContent = o.finalRanking ? 'Winners: ' + teamName(o.finalRanking[0]) : o.decision ? plural(o.decision.through.length, 'team') + ' through' : 'Fair standings';
+    var sub = function (id, text, alert) { var el = $('#sub-' + id); el.textContent = text; el.classList.toggle('alert', !!alert); };
+    sub('draw', !S.project.draw ? 'Rooms, times, panels' : bad ? plural(bad, 'problem') + ' to fix' : 'No clashes', bad);
+    var exp = expectedCount(), n = o.heatResults ? o.heatResults.n : 0, chase = o.missing ? o.missing.length : 0;
+    sub('scores', n ? n + ' of ' + exp + ' sheets in' : 'Read and check', n && chase);
+    sub('results', o.finalRanking ? 'Winners: ' + teamName(o.finalRanking[0]) : o.decision ? plural(o.decision.through.length, 'team') + ' through' : 'Fair standings');
   }
   function expectedCount() {
     var o = S.out, n = 0;
@@ -186,14 +189,13 @@
   function renderNotice() {
     var el = $('#notice');
     if (!S.isSample) { el.innerHTML = ''; return; }
-    el.innerHTML = '<div class="notice"><p>You are looking at an <strong>invented</strong> case competition: 18 teams from six made-up universities, 12 judges with declared conflicts, and the judges&rsquo; score sheets, complete with a missing sheet, a resubmitted sheet and a typing slip. Every name and mark is made up.</p>' +
-      '<div class="row-actions"><button type="button" class="btn btn-small btn-primary" data-act="own">Use your own sign-ups</button><button type="button" class="btn btn-small" data-act="messy">Try a messy export</button></div></div>';
+    el.innerHTML = '<p class="notice">An <strong>invented</strong> competition, complete with a missing sheet, a resubmitted one and a typing slip. <button type="button" class="link-btn" data-act="own">Use your own sign-ups</button> or <button type="button" class="link-btn" data-act="messy">try a messy export</button></p>';
   }
 
   function renderFigures() {
-    var o = S.out, el = $('#figures');
-    var cap = $('#figures-caption');
-    if (cap) cap.textContent = S.isSample ? 'The sample, worked through: ' + (o.format.eventName || 'an invented competition') + ', an invented competition' : (o.format.eventName || 'Your competition') + ', at a glance';
+    var o = S.out;
+    document.body.classList.toggle('own', !S.isSample);
+    $('#hero-own').hidden = !S.isSample;
     var insts = {};
     var people = 0;
     o.teams.forEach(function (t) { if (t.institution) insts[FH.key(t.institution)] = 1; people += t.members.length; });
@@ -204,19 +206,119 @@
     var got = o.heatResults ? o.heatResults.n : 0;
     var missing = o.missing ? o.missing.length : 0;
     var flags = o.heatResults ? o.heatResults.outliers.length : 0;
-    var t1 = ticket('Teams', '01', o.teams.length ? o.teams.length + '<small>teams</small>' : '0', o.teams.length ? plural(people, 'person', 'people') + ' from ' + plural(Object.keys(insts).length, 'institution') + (dup ? '; ' + plural(dup, 'repeat sign-up') + ' merged' : '') + '.' : 'Drop your sign-up export to begin.', 'signups', false);
-    var t2 = ticket('Conflicts of interest', '02', live.length + '<small>' + (onPanel ? 'one still on a panel' : 'kept off panels') + '</small>', !S.project.draw ? 'Make the draw to place judges.' : onPanel ? plural(onPanel, 'clash', 'clashes') + ' in the draw: fix them before the day.' : 'No judge hears a team they are connected to. ' + plural(o.drawInfo ? o.drawInfo.stats.moving : 0, 'judge') + ' change rooms at the break.', 'draw', onPanel > 0);
-    if (onPanel) t2 = t2.replace('one still on a panel', onPanel === 1 ? 'one still on a panel' : 'on panels');
-    var t3 = ticket('Score sheets', '03', got ? got + '<small>of ' + exp + '</small>' : '0', got ? (missing ? plural(missing, 'sheet') + ' still to chase' : 'Every sheet is in') + (flags ? ', ' + plural(flags, 'mark') + ' to check.' : '.') : 'Bring in the judges’ sheets after the heats.', 'scores', missing + flags > 0);
-    var t4;
+    var t1 = ticket(o.teams.length, o.teams.length === 1 ? 'team' : 'teams', o.teams.length ? plural(people, 'person', 'people') + ' from ' + plural(Object.keys(insts).length, 'institution') + (dup ? '; ' + plural(dup, 'repeat sign-up') + ' merged' : '') + '.' : 'Drop your sign-up export to begin.', 'signups', false);
+    var t2 = ticket(onPanel || live.length, (live.length === 1 || onPanel === 1 ? 'conflict ' : 'conflicts ') + (onPanel ? 'on a panel' : 'kept off panels'), !S.project.draw ? 'Make the draw to place judges.' : onPanel ? plural(onPanel, 'clash', 'clashes') + ' in the draw: fix them before the day.' : 'No judge hears a team they are connected to.', 'draw', onPanel > 0);
+    var t3 = ticket(got, got ? 'of ' + exp + ' score sheets in' : 'score sheets in', got ? (missing ? plural(missing, 'sheet') + ' still to chase' : 'Every sheet is in') + (flags ? ', ' + plural(flags, 'mark') + ' to check.' : '.') : 'Bring in the judges’ sheets after the heats.', 'scores', missing + flags > 0);
+    $('#fig-strip').innerHTML = t1 + t2 + t3;
+    // the headline: who won, or how far things have got
+    var name = o.format.eventName || 'Your competition';
+    var cap = S.isSample ? 'The sample: ' + name + ', an invented competition' : name + (o.format.date ? ', ' + FH.longDate(o.format.date) : '');
+    var big, line;
     if (o.finalRanking && o.finalRanking.length) {
-      t4 = ticket('Winners', '04', '<span class="win-name">' + esc(teamName(o.finalRanking[0])) + '</span>', winnersLine(), 'results', false);
+      big = teamName(o.finalRanking[0]) + ' won';
+      line = finalMargin() + ' ' + winnersLine() + whyLine();
     } else if (o.decision) {
-      t4 = ticket('Going through', '04', o.decision.through.length + '<small>to the final</small>', winnersLine(), 'results', o.decision.closeCalls.length > 0);
+      big = plural(o.decision.through.length, 'team') + ' through';
+      line = winnersLine() + whyLine();
     } else {
-      t4 = ticket('Results', '04', '&ndash;', 'Results appear as soon as score sheets are in.', 'results', false);
+      big = S.isSample ? 'Results' : name; cap = S.isSample ? cap : (o.format.date ? FH.longDate(o.format.date) : 'Your competition');
+      line = 'Results appear as soon as score sheets are in.';
     }
-    el.innerHTML = t1 + t2 + t3 + t4;
+    var longest = Math.max.apply(null, big.split(/\s+/).map(function (x) { return x.length; }));
+    $('#fig-win').innerHTML = '<h2 class="win-cap" id="figures-caption">' + esc(cap) + '</h2><p class="win-name' + (longest > 9 || big.length > 16 ? ' long' : '') + '">' + esc(big) + '</p><p class="win-why">' + line + (o.decision ? ' <button type="button" class="link-btn" data-go="results">See the full results</button>' : '') + '</p>';
+    renderBoardPicture();
+  }
+  function finalMargin() {
+    var o = S.out, fr = o.finalResults, f = o.format;
+    if (!fr || !fr.n) return '';
+    var r = FH.rankBy(fr, f.method, f.tieBreak);
+    if (r.length < 2 || f.method === 'ranks') return '';
+    var gap = r[0][f.method] - r[1][f.method], noise = Math.sqrt(r[0].se * r[0].se + r[1].se * r[1].se);
+    return (gap < noise ? 'A close final: ' : 'A clear final: ') + fmt1(gap) + ' points ahead of ' + esc(r[1].name) + '.';
+  }
+  // For a team that is through only on the fair score: which judge it was allowed for.
+  function whyLine() {
+    var o = S.out, d = o.decision;
+    if (!d || d.method !== 'adjusted') return '';
+    var up = d.through.filter(function (id) { return d.under.raw.indexOf(id) < 0; })[0];
+    var tr = up && o.heatResults.teams.filter(function (t) { return t.teamId === up; })[0];
+    var tough = tr && tr.judges.slice().sort(function (a, b) { return a.severity - b.severity; })[0];
+    if (!tough || tough.severity > -1.5) return '';
+    return ' They drew ' + esc(judgeName(tough.judgeId)) + ', who marks ' + fmt1(-tough.severity) + ' points below the field.';
+  }
+  // The picture on the wall: the same teams by plain average and by fair score, and who crosses the line.
+  function renderBoardPicture() {
+    var o = S.out, el = $('#fig-board'), d = o.decision, res = o.heatResults;
+    el.hidden = !(d && res && res.n && res.teams.length > 1);
+    if (el.hidden) { el.innerHTML = ''; return; }
+    var right = d.method === 'raw' ? 'adjusted' : d.method, f = o.format;
+    var inL = d.under.raw, inR = d.under[right];
+    var order = function (m, inn) {
+      return FH.rankBy(res, m, f.tieBreak).map(function (t, i) { return { t: t, i: i, y: inn.indexOf(t.teamId) >= 0 }; })
+        .sort(function (a, b) { return (b.y - a.y) || (a.i - b.i); }).map(function (x) { return x.t; });
+    };
+    var L = order('raw', inL), R = order(right, inR);
+    var keep = {}, n = 0;
+    var add = function (t) { if (t && !keep[t.teamId]) { keep[t.teamId] = 1; n += 1; } };
+    R.forEach(function (t) { if ((inL.indexOf(t.teamId) >= 0) !== (inR.indexOf(t.teamId) >= 0) && n < 8) add(t); });
+    add(R[inR.length - 1]); add(R[inR.length]);
+    R.forEach(function (t) { if (n < 6 && inR.indexOf(t.teamId) >= 0) add(t); });
+    R.forEach(function (t) { if (n < 6) add(t); });
+    L = L.filter(function (t) { return keep[t.teamId]; }); R = R.filter(function (t) { return keep[t.teamId]; });
+    var nL = L.filter(function (t) { return inL.indexOf(t.teamId) >= 0; }).length, nR = R.filter(function (t) { return inR.indexOf(t.teamId) >= 0; }).length;
+    el.innerHTML = '<figcaption><strong>Who ' + (f.final.enabled ? 'reaches the final' : 'goes through') + ', before and after</strong><span>' + n + ' of the ' + res.teams.length + ' teams shown</span></figcaption><div class="slope"></div>';
+    var w = Math.max(260, $('.slope', el).clientWidth), rowH = 36, top = 34, gapCut = 22, h = top + n * rowH + gapCut;
+    var narrow = w < 400, xa = Math.round(w * (narrow ? 0.44 : 0.41)), xb = w - xa, chars = Math.floor((xa - 38) / (narrow ? 6.7 : 7.4));
+    var yOf = function (i, c) { return top + i * rowH + rowH / 2 + (i >= c ? gapCut : 0); };
+    var short = function (x) { return x.length > chars ? x.slice(0, chars - 1) + '\u2026' : x; };
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc('By plain average: ' + listText(L.slice(0, nL).map(function (t) { return t.name; })) + '. By ' + METHOD_SHORT[right].toLowerCase() + ': ' + listText(R.slice(0, nR).map(function (t) { return t.name; })) + '.') + '">';
+    svg += '<text class="col" x="' + xa + '" y="16" text-anchor="end">Plain average</text><text class="col" x="' + xb + '" y="16">' + esc(METHOD_SHORT[right]) + '</text>';
+    var cy = top + nR * rowH + gapCut / 2;
+    svg += '<line class="cut" x1="0" x2="' + w + '" y1="' + cy + '" y2="' + cy + '"/>';
+    var lines = '', labels = '';
+    L.forEach(function (t, i) {
+      var k = R.indexOf(t), a = inL.indexOf(t.teamId) >= 0, b = inR.indexOf(t.teamId) >= 0;
+      var cls = b && !a ? 'up' : a && !b ? 'down' : b ? 'in' : 'out', y1 = yOf(i, nL), y2 = yOf(k, nR);
+      lines += '<g class="' + cls + '"><path data-y1="' + y1 + '" data-y2="' + y2 + '" data-xa="' + (xa + 10) + '" data-xb="' + (xb - 10) + '" d="' + slopePath(xa + 10, y1, xb - 10, y2) + '"/><circle cx="' + (xa + 10) + '" cy="' + y1 + '" r="3.5"/><circle class="end" cx="' + (xb - 10) + '" cy="' + y2 + '" r="' + (cls === 'up' ? 6 : 4) + '"/></g>';
+      labels += '<g class="' + cls + '"><text x="' + (xa - 38) + '" y="' + (y1 + 5) + '" text-anchor="end">' + esc(short(t.name)) + '</text><text class="v" x="' + xa + '" y="' + (y1 + 5) + '" text-anchor="end">' + fmt1(t.raw) + '</text>' +
+        '<text class="v" x="' + xb + '" y="' + (y2 + 5) + '">' + fmt1(t[right]) + '</text><text class="r" x="' + (xb + 38) + '" y="' + (y2 + 5) + '">' + esc(short(t.name)) + '</text></g>';
+    });
+    $('.slope', el).innerHTML = svg + lines + labels + '</svg><p class="slope-key"><span class="k-in">Above the line: through</span><span class="k-up">through only once judges are levelled</span></p>';
+    if (!L.some(function (t) { return inL.indexOf(t.teamId) < 0 && inR.indexOf(t.teamId) >= 0; })) $('.k-up', el).hidden = true;
+  }
+  function slopePath(xa, y1, xb, y2) { var m = (xa + xb) / 2; return 'M' + xa + ' ' + y1.toFixed(1) + ' C' + m + ' ' + y1.toFixed(1) + ' ' + m + ' ' + y2.toFixed(1) + ' ' + xb + ' ' + y2.toFixed(1); }
+  // Once, on opening: the lines start level and settle to where the fair score puts each team.
+  function levelTheField() {
+    if (reducedMotion()) return;
+    var paths = $$('#fig-board path[data-y1]'), t0 = null;
+    if (!paths.length) return;
+    (function step(now) {
+      if (t0 === null) t0 = now || 0;
+      var k = Math.min(1, Math.max(0, ((now || 0) - t0 - 350) / 900)), e = 1 - Math.pow(1 - k, 3);
+      paths.forEach(function (p) {
+        var g = function (a) { return +p.getAttribute('data-' + a); };
+        var y = g('y1') + (g('y2') - g('y1')) * e;
+        p.setAttribute('d', slopePath(g('xa'), g('y1'), g('xb'), y));
+        p.parentNode.querySelector('.end').setAttribute('cy', y);
+      });
+      if (k < 1 && document.contains(paths[0])) window.requestAnimationFrame(step);
+    })(window.performance ? performance.now() : 0);
+  }
+  // The daylight crosses the wall, and the chairs stay near, as the page scrolls.
+  function followScroll() {
+    if (reducedMotion()) return;
+    var light = $('.panes'), sprig = $('.sprig'), chairs = $('.chairs'), due = false;
+    window.addEventListener('scroll', function () {
+      if (due) return;
+      due = true;
+      window.requestAnimationFrame(function () {
+        due = false;
+        var y = window.pageYOffset;
+        if (y > 1000) return;
+        light.style.transform = sprig.style.transform = 'translate(' + (y * 0.16).toFixed(1) + 'px,' + (y * 0.1).toFixed(1) + 'px)';
+        chairs.style.transform = 'translateY(' + (y * -0.05).toFixed(1) + 'px)';
+      });
+    }, { passive: true });
   }
   function winnersLine() {
     var o = S.out;
@@ -230,10 +332,10 @@
     if (split) return 'The ways of scoring disagree about ' + plural(split, 'team') + ': see the comparison.';
     return 'Every way of scoring agrees on who goes through.';
   }
-  var GO_LABEL = { signups: 'See the sign-ups', draw: 'See the draw', scores: 'See the score sheets', results: 'See the results' };
-  function ticket(label, no, big, text, view, alert) {
-    return '<div class="ticket' + (alert ? ' alert' : '') + '"><div class="ticket-label"><span class="no">' + no + '</span><span>' + esc(label) + '</span></div>' +
-      '<div class="ticket-big">' + big + '</div><p>' + text + '</p><div class="go"><button type="button" class="link-btn" data-go="' + view + '">' + esc(GO_LABEL[view]) + '</button></div></div>';
+  var GO_LABEL = { signups: 'See the sign-ups', draw: 'See the draw', scores: 'See the score sheets' };
+  function ticket(big, label, text, view, alert) {
+    return '<div class="ticket' + (alert ? ' alert' : '') + '"><p class="ticket-big"><strong>' + big + '</strong> <span>' + esc(label) + '</span></p><p>' + text + '</p>' +
+      '<button type="button" class="link-btn" data-go="' + view + '">' + esc(GO_LABEL[view]) + '</button></div>';
   }
 
   // ------------------------------------------------------------------
@@ -248,7 +350,7 @@
     var all = S.more[key];
     var shown = all ? sorted : sorted.slice(0, limit);
     var html = '<ul class="issues">' + shown.map(function (i) {
-      return '<li class="issue ' + i.level + '"><span class="tag">' + LEVEL_NAME[i.level] + '</span><span>' + esc(i.message) + '</span></li>';
+      return '<li class="issue ' + i.level + '"><span class="tag">' + LEVEL_NAME[i.level] + '</span><span>' + esc(i.message) + (i.act || '') + '</span></li>';
     }).join('') + '</ul>';
     if (sorted.length > limit) html += '<button type="button" class="link-btn more-btn" data-more="' + key + '">' + (all ? 'Show fewer' : 'Show all ' + sorted.length) + '</button>';
     return html;
@@ -264,34 +366,44 @@
   }
   function renderSignups() {
     var o = S.out;
-    var tLines = o.teams.length ? '<p class="summary-line">Read ' + plural(o.teams.length, 'team') + ' (' + (o.teamLayout === 'person-per-row' ? 'one row per person' : 'one row per team') + ').</p>' : '';
+    var tLines = o.teams.length ? '<p class="summary-line good">Read ' + plural(o.teams.length, 'team') + ' (' + (o.teamLayout === 'person-per-row' ? 'one row per person' : 'one row per team') + ').</p>' : '';
     $('#report-teams').innerHTML = tLines + columnsHtml('teams') + issuesHtml(o.issues.teams, 'teams');
-    var jLines = o.judges.length ? '<p class="summary-line">Read ' + plural(o.judges.length, 'judge') + ', ' + o.judges.filter(function (j) { return j.chair; }).length + ' able to chair.</p>' : '';
+    var jLines = o.judges.length ? '<p class="summary-line good">Read ' + plural(o.judges.length, 'judge') + ', ' + o.judges.filter(function (j) { return j.chair; }).length + ' able to chair.</p>' : '';
     $('#report-judges').innerHTML = jLines + columnsHtml('judges') + issuesHtml(o.issues.judges, 'judges');
+    $('#import-teams').classList.toggle('done', o.teams.length > 0);
+    $('#import-judges').classList.toggle('done', o.judges.length > 0);
     var tb = byId(o.teams), jb = byId(o.judges);
     var live = o.conflicts.filter(function (c) { return !c.dismissed; }).length;
     $('#conflict-count').textContent = o.conflicts.length ? live + ' apply' + (o.conflicts.length > live ? ', ' + (o.conflicts.length - live) + ' dismissed' : '') : '';
     var SRC = { declared: 'declared', institution: 'same institution', email: 'email domain', person: 'in the team', manual: 'added by hand' };
-    var cl = o.conflicts.length ? '<div class="conflicts">' + o.conflicts.map(function (c) {
-      var k = c.judgeId + '|' + c.teamId;
-      return '<div class="conflict' + (c.dismissed ? ' dismissed' : '') + '"><span class="tag-stamp flag recused">' + (c.dismissed ? 'Dismissed' : 'Recused') + '</span>' +
-        '<div class="conflict-who">' + esc(jb[c.judgeId].name) + '<span class="vs">&times;</span>' + esc(tb[c.teamId].name) + '</div>' +
-        '<div class="conflict-why">' + esc(c.reasons.join('. ')) + '</div>' +
-        '<div class="conflict-foot"><span class="chips">' + c.sources.map(function (s) { return '<span class="chip src">' + esc(SRC[s] || s) + '</span>'; }).join('') + '</span>' +
-        (c.sources.indexOf('manual') >= 0 ? '<button type="button" class="link-btn" data-unadd="' + esc(k) + '">Remove</button>' : '<button type="button" class="link-btn" data-dismiss="' + esc(k) + '">' + (c.dismissed ? 'Restore' : 'Dismiss') + '</button>') + '</div></div>';
-    }).join('') + '</div>' : '<p class="muted">No conflicts found yet.</p>';
+    // one row per judge, and within it one line per reason
+    var groups = [], gi = {};
+    o.conflicts.forEach(function (c) {
+      if (gi[c.judgeId] == null) { gi[c.judgeId] = groups.length; groups.push({ judgeId: c.judgeId, whys: [], wi: {} }); }
+      var g = groups[gi[c.judgeId]], why = c.reasons.join('. ') + '|' + c.sources.join(',');
+      if (g.wi[why] == null) { g.wi[why] = g.whys.length; g.whys.push({ text: c.reasons.join('. '), sources: c.sources, list: [] }); }
+      g.whys[g.wi[why]].list.push(c);
+    });
+    var cl = groups.length ? '<ul class="conflicts">' + groups.map(function (g) {
+      return '<li class="conflict"><strong class="conflict-who">' + esc(jb[g.judgeId].name) + '</strong><div>' + g.whys.map(function (w) {
+        return '<div class="conflict-line"><ul class="kept">' + w.list.map(function (c) {
+          var k = c.judgeId + '|' + c.teamId, manual = c.sources.indexOf('manual') >= 0, tn = tb[c.teamId].name;
+          return '<li' + (c.dismissed ? ' class="dismissed"' : '') + '><span>' + esc(tn) + (c.dismissed ? ' <em>dismissed</em>' : '') + '</span><button type="button" class="link-btn" data-' + (manual ? 'unadd' : 'dismiss') + '="' + esc(k) + '" aria-label="' + (manual ? 'Remove' : c.dismissed ? 'Restore' : 'Dismiss') + ' the conflict with ' + esc(tn) + '">' + (manual ? 'Remove' : c.dismissed ? 'Restore' : 'Dismiss') + '</button></li>';
+        }).join('') + '</ul><p class="conflict-why">' + esc(w.text) + ' <span class="muted">(' + esc(w.sources.map(function (x) { return SRC[x] || x; }).join(', ')) + ')</span></p></div>';
+      }).join('') + '</div></li>';
+    }).join('') + '</ul>' : '<p class="muted">No conflicts found yet.</p>';
     $('#conflict-list').innerHTML = cl + issuesHtml(o.issues.conflicts, 'conflicts', 3);
     $('#ac-judge').innerHTML = o.judges.map(function (j) { return '<option value="' + esc(j.id) + '">' + esc(j.name) + '</option>'; }).join('');
     $('#ac-team').innerHTML = o.teams.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>'; }).join('');
     $('#teams-count').textContent = o.teams.length ? plural(o.teams.length, 'team') + (o.withdrawn && o.withdrawn.length ? ' (' + listText(o.withdrawn.map(function (t) { return t.name; })) + ' withdrawn on the day)' : '') : '';
     $('#judges-count').textContent = o.judges.length ? plural(o.judges.length, 'judge') : '';
-    $('#teams-table').innerHTML = o.teams.length ? '<table><thead><tr><th>Team</th><th>Institution</th><th>Members</th><th>Times</th></tr></thead><tbody>' + o.teams.map(function (t) {
+    $('#teams-table').innerHTML = o.teams.length ? '<table class="stack"><thead><tr><th>Team</th><th>Institution</th><th>Members</th><th>Times</th></tr></thead><tbody>' + o.teams.map(function (t) {
       var times = t.earliest > 0 || t.latest < 1440 ? (t.earliest > 0 ? 'from ' + clock(t.earliest) : '') + (t.earliest > 0 && t.latest < 1440 ? ', ' : '') + (t.latest < 1440 ? 'until ' + clock(t.latest) : '') : 'any time';
-      return '<tr><td><strong>' + esc(t.name) + '</strong>' + (t.email ? '<br><span class="muted mono addr">' + esc(t.email) + '</span>' : '') + '</td><td>' + esc(t.institution || '–') + '</td><td style="font-size:.86rem">' + esc(t.members.map(function (m) { return m.name; }).join(', ')) + ' <span class="muted">(' + t.members.length + ')</span></td><td class="mono times-cell">' + esc(times) + '</td></tr>';
+      return '<tr><td><strong>' + esc(t.name) + '</strong>' + (t.email ? '<br><span class="muted mono addr">' + esc(t.email) + '</span>' : '') + '</td><td>' + esc(t.institution || '–') + '</td><td class="small">' + esc(t.members.map(function (m) { return m.name; }).join(', ')) + ' <span class="muted">(' + t.members.length + ')</span></td><td class="mono times-cell">' + esc(times) + '</td></tr>';
     }).join('') + '</tbody></table>' : '<p class="muted">No teams yet. Drop a sign-up export above.</p>';
-    $('#judges-table').innerHTML = o.judges.length ? '<table><thead><tr><th>Judge</th><th>Organisation</th><th>Times</th><th class="num">Max</th></tr></thead><tbody>' + o.judges.map(function (j) {
+    $('#judges-table').innerHTML = o.judges.length ? '<table class="stack"><thead><tr><th>Judge</th><th>Organisation</th><th>Times</th><th class="num">Max</th></tr></thead><tbody>' + o.judges.map(function (j) {
       var times = j.from > 0 || j.until < 1440 ? clock(j.from > 0 ? j.from : 0) + '–' + clock(j.until < 1440 ? j.until : 1439) : 'any time';
-      return '<tr><td><strong>' + esc(j.name) + '</strong>' + (j.chair ? ' <span class="chip chair">chair</span>' : '') + (j.conflictsText ? '<br><span class="muted" style="font-size:.8rem">Declared: ' + esc(j.conflictsText) + '</span>' : '') + '</td><td>' + esc(j.organisation || '–') + '</td><td class="mono times-cell">' + esc(times) + '</td><td class="num">' + (j.maxSessions < 99 ? j.maxSessions : '–') + '</td></tr>';
+      return '<tr><td><strong>' + esc(j.name) + '</strong>' + (j.chair ? ' <span class="chip chair">chair</span>' : '') + (j.conflictsText ? '<br><span class="muted small">Declared: ' + esc(j.conflictsText) + '</span>' : '') + '</td><td>' + esc(j.organisation || '–') + '</td><td class="mono times-cell">' + esc(times) + '</td><td class="num" data-l="Most sessions">' + (j.maxSessions < 99 ? j.maxSessions : '–') + '</td></tr>';
     }).join('') + '</tbody></table>' : '<p class="muted">No judges yet. Drop the judges list above.</p>';
   }
   var COL_LABELS = {
@@ -370,20 +482,23 @@
       return '<div class="list-row item-row-form"><label>Time <input type="time" value="' + esc(clock(it.time)) + '" data-item="' + i + '" data-k="time"></label><label>What <input type="text" value="' + esc(it.label) + '" data-item="' + i + '" data-k="label"></label><button type="button" class="x" data-rmitem="' + i + '" aria-label="Remove ' + esc(it.label) + '">&times;</button></div>';
     }).join('');
   }
-  // institutions: tones of the two colours, ink and sage alternating, darkest first
-  var INST_COLOURS = [C.ink, C.sage, '#6b7782', C.sageInk, '#b4bcc3', '#b3c7b9', C.ink2, '#98b3a1'];
+  // institutions: one colour each; the name is always written beside it too
+  var INST_COLOURS = ['#1d5445', '#a0528b', '#2f6ea3', '#8a9a2f', '#5b5fa8', '#1f938c', '#c98aa9', '#7b8a94'];
   function renderDraw() {
     var o = S.out, f = o.format;
     $('#draw-seed').textContent = S.project.draw ? 'Draw number ' + S.project.draw.seed + '. The same number always gives the same draw.' : '';
+    $('#settings-sum').textContent = plural(f.rooms.length, 'room') + ', panels of ' + f.panelSize + ', heats from ' + clock(f.heats.start) + ', ' + (f.heats.present + f.heats.questions + f.heats.changeover) + ' minutes a slot' + (f.final.enabled ? ', then a final' : '');
     var checks = $('#draw-checks');
+    $('.draw-go').hidden = !o.teams.length || !o.judges.length;
     if (!o.teams.length || !o.judges.length) {
-      checks.innerHTML = '<h3>Checks</h3><p class="muted">Load the teams and judges in Sign-ups first; the draw is made as soon as both are in.</p>';
-      $('#order-of-play').innerHTML = ''; $('#linkage').innerHTML = ''; $('#final-card').innerHTML = '';
+      checks.innerHTML = '<h3>Nothing to draw yet</h3><p class="muted">Load the teams and judges first; the draw is made as soon as both are in.</p><button type="button" class="btn btn-primary" data-go="signups">Go to sign-ups</button>';
+      $('#order-of-play').innerHTML = ''; $('#day-of').innerHTML = ''; $('#linkage').innerHTML = ''; $('#final-card').innerHTML = '';
       return;
     }
     if (!S.project.draw || !o.drawInfo) { checks.innerHTML = '<h3>Checks</h3><p>No draw yet.</p>'; return; }
     var finalErr = o.final ? o.final.problems.filter(function (p) { return p.level === 'error'; }) : [];
-    checks.innerHTML = '<h3>Checks</h3>' + issuesHtml(o.drawInfo.problems.concat(finalErr.map(function (p) { return { level: p.level, message: 'The final: ' + p.message }; })), 'draw', 8);
+    var wrong = o.drawInfo.problems.concat(finalErr).filter(function (p) { return p.level === 'error'; }).length;
+    checks.innerHTML = '<h3 class="state ' + (wrong ? 'bad' : 'good') + '">' + (wrong ? plural(wrong, 'problem') + ' to fix' : 'No clashes') + '</h3>' + issuesHtml(o.drawInfo.problems.concat(finalErr.map(function (p) { return { level: p.level, message: 'The final: ' + p.message }; })), 'draw', 8);
     if (o.drawInfo.stale || !o.schedule) { $('#order-of-play').innerHTML = ''; return; }
     // the order of play
     var sched = o.schedule, tm = sched.timing;
@@ -397,19 +512,19 @@
     ((S.project.draw.pins || {}).cells || []).forEach(function (p) { pinned[p.room + ',' + p.slot] = true; });
     var seatPinned = {};
     ((S.project.draw.pins || {}).seats || []).forEach(function (p) { seatPinned[p.room + ',' + p.session + ',' + p.seat] = true; });
-    var cols = 'grid-template-columns: 64px repeat(' + rooms + ', minmax(150px, 1fr))';
-    var h = '<div class="oop-tools"><h3 style="margin:0">Order of play</h3><div class="row-actions" style="margin:0">' +
-      '<div class="seg" role="radiogroup" aria-label="Clicking a team" style="margin:0"><button type="button" role="radio" aria-checked="' + (S.mode === 'swap') + '" data-mode="swap">Click two teams to swap</button><button type="button" role="radio" aria-checked="' + (S.mode === 'pin') + '" data-mode="pin">Click to pin in place</button></div>' +
+    var cols = '--rooms:' + rooms;
+    var h = '<div class="oop-tools"><h3>Order of play</h3><div class="row-actions">' +
+      '<div class="seg" role="radiogroup" aria-label="Clicking a team"><button type="button" role="radio" aria-checked="' + (S.mode === 'swap') + '" data-mode="swap">Swap teams</button><button type="button" role="radio" aria-checked="' + (S.mode === 'pin') + '" data-mode="pin">Pin in place</button></div>' +
       '<button type="button" class="btn btn-small' + (S.editPanels ? ' btn-on' : '') + '" id="toggle-panels" aria-pressed="' + S.editPanels + '">' + (S.editPanels ? 'Done editing panels' : 'Edit panels') + '</button></div></div>';
-    h += '<p class="help" style="margin:0 0 10px">' + (S.mode === 'swap' ? (S.pick ? 'Now click the team to swap with ' + esc(tb[S.project.draw.cells[S.pick[0]][S.pick[1]]] ? tb[S.project.draw.cells[S.pick[0]][S.pick[1]]].name : 'this slot') + ', or the same team to cancel.' : 'Click one team, then another, to swap their slots. Problems are re-checked at once.') : 'Pinned teams stay where they are when you try another draw.') + '</p>';
-    h += '<div class="oop-scroll"><div class="oop-grid" style="' + cols + '">';
+    h += '<p class="help' + (S.pick ? ' now' : '') + '">' + (S.mode === 'swap' ? (S.pick ? 'Now click the team to swap with ' + esc(tb[S.project.draw.cells[S.pick[0]][S.pick[1]]] ? tb[S.project.draw.cells[S.pick[0]][S.pick[1]]].name : 'this slot') + ', or the same team to cancel.' : 'Click one team, then another, to swap their slots. Problems are re-checked at once.') : 'Pinned teams stay where they are when you try another draw.') + '</p>';
+    h += '<div class="oop-scroll' + (rooms > 3 ? ' many' : '') + '"><div class="oop-grid" style="' + cols + '">';
     h += '<div></div>' + f.rooms.slice(0, rooms).map(function (r) { return '<div class="room-head">' + esc(r) + '</div>'; }).join('');
     tm.sessions.forEach(function (sess, si) {
       if (si > 0) {
         var br = tm.breaks.filter(function (b) { return b.afterSlot === sess.slots[0]; })[0];
-        if (br) h += '<div class="break-row">' + esc(clock(br.start)) + ' &middot; ' + esc(br.label) + ' &middot; panels change rooms</div>';
+        if (br) h += '<div class="break-row"><span>' + esc(clock(br.start)) + ' &middot; ' + esc(br.label) + ' &middot; panels change rooms</span></div>';
       }
-      h += '<div class="band-label mono" style="padding-top:8px;font-size:.7rem;text-transform:uppercase;letter-spacing:.08em">Panel' + (tm.sessions.length > 1 ? ' ' + (si + 1) : '') + '</div>';
+      h += '<div class="band-label">Panel' + (tm.sessions.length > 1 ? ' ' + (si + 1) : '') + '</div>';
       for (var r = 0; r < rooms; r++) {
         var panel = (S.project.draw.panels[r] || [])[si] || [];
         h += '<div class="panel-box">';
@@ -454,7 +569,7 @@
       return '<span><i style="background:' + INST_COLOURS[instIdx[k] % INST_COLOURS.length] + '"></i>' + esc(name) + '</span>';
     }).join('');
     h += '<div class="legend" aria-label="Institutions">' + legend + '</div>';
-    h += '<div class="row-actions"><span class="muted" style="font-size:.85rem">Heats run ' + clock(tm.slots[0].start) + ' to ' + clock(tm.end) + '. Each slot: ' + f.heats.present + ' min presenting, ' + f.heats.questions + ' min questions, ' + f.heats.changeover + ' min scoring and changeover.</span>' +
+    h += '<div class="row-actions"><span class="muted small">Heats run ' + clock(tm.slots[0].start) + ' to ' + clock(tm.end) + '. Each slot: ' + f.heats.present + ' min presenting, ' + f.heats.questions + ' min questions, ' + f.heats.changeover + ' min scoring and changeover.</span>' +
       (((S.project.draw.pins || {}).cells || []).length || ((S.project.draw.pins || {}).seats || []).length ? '<button type="button" class="link-btn" id="unpin-all">Unpin everything</button>' : '') + '</div>';
     $('#order-of-play').innerHTML = h;
     renderLinkage();
@@ -469,12 +584,12 @@
     var jb = byId(o.judges);
     var keepT = $('#day-team-sel') ? $('#day-team-sel').value : '', keepJ = $('#day-judge-sel') ? $('#day-judge-sel').value : '';
     var keepWhat = $('#day-judge-what') ? $('#day-judge-what').value : 'absent', keepTime = $('#day-judge-time') ? $('#day-judge-time').value : '15:00';
-    var h = '<h3>On the day <span class="h-sub">withdrawals, late and absent judges</span></h3>';
-    h += '<p class="muted">Record a change and the draw is mended at once: everyone else stays exactly where they are, empty seats go to free judges with no conflict, and you get the messages to send.</p>';
-    h += '<div class="grid-2 day-forms"><form id="day-team" class="day-form"><label>A team has withdrawn <select id="day-team-sel">' + o.teams.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === keepT ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></label><button type="submit" class="btn btn-small">Withdraw this team</button></form>';
-    h += '<form id="day-judge" class="day-form"><div class="field-row"><label>A judge <select id="day-judge-sel">' + o.judges.map(function (j) { return '<option value="' + esc(j.id) + '"' + (j.id === keepJ ? ' selected' : '') + '>' + esc(j.name) + '</option>'; }).join('') + '</select></label>' +
-      '<label>who <select id="day-judge-what"><option value="absent"' + (keepWhat === 'absent' ? ' selected' : '') + '>cannot come</option><option value="until"' + (keepWhat === 'until' ? ' selected' : '') + '>must leave at</option><option value="from"' + (keepWhat === 'from' ? ' selected' : '') + '>arrives late, at</option></select></label></div>' +
-      '<label id="day-time-wrap"' + (keepWhat === 'absent' ? ' hidden' : '') + '>Time <input type="time" id="day-judge-time" value="' + esc(keepTime) + '"></label><button type="submit" class="btn btn-small">Record and mend the draw</button></form></div>';
+    var h = '<h3>On the day <span class="h-sub">a team withdraws, a judge is late or absent</span></h3>';
+    h += '<p class="muted">Record it and the draw is mended at once. Nobody else moves, empty seats go to free judges with no conflict, and you get the messages to send.</p>';
+    h += '<div class="grid-2 day-forms"><form id="day-team" class="day-form"><label>A team has withdrawn <select id="day-team-sel">' + o.teams.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === keepT ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></label><button type="submit" class="btn">Withdraw this team</button></form>';
+    h += '<form id="day-judge" class="day-form"><div class="judge-row"><label>A judge <select id="day-judge-sel">' + o.judges.map(function (j) { return '<option value="' + esc(j.id) + '"' + (j.id === keepJ ? ' selected' : '') + '>' + esc(j.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label>What has changed <select id="day-judge-what"><option value="absent"' + (keepWhat === 'absent' ? ' selected' : '') + '>cannot come</option><option value="until"' + (keepWhat === 'until' ? ' selected' : '') + '>must leave at</option><option value="from"' + (keepWhat === 'from' ? ' selected' : '') + '>arrives late, at</option></select></label>' +
+      '<label id="day-time-wrap"' + (keepWhat === 'absent' ? ' hidden' : '') + '>Time <input type="time" id="day-judge-time" value="' + esc(keepTime) + '"></label></div><button type="submit" class="btn">Record and mend the draw</button></form></div>';
     var items = [];
     (day.withdrawn || []).forEach(function (w) {
       var t = (o.withdrawn || []).filter(function (x) { return x.id === w.teamId; })[0];
@@ -487,14 +602,14 @@
       if (!j) return;
       items.push('<li class="issue warn"><span class="tag">Judge</span><span>' + esc(j.name) + ' ' + esc(j.dayChange || '') + '. <button type="button" class="link-btn" data-clearjudge="' + esc(j.id) + '">Clear this</button></span></li>');
     });
-    if (items.length) h += '<p class="summary-line" style="margin-top:12px">Changes today</p><ul class="issues">' + items.join('') + '</ul>';
+    if (items.length) h += '<p class="summary-line">Changes today</p><ul class="issues">' + items.join('') + '</ul>';
     var rep = S.lastRepair;
     if (rep && rep.tell && rep.tell.length) {
-      h += '<div class="tell"><div class="card-head"><h4>Who to tell</h4><span class="row-actions" style="margin:0"><button type="button" class="btn btn-small" data-copytell="all">Copy all</button>' + (S.undo ? '<button type="button" class="btn btn-small btn-ghost" id="day-undo">Undo the last change</button>' : '') + '</span></div><ul class="tell-list">' +
-        rep.tell.map(function (t, i) { return '<li><p>' + esc(t.message) + '</p><span class="muted mono" style="font-size:.75rem">' + esc(t.email || 'no email') + '</span> <button type="button" class="link-btn" data-copytell="' + i + '">Copy</button></li>'; }).join('') + '</ul></div>';
+      h += '<div class="tell"><div class="card-head"><h4>Who to tell</h4><span class="row-actions"><button type="button" class="btn btn-small btn-primary" data-copytell="all">Copy all</button>' + (S.undo ? '<button type="button" class="btn btn-small btn-ghost" id="day-undo">Undo the last change</button>' : '') + '</span></div><ul class="tell-list">' +
+        rep.tell.map(function (t, i) { return '<li><p>' + esc(t.message) + '</p><span class="muted small">' + esc(t.email || 'no email') + '</span> <button type="button" class="link-btn" data-copytell="' + i + '">Copy</button></li>'; }).join('') + '</ul></div>';
     }
     if (rep && rep.done) {
-      h += '<p class="summary-line" style="margin-top:12px">' + esc(rep.done) + (S.undo && !(rep.tell && rep.tell.length) ? ' <button type="button" class="link-btn" id="day-undo">Undo</button>' : '') + '</p>';
+      h += '<p class="summary-line good">' + esc(rep.done) + (S.undo && !(rep.tell && rep.tell.length) ? ' <button type="button" class="link-btn" id="day-undo">Undo</button>' : '') + '</p>';
     }
     el.innerHTML = h;
   }
@@ -523,7 +638,7 @@
     var roomsOf = {};
     for (var s = 0; s < ctx.nSessions; s++) for (var r = 0; r < nR; r++) st.panels[r][s].forEach(function (j) { if (j >= 0) { roomsOf[j] = roomsOf[j] || []; if (roomsOf[j].indexOf(r) < 0) roomsOf[j].push(r); } });
     var movers = Object.keys(roomsOf).filter(function (j) { return roomsOf[j].length > 1; });
-    var w = Math.max(300, cardWidth(el) - 44);
+    var w = Math.max(300, cardWidth(el));
     var narrow = w < 520;
     var hgt = narrow ? 210 : 190;
     var cx = function (r) { return 50 + (w - 100) * (nR === 1 ? 0.5 : r / (nR - 1)); };
@@ -538,7 +653,7 @@
         var keyAB = Math.min(rs[a], rs[a + 1]) + '-' + Math.max(rs[a], rs[a + 1]);
         arcs[keyAB] = (arcs[keyAB] || 0) + 1;
         var lift = 34 + arcs[keyAB] * 20 + Math.abs(rs[a + 1] - rs[a]) * 8;
-        var col = i % 2 ? C.sage : C.ink;
+        var col = i % 2 ? C.sage : C.sageInk;
         svg += '<path d="M' + x1 + ' ' + (cy - rad) + ' Q' + ((x1 + x2) / 2) + ' ' + (cy - rad - lift * 1.6) + ' ' + x2 + ' ' + (cy - rad) + '" fill="none" stroke="' + col + '" stroke-width="1.5" stroke-linecap="round"/>';
         var name = ctx.judges[+j].name.split(' ').filter(function (p) { return !/^(dr|prof|mr|mrs|ms)$/i.test(p); });
         var initials = name.map(function (p) { return p.charAt(0); }).join('');
@@ -546,14 +661,14 @@
       }
     });
     for (var r2 = 0; r2 < nR; r2++) {
-      svg += '<circle cx="' + cx(r2) + '" cy="' + cy + '" r="' + rad + '" fill="' + C.wash + '" stroke="' + C.ink + '" stroke-width="1"/>';
+      svg += '<circle cx="' + cx(r2) + '" cy="' + cy + '" r="' + rad + '" fill="' + C.wash + '" stroke="' + C.sageInk + '" stroke-width="1.5"/>';
       var label = f.rooms[r2];
       svg += '<text x="' + cx(r2) + '" y="' + (cy + 5) + '" text-anchor="middle" font-size="' + (label.length > 7 ? 12 : 14) + '" style="fill:' + C.ink + ';font-weight:600">' + esc(label.length > 10 ? label.slice(0, 9) + '…' : label) + '</text>';
     }
     svg += '</svg>';
     var names = movers.map(function (j) { return ctx.judges[+j].name + ' (' + roomsOf[j].map(function (r) { return f.rooms[r]; }).join(' then ') + ')'; });
     el.innerHTML = '<h3>How the rooms are linked</h3><p class="muted">Each arc is a judge who hears teams in two rooms. Through them, every judge&rsquo;s marks can be compared with every other&rsquo;s, so a tough panel is not mistaken for a weak room.</p><div class="chart">' + svg + '</div>' +
-      '<p style="font-size:.9rem">' + (movers.length ? esc(listText(names)) + '.' : 'No judge changes room, so each room can only be compared with itself.') + '</p>';
+      '<p class="small">' + (movers.length ? esc(listText(names)) + '.' : 'No judge changes room, so each room can only be compared with itself.') + '</p>';
   }
   function renderFinalCard() {
     var o = S.out, el = $('#final-card'), f = o.format;
@@ -562,9 +677,9 @@
     var fin = o.final, tb = byId(o.teams);
     var avail = o.judges.filter(function (j) { return j.from <= fin.timing.start && j.until >= fin.timing.end; });
     var h = '<h3>The final <span class="h-sub">' + esc(fin.room) + ', ' + clock(fin.timing.start) + ' to ' + clock(fin.timing.end) + '</span></h3>';
-    h += '<div class="grid-2"><div><p class="muted" style="margin-bottom:6px">Order, drawn by lot</p><ol style="margin:0 0 10px;padding-left:1.3em">' + fin.order.map(function (tid, k) { return '<li><span class="mono">' + clock(fin.timing.slots[k].start) + '</span> ' + esc(tb[tid].name) + '</li>'; }).join('') + '</ol></div>';
-    h += '<div><p class="muted" style="margin-bottom:6px">Final panel' + (S.project.final.panel && S.project.final.panel.length ? ' (chosen by hand)' : ' (chosen automatically)') + '</p><div class="chips" style="margin-bottom:8px">' + fin.panel.map(function (j) { return '<span class="chip' + (byId(o.judges)[j].chair ? ' chair' : '') + '">' + esc(judgeName(j)) + '</span>'; }).join('') + '</div>';
-    h += '<details><summary class="link-btn" style="display:inline">Choose the panel by hand</summary><div style="margin-top:8px">' + avail.map(function (j) {
+    h += '<div class="grid-2"><div><h4>Order, drawn by lot</h4><ol class="final-order">' + fin.order.map(function (tid, k) { return '<li><span class="mono">' + clock(fin.timing.slots[k].start) + '</span> ' + esc(tb[tid].name) + '</li>'; }).join('') + '</ol></div>';
+    h += '<div><h4>Final panel' + (S.project.final.panel && S.project.final.panel.length ? ' (chosen by hand)' : ' (chosen automatically)') + '</h4><div class="chips">' + fin.panel.map(function (j) { return '<span class="chip' + (byId(o.judges)[j].chair ? ' chair' : '') + '">' + esc(judgeName(j)) + '</span>'; }).join('') + '</div>';
+    h += '<details class="paste"><summary>Choose the panel by hand</summary><div>' + avail.map(function (j) {
       return '<label class="check"><input type="checkbox" data-finaljudge="' + esc(j.id) + '"' + (fin.panel.indexOf(j.id) >= 0 ? ' checked' : '') + '> ' + esc(j.name) + ' <span class="muted">' + esc(j.organisation) + '</span></label>';
     }).join('') + '<button type="button" class="link-btn" id="final-auto">Go back to choosing automatically</button></div></details></div></div>';
     h += issuesHtml(fin.problems, 'final', 4);
@@ -585,9 +700,9 @@
     var jb = byId(o.judges), tb = byId(o.teams);
     // files
     var LAYOUT = { wide: 'one column per criterion', long: 'one row per mark', total: 'totals', matrix: 'grid of totals', none: 'not read' };
-    $('#score-files').innerHTML = S.project.sources.scores.length ? '<ul class="issues" style="margin-top:12px">' + o.scoreFiles.map(function (sf, i) {
+    $('#score-files').innerHTML = S.project.sources.scores.length ? '<ul class="issues">' + o.scoreFiles.map(function (sf, i) {
       return '<li class="issue ' + (sf.count ? 'ok' : 'error') + '"><span class="tag">' + (sf.count ? 'Read' : 'Fix') + '</span><span><strong>' + esc(sf.name) + '</strong>: ' + plural(sf.count, 'sheet') + ' (' + esc(LAYOUT[sf.layout] || sf.layout) + '). <button type="button" class="link-btn" data-rmscore="' + i + '">Remove</button></span></li>';
-    }).join('') + '</ul>' + o.scoreFiles.map(function (sf, i) { return issuesHtml(sf.issues, 'sf' + i, 4); }).join('') : '<p class="muted" style="margin-top:10px">No score sheets yet.</p>';
+    }).join('') + '</ul>' + o.scoreFiles.map(function (sf, i) { return issuesHtml(sf.issues, 'sf' + i, 4); }).join('') : '<p class="muted">No score sheets yet.</p>';
     // type-in form
     var ts = $('#ts-judge'), tt = $('#ts-team');
     var keepJ = ts.value, keepT = tt.value;
@@ -597,20 +712,21 @@
     var teamOrder = mine.concat(o.teams.map(function (t) { return t.id; }).filter(function (id) { return mine.indexOf(id) < 0; }));
     tt.innerHTML = teamOrder.map(function (id) { return '<option value="' + esc(id) + '">' + esc(tb[id].name) + (mine.indexOf(id) >= 0 ? ' (on their panel)' : '') + '</option>'; }).join('');
     if (keepT && tb[keepT]) tt.value = keepT;
-    $('#ts-marks').innerHTML = f.rubric.map(function (c) { return '<label>' + esc(c.name) + ' <span class="muted">(0 to ' + c.max + ')</span><input type="number" min="0" max="' + c.max + '" step="0.5" data-mark="' + esc(c.id) + '"></label>'; }).join('');
+    $('#ts-marks').innerHTML = f.rubric.map(function (c) { return '<label>' + esc(c.name) + ' <span class="muted">0 to ' + c.max + '</span><input inputmode="decimal"  type="number" min="0" max="' + c.max + '" step="0.5" data-mark="' + esc(c.id) + '"></label>'; }).join('');
     // checks
     var checks = [];
     var res = o.heatResults;
-    (o.missing || []).forEach(function (m) { checks.push({ level: 'warn', message: 'Missing: ' + jb[m.judgeId].name + '’s sheet for ' + tb[m.teamId].name + ' (' + m.info.room + ', ' + clock(m.info.start) + '). Chase it, or the team is scored on its other judges only.' }); });
+    (o.missing || []).forEach(function (m) { checks.push({ level: 'warn', message: 'Missing: ' + jb[m.judgeId].name + '’s sheet for ' + tb[m.teamId].name + ' (' + m.info.room + ', ' + clock(m.info.start) + '). Chase it, or the team is scored on its other judges only.', act: ' <button type="button" class="link-btn" data-typesheet="' + esc(m.judgeId + '|' + m.teamId) + '">Type it in</button>' }); });
     (o.finalMissing || []).forEach(function (m) { if (o.finalScored && o.finalScored.length) checks.push({ level: 'warn', message: 'Missing from the final: ' + jb[m.judgeId].name + '’s sheet for ' + tb[m.teamId].name + '.' }); });
     if (res) res.outliers.forEach(function (x) { checks.push({ level: 'error', message: 'Check this sheet: ' + jb[x.judgeId].name + ' gave ' + tb[x.teamId].name + ' ' + fmt1(x.pct) + '%, about ' + fmt1(Math.abs(x.resid)) + ' points ' + (x.resid < 0 ? 'below' : 'above') + ' what the team’s other judges and this judge’s usual marking suggest (' + fmt1(x.expected) + '%). Usually a typing slip' + (x.line ? ' (row ' + x.line + ')' : '') + '.' }); });
     checks = checks.concat(o.issues.scores);
-    var hdr = res && res.n ? '<p class="summary-line">' + res.n + ' heat sheets used out of ' + expectedCount() + ' expected' + (o.finalScored && o.finalScored.length ? '; ' + o.finalScored.length + ' final sheets' : '') + '. Typical disagreement between judges: about ' + fmt1(res.sigma) + ' points.</p>' : '';
-    $('#score-checks').innerHTML = '<h3>Checks <span class="h-sub">' + (checks.length ? plural(checks.filter(function (c) { return c.level !== 'info'; }).length, 'thing') + ' to look at' : 'nothing to chase') + '</span></h3>' + hdr + (checks.length ? issuesHtml(checks, 'scorechecks', 7) : '<p class="muted">Nothing to chase.</p>');
+    var want = expectedCount(), used = res ? res.n : 0;
+    var hdr = res && res.n ? '<div class="tally" aria-hidden="true"><span style="width:' + (want ? Math.min(100, used / want * 100) : 100).toFixed(1) + '%"></span></div><p class="summary-line">' + res.n + ' heat sheets used out of ' + want + ' expected' + (o.finalScored && o.finalScored.length ? '; ' + o.finalScored.length + ' final sheets' : '') + '. Typical disagreement between judges: about ' + fmt1(res.sigma) + ' points.</p>' : '';
+    $('#score-checks').innerHTML = (used ? '<h3 class="big-line">' + used + ' of ' + want + ' sheets in <span class="h-sub">' + (checks.length ? plural(checks.filter(function (c) { return c.level !== 'info'; }).length, 'thing') + ' to look at' : 'nothing to chase') + '</span></h3>' : '<h3>No score sheets yet</h3>') + hdr + (checks.length ? issuesHtml(checks, 'scorechecks', 5) : '<p class="muted">' + (used ? 'Nothing to chase.' : 'Drop in the judges’ files below, or type paper sheets in. What is missing or looks wrong is listed here.') + '</p>');
     renderBoard();
     renderTendencies();
   }
-  // One sage ramp, light for low marks and deep for high ones. It steps across the middle so
+  // One pine ramp, light for low marks and deep for high ones. It steps across the middle so
   // that ink text on the light half and white text on the deep half both stay easy to read.
   var SCORE_DARK = 68;
   function mix(a, b, t) {
@@ -620,8 +736,8 @@
   }
   function scoreColour(p) {
     if (p == null) return 'transparent';
-    if (p <= SCORE_DARK) return mix('#f1f5f2', '#a3b8aa', Math.max(0, Math.min(1, (p - 35) / (SCORE_DARK - 35))));
-    return mix('#577762', '#24402f', Math.max(0, Math.min(1, (p - SCORE_DARK) / (90 - SCORE_DARK))));
+    if (p <= SCORE_DARK) return mix('#eaf3f0', '#9cc0b3', Math.max(0, Math.min(1, (p - 35) / (SCORE_DARK - 35))));
+    return mix('#3b7564', '#123a2f', Math.max(0, Math.min(1, (p - SCORE_DARK) / (90 - SCORE_DARK))));
   }
   function renderBoard() {
     var o = S.out, el = $('#score-board');
@@ -644,7 +760,7 @@
         return '<td><span class="c none"></span></td>';
       }).join('') + '</tr>';
     });
-    h += '</tbody></table></div><div class="legend"><span><i style="background:' + scoreColour(40) + '"></i>low marks</span><span><i style="background:' + scoreColour(80) + '"></i>high marks</span><span><i style="background:#fff;border-color:' + C.ink + ';border-style:dashed"></i>missing</span><span><i style="box-shadow:inset 0 0 0 2px ' + C.ink + ';border-color:' + C.ink + '"></i>check this sheet</span></div>';
+    h += '</tbody></table></div><div class="legend"><span><i style="background:' + scoreColour(40) + '"></i>low marks</span><span><i style="background:' + scoreColour(80) + '"></i>high marks</span><span><i style="background:#fff;border-color:' + C.berry + ';border-style:dashed"></i>missing</span><span><i style="border:2px solid ' + C.berry + '"></i>check this sheet</span></div>';
     el.innerHTML = h;
   }
   function renderTendencies() {
@@ -652,9 +768,9 @@
     var res = o.heatResults;
     if (!res || !res.n) { el.innerHTML = '<h3>Tough and lenient judges</h3><p class="muted">Each judge&rsquo;s tendency appears once their sheets are in.</p>'; return; }
     var js = res.judges.slice().sort(function (a, b) { return a.severity - b.severity; });
-    var w = Math.max(280, cardWidth(el) - 44);
+    var w = Math.max(280, cardWidth(el));
     var narrow = w < 520;
-    var labelW = narrow ? 0 : 150;
+    var labelW = narrow ? 0 : 160;
     var rowH = narrow ? 44 : 30;
     var top = 30, hgt = top + js.length * rowH + 30;
     var lo = Math.min(-6, Math.floor(Math.min.apply(null, js.map(function (j) { return j.lo; })) - 1));
@@ -662,24 +778,24 @@
     var x0 = labelW + 12, x1 = w - 12;
     var X = function (v) { return x0 + (v - lo) / (hi - lo) * (x1 - x0); };
     var svg = '<svg viewBox="0 0 ' + w + ' ' + hgt + '" role="img" aria-label="Each judge’s tendency in points, with a 95% range">';
-    svg += '<text x="' + X(lo) + '" y="16" font-size="11">← tougher</text><text x="' + X(hi) + '" y="16" font-size="11" text-anchor="end">more generous →</text>';
+    svg += '<text x="' + X(lo) + '" y="16" font-size="13">← tougher</text><text x="' + X(hi) + '" y="16" font-size="13" text-anchor="end">more generous →</text>';
     for (var g = Math.ceil(lo / 5) * 5; g <= hi; g += 5) {
       svg += '<line x1="' + X(g) + '" x2="' + X(g) + '" y1="' + (top - 6) + '" y2="' + (hgt - 24) + '" stroke="' + (g === 0 ? C.ink : C.rule) + '" stroke-width="1"' + (g === 0 ? '' : ' stroke-dasharray="3 4"') + '/>';
-      svg += '<text x="' + X(g) + '" y="' + (hgt - 8) + '" font-size="11" text-anchor="middle">' + (g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g) + '</text>';
+      svg += '<text x="' + X(g) + '" y="' + (hgt - 8) + '" font-size="13" text-anchor="middle">' + (g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g) + '</text>';
     }
     js.forEach(function (j, i) {
       var y = top + i * rowH + (narrow ? 26 : rowH / 2);
-      var col = j.severity < -1.5 ? C.ink : j.severity > 1.5 ? C.sageInk : C.muted;
-      if (narrow) svg += '<text x="' + x0 + '" y="' + (y - 12) + '" font-size="12" style="font-family:var(--text)">' + esc(j.name) + ' · ' + plural(j.n, 'sheet') + '</text>';
-      else svg += '<text x="' + (labelW) + '" y="' + (y + 4) + '" font-size="12" text-anchor="end" style="font-family:var(--text)">' + esc(j.name.length > 20 ? j.name.slice(0, 19) + '…' : j.name) + '</text>';
-      svg += '<line x1="' + X(j.lo) + '" x2="' + X(j.hi) + '" y1="' + y + '" y2="' + y + '" stroke="' + col + '" stroke-width="2" stroke-linecap="round" opacity=".35"/>';
-      svg += '<circle cx="' + X(j.severity) + '" cy="' + y + '" r="5" fill="' + col + '"/>';
-      svg += '<text x="' + (j.severity < 0 ? X(j.hi) + 8 : X(j.lo) - 8) + '" y="' + (y + 4) + '" font-size="11" text-anchor="' + (j.severity < 0 ? 'start' : 'end') + '">' + FH.signed1(j.severity) + '</text>';
+      var col = j.severity < -1.5 ? C.berry : j.severity > 1.5 ? C.sageInk : C.muted;
+      if (narrow) svg += '<text x="' + x0 + '" y="' + (y - 12) + '" font-size="14">' + esc(j.name) + ' · ' + plural(j.n, 'sheet') + '</text>';
+      else svg += '<text x="' + (labelW) + '" y="' + (y + 4) + '" font-size="14" text-anchor="end">' + esc(j.name.length > 20 ? j.name.slice(0, 19) + '…' : j.name) + '</text>';
+      svg += '<line x1="' + X(j.lo) + '" x2="' + X(j.hi) + '" y1="' + y + '" y2="' + y + '" stroke="' + col + '" stroke-width="4" stroke-linecap="round" opacity=".28"/>';
+      svg += '<circle cx="' + X(j.severity) + '" cy="' + y + '" r="6" fill="' + col + '"/>';
+      svg += '<text x="' + (j.severity < 0 ? X(j.hi) + 8 : X(j.lo) - 8) + '" y="' + (y + 4) + '" font-size="13" text-anchor="' + (j.severity < 0 ? 'start' : 'end') + '">' + FH.signed1(j.severity) + '</text>';
     });
     svg += '</svg>';
     var tough = js[0], soft = js[js.length - 1];
-    el.innerHTML = '<h3>Tough and lenient judges</h3><p class="muted">How many points each judge gives above or below the field for the same quality of work, with a 95% range. Judges with few sheets are pulled towards zero until their pattern is clear.</p><div class="chart">' + svg + '</div>' +
-      '<p style="font-size:.9rem">' + esc(tough.name) + ' marks hardest (' + '−' + fmt1(Math.abs(tough.severity)) + ' points); ' + esc(soft.name) + ' most generously (+' + fmt1(soft.severity) + '). Teams who drew tougher judges are lifted in the fair score, and vice versa.</p>';
+    el.innerHTML = '<h3>Tough and lenient judges</h3><p class="muted">Points each judge gives above or below the field for the same quality of work, with a 95% range.</p><div class="chart">' + svg + '</div>' +
+      '<p>' + esc(tough.name) + ' marks hardest (' + '−' + fmt1(Math.abs(tough.severity)) + ' points); ' + esc(soft.name) + ' most generously (+' + fmt1(soft.severity) + '). Teams who drew tougher judges are lifted in the fair score, and vice versa.</p>';
   }
 
   // ------------------------------------------------------------------
@@ -707,10 +823,12 @@
     var res = o.heatResults;
     fillResultsFormLight();
     if (!res || !res.n) {
-      $('#results-verdict').innerHTML = '<div class="verdict calm"><div class="big-stamp">No marks yet</div><div><p>Bring in the judges&rsquo; score sheets and the standings appear here, with who goes through and how sure you can be.</p><button type="button" class="btn btn-small" data-go="scores">Go to score sheets</button></div></div>';
-      $('#standings').innerHTML = ''; $('#team-detail').innerHTML = ''; $('#method-compare').innerHTML = ''; $('#final-results').innerHTML = '';
+      $('#results-verdict').innerHTML = '<div class="verdict calm"><h3>No marks yet</h3><p>Bring in the judges&rsquo; score sheets and the standings appear here, with who goes through and how sure you can be.</p><button type="button" class="btn btn-primary" data-go="scores">Go to score sheets</button></div>';
+      $('#results-controls').hidden = true;
+      $('#standings').innerHTML = ''; $('#method-compare').innerHTML = ''; $('#final-results').innerHTML = '';
       return;
     }
+    $('#results-controls').hidden = false;
     var d = o.decision, method = f.method;
     var tb = byId(o.teams);
     var ranked = FH.rankBy(res, method, f.tieBreak);
@@ -745,7 +863,8 @@
         (ch.through[lastIn] / ch.runs < 0.6 ? 'Treat that place as open.' : 'The result is fairly settled.') + '</p>');
     }
     var stamp = d.closeCalls.length ? (d.closeCalls[0].tied ? 'Tie at the cut' : 'Too close to call') : (lastIn && ch.through[lastIn] / ch.runs < 0.6 ? 'Not settled' : 'Clear cut');
-    $('#results-verdict').innerHTML = '<div class="verdict' + (d.closeCalls.length ? '' : ' calm') + '"><div class="big-stamp">' + stamp + '</div><div>' + parts.join('') + '</div></div>';
+    var lead = parts.shift().replace(/^<p>/, '<p class="through-names">');
+    $('#results-verdict').innerHTML = '<div class="verdict' + (d.closeCalls.length ? '' : ' calm') + '"><p class="big-stamp">' + stamp + '</p>' + lead + parts.join('') + '</div>';
     // standings
     var vals = ranked.map(function (t) { return t[method]; });
     var lo = Math.floor(Math.min.apply(null, ranked.map(function (t) { return t[method] - (method === 'ranks' ? 0 : t.se); })) / 5) * 5;
@@ -754,26 +873,28 @@
     var P = function (v) { return ((v - lo) / (hi - lo) * 100).toFixed(2) + '%'; };
     var lastIn = -1;
     ranked.forEach(function (t, i) { if (d.through.indexOf(t.teamId) >= 0) lastIn = i; });
-    var h = '<h3>Heats standings <span class="h-sub">' + esc(METHOD_SHORT[method]) + '; click a team for the reasons</span></h3><div class="table-wrap"><table class="standings-table"><thead><tr><th class="num">#</th><th>Team</th><th class="bar-cell">' + esc(METHOD_SHORT[method]) + (method === 'ranks' ? ' (percentile)' : ' &plusmn; noise') + '</th><th class="num">Score</th>' + (method !== 'raw' ? '<th class="num hide-phone">Plain</th>' : '') + '<th class="num hide-phone">Judges</th><th class="num" title="How often the team goes through if the judging is re-run 200 times">Chance through</th><th></th></tr></thead><tbody>';
+    if (!byTeam[S.selTeam] && S.selTeam !== '') S.selTeam = onlyHere.length ? onlyHere[0].teamId : ranked[0].teamId;
+    var room = lastIn + 3;
+    var h = '<div class="table-wrap"><table class="standings-table"><thead><tr><th class="num">#</th><th>Team</th><th class="bar-cell">' + esc(METHOD_SHORT[method]) + (method === 'ranks' ? ' (percentile)' : ' &plusmn; noise') + '</th><th class="num">Score</th>' + (method !== 'raw' ? '<th class="num hide-phone">Plain</th>' : '') + '<th class="num hide-phone">Judges</th><th class="num" title="How often the team goes through if the judging is re-run 200 times">Chance through</th><th><span class="sr-only">Status</span></th></tr></thead><tbody>';
     ranked.forEach(function (t, i) {
       var through = d.through.indexOf(t.teamId) >= 0;
       var flagged = d.closeCalls.some(function (c) { return c.inId === t.teamId || c.outId === t.teamId; });
       var v = t[method];
-      var bar = '<div style="position:relative;height:22px;background:repeating-linear-gradient(90deg,' + C.rule + ' 0 1px,transparent 1px 10%)">' +
-        (method !== 'ranks' ? '<span style="position:absolute;top:9px;height:4px;left:' + P(v - t.se) + ';width:calc(' + P(v + t.se) + ' - ' + P(v - t.se) + ');background:' + (through ? C.sageSoft : C.rule) + '"></span>' : '') +
-        (method === 'adjusted' && Math.abs(t.raw - v) > 0.05 ? '<span title="plain average" style="position:absolute;top:4px;width:1.5px;height:14px;left:' + P(t.raw) + ';background:' + C.ink + '"></span>' : '') +
-        '<span style="position:absolute;top:5px;width:12px;height:12px;margin-left:-6px;border-radius:50%;left:' + P(v) + ';background:' + (through ? C.sageInk : C.paper) + ';border:1.5px solid ' + (through ? C.sageInk : C.muted) + '"></span></div>';
+      var bar = '<div class="track">' +
+        (method !== 'ranks' ? '<span style="position:absolute;top:8px;height:6px;border-radius:3px;left:' + P(v - t.se) + ';width:calc(' + P(v + t.se) + ' - ' + P(v - t.se) + ');background:' + (through ? C.sageSoft : C.rule) + '"></span>' : '') +
+        (method === 'adjusted' && Math.abs(t.raw - v) > 0.05 ? '<span title="plain average" style="position:absolute;top:3px;width:2px;height:16px;left:' + P(t.raw) + ';background:' + C.berry + '"></span>' : '') +
+        '<span style="position:absolute;top:4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;left:' + P(v) + ';background:' + (through ? C.sageInk : C.paper) + ';border:2px solid ' + (through ? C.sageInk : C.muted) + '"></span></div>';
       var shift = method !== 'raw' && method !== 'ranks' ? v - t.raw : 0;
-      h += '<tr class="standing-row' + (S.selTeam === t.teamId ? ' sel' : '') + (i === lastIn ? ' cut' : '') + '" data-team="' + esc(t.teamId) + '" tabindex="0" aria-label="' + esc(t.name + ', place ' + (i + 1)) + '">' +
-        '<td class="num place">' + (i + 1) + '</td><td class="team-cell"><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:.8rem">' + esc(o.roomOf[t.teamId] || '') + (tb[t.teamId].institution ? ' &middot; ' + esc(tb[t.teamId].institution) : '') + '</span></td>' +
-        '<td class="bar-cell">' + bar + '</td><td class="num score-cell"><strong>' + fmt1(v) + '</strong>' + (shift ? '<br><span class="shift ' + (shift > 0 ? 'up' : 'down') + '" style="font-size:.75rem">' + (shift > 0 ? '+' : '−') + fmt1(Math.abs(shift)) + '</span>' : '') + '</td>' +
+      h += '<tr class="standing-row' + (S.selTeam === t.teamId ? ' sel' : '') + (i === lastIn ? ' cut' : '') + (i >= room && !S.more.standings ? ' beyond' : '') + '" data-team="' + esc(t.teamId) + '" tabindex="0" aria-expanded="' + (S.selTeam === t.teamId) + '" aria-label="' + esc(t.name + ', place ' + (i + 1) + ': why it sits there') + '">' +
+        '<td class="num place">' + (i + 1) + '</td><td class="team-cell"><strong>' + esc(t.name) + '</strong><br><span class="muted small">' + esc(o.roomOf[t.teamId] || '') + (tb[t.teamId].institution ? ' &middot; ' + esc(tb[t.teamId].institution) : '') + '</span></td>' +
+        '<td class="bar-cell">' + bar + '</td><td class="num score-cell"><strong>' + fmt1(v) + '</strong>' + (shift ? '<br><span class="shift ' + (shift > 0 ? 'up' : 'down') + ' small">' + (shift > 0 ? '+' : '−') + fmt1(Math.abs(shift)) + '</span>' : '') + '</td>' +
         (method !== 'raw' ? '<td class="num hide-phone">' + fmt1(t.raw) + '</td>' : '') + '<td class="num hide-phone">' + t.n + '</td>' +
         '<td class="num chance">' + chanceCell(ch.through[t.teamId], ch.runs) + '</td>' +
-        '<td class="tags-cell">' + (through ? '<span class="tag-stamp through">' + (f.final.enabled ? 'Final' : 'Through') + '</span>' : '') + (flagged ? ' <span class="tag-stamp flag">' + (d.closeCalls[0].tied ? 'tie' : 'close') + '</span>' : '') + '</td></tr>';
+        '<td class="tags-cell">' + (through ? '<span class="tag-stamp through">' + (f.final.enabled ? 'Final' : 'Through') + '</span>' : '') + (flagged ? ' <span class="tag-stamp flag">' + (d.closeCalls[0].tied ? 'tied' : 'close call') + '</span>' : '') + '</td></tr>';
+      if (S.selTeam === t.teamId) h += '<tr class="detail-row"><td colspan="' + (method === 'raw' ? 7 : 8) + '"><div id="team-detail"></div></td></tr>';
     });
-    h += '</tbody></table></div><div class="legend"><span><i style="background:' + C.sageInk + ';border-color:' + C.sageInk + ';border-radius:50%;width:10px"></i>through</span><span><i style="background:' + C.paper + ';border-color:' + C.muted + ';border-radius:50%;width:10px"></i>not through</span>' + (method !== 'ranks' ? '<span><i style="background:' + C.sageSoft + ';border:0;height:4px"></i>typical judging noise either way</span>' : '') + (method === 'adjusted' ? '<span><i style="width:2px;height:14px;border:0;background:' + C.ink + '"></i>plain average</span>' : '') + '</div>';
+    h += '</tbody></table></div>' + (ranked.length > room ? '<button type="button" class="link-btn phone-only" data-more="standings">' + (S.more.standings ? 'Show fewer' : 'Show all ' + ranked.length + ' teams') + '</button>' : '') + '<div class="legend"><span><i style="background:' + C.sageInk + ';border-color:' + C.sageInk + ';border-radius:50%;width:12px;height:12px"></i>through</span><span><i style="background:' + C.paper + ';border-color:' + C.muted + ';border-radius:50%;width:12px;height:12px"></i>not through</span>' + (method !== 'ranks' ? '<span><i style="background:' + C.sageSoft + ';border:0;height:6px"></i>typical judging noise either way</span>' : '') + (method === 'adjusted' ? '<span><i style="width:2px;height:14px;border:0;background:' + C.berry + '"></i>plain average</span>' : '') + '</div>';
     $('#standings').innerHTML = h;
-    if (!S.selTeam || !byTeam[S.selTeam]) S.selTeam = onlyHere.length ? onlyHere[0].teamId : ranked[0].teamId;
     renderTeamDetail();
     renderMethodCompare(ranked);
     renderFinalResults();
@@ -792,15 +913,15 @@
     var files = S.series.map(function (x, i) { return '<li class="issue info"><span class="tag">Round ' + (i + 1) + '</span><span>' + esc(x.name) + ' <button type="button" class="link-btn" data-rmseries="' + i + '">Remove</button></span></li>'; }).join('');
     var projects = seriesProjects();
     if (projects.length < 2) {
-      el.innerHTML = (files ? '<ul class="issues" style="margin-top:10px">' + files + '</ul>' : '') + '<p class="muted" style="margin-top:10px">Add at least one earlier round to see the series.</p>';
+      el.innerHTML = (files ? '<ul class="issues">' + files + '</ul>' : '') + '<p class="muted">Add at least one earlier round to see the series.</p>';
       return;
     }
     var top = Math.max(1, parseInt($('#series-top').value, 10) || 4);
     var key = JSON.stringify([S.series.map(function (x) { return x.name; }), $('#series-include').checked, top, S.out.format.shrink, S.out.heatResults ? S.out.heatResults.n : 0]);
     if (!S.seriesCache || S.seriesCache.key !== key) S.seriesCache = { key: key, value: FH.seriesResults(projects, { top: top, shrink: S.out.format.shrink }) };
     var sr = S.seriesCache.value;
-    var h = '<ul class="issues" style="margin-top:10px">' + files + ($('#series-include').checked && !S.seriesSelf ? '<li class="issue info"><span class="tag">Round ' + projects.length + '</span><span>This competition (' + esc(S.out.format.eventName) + ')</span></li>' : '') + '</ul>';
-    if ($('#series-include').checked && S.seriesSelf) h += '<p class="muted" style="font-size:.88rem">' + esc(S.seriesSelf.name) + ' is this competition, so it is counted once.</p>';
+    var h = '<ul class="issues">' + files + ($('#series-include').checked && !S.seriesSelf ? '<li class="issue info"><span class="tag">Round ' + projects.length + '</span><span>This competition (' + esc(S.out.format.eventName) + ')</span></li>' : '') + '</ul>';
+    if ($('#series-include').checked && S.seriesSelf) h += '<p class="muted">' + esc(S.seriesSelf.name) + ' is this competition, so it is counted once.</p>';
     h += issuesHtml(sr.problems.map(function (m) { return { level: 'warn', message: m }; }), 'series', 3);
     if (!sr.teams.length) { el.innerHTML = h; return; }
     if (sr.cut) {
@@ -809,12 +930,12 @@
     }
     h += '<div class="table-wrap"><table><thead><tr><th class="num">#</th><th>Team</th>' + sr.rounds.map(function (r) { return '<th class="num" title="' + esc(r.label) + '">R' + (r.index + 1) + '</th>'; }).join('') + '<th class="num">Across rounds</th><th></th></tr></thead><tbody>' +
       sr.teams.map(function (t, i) {
-        return '<tr' + (i === top - 1 ? ' class="cut-row"' : '') + '><td class="num place">' + (i + 1) + '</td><td><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:.78rem">' + plural(t.roundsPlayed, 'round') + ', ' + plural(t.n, 'sheet') + '</span></td>' +
+        return '<tr' + (i === top - 1 ? ' class="cut-row"' : '') + '><td class="num place">' + (i + 1) + '</td><td><strong>' + esc(t.name) + '</strong><br><span class="muted small">' + plural(t.roundsPlayed, 'round') + ', ' + plural(t.n, 'sheet') + '</span></td>' +
           t.byRound.map(function (x) { return '<td class="num">' + (x ? fmt1(x.score) : '<span class="muted">–</span>') + '</td>'; }).join('') +
-          '<td class="num"><strong>' + fmt1(t.strength) + '</strong><br><span class="muted" style="font-size:.75rem">&plusmn; ' + fmt1(t.se) + '</span></td><td>' + (i < top ? '<span class="tag-stamp through">Selected</span>' : '') + '</td></tr>';
+          '<td class="num"><strong>' + fmt1(t.strength) + '</strong><br><span class="muted small">&plusmn; ' + fmt1(t.se) + '</span></td><td>' + (i < top ? '<span class="tag-stamp through">Selected</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     var hardest = sr.rounds.filter(function (r) { return r.difficulty != null; }).slice().sort(function (p, q) { return q.difficulty - p.difficulty; });
-    if (hardest.length > 1) h += '<p style="font-size:.9rem;margin-top:10px">Hardest round: ' + esc(hardest[0].label) + ' (' + fmt1(Math.abs(hardest[0].difficulty - hardest[hardest.length - 1].difficulty)) + ' points harder than ' + esc(hardest[hardest.length - 1].label) + '). Judges across the series, toughest first: ' + esc(sr.judges.map(function (j) { return j.name + ' ' + FH.signed1(j.tendency); }).join(', ')) + '.</p>';
+    if (hardest.length > 1) h += '<p>Hardest round: ' + esc(hardest[0].label) + ' (' + fmt1(Math.abs(hardest[0].difficulty - hardest[hardest.length - 1].difficulty)) + ' points harder than ' + esc(hardest[hardest.length - 1].label) + '). Judges across the series, toughest first: ' + esc(sr.judges.map(function (j) { return j.name + ' ' + FH.signed1(j.tendency); }).join(', ')) + '.</p>';
     h += '<div class="row-actions"><button type="button" class="btn btn-small" id="series-csv">Download the series table (CSV)</button></div>';
     el.innerHTML = h;
   }
@@ -857,22 +978,23 @@
   function critName(id) { var c = S.out.format.rubric.filter(function (x) { return x.id === id; })[0]; return c ? c.name : id; }
   function renderTeamDetail() {
     var o = S.out, el = $('#team-detail');
+    if (!el) return;
     var res = o.heatResults, tr = res.teams.filter(function (t) { return t.teamId === S.selTeam; })[0];
     if (!tr) { el.innerHTML = ''; return; }
     var jb = byId(o.judges);
     var fb = FH.feedbackFor(o, tr.teamId);
-    var h = '<h3>' + esc(tr.name) + ' <span class="h-sub">why it sits where it does</span></h3>';
-    h += '<div class="explain">' + esc(FH.explainTeam(tr, res, jb)) + '</div>';
-    h += '<div class="table-wrap"><table><thead><tr><th>Judge</th><th class="num">Sheet</th><th class="num">Their tendency</th><th class="num">Sheet without it</th></tr></thead><tbody>' + tr.judges.map(function (x) {
-      return '<tr><td>' + esc(jb[x.judgeId].name) + '</td><td class="num">' + fmt1(x.pct) + '</td><td class="num">' + FH.signed1(x.severity) + '</td><td class="num">' + fmt1(x.pct - x.severity) + '</td></tr>';
+    var h = '<div class="why"><h4>Why ' + esc(tr.name) + ' sits here</h4>';
+    h += '<p class="explain">' + esc(FH.explainTeam(tr, res, jb)) + '</p>';
+    h += '<table class="mini"><thead><tr><th>Judge</th><th class="num">Sheet</th><th class="num">Their tendency</th><th class="num">Sheet without it</th></tr></thead><tbody>' + tr.judges.map(function (x) {
+      return '<tr><td>' + esc(jb[x.judgeId].name) + '</td><td class="num">' + fmt1(x.pct) + '</td><td class="num">' + FH.signed1(x.severity) + '</td><td class="num"><strong>' + fmt1(x.pct - x.severity) + '</strong></td></tr>';
     }).join('') + '</tbody></table></div>';
     if (fb && fb.scored) {
-      h += '<p class="muted" style="margin:12px 0 4px">Marks against the median team</p><div class="crit-bars">' + fb.criteria.map(function (c) {
+      h += '<div class="why-marks"><h4>Marks against the median team</h4><div class="crit-bars">' + fb.criteria.map(function (c) {
         if (c.mine == null) return '';
         var pc = function (v) { return (v / c.max * 100).toFixed(1) + '%'; };
-        return '<div><div style="display:flex;justify-content:space-between;font-size:.85rem"><span>' + esc(c.name) + (c.label ? ' <span class="tag-stamp ' + (c.label === 'strength' ? 'through' : 'flag') + '">' + esc(c.label) + '</span>' : '') + '</span><span class="mono">' + fmt1(c.mine) + ' / ' + c.max + '</span></div>' +
-          '<div style="position:relative;height:6px;background:' + C.rule + ';margin-top:6px"><span style="position:absolute;left:0;top:0;bottom:0;width:' + pc(c.mine) + ';background:' + C.sage + '"></span><span title="median" style="position:absolute;top:-4px;bottom:-4px;width:2px;left:' + pc(c.median) + ';background:' + C.ink + '"></span></div></div>';
-      }).join('') + '</div><div class="legend"><span><i style="background:' + C.sage + ';border:0;height:6px"></i>this team</span><span><i style="background:' + C.ink + ';border:0;width:2px;height:14px"></i>median team</span></div>';
+        return '<div><div class="crit-head"><span>' + esc(c.name) + (c.label ? ' <span class="tag-stamp ' + (c.label === 'strength' ? 'through' : 'flag') + '">' + esc(c.label) + '</span>' : '') + '</span><span class="mono">' + fmt1(c.mine) + ' / ' + c.max + '</span></div>' +
+          '<div class="crit-track"><span style="width:' + pc(c.mine) + '"></span><i title="median" style="left:' + pc(c.median) + '"></i></div></div>';
+      }).join('') + '</div><div class="legend"><span><i style="background:' + C.sage + ';border:0;height:8px"></i>this team</span><span><i style="background:' + C.ink + ';border:0;width:2px;height:14px"></i>median team</span></div></div>';
     }
     el.innerHTML = h;
   }
@@ -889,7 +1011,8 @@
   }
   function renderFinalResults() {
     var o = S.out, el = $('#final-results'), f = o.format;
-    if (!f.final.enabled) { el.innerHTML = '<h3>The final</h3><p class="muted">No final this time: the heats standings are the result.</p>'; return; }
+    if (!f.final.enabled) { $('.outcome').classList.remove('won'); el.innerHTML = '<h3>The final</h3><p class="muted">No final this time: the heats standings are the result.</p>'; return; }
+    $('.outcome').classList.toggle('won', !!(o.finalResults && o.finalResults.n));
     if (!o.final) { el.innerHTML = ''; return; }
     var fr = o.finalResults;
     if (!fr || !fr.n) {
@@ -898,16 +1021,15 @@
     }
     var ranked = FH.rankBy(fr, f.method, f.tieBreak);
     var w = ranked[0];
-    var rosette = '<div class="winner-mark" aria-hidden="true">1<small>st</small></div>';
     var fch = chancesFor(fr, 'final');
-    var h = '<div class="winner">' + rosette + '<div><p class="eyebrow">Winners of the final</p><h3>' + esc(w.name) + '</h3><p style="margin:0">' + esc(byId(o.teams)[w.teamId].institution || '') + ' &middot; fair score ' + fmt1(w[f.method]) + ' from ' + plural(w.n, 'judge') + '</p></div></div>';
-    h += '<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th class="num">#</th><th>Team</th><th class="num">' + esc(METHOD_SHORT[f.method]) + '</th><th class="num">Plain</th><th class="num">Judges</th><th class="num">Chance of winning</th></tr></thead><tbody>' + ranked.map(function (t, i) {
-      return '<tr><td class="num place">' + (i + 1) + '</td><td>' + esc(t.name) + '</td><td class="num">' + fmt1(t[f.method]) + '</td><td class="num">' + fmt1(t.raw) + '</td><td class="num">' + t.n + '</td><td class="num chance">' + chanceCell(fch.first[t.teamId], fch.runs) + '</td></tr>';
+    var h = '<div class="winner"><p class="eyebrow">Winners of the final</p><h3>' + esc(w.name) + '</h3><p>' + esc(byId(o.teams)[w.teamId].institution || '') + ' &middot; fair score ' + fmt1(w[f.method]) + ' from ' + plural(w.n, 'judge') + '</p></div>';
+    h += '<div class="table-wrap"><table><thead><tr><th class="num">#</th><th>Team</th><th class="num">' + esc(METHOD_SHORT[f.method]) + '</th><th class="num hide-phone">Plain</th><th class="num hide-phone">Judges</th><th class="num">Chance of winning</th></tr></thead><tbody>' + ranked.map(function (t, i) {
+      return '<tr><td class="num place">' + (i + 1) + '</td><td>' + esc(t.name) + '</td><td class="num">' + fmt1(t[f.method]) + '</td><td class="num hide-phone">' + fmt1(t.raw) + '</td><td class="num hide-phone">' + t.n + '</td><td class="num chance">' + chanceCell(fch.first[t.teamId], fch.runs) + '</td></tr>';
     }).join('') + '</tbody></table></div>';
     if (ranked.length > 1) {
       var gap = ranked[0][f.method] - ranked[1][f.method];
       var noise = Math.sqrt(ranked[0].se * ranked[0].se + ranked[1].se * ranked[1].se);
-      h += '<p style="margin-top:10px">Re-running the final&rsquo;s judging 200 times, ' + esc(w.name) + ' win ' + pct(fch.first[w.teamId], fch.runs) + ' of the time. ' + (gap < noise ? '<strong>Close:</strong> the winners are ' + fmt1(gap) + ' points ahead, within the ' + fmt1(noise) + ' points of judging noise. Every finalist was heard by the same panel, so the final panel&rsquo;s own discussion should settle it.' : 'The winners are ' + fmt1(gap) + ' points clear, more than the ' + fmt1(noise) + ' points of judging noise.') + '</p>';
+      h += '<p>Re-running the final&rsquo;s judging 200 times, ' + esc(w.name) + ' win ' + pct(fch.first[w.teamId], fch.runs) + ' of the time. ' + (gap < noise ? '<strong>Close:</strong> the winners are ' + fmt1(gap) + ' points ahead, within the ' + fmt1(noise) + ' points of judging noise. Every finalist was heard by the same panel, so the final panel&rsquo;s own discussion should settle it.' : 'The winners are ' + fmt1(gap) + ' points clear, more than the ' + fmt1(noise) + ' points of judging noise.') + '</p>';
     }
     el.innerHTML = h;
   }
@@ -925,8 +1047,9 @@
     var teamOpts = function (sel) { return o.teams.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === sel ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join(''); };
     var judgeOpts = o.judges.map(function (j) { return '<option value="' + esc(j.id) + '"' + (j.id === jSel ? ' selected' : '') + '>' + esc(j.name) + '</option>'; }).join('');
     var cards = [];
-    function card(badge, title, what, body, acts) {
-      cards.push('<div class="card paper-card"><h3><span class="icon-badge" aria-hidden="true">' + badge + '</span>' + esc(title) + '</h3><p class="what">' + what + '</p>' + (body || '') + '<div class="acts">' + acts + '</div></div>');
+    function group(title) { cards.push('<h3 class="paper-group">' + title + '</h3>'); }
+    function card(title, what, body, acts) {
+      cards.push('<article class="paper-card"><div><h4>' + esc(title) + '</h4><p class="what">' + what + '</p><div class="acts">' + acts + '</div></div>' + (body ? '<div class="paper-look">' + body + '</div>' : '') + '</article>');
     }
     var dis = have ? '' : ' disabled';
     var tbP = byId(o.teams), jbP = byId(o.judges);
@@ -935,26 +1058,29 @@
     if (have) o.judges.forEach(function (j) { sheetCount += (o.schedule.byJudge[j.id] || []).length; });
     var ssPrev = have ? '<p class="summary-line">' + plural(sheetCount, 'printed sheet') + ' for the heats (one per judge per session)' + (o.final ? ' and ' + plural(o.final.panel.length, 'sheet') + ' for the final' : '') + ', each with ' + plural(f.rubric.length, 'criterion', 'criteria') + ' and space for comments.</p>' : '';
     var crPrev = o.conflicts.length ? '<table class="mini"><tbody>' + o.conflicts.slice(0, 3).map(function (c) { return '<tr><td>' + esc(jbP[c.judgeId].name) + '</td><td>' + esc(tbP[c.teamId].name) + '</td><td class="muted">' + esc(c.dismissed ? 'dismissed' : c.sources[0]) + '</td></tr>'; }).join('') + (o.conflicts.length > 3 ? '<tr><td colspan="3" class="muted">and ' + (o.conflicts.length - 3) + ' more</td></tr>' : '') + '</tbody></table>' : '';
-    card('OOP', 'Order of play', 'Every heat and the final by time and room, with panels. For the organisers&rsquo; desk and the noticeboard.', oopPrev,
+    group('Before the day');
+    card('Order of play', 'Every heat and the final by time and room, with panels. For the organisers&rsquo; desk and the noticeboard.', oopPrev,
       '<button type="button" class="btn btn-small" data-dl="oop"' + dis + '>CSV</button><button type="button" class="btn btn-small" data-print="oop"' + dis + '>Print</button><button type="button" class="btn btn-small" data-dl="ics-all"' + (have && f.date ? '' : ' disabled') + '>Calendar (.ics)</button><button type="button" class="btn btn-small btn-ghost" data-print="doors"' + dis + '>Door signs</button>');
-    card('TM', 'Team itineraries', 'When and where each team presents, ready to paste into an email, or as a calendar file. ' + (f.showPanelToTeams ? 'Panels are shown.' : 'Panels are not shown to teams.'),
+    card('Team itineraries', 'When and where each team presents, ready to paste into an email, or as a calendar file. ' + (f.showPanelToTeams ? 'Panels are shown.' : 'Panels are not shown to teams.'),
       '<label class="sr-only" for="pp-team">Team</label><select id="pp-team">' + teamOpts(tSel) + '</select><pre>' + esc(have && tSel ? FH.teamItinerary(o, tSel) : 'Make the draw first.') + '</pre><label class="check"><input type="checkbox" id="f-show-panel"' + (f.showPanelToTeams ? ' checked' : '') + '> Show each team its panel</label>',
       '<button type="button" class="btn btn-small" data-copy="team"' + dis + '>Copy</button><button type="button" class="btn btn-small" data-dl="ics-team"' + (have && f.date ? '' : ' disabled') + '>.ics</button><button type="button" class="btn btn-small" data-dl="merge-teams"' + dis + '>Mail merge CSV (all)</button><button type="button" class="btn btn-small btn-ghost" data-print="teams"' + dis + '>Print all</button>');
-    card('JD', 'Judge itineraries', 'Each judge&rsquo;s rooms, times and teams, whether they chair, and who they must not score in the final.',
+    card('Judge itineraries', 'Each judge&rsquo;s rooms, times and teams, whether they chair, and who they must not score in the final.',
       '<label class="sr-only" for="pp-judge">Judge</label><select id="pp-judge">' + judgeOpts + '</select><pre>' + esc(have && jSel ? FH.judgeItinerary(o, jSel) : 'Make the draw first.') + '</pre>',
       '<button type="button" class="btn btn-small" data-copy="judge"' + dis + '>Copy</button><button type="button" class="btn btn-small" data-dl="ics-judge"' + (have && f.date ? '' : ' disabled') + '>.ics</button><button type="button" class="btn btn-small" data-dl="merge-judges"' + dis + '>Mail merge CSV (all)</button><button type="button" class="btn btn-small btn-ghost" data-print="judges"' + dis + '>Print all</button>');
-    card('SS', 'Score sheets', 'Printed sheets for every judge and session, with their teams and the marking scheme filled in, or a CSV with one row per sheet expected, to fill in and drop back in.', ssPrev,
+    card('Score sheets', 'Printed sheets for every judge and session, with their teams and the marking scheme filled in, or a CSV with one row per sheet expected, to fill in and drop back in.', ssPrev,
       '<button type="button" class="btn btn-small" data-print="sheets"' + dis + '>Print blank sheets</button><button type="button" class="btn btn-small" data-dl="score-template">Score template CSV</button>');
-    card('CR', 'Conflict register', 'Every conflict of interest, why it applies, who found it and how it was handled. Keep it with the competition records.', crPrev,
-      '<button type="button" class="btn btn-small" data-dl="conflicts"' + (o.conflicts.length ? '' : ' disabled') + '>CSV</button><button type="button" class="btn btn-small" data-print="conflicts"' + (o.conflicts.length ? '' : ' disabled') + '>Print</button>');
     var ann = FH.announcement(o);
-    card('RS', 'Results', 'Standings with every method side by side, and an announcement ready to paste into the group chat or newsletter.',
+    group('Afterwards');
+    card('Results', 'Standings with every method side by side, and an announcement ready to paste into the group chat or newsletter.',
       '<pre>' + esc(ann) + '</pre>',
       '<button type="button" class="btn btn-small" data-copy="announce">Copy announcement</button><button type="button" class="btn btn-small" data-dl="results-heats"' + (o.heatResults && o.heatResults.n ? '' : ' disabled') + '>Heats CSV</button><button type="button" class="btn btn-small" data-dl="results-final"' + (o.finalResults && o.finalResults.n ? '' : ' disabled') + '>Final CSV</button><button type="button" class="btn btn-small btn-ghost" data-print="results"' + (o.heatResults && o.heatResults.n ? '' : ' disabled') + '>Print</button>');
-    card('FB', 'Feedback for every team', 'Each team&rsquo;s marks against the median team, its strengths and what to work on, and what its judges wrote.',
+    card('Feedback for every team', 'Each team&rsquo;s marks against the median team, its strengths and what to work on, and what its judges wrote.',
       '<label class="sr-only" for="pp-feedback">Team</label><select id="pp-feedback">' + teamOpts(fSel) + '</select><pre>' + esc(o.heatResults && o.heatResults.n && fSel ? FH.feedbackText(o, fSel) : 'Feedback appears once score sheets are in.') + '</pre><label class="check"><input type="checkbox" id="f-anon"' + (f.anonymiseJudges ? ' checked' : '') + '> Call judges &ldquo;Judge 1&rdquo;, &ldquo;Judge 2&rdquo; in feedback</label>',
       '<button type="button" class="btn btn-small" data-copy="feedback">Copy</button><button type="button" class="btn btn-small" data-dl="merge-feedback"' + (o.heatResults && o.heatResults.n ? '' : ' disabled') + '>Mail merge CSV (all)</button><button type="button" class="btn btn-small btn-ghost" data-print="feedback"' + (o.heatResults && o.heatResults.n ? '' : ' disabled') + '>Print all</button>');
-    card('FH', 'The project file', 'Everything in one file: your sign-ups, judges, settings, the draw with any edits, and the score sheets. Open it again here, send it to a co-organiser, or run it through the Python companion.', '',
+    group('To keep');
+    card('Conflict register', 'Every conflict of interest, why it applies, who found it and how it was handled. Keep it with the competition records.', crPrev,
+      '<button type="button" class="btn btn-small" data-dl="conflicts"' + (o.conflicts.length ? '' : ' disabled') + '>CSV</button><button type="button" class="btn btn-small" data-print="conflicts"' + (o.conflicts.length ? '' : ' disabled') + '>Print</button>');
+    card('The project file', 'Everything in one file: your sign-ups, judges, settings, the draw with any edits, and the score sheets. Open it again here, send it to a co-organiser, or run it through the Python companion.', '',
       '<button type="button" class="btn btn-small btn-primary" data-act="save">Save project</button><button type="button" class="btn btn-small" data-act="open">Open a project</button>');
     $('#papers').innerHTML = cards.join('');
     S.paperTeam = tSel; S.paperJudge = jSel; S.paperFeedback = fSel;
@@ -1080,6 +1206,25 @@
   // ------------------------------------------------------------------
   // Events
   // ------------------------------------------------------------------
+  // Open or close a team's reasons under its row, keeping that row where it was on the screen.
+  function pickTeam(id) {
+    var at = function () { return $('.standing-row[data-team="' + id + '"]'); };
+    var was = at().getBoundingClientRect().top;
+    S.selTeam = S.selTeam === id ? '' : id;
+    renderResults();
+    var row = at();
+    if (!row) return;
+    window.scrollBy(0, row.getBoundingClientRect().top - was);
+    row.focus({ preventScroll: true });
+  }
+  function typeSheet(pair) {
+    $('#ts-judge').value = pair[0]; $('#ts-round').value = 'Heats';
+    renderScores();
+    $('#ts-team').value = pair[1];
+    var box = $('[data-mark]');
+    $('#type-sheet').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+    if (box) box.focus({ preventScroll: true });
+  }
   function num(v, d) { var n = parseFloat(v); return isNaN(n) ? d : n; }
   function bind() {
     // tabs
@@ -1096,10 +1241,11 @@
     });
     // global clicks
     document.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-resetcols],[data-go],[data-act],[data-more],[data-download],[data-dismiss],[data-unadd],[data-rmbreak],[data-rmitem],[data-rmcrit],[data-rmscore],[data-cell],[data-mode],[data-method],[data-dl],[data-print],[data-copy],#toggle-panels,#unpin-all,#final-auto,.standing-row');
+      var t = e.target.closest('[data-resetcols],[data-go],[data-act],[data-more],[data-download],[data-dismiss],[data-unadd],[data-rmbreak],[data-rmitem],[data-rmcrit],[data-rmscore],[data-cell],[data-mode],[data-method],[data-dl],[data-print],[data-copy],[data-typesheet],#toggle-panels,#unpin-all,#final-auto,.standing-row');
       if (!t) return;
       if (t.hasAttribute('data-resetcols')) { var rw = t.getAttribute('data-resetcols'); S.project.sources[rw + 'Columns'] = {}; S.openCols[rw] = true; changed(); return; }
-      if (t.hasAttribute('data-go')) { show(t.getAttribute('data-go'), true); return; }
+      if (t.hasAttribute('data-go')) { show(t.getAttribute('data-go'), t.closest('.hero') ? 'jump' : true); return; }
+      if (t.hasAttribute('data-typesheet')) { typeSheet(t.getAttribute('data-typesheet').split('|')); return; }
       if (t.hasAttribute('data-more')) { var k = t.getAttribute('data-more'); S.more[k] = !S.more[k]; renderAll(); return; }
       if (t.hasAttribute('data-download')) { doDownload(t.getAttribute('data-download')); return; }
       if (t.hasAttribute('data-dl')) { doDownload(t.getAttribute('data-dl')); return; }
@@ -1142,11 +1288,11 @@
       if (t.id === 'unpin-all') { S.project.draw.pins = { cells: [], seats: [] }; changed(); return; }
       if (t.id === 'final-auto') { S.project.final.panel = []; changed(); return; }
       if (t.hasAttribute('data-cell')) { cellClick(t.getAttribute('data-cell').split(',').map(Number)); return; }
-      if (t.classList.contains('standing-row')) { S.selTeam = t.getAttribute('data-team'); renderResults(); var td = $('#team-detail'); if (td && window.innerWidth < 1000) td.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }); return; }
+      if (t.classList.contains('standing-row')) { pickTeam(t.getAttribute('data-team')); return; }
     });
     document.addEventListener('keydown', function (e) {
       var row = e.target.closest && e.target.closest('.standing-row');
-      if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); S.selTeam = row.getAttribute('data-team'); renderResults(); var again = $('.standing-row[data-team="' + S.selTeam + '"]'); if (again) again.focus(); }
+      if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickTeam(row.getAttribute('data-team')); }
     });
     // hero and toolbar
     $('#hero-own').addEventListener('click', startOwn);
@@ -1375,7 +1521,7 @@
       if (t.id === 'f-anon') { S.project.format.anonymiseJudges = t.checked; changed(); }
     });
     var rt;
-    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (S.view === 'draw' && S.out.drawInfo && S.out.schedule) renderLinkage(); if (S.view === 'scores') renderTendencies(); }, 150); });
+    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { renderBoardPicture(); if (S.view === 'draw' && S.out.drawInfo && S.out.schedule) renderLinkage(); if (S.view === 'scores') renderTendencies(); }, 150); });
     window.addEventListener('afterprint', function () { $('#print-area').innerHTML = ''; });
   }
   function mend(what) {
@@ -1391,6 +1537,7 @@
   function redraw(seed) {
     var o = S.out;
     if (!o.teams.length || !o.judges.length) { toast('Load the teams and judges first'); show('signups', true); return; }
+    if (!S.isSample && (hasDayChanges() || S.project.sources.scores.length) && !window.confirm('Make the draw again? The competition is under way: teams and judges may change rooms, and this cannot be undone.')) return;
     S.project.format.seed = seed;
     S.project.draw = FH.makeDraw(o.teams, o.judges, o.conflicts, FH.normaliseFormat(S.project.format), { seed: seed, pins: S.project.draw && S.project.draw.pins });
     S.pick = null; S.lastRepair = null; S.undo = null;
@@ -1458,6 +1605,7 @@
     $('#ts-comment').value = '';
     changed();
     toast('Added ' + judgeName(jid) + '’s sheet for ' + teamName(tid));
+    $('#ts-team').focus({ preventScroll: true });
   }
   function takeFiles(which, files) {
     if (!files.length) return;
@@ -1518,9 +1666,13 @@
       MESSY_TEAMS = m.teams || '';
       MESSY_SCORES = m.scores || '';
     } catch (e) { /* the sample always parses */ }
+    // on a phone, reference sections start folded so the page stays short
+    if (window.innerWidth < 700) $$('details.fold').forEach(function (d) { d.open = false; });
     bind();
     var start = /^#(signups|draw|scores|results|papers|how)$/.exec(location.hash);
-    show(start ? start[1] : (S.out.heatResults && S.out.heatResults.n ? 'results' : 'signups'), false);
+    show(start ? start[1] : (S.out.heatResults && S.out.heatResults.n ? 'results' : 'signups'), start ? 'jump' : false);
+    followScroll();
+    levelTheField();
   }
   boot();
 })();

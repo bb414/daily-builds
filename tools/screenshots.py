@@ -54,9 +54,10 @@ def main():
         save(os.path.join(DOCS, "01-first-screen.png"))
         page.click("#tab-results")
         shot(page, "#results-verdict", "#standings", "02-results.png")
-        page.click('.standing-row[data-team="t-kestrel-partners"]')
-        page.wait_for_timeout(150)
-        shot(page, "#team-detail", "#method-compare", "03-why-a-team-went-through.png")
+        if not page.locator("#team-detail").count():  # its reasons are already open on the sample
+            page.click('.standing-row[data-team="t-kestrel-partners"]')
+            page.wait_for_timeout(150)
+        shot(page, '.standing-row[data-team="t-kestrel-partners"]', "#team-detail", "03-why-a-team-went-through.png")
         page.click("#tab-draw")
         page.wait_for_timeout(200)
         shot(page, "#draw-checks", "#order-of-play", "04-the-draw.png")
@@ -86,7 +87,8 @@ def main():
         page.wait_for_timeout(200)
         shot(page, "#papers", "#papers", "10-take-away.png", pad=16)
         # a ticketing site's export, read and explained
-        page.click("#hero-own")
+        page.once("dialog", lambda d: d.accept())
+        page.click("#new-project")
         page.wait_for_timeout(200)
         page.set_input_files("#file-teams", os.path.join(ROOT, "data", "ticketing-attendees-export.csv"))
         page.wait_for_timeout(300)

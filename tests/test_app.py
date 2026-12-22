@@ -247,6 +247,38 @@ class AppTest(unittest.TestCase):
         self.assertIn("Quarry Analytics", verdict)
         self.assertEqual(errors, [])
 
+    def test_first_screen_shows_who_won_and_what_the_fair_score_changed(self):
+        page, errors, _ = self.open()
+        self.assertEqual(page.inner_text("#fig-win .win-name"), "Juniper won")
+        picture = page.get_attribute("#fig-board svg", "aria-label")
+        self.assertIn("By plain average: Granite, Hawthorn and Co, Juniper and Quarry Analytics", picture)
+        self.assertIn("By fair score: Granite, Hawthorn and Co, Juniper and Kestrel Partners", picture)
+        # a link on the opening screen brings its view up, not just changes it further down the page
+        page.click('#fig-strip [data-go="draw"]')
+        page.wait_for_timeout(900)
+        top = page.evaluate("document.querySelector('#main').getBoundingClientRect().top")
+        self.assertTrue(0 <= top < 200, top)
+        self.assertEqual(errors, [])
+
+    def test_a_team_opens_and_closes_its_reasons_in_place(self):
+        page, errors, _ = self.open()
+        self.assertIn("Why Kestrel Partners sits here", page.inner_text("#team-detail"))
+        page.focus('.standing-row[data-team="t-meridian"]')
+        page.keyboard.press("Enter")
+        self.assertIn("Why Meridian sits here", page.inner_text(".standing-row[data-team='t-meridian'] + .detail-row"))
+        page.click('.standing-row[data-team="t-meridian"]')
+        self.assertEqual(page.locator("#team-detail").count(), 0)
+        self.assertEqual(errors, [])
+
+    def test_a_missing_sheet_can_be_typed_in_from_the_checks(self):
+        page, errors, _ = self.open()
+        page.click("#tab-scores")
+        page.click("[data-typesheet]")
+        self.assertEqual(page.input_value("#ts-judge"), "j-tom-okonjo")
+        self.assertEqual(page.input_value("#ts-team"), "t-granite")
+        self.assertTrue(page.evaluate("document.activeElement.hasAttribute('data-mark')"))
+        self.assertEqual(errors, [])
+
     def test_works_inside_a_frame(self):
         with tempfile.TemporaryDirectory() as tmp:
             host = os.path.join(tmp, "host.html")

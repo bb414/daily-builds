@@ -1,7 +1,10 @@
 Fonts embedded in app/index.html, all under the SIL Open Font License, Version 1.1:
 
 Source Sans 3: Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
-(Latin subset, weights 300, 400, 400 italic and 600, from the @fontsource/source-sans-3 package.)
+(Latin subset, weights 400, 400 italic and 600, from the @fontsource/source-sans-3 package.)
+
+Familjen Grotesk: Copyright 2021 The Familjen Grotesk Project Authors (https://github.com/Familjen-Sthlm/Familjen-Grotesk)
+(Latin subset, weights 500 and 700, from the @fontsource/familjen-grotesk package.)
 
 -----
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007

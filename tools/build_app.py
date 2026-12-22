@@ -18,7 +18,8 @@ SRC = os.path.join(ROOT, "src")
 
 FONTS = [
     # family, weight, style, file
-    ("Source Sans 3", 300, "normal", "source-sans-3-latin-300-normal.woff2"),
+    ("Familjen Grotesk", 500, "normal", "familjen-grotesk-latin-500-normal.woff2"),
+    ("Familjen Grotesk", 700, "normal", "familjen-grotesk-latin-700-normal.woff2"),
     ("Source Sans 3", 400, "normal", "source-sans-3-latin-400-normal.woff2"),
     ("Source Sans 3", 400, "italic", "source-sans-3-latin-400-italic.woff2"),
     ("Source Sans 3", 600, "normal", "source-sans-3-latin-600-normal.woff2"),
@@ -31,8 +32,8 @@ def read(*parts):
 
 
 def font_css():
-    out = ["/* Font: Source Sans 3, a humanist sans (light, regular, italic and semibold), Latin subset,",
-           "   under the SIL Open Font License 1.1, embedded so the page works offline.",
+    out = ["/* Fonts: Familjen Grotesk (medium and bold) for headings and Source Sans 3 (regular, italic and",
+           "   semibold) for text, Latin subsets, under the SIL Open Font License 1.1, embedded so the page works offline.",
            "   Licence text and copyright notices: src/fonts/OFL.txt */"]
     for family, weight, style, name in FONTS:
         with open(os.path.join(SRC, "fonts", name), "rb") as f:
