@@ -49,7 +49,9 @@ function renderInView() {
     rec.messages.forEach(m => m.notes.forEach(n => { if (n.code !== 'deleted' && n.code !== 'tnef-opened' && n.code !== 'rtf-body' && n.code !== 'html-from-rtf') noteCodes[n.code] = (noteCodes[n.code] || 0) + 1; }));
     for (const c in noteCodes) extra.push((rec.messages.length > 1 ? plural(noteCodes[c], 'message') + ': ' : '') + CC.NOTE_TEXT[c]);
     extra.forEach(t => nameCell.append(h('p', { class: 'why-not', text: t })));
-    const what = h('td', null, f.label + (f.madeBy && f.kind !== 'msg' && f.kind !== 'tnef' ? ', from ' + f.madeBy : ''));
+    const inside = Array.from(new Set((f.children || []).map(c => c.label.replace(/ \(.*\)$/, ''))));
+    const what = h('td', null, f.label + (inside.length ? ' (inside: ' + inside.join(', ') + ')' : '') +
+      (f.madeBy && f.kind !== 'msg' && f.kind !== 'tnef' ? ', from ' + f.madeBy : ''));
     const actions = h('td');
     if (f.count) actions.append(h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.onlyFile = fid; S.chip = 'all'; renderChips(); renderList(); showView('read'); }, text: 'Read only these' }));
     tb.append(h('tr', null, nameCell, what, h('td', { class: 'num', 'data-label': 'Messages', text: f.error ? '0' : String(f.count) }), h('td', { class: 'num', 'data-label': 'Size', text: CC.humanSize(f.size || 0) }), actions));

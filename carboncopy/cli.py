@@ -26,12 +26,25 @@ def plural(n, one, many=None):
     return '{:,} {}'.format(n, one if n == 1 else (many or one + 's'))
 
 
+PROGRESS = sources.QUIET  # replaced in main() by a line on stderr, when stderr is a terminal
+OPENED = []  # libraries to close (removing anything unpacked) when the command ends
+
+
 def out(text=''):
+    PROGRESS.clear()
     print(text)
 
 
 def err(text):
+    PROGRESS.clear()
     print(text, file=sys.stderr)
+
+
+def library(paths, exclude=(), **options):
+    """Read the sources, with progress for big files, closed (and tidied up) when the command ends."""
+    lib = sources.Library(gather(paths, exclude), progress=PROGRESS, **options)
+    OPENED.append(lib)
+    return lib
 
 
 def write_json(value):
@@ -125,7 +138,14 @@ def open_message(m, folder, write_eml):
 
 def open_file(item, folder, per_file_folder):
     """What open and watch do for one file. Returns True when the file could be read."""
-    mf = sources.MailFile(item.path, item.name)
+    mf = sources.MailFile(item.path, item.name, progress=PROGRESS)
+    try:
+        return _open_file(mf, folder, per_file_folder)
+    finally:
+        mf.close()
+
+
+def _open_file(mf, folder, per_file_folder):
     count = 0
     for _, m in mf.read():
         if count == 0:
@@ -134,7 +154,7 @@ def open_file(item, folder, per_file_folder):
         target = folder
         if count > 1:
             out()
-        if mf.ranges is not None or mf.kind == 'zip':
+        if mf.kind in ('mbox', 'zip'):
             target = os.path.join(folder, '' if per_file_folder else export.safe_name(mf.name) + ' contents',
                                   export.eml_file_name(m)[:-4])
         open_message(m, target, mf.kind != 'eml')
@@ -144,7 +164,7 @@ def open_file(item, folder, per_file_folder):
         return False
     if count == 0:
         out('%s: %s, with no messages inside.' % (mf.name, r.label))
-    elif mf.ranges is not None or mf.kind == 'zip':
+    elif mf.kind in ('mbox', 'zip'):
         proper = r.label.split()[0] in ('Google', 'Thunderbird', 'Outlook', 'Apple')
         out('  That was a %s holding %s.' % (r.label if proper else r.label[0].lower() + r.label[1:], plural(count, 'message')))
     for n in r.notes:
@@ -244,7 +264,7 @@ def cmd_check(args):
         for n in m.notes:
             mine[n.code] = mine.get(n.code, 0) + 1
 
-    lib = sources.Library(gather(args.sources), lights=False, on_message=count_notes)
+    lib = library(args.sources, lights=False, on_message=count_notes)
     shown = lib.shown_files()
     tally = {'ok': 0, 'problem': 0, 'not read': 0}
     for mf in shown:
@@ -283,7 +303,7 @@ def cmd_list(args):
             out('%-16s  %-24.24s  %-44.44s  %-8s  %s' % (lp['date'] + ' ' + lp['time'] if lp else 'no date', who,
                                                        m.subject or '(no subject)', plural(len(vis), 'file') if vis else '', mf.name))
 
-    lib = sources.Library(gather(args.sources), on_message=take)
+    lib = library(args.sources, on_message=take)
     if args.json:
         write_json(msgs)
     if args.csv:
@@ -300,15 +320,16 @@ def cmd_list(args):
 
 
 def report_unread(lib):
-    bad = [mf for mf in lib.shown_files() if mf.result.error]
+    bad = [mf for mf in lib.shown_files() if mf.result.error or mf.problems]
     for mf in bad:
-        err('Could not read %s: %s' % (mf.name, mf.result.error['text']))
+        for problem in [mf.result.error['text']] if mf.result.error else mf.problems:
+            err('Could not read %s: %s' % (mf.name, problem) if mf.result.error else '%s: %s' % (mf.name, problem))
     return 1 if bad else 0
 
 
 def cmd_summary(args):
     per_file = {}
-    lib = sources.Library(gather(args.sources), lights=False,
+    lib = library(args.sources, lights=False,
                           on_message=lambda mf, m: per_file.setdefault(id(mf), []).append(files.summarise(m)))
     result = []
     for mf in lib.shown_files():
@@ -344,7 +365,7 @@ def cmd_archive(args):
         raise UsageError(str(e)) from e
     if arch.scheme_changed:
         out('This archive already arranges attachments %s, so it keeps doing that.' % archive.SCHEME_TEXT[arch.scheme].lower())
-    lib = sources.Library(gather(args.sources, exclude=[folder]), detail=True)
+    lib = library(args.sources, exclude=[folder], detail=True, keep=True)
     kept, deleted, repeats = distinct(lib, args.include_deleted, arch.known())
     out('Read %s: %s.' % (plural(len(lib.shown_files()), 'file'), plural(len(lib.lights), 'message')))
     if not lib.lights:
@@ -369,7 +390,7 @@ def cmd_merge(args):
     target = os.path.abspath(args.out)
     if os.path.exists(target):
         raise UsageError('%s already exists. Choose another name, or move the old one out of the way first.' % args.out)
-    lib = sources.Library(gather(args.sources))
+    lib = library(args.sources, keep=True)
     kept, deleted, repeats = distinct(lib, args.include_deleted)
     with WholeFile(target) as fh:
         for light in export.by_date(kept):
@@ -410,7 +431,7 @@ def cmd_extract(args):
     if unknown:
         raise UsageError('%s is not a kind of file this knows. Use %s.' % (', '.join(sorted(unknown)), ', '.join(KINDS)))
     who = (args.sender or '').lower()
-    lib = sources.Library(gather(args.sources, exclude=[os.path.abspath(args.out)]), inside=True)
+    lib = library(args.sources, exclude=[os.path.abspath(args.out)], inside=True, keep=True)
     kept, _, _ = distinct(lib, args.include_deleted)
 
     def message_ok(m):
@@ -479,7 +500,10 @@ def build_parser():
         epilog='Examples:\n  python -m carboncopy open ~/Downloads/winmail.dat\n'
                '  python -m carboncopy archive "Takeout/Mail" --out ~/Mail-archive\n'
                '  python -m carboncopy extract ~/Mail-archive/Messages --kind documents --from accounts@ --since 2026-04-01 --out Invoices\n'
-               '  python -m carboncopy check ~/Downloads/*.msg',
+               '  python -m carboncopy check ~/Downloads/*.msg\n\n'
+               'Mailboxes of any size are read a piece at a time, including one inside a zip such as a Google Takeout\n'
+               'download: a compressed one is unpacked into the temporary folder (set TMPDIR to choose where) and\n'
+               'removed afterwards. While a big file is read, a progress line is shown if the output is a terminal.',
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--version', action='version', version='Carbon copy companion ' + __version__)
     sub = p.add_subparsers(dest='command', metavar='COMMAND')
@@ -497,7 +521,8 @@ def build_parser():
     c.set_defaults(run=cmd_open)
 
     c = add('archive', 'keep mail in a folder with an index and a website to read it',
-            'Reads files and whole folders (mailboxes of any size are read a piece at a time) and adds every distinct '
+            'Reads files and whole folders (mailboxes of any size, bare or inside a zip such as a Google Takeout '
+            'download, are read a piece at a time) and adds every distinct '
             'message to an archive folder: Messages/<year>/ as .eml files, Attachments/ with each file saved once, '
             'index.csv, index.html to read and search everything in a browser, and Read me.txt. Run it again with more '
             'files, for example every week, and only messages not already there are added.')
@@ -570,8 +595,10 @@ def main(argv=None):
         sys.stdout.reconfigure(errors='replace')
     except (AttributeError, ValueError):
         pass
+    global PROGRESS
     parser = build_parser()
     args = parser.parse_args(argv)
+    PROGRESS = sources.Progress()
     try:
         return args.run(args)
     except UsageError as e:
@@ -579,3 +606,7 @@ def main(argv=None):
         return 2
     except BrokenPipeError:
         return 0
+    finally:
+        PROGRESS.clear()
+        while OPENED:
+            OPENED.pop().close()

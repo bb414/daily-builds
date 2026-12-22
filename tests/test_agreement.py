@@ -12,6 +12,7 @@ they are marked as expected failures until the model is fixed.
 """
 
 import base64
+import io
 import json
 import os
 import shutil
@@ -19,6 +20,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -26,7 +29,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
 import edgecases  # noqa: E402
-from carboncopy import containers, export, files, html  # noqa: E402
+from carboncopy import cli, containers, export, files, html, sources  # noqa: E402
 
 NODE = shutil.which('node')
 AGREE = os.path.join(HERE, 'agree.js')
@@ -170,6 +173,28 @@ class EdgeCasesAgree(Agreement, unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.folder)
+
+
+@unittest.skipUnless(NODE, 'node is not installed')
+class StreamedZipAgrees(unittest.TestCase):
+    """A Takeout-style ZIP64 zip that the companion reads a piece at a time (tiny thresholds stand in
+    for a 20 GB download) gives exactly what the model gives reading the same zip whole."""
+
+    def test_summary_of_a_streamed_zip(self):
+        folder = tempfile.mkdtemp()
+        try:
+            path = os.path.join(folder, 'takeout.zip')
+            with open(path, 'wb') as fh:
+                fh.write(edgecases.zip64(edgecases.takeout_entries(os.path.join(ROOT, 'samples'))))
+            out = io.StringIO()
+            with mock.patch.object(sources, 'CHUNK_SIZE', 4096), mock.patch.object(sources, 'BIG_ENTRY', 3000), \
+                    mock.patch.object(sources.MailFile, '_unpack', autospec=True, side_effect=sources.MailFile._unpack) as unpack, \
+                    redirect_stdout(out):
+                cli.main(['summary', '--json', path])
+            self.assertEqual(unpack.call_count, 1)
+            self.assertEqual(json.loads(out.getvalue()), node(path))
+        finally:
+            shutil.rmtree(folder)
 
 
 @unittest.skipUnless(NODE, 'node is not installed')

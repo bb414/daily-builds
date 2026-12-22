@@ -68,9 +68,19 @@ async function addFiles(items, opts) {
     const it = items[k];
     progress(k / items.length, 'Opening ' + it.name + '\u2026');
     await pause();
-    let bytes;
+    let bytes, r = null;
     if (it.bytes) bytes = it.bytes;
-    else {
+    else if (it.file.size > BIG_FILE) {
+      // Too big to hold: a mailbox or zip is read from disk a slice at a time.
+      try {
+        const kind = CC.sniff(it.name, await blobBytes(it.file, 0, Math.min(it.file.size, 65536)));
+        if (kind === 'mbox') r = await readBigMboxBlob(it.name, it.file, folderLabel(it.name));
+        else if (kind === 'zip') r = await readBigZipBlob(it.name, it.file);
+      } catch (e) {
+        r = { file: { name: it.name, size: it.file.size, kind: 'unreadable', label: 'Could not be read', error: { code: 'read', text: 'Your browser stopped reading this file part-way (' + (e && e.message) + ').' }, notes: [], children: [], count: 0 }, messages: [] };
+      }
+    }
+    if (!r && !bytes) {
       if (it.file.size > MAX_BYTES) {
         S.files.push({ file: { name: it.name, size: it.file.size, kind: 'big', label: 'Too big to open here', error: { code: 'too-big',
           text: 'This file is ' + CC.humanSize(it.file.size) + ', more than this page can hold at once. The command-line companion reads files of any size a piece at a time: python -m carboncopy archive "' + it.name + '".' }, notes: [], children: [], count: 0 }, messages: [], sample: false });
@@ -83,11 +93,12 @@ async function addFiles(items, opts) {
         continue;
       }
     }
-    if (isKeepList(it.name, bytes)) { applyKeepList(bytes); continue; }
-    if (/(^|\/)(Info\.plist|table_of_contents|\.DS_Store)$/i.test(it.name)) continue;
-    let r;
-    try { r = await readOne(it.name, bytes, !!opts.sample); } catch (e) {
-      r = { file: { name: it.name, size: bytes.length, kind: 'unknown', label: 'Could not be read', error: { code: 'crash', text: 'Something in this file stopped it being read (' + (e && e.message) + ').' }, notes: [], children: [], count: 0 }, messages: [] };
+    if (!r) {
+      if (isKeepList(it.name, bytes)) { applyKeepList(bytes); continue; }
+      if (/(^|\/)(Info\.plist|table_of_contents|\.DS_Store)$/i.test(it.name)) continue;
+      try { r = await readOne(it.name, bytes, !!opts.sample); } catch (e) {
+        r = { file: { name: it.name, size: bytes.length, kind: 'unknown', label: 'Could not be read', error: { code: 'crash', text: 'Something in this file stopped it being read (' + (e && e.message) + ').' }, notes: [], children: [], count: 0 }, messages: [] };
+      }
     }
     const folder = /([^/]+)\.mbox\/mbox$/i.exec(it.name);
     if (folder) for (const m of r.messages) if (!m.labels.length) m.labels = [folder[1]];

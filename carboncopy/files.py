@@ -160,9 +160,9 @@ def read_file(name, data):
     return f, messages
 
 
-def _read_zip(f, name, data):
-    entries, err = containers.list_zip(data)
-    messages = []
+def zip_entries_to_read(f, name, entries, err):
+    """The model's decision about a zip from its directory: sets f.error, or labels it and
+    returns the entries to read, in order. Shared by the in-memory and on-disk readers."""
     if err:
         f.error = file_error('damaged-zip')
     elif any(e.name == '[Content_Types].xml' for e in entries):
@@ -172,27 +172,46 @@ def _read_zip(f, name, data):
         f.error = file_error('olm')
     else:
         f.label = 'Zip of mail'
-        for e in entries:
-            if e.dir or _JUNK.search(e.name):
-                continue
-            if e.encrypted:
-                f.notes.append(core.Note('locked-zip'))
-                continue
-            try:
-                inner_data = containers.zip_entry_data(data, e)
-            except containers.ZipError:
-                f.notes.append(core.Note('locked-zip'))
-                continue
-            inner, inner_msgs = read_file(name + '/' + e.name, inner_data)
-            folder = _MBOX_FOLDER.search(e.name)
-            if folder:
-                for m in inner_msgs:
-                    if not m.labels:
-                        m.labels = [folder.group(1)]
-            if inner.kind in ('unknown', 'empty'):
-                continue
-            f.children.append(inner)
-            messages += inner_msgs
+        return [e for e in entries if not (e.dir or _JUNK.search(e.name))]
+    return []
+
+
+def zip_folder(entry_name):
+    """An Apple Mail export zipped as Folder.mbox/mbox: the folder's name, kept as a label."""
+    m = _MBOX_FOLDER.search(entry_name)
+    return m.group(1) if m else None
+
+
+def label_with(messages, folder):
+    if folder:
+        for m in messages:
+            if not m.labels:
+                m.labels = [folder]
+    return messages
+
+
+def zip_inner(f, entry, inner, messages):
+    """What one entry adds to the zip: its file (unless it was not mail at all) and its messages."""
+    label_with(messages, zip_folder(entry.name))
+    if inner.kind in ('unknown', 'empty'):
+        return []
+    f.children.append(inner)
+    return messages
+
+
+def _read_zip(f, name, data):
+    entries, err = containers.list_zip(data)
+    messages = []
+    for e in zip_entries_to_read(f, name, entries, err):
+        if e.encrypted:
+            f.notes.append(core.Note('locked-zip'))
+            continue
+        try:
+            inner_data = containers.zip_entry_data(data, e)
+        except containers.ZipError:
+            f.notes.append(core.Note('locked-zip'))
+            continue
+        messages += zip_inner(f, e, *read_file(name + '/' + e.name, inner_data))
     return messages
 
 

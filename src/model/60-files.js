@@ -129,6 +129,15 @@ function visibleAttachments(msg) {
   return msg.attachments.filter(a => !a.hidden && !(a.inline && a.cid && msg.html && msg.html.indexOf('cid:' + a.cid) >= 0));
 }
 
+// A summary of a message small enough to hold a hundred thousand of: what the
+// list, search, duplicate check and attachment plan need, but no file contents.
+function lightCopy(msg, snippet) {
+  const vis = visibleAttachments(msg);
+  const atts = msg.attachments.filter(a => a.hidden || vis.indexOf(a) >= 0).map(a =>
+    Object.assign({}, a, { data: null, nested: null, hasNested: !!a.nested, _sha: attachmentSha(a) }));
+  return Object.assign({}, msg, { raw: null, html: '', headers: [], text: (msg.text || '').slice(0, Math.max(500, snippet || 600)), attachments: atts, light: true });
+}
+
 function attachmentSha(a) {
   if (!a._sha) a._sha = sha256(a.data);
   return a._sha;

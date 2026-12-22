@@ -1,0 +1,180 @@
+"""Drives the browser app in headless Chromium: the opening screen, posting your
+own files, very large mailboxes read from disk, the downloads it makes, and the
+app working inside a frame. Skipped when Playwright for Python is not installed.
+
+    python3 -m unittest tests.test_ui
+"""
+
+import io
+import os
+import re
+import shutil
+import tempfile
+import unittest
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, 'app', 'index.html')
+SAMPLES = os.path.join(ROOT, 'samples')
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
+
+
+def bigger_mailbox(copies):
+    """The sample Takeout mailbox repeated, each copy with its own Message-IDs."""
+    with open(os.path.join(SAMPLES, 'society-inbox.mbox'), 'rb') as fh:
+        base = fh.read()
+    out = []
+    for k in range(copies):
+        out.append(re.sub(rb'Message-ID: <([^>]+)>', lambda m: b'Message-ID: <c%d.' % k + m.group(1) + b'>', base))
+    return b''.join(out)
+
+
+@unittest.skipIf(sync_playwright is None, 'Playwright for Python is not installed')
+class AppInBrowser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch()
+        except Exception as e:  # pragma: no cover
+            cls.pw.stop()
+            raise unittest.SkipTest('Chromium is not available: %s' % e)
+        cls.tmp = tempfile.mkdtemp()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def open(self, tune=None, width=1280, height=900):
+        ctx = self.browser.new_context(viewport={'width': width, 'height': height}, reduced_motion='reduce',
+                                       accept_downloads=True, timezone_id='Europe/London')
+        if tune:
+            ctx.add_init_script('window.CC_TUNE = %s;' % tune)
+        page = ctx.new_page()
+        page.errors = []
+        page.requests = []
+        page.on('pageerror', lambda e: page.errors.append(str(e)))
+        page.on('console', lambda m: page.errors.append(m.text) if m.type == 'error' else None)
+        page.on('request', lambda r: page.requests.append(r.url) if not r.url.startswith(('file:', 'data:', 'blob:', 'about:')) else None)
+        page.goto('file://' + APP)
+        page.wait_for_selector('#sheet .memo')
+        self.addCleanup(ctx.close)
+        return page
+
+    def write(self, name, data):
+        path = os.path.join(self.tmp, name)
+        with open(path, 'wb') as fh:
+            fh.write(data)
+        return path
+
+    def test_opens_on_the_sample_winmail_dat_with_its_three_files(self):
+        page = self.open()
+        self.assertIn('Check-out inventory and deposit', page.inner_text('#sheet .memo'))
+        self.assertEqual(page.inner_text('#encl .count'), '3')
+        self.assertIn('wrapped inside winmail.dat', page.inner_text('#encl'))
+        self.assertEqual(page.locator('#encl > .slips > .slip').count(), 3)
+        self.assertIn('89', page.inner_text('#n-read'))
+        self.assertEqual(page.errors, [])
+        self.assertEqual(page.requests, [])
+
+    def test_saving_an_attachment_gives_the_original_bytes(self):
+        page = self.open()
+        with page.expect_download() as dl:
+            page.locator('#encl .slip').first.get_by_role('button', name='Save').click()
+        path = dl.value.path()
+        with open(path, 'rb') as fh:
+            data = fh.read()
+        self.assertTrue(data.startswith(b'%PDF'))
+        self.assertEqual(dl.value.suggested_filename, 'Check-out inventory 14B.pdf')
+
+    def test_posting_your_own_file_puts_the_samples_away(self):
+        page = self.open()
+        page.set_input_files('#pick', os.path.join(SAMPLES, 'awkward', 'no-end-boundary.eml'))
+        page.wait_for_function("document.querySelector('#n-read').textContent.trim() === '1'")
+        self.assertIn('Social booking confirmed', page.inner_text('#sheet .memo'))
+        self.assertIn('closing marker', page.inner_text('#sheet'))
+        page.click('#tab-in')
+        self.assertIn('Your files only', page.inner_text('#view-in'))
+
+    def test_a_file_that_is_not_mail_is_explained(self):
+        page = self.open()
+        page.set_input_files('#pick', os.path.join(SAMPLES, 'awkward', 'Outlook backup.pst'))
+        page.wait_for_selector('#view-in:not([hidden]) .why-not')
+        self.assertIn('Outlook data file', page.inner_text('#view-in'))
+        self.assertIn('drag them into a folder', page.inner_text('#view-in'))
+
+    def test_a_very_large_mailbox_is_read_a_slice_at_a_time(self):
+        data = bigger_mailbox(12)
+        path = self.write('All mail.mbox', data)
+        page = self.open(tune='{big: 200000, slice: 65536}')
+        page.set_input_files('#pick', path)
+        page.wait_for_function("document.querySelector('#n-read').textContent.replace(/\\D/g, '') === '%d'" % (87 * 12))
+        light = page.evaluate("document.querySelectorAll('#mlist .mrow').length")
+        self.assertGreater(light, 100)
+        # Opening one reads it again from the file: the body and attachments are all there.
+        page.fill('#q', 'Check-out inventory')
+        page.wait_for_timeout(300)
+        page.locator('#mlist .mrow').first.click()
+        page.wait_for_selector('#encl .slip')
+        self.assertEqual(page.locator('#encl > .slips > .slip').count(), 3)
+        frame_text = page.frame_locator('#sheet iframe').locator('body').inner_text()
+        self.assertIn('There are no deductions', frame_text)
+        with page.expect_download() as dl:
+            page.locator('#encl .slip').nth(2).get_by_role('button', name='Save').click()
+        with open(dl.value.path(), 'rb') as fh:
+            self.assertTrue(fh.read().startswith(b'Meter,'))
+        # The keepsake is written in pieces and reads back as a proper zip.
+        page.click('#tab-keep')
+        with page.expect_download(timeout=120000) as dl:
+            page.get_by_role('button', name=re.compile('Make the zip')).click()
+        z = zipfile.ZipFile(dl.value.path())
+        self.assertIsNone(z.testzip())
+        names = z.namelist()
+        self.assertEqual(len([n for n in names if '/Messages/' in n and n.endswith('.eml')]), 87 * 12)
+        self.assertTrue(any(re.search(r'Mail archive 2026\.html$', n) for n in names))
+        self.assertTrue(any(n.endswith('index.csv') for n in names))
+        self.assertFalse(any(n.endswith('.mbox') for n in names))
+        self.assertEqual(page.errors, [])
+
+    def test_a_very_large_takeout_zip_is_unpacked_as_a_stream(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.writestr('Takeout/Mail/All mail Including Spam and Trash.mbox', bigger_mailbox(6))
+            z.writestr('Takeout/archive_browser.html', '<html></html>')
+        path = self.write('takeout-20261222.zip', buf.getvalue())
+        page = self.open(tune='{big: 100000, slice: 65536}')
+        page.set_input_files('#pick', path)
+        page.wait_for_function("document.querySelector('#n-read').textContent.replace(/\\D/g, '') === '%d'" % (87 * 6))
+        page.click('#tab-in')
+        self.assertIn('Zip of mail (inside: Google Takeout mailbox)', page.inner_text('#view-in'))
+        self.assertEqual(page.errors, [])
+
+    def test_works_inside_a_frame(self):
+        host = self.write('host.html', ('<!doctype html><title>Host</title><iframe id="f" src="file://%s" '
+                                        'style="width:1100px;height:850px"></iframe>' % APP).encode())
+        ctx = self.browser.new_context(viewport={'width': 1200, 'height': 900}, reduced_motion='reduce', accept_downloads=True)
+        self.addCleanup(ctx.close)
+        page = ctx.new_page()
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto('file://' + host)
+        frame = page.frame_locator('#f')
+        frame.locator('#sheet .memo').wait_for()
+        self.assertEqual(frame.locator('#encl .slip').count(), 3)
+        frame.locator('#pick').set_input_files(os.path.join(SAMPLES, 'Sponsorship terms 2027.msg'))
+        frame.locator('#sheet .memo:has-text("Sponsorship terms")').wait_for()
+        with page.expect_download() as dl:
+            frame.get_by_role('button', name='Save as .eml').click()
+        with open(dl.value.path(), 'rb') as fh:
+            self.assertIn(b'Subject: Sponsorship terms for 2027', fh.read())
+        self.assertEqual(errors, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -159,20 +159,29 @@ function renderEnclView() {
 
 async function saveEnclZip(plan, withList, btn) {
   btn.disabled = true;
-  const files = plan.map(p => ({ path: 'Attachments/' + p.path, data: p.att.data, ms: p.msg.dateMs }));
+  const zw = new CC.ZipWriter();
+  const parts = [];
+  let t0 = performance.now();
+  for (let k = 0; k < plan.length; k++) {
+    const p = plan[k];
+    const a = await realAttachment(p.att, p.msg);
+    if (!a) continue;
+    parts.push(new Blob(await zw.add('Attachments/' + p.path, a.data, p.msg.dateMs)));
+    if (performance.now() - t0 > 30) { progress(k / plan.length, 'Packing file ' + (k + 1) + ' of ' + plan.length); await pause(); t0 = performance.now(); }
+  }
   if (withList) {
     const rows = [['File', 'Saved as', 'Size (bytes)', 'From', 'From address', 'Date', 'Subject', 'SHA-256']];
     for (const p of plan) {
       const lp = CC.displayDate(p.msg);
       rows.push([p.att.name, p.path, p.att.size, p.msg.from ? p.msg.from.name : '', p.msg.from ? p.msg.from.address : '', lp ? lp.date + ' ' + lp.time : '', p.msg.subject, p.sha]);
     }
-    const csv = '\uFEFF' + rows.map(r => r.map(v => { const s = String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n') + '\r\n';
-    files.push({ path: 'Attachments/files.csv', data: CC.utf8Bytes(csv), ms: Date.now() });
+    const csv = '\uFEFF' + rows.map(r => r.map(v => { let s = String(v); if (/^[=+\-@\t]/.test(s) && !/^[+-]?\d+([.,:]\d+)*$/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n') + '\r\n';
+    parts.push(new Blob(await zw.add('Attachments/files.csv', CC.utf8Bytes(csv), Date.now())));
   }
-  const chunks = await CC.writeZip(files, { onProgress: (i, n) => progress(i / n, 'Packing file ' + (i + 1) + ' of ' + n) });
+  parts.push(new Blob(zw.finish()));
   progress(null);
   const name = 'Attachments ' + new Date().toISOString().slice(0, 10) + '.zip';
-  const size = download(name, chunks, 'application/zip');
+  const size = download(name, new Blob(parts, { type: 'application/zip' }));
   btn.disabled = false;
   toast('Saved ' + name + ': ' + plural(plan.length, 'file') + ' in folders, ' + CC.humanSize(size) + '.');
 }

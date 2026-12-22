@@ -138,23 +138,37 @@ function cp437(bytes) {
   return s;
 }
 
-function listZip(bytes) {
-  const min = Math.max(0, bytes.length - 65557);
+// Where a zip's central directory is, read from its last bytes alone (tail
+// starts at tailStart in the file), so a 20 GB Takeout zip is never loaded whole.
+function zipEndInfo(tail, tailStart) {
+  tailStart = tailStart || 0;
+  const min = Math.max(0, tail.length - 65557);
   let eocd = -1;
-  for (let i = bytes.length - 22; i >= min; i--) {
-    if (bytes[i] === 0x50 && bytes[i + 1] === 0x4B && bytes[i + 2] === 5 && bytes[i + 3] === 6) { eocd = i; break; }
+  for (let i = tail.length - 22; i >= min; i--) {
+    if (tail[i] === 0x50 && tail[i + 1] === 0x4B && tail[i + 2] === 5 && tail[i + 3] === 6) { eocd = i; break; }
   }
-  if (eocd < 0) return { entries: [], error: 'no-directory' };
-  let count = u16(bytes, eocd + 10), cdOffset = u32(bytes, eocd + 16);
+  if (eocd < 0) return { error: 'no-directory' };
+  let count = u16(tail, eocd + 10), cdSize = u32(tail, eocd + 12), cdOffset = u32(tail, eocd + 16);
   if (count === 0xFFFF || cdOffset === 0xFFFFFFFF) {
     const loc = eocd - 20;
-    if (loc >= 0 && u32(bytes, loc) === 0x07064B50) {
-      const rec = u64(bytes, loc + 8);
-      if (u32(bytes, rec) === 0x06064B50) { count = u64(bytes, rec + 32); cdOffset = u64(bytes, rec + 48); }
+    if (loc >= 0 && u32(tail, loc) === 0x07064B50) {
+      const rec = u64(tail, loc + 8), r = rec - tailStart;
+      if (r < 0 || r + 56 > tail.length) return { zip64At: rec, error: null };
+      if (u32(tail, r) === 0x06064B50) { count = u64(tail, r + 32); cdSize = u64(tail, r + 40); cdOffset = u64(tail, r + 48); }
     }
   }
+  return { count, cdSize, cdOffset, error: null };
+}
+
+function zip64EndInfo(rec) {
+  if (rec.length < 56 || u32(rec, 0) !== 0x06064B50) return { error: 'no-directory' };
+  return { count: u64(rec, 32), cdSize: u64(rec, 40), cdOffset: u64(rec, 48), error: null };
+}
+
+// The entries of a central directory starting at `at` in bytes.
+function centralDirectory(bytes, at, count) {
   const entries = [];
-  let p = cdOffset;
+  let p = at;
   for (let k = 0; k < count && p + 46 <= bytes.length; k++) {
     if (u32(bytes, p) !== 0x02014B50) break;
     const flags = u16(bytes, p + 8), method = u16(bytes, p + 10);
@@ -178,7 +192,19 @@ function listZip(bytes) {
     entries.push({ name, method, csize, usize, offset, encrypted: !!(flags & 1), dir: /\/$/.test(name) });
     p = xend + clen;
   }
-  return { entries, error: null };
+  return entries;
+}
+
+function listZip(bytes) {
+  const info = zipEndInfo(bytes, 0);
+  if (info.error || info.zip64At !== undefined) return { entries: [], error: 'no-directory' };
+  return { entries: centralDirectory(bytes, info.cdOffset, info.count), error: null };
+}
+
+// Where an entry's data starts, from the 30-byte local header at entry.offset.
+function localDataStart(head, offset) {
+  if (head.length < 30 || u32(head, 0) !== 0x04034B50) return -1;
+  return offset + 30 + u16(head, 26) + u16(head, 28);
 }
 
 async function streamToBytes(stream) {
@@ -220,48 +246,68 @@ function dosDateTime(ms) {
   };
 }
 
-// Write a zip. files: [{path, data, ms}]. Returns an array of byte chunks
-// (so a large archive can become a Blob without one giant copy).
+// A zip written one file at a time: add() returns the bytes for that file at
+// once (so the page can hand them to a Blob and let go of them) and finish()
+// returns the directory. Switches to ZIP64 when sizes or counts need it.
+const le16 = v => [v & 0xFF, (v >> 8) & 0xFF];
+const le32 = v => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
+const le64 = v => le32(v >>> 0).concat(le32(Math.floor(v / 4294967296)));
+
+class ZipWriter {
+  constructor(opts) {
+    opts = opts || {};
+    this.canDeflate = opts.deflate !== false && typeof CompressionStream !== 'undefined';
+    this.central = [];
+    this.offset = 0;
+    this.count = 0;
+  }
+  async add(path, data, ms) {
+    const name = utf8Bytes(path);
+    const crc = crc32(data);
+    let body = data, method = 0;
+    if (this.canDeflate && data.length > 64 && !/\.(zip|png|jpe?g|gif|webp|mp[34]|docx|xlsx|pptx|gz)$/i.test(path)) {
+      const z = await deflateRaw(data);
+      if (z.length < data.length) { body = z; method = 8; }
+    }
+    const dt = dosDateTime(ms);
+    const offset = this.offset;
+    const big = offset > 0xFFFFFFF0 || body.length > 0xFFFFFFF0 || data.length > 0xFFFFFFF0;
+    const extraLocal = big ? [1, 0, 16, 0].concat(le64(data.length), le64(body.length)) : [];
+    const local = new Uint8Array([].concat(le32(0x04034B50), le16(big ? 45 : 20), le16(0x800), le16(method), le16(dt.time), le16(dt.date),
+      le32(crc), le32(big ? 0xFFFFFFFF : body.length), le32(big ? 0xFFFFFFFF : data.length), le16(name.length), le16(extraLocal.length)));
+    const extraCentral = big ? [1, 0, 24, 0].concat(le64(data.length), le64(body.length), le64(offset)) : [];
+    this.central.push(concat([new Uint8Array([].concat(le32(0x02014B50), le16(big ? 45 : 20), le16(big ? 45 : 20), le16(0x800), le16(method),
+      le16(dt.time), le16(dt.date), le32(crc), le32(big ? 0xFFFFFFFF : body.length), le32(big ? 0xFFFFFFFF : data.length),
+      le16(name.length), le16(extraCentral.length), le16(0), le16(0), le16(0), le32(0), le32(big ? 0xFFFFFFFF : offset))), name, new Uint8Array(extraCentral)]));
+    this.offset += local.length + name.length + extraLocal.length + body.length;
+    this.count++;
+    return [local, name, new Uint8Array(extraLocal), body];
+  }
+  finish() {
+    const cd = concat(this.central);
+    const n = this.count, offset = this.offset;
+    const zip64 = n > 0xFFFE || offset > 0xFFFFFFF0;
+    const out = [cd];
+    if (zip64) {
+      const rec = offset + cd.length;
+      out.push(new Uint8Array([].concat(le32(0x06064B50), le64(44), le16(45), le16(45), le32(0), le32(0), le64(n), le64(n), le64(cd.length), le64(offset))));
+      out.push(new Uint8Array([].concat(le32(0x07064B50), le32(0), le64(rec), le32(1))));
+    }
+    out.push(new Uint8Array([].concat(le32(0x06054B50), le16(0), le16(0), le16(zip64 ? 0xFFFF : n), le16(zip64 ? 0xFFFF : n),
+      le32(cd.length), le32(zip64 ? 0xFFFFFFFF : offset), le16(0))));
+    return out;
+  }
+  get size() { return this.offset; }
+}
+
+// Write a whole zip. files: [{path, data, ms}]. Returns an array of byte chunks.
 async function writeZip(files, opts) {
   opts = opts || {};
-  const canDeflate = opts.deflate !== false && typeof CompressionStream !== 'undefined';
-  const chunks = [], central = [];
-  let offset = 0;
-  const le16 = v => [v & 0xFF, (v >> 8) & 0xFF];
-  const le32 = v => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
-  const le64 = v => le32(v >>> 0).concat(le32(Math.floor(v / 4294967296)));
-  let i = 0;
-  for (const f of files) {
-    if (opts.onProgress) opts.onProgress(i++, files.length);
-    const name = utf8Bytes(f.path);
-    const crc = crc32(f.data);
-    let data = f.data, method = 0;
-    if (canDeflate && f.data.length > 64 && !/\.(zip|png|jpe?g|gif|webp|mp[34]|docx|xlsx|pptx|gz)$/i.test(f.path)) {
-      const z = await deflateRaw(f.data);
-      if (z.length < f.data.length) { data = z; method = 8; }
-    }
-    const dt = dosDateTime(f.ms);
-    const big = offset > 0xFFFFFFF0 || data.length > 0xFFFFFFF0 || f.data.length > 0xFFFFFFF0;
-    const extraLocal = big ? [1, 0, 16, 0].concat(le64(f.data.length), le64(data.length)) : [];
-    const local = new Uint8Array([].concat(le32(0x04034B50), le16(big ? 45 : 20), le16(0x800), le16(method), le16(dt.time), le16(dt.date),
-      le32(crc), le32(big ? 0xFFFFFFFF : data.length), le32(big ? 0xFFFFFFFF : f.data.length), le16(name.length), le16(extraLocal.length)));
-    chunks.push(local, name, new Uint8Array(extraLocal), data);
-    const extraCentral = big ? [1, 0, 24, 0].concat(le64(f.data.length), le64(data.length), le64(offset)) : [];
-    central.push(concat([new Uint8Array([].concat(le32(0x02014B50), le16(big ? 45 : 20), le16(big ? 45 : 20), le16(0x800), le16(method),
-      le16(dt.time), le16(dt.date), le32(crc), le32(big ? 0xFFFFFFFF : data.length), le32(big ? 0xFFFFFFFF : f.data.length),
-      le16(name.length), le16(extraCentral.length), le16(0), le16(0), le16(0), le32(0), le32(big ? 0xFFFFFFFF : offset))), name, new Uint8Array(extraCentral)]));
-    offset += local.length + name.length + extraLocal.length + data.length;
+  const z = new ZipWriter(opts);
+  let chunks = [];
+  for (let i = 0; i < files.length; i++) {
+    if (opts.onProgress) opts.onProgress(i, files.length);
+    chunks = chunks.concat(await z.add(files[i].path, files[i].data, files[i].ms));
   }
-  const cd = concat(central);
-  const n = files.length;
-  const zip64 = n > 0xFFFE || offset > 0xFFFFFFF0;
-  chunks.push(cd);
-  if (zip64) {
-    const rec = offset + cd.length;
-    chunks.push(new Uint8Array([].concat(le32(0x06064B50), le64(44), le16(45), le16(45), le32(0), le32(0), le64(n), le64(n), le64(cd.length), le64(offset))));
-    chunks.push(new Uint8Array([].concat(le32(0x07064B50), le32(0), le64(rec), le32(1))));
-  }
-  chunks.push(new Uint8Array([].concat(le32(0x06054B50), le16(0), le16(0), le16(zip64 ? 0xFFFF : n), le16(zip64 ? 0xFFFF : n),
-    le32(cd.length), le32(zip64 ? 0xFFFFFFFF : offset), le16(0))));
-  return chunks;
+  return chunks.concat(z.finish());
 }

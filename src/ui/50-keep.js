@@ -77,9 +77,12 @@ function renderKeepView() {
   colA.append(h('p', { class: 'help', text: noted ? plural(noted, 'message has', 'messages have') + ' a note for the record, printed with it.' : 'You can add a note for the record to any message under it in Read.' }));
 
   colB.append(h('h2', { class: 'section-title', text: 'What goes in the zip' }));
+  const anyLight = S.msgs.some(m => m.light);
   OUTPUTS.forEach(([id, label, hint]) => {
-    const cb = h('input', { type: 'checkbox' });
-    cb.checked = !!S.outputs[id];
+    const off = id === 'mbox' && anyLight;
+    if (off) hint = 'Your mailbox is already in this form: the file you opened is the one to import.';
+    const cb = h('input', { type: 'checkbox', disabled: off ? true : null });
+    cb.checked = !!S.outputs[id] && !off;
     cb.addEventListener('change', () => { S.outputs[id] = cb.checked; store.set('outputs', S.outputs); renderKeepView(); });
     colB.append(h('label', { class: 'choice' }, cb, h('b', { text: label }), h('span', { text: hint })));
   });
@@ -109,13 +112,13 @@ function renderKeepView() {
   side.append(h('p', { class: 'help', text: 'The keep list remembers which messages you marked and your notes, so you can finish another day with the same files.' }));
 }
 
-function readmeText(msgs, sum) {
+function readmeText(msgs, sum, archives) {
   return [
     'Carbon copy keepsake, made ' + todayStamp(),
     '',
     plural(msgs.length, 'message') + ', oldest first.',
     '',
-    S.outputs.archive ? 'Mail archive.html  Open this in any web browser to read every message. It needs no internet connection.' : '',
+    S.outputs.archive ? (archives && archives.length > 1 ? 'Mail archive YYYY.html  One page per year. Open one in any web browser to read that year\u2019s messages; attachments open from the folder.' : 'Mail archive.html  Open this in any web browser to read every message. It needs no internet connection.') : '',
     S.outputs.eml ? 'Messages/          One .eml file per message. Double-click one to open it in your mail program.' : '',
     S.outputs.attachments ? 'Attachments/       Every attached file, saved once. ' + SCHEME_TEXT[S.scheme][0] + '.' : '',
     S.outputs.csv ? 'index.csv          A spreadsheet with a row for every message and where it was saved.' : '',
@@ -125,63 +128,101 @@ function readmeText(msgs, sum) {
   ].filter((l, k, a) => l || (a[k - 1] && a[k - 1] !== '')).join('\r\n') + '\r\n';
 }
 
+const PART_LIMIT = 1800 * 1024 * 1024;
+
 async function makeKeepsake(msgs, sum, btn) {
   btn.disabled = true;
   const root = sum.root;
-  const files = [];
-  const used = new Set();
-  const savedAs = new Map();
-  const total = msgs.length;
+  const big = msgs.some(m => m.light) || msgs.length > 4000;
+  const made = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const used = new Set(), savedAs = new Map(), paths = {}, planBy = new Map();
+  for (const p of sum.plan) {
+    paths[p.sha] = 'Attachments/' + p.path;
+    if (!planBy.has(p.msg)) planBy.set(p.msg, []);
+    planBy.get(p.msg).push(p);
+  }
+  // Written as it goes, a file at a time, into parts of under 2 GB.
+  let zw = new CC.ZipWriter(), parts = [];
+  const zips = [], archives = [];
+  const add = async (path, data, ms) => {
+    if (zw.size > PART_LIMIT) { parts.push(new Blob(zw.finish())); zips.push(new Blob(parts, { type: 'application/zip' })); zw = new CC.ZipWriter(); parts = []; }
+    parts.push(new Blob(await zw.add(root + '/' + path, data, ms)));
+  };
+  const state = { budget: big ? 0 : 150 * 1024 * 1024 };
+  let rows = [], rowsYear = null;
+  const flushArchive = async () => {
+    if (!rows.length) return;
+    const name = big ? 'Mail archive ' + rowsYear + '.html' : 'Mail archive.html';
+    await add(name, CC.utf8Bytes(CC.archiveDocument(rows, { title: 'Kept mail' + (big ? ', ' + rowsYear : '') + ', ' + todayStamp(), made })), Date.now());
+    archives.push(name);
+    rows = [];
+  };
   let t0 = performance.now();
   for (let k = 0; k < msgs.length; k++) {
-    const m = msgs[k];
+    const light = msgs[k];
+    const m = await loadFull(light);
+    const year = m.dateMs === null ? 'undated' : CC.displayDate(m).date.slice(0, 4);
     if (S.outputs.eml) {
-      const year = m.dateMs === null ? 'undated' : CC.displayDate(m).date.slice(0, 4);
       const path = uniqueIn('Messages/' + year + '/' + CC.emlFileName(m), used);
-      files.push({ path: root + '/' + path, data: CC.exportEml(m), ms: m.dateMs });
-      savedAs.set(m, path);
+      await add(path, CC.exportEml(m), m.dateMs);
+      savedAs.set(light, path);
     }
-    if (performance.now() - t0 > 30) { progress(k / total * 0.5, 'Writing message ' + (k + 1) + ' of ' + total); await pause(); t0 = performance.now(); }
-  }
-  const paths = {};
-  if (S.outputs.attachments) {
-    for (const p of sum.plan) {
-      files.push({ path: root + '/Attachments/' + p.path, data: p.att.data, ms: p.msg.dateMs });
-      paths[p.sha] = 'Attachments/' + p.path;
+    if (S.outputs.attachments) {
+      for (const p of planBy.get(light) || []) {
+        const a = m.attachments.find(x => CC.attachmentSha(x) === p.sha);
+        if (a) await add('Attachments/' + p.path, a.data, m.dateMs);
+      }
     }
+    if (S.outputs.archive) {
+      if (big && rowsYear !== null && year !== rowsYear) await flushArchive();
+      rowsYear = year;
+      rows.push(CC.archiveRow(m, rows.length, { paths, embedLimit: big ? 0 : undefined }, state));
+    }
+    if (performance.now() - t0 > 30) { progress(k / msgs.length, 'Keeping message ' + (k + 1).toLocaleString('en-GB') + ' of ' + msgs.length.toLocaleString('en-GB')); await pause(); t0 = performance.now(); }
   }
-  if (S.outputs.csv) files.push({ path: root + '/index.csv', data: CC.utf8Bytes(CC.csvIndex(msgs.map(m => ({ msg: m, savedAs: savedAs.get(m) || '' })))), ms: Date.now() });
-  if (S.outputs.mbox) { progress(0.55, 'Writing the mailbox file'); await pause(); files.push({ path: root + '/Mailbox.mbox', data: CC.exportMbox(msgs), ms: Date.now() }); }
-  if (S.outputs.archive) {
-    progress(0.6, 'Writing the one-file archive'); await pause();
-    const html = CC.archiveHtml(msgs, { title: 'Kept mail, ' + todayStamp(), made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), paths });
-    files.push({ path: root + '/Mail archive.html', data: CC.utf8Bytes(html), ms: Date.now() });
-  }
-  files.push({ path: root + '/Read me.txt', data: CC.utf8Bytes(readmeText(msgs, sum)), ms: Date.now() });
-  const chunks = await CC.writeZip(files, { onProgress: (i, n) => { if (i % 25 === 0) progress(0.7 + 0.3 * i / n, 'Packing ' + (i + 1) + ' of ' + n + ' files'); } });
+  if (S.outputs.archive) await flushArchive();
+  if (S.outputs.csv) await add('index.csv', CC.utf8Bytes(CC.csvIndex(msgs.map(m => ({ msg: m, savedAs: savedAs.get(m) || '' })))), Date.now());
+  if (S.outputs.mbox && !msgs.some(m => m.light)) await add('Mailbox.mbox', CC.exportMbox(msgs), Date.now());
+  await add('Read me.txt', CC.utf8Bytes(readmeText(msgs, sum, archives)), Date.now());
+  parts.push(new Blob(zw.finish()));
+  zips.push(new Blob(parts, { type: 'application/zip' }));
   progress(null);
-  const name = root + '.zip';
-  const size = download(name, chunks, 'application/zip');
+  let size = 0;
+  const names = zips.map((z, i) => root + (zips.length > 1 ? ' part ' + (i + 1) + ' of ' + zips.length : '') + '.zip');
+  zips.forEach((z, i) => { size += download(names[i], z); });
   btn.disabled = false;
   const done = $('#done-box');
   done.textContent = '';
   const stamp = h('span', { class: 'kept-stamp' + (reduced() ? '' : ' press'), 'aria-hidden': 'true', text: 'KEPT' });
-  const attCount = sum.plan.length;
   done.append(h('div', { class: 'done' }, stamp,
-    h('h3', { text: 'Saved ' + name }),
-    h('p', { text: plural(msgs.length, 'message') + (S.outputs.attachments ? ' and ' + plural(attCount, 'attachment') : '') + ', ' + CC.humanSize(size) + ', in your downloads.' }),
-    h('p', { text: S.outputs.archive ? 'Unzip it and open Mail archive.html to read everything in any browser. Copy the folder somewhere it will be backed up.' : 'Unzip it and copy the folder somewhere it will be backed up.' })));
-  toast('Saved ' + name + ' (' + CC.humanSize(size) + ').');
+    h('h3', { text: zips.length > 1 ? 'Saved ' + zips.length + ' zips' : 'Saved ' + names[0] }),
+    h('p', { text: plural(msgs.length, 'message') + (S.outputs.attachments ? ' and ' + plural(sum.plan.length, 'attachment') : '') + ', ' + CC.humanSize(size) + ', in your downloads' +
+      (zips.length > 1 ? ', split so no part is over 2 GB. Unzip them all into the same place.' : '.') }),
+    h('p', { text: archives.length ? 'Unzip it and open ' + (archives.length > 1 ? 'the Mail archive page for any year' : archives[0]) + ' to read everything in any browser. Copy the folder somewhere it will be backed up.' : 'Unzip it and copy the folder somewhere it will be backed up.' })));
+  toast('Saved ' + (zips.length > 1 ? zips.length + ' zips' : names[0]) + ' (' + CC.humanSize(size) + ').');
 }
 
-function printRecord(msgs) {
+async function fullsForRecord(msgs) {
+  if (msgs.length > 500) { toast('A printed record can hold up to 500 messages. Narrow the list in Read first.'); return null; }
+  const out = [];
+  for (let k = 0; k < msgs.length; k++) {
+    out.push(await loadFull(msgs[k]));
+    if (k % 20 === 0) { progress(k / msgs.length, 'Reading message ' + (k + 1) + ' of ' + msgs.length); await pause(); }
+  }
+  progress(null);
+  return out;
+}
+
+async function printRecord(list) {
+  const msgs = await fullsForRecord(list);
+  if (!msgs) return;
   const area = $('#print-area');
   const notes = msgs.map(m => S.why[m._key] || '');
-  area.innerHTML = '<style>' + 'body{background:#fff}' + '</style>' + CC.recordHtml(msgs, { title: msgs.length === 1 ? (msgs[0].subject || 'Email record') : 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
+  area.innerHTML = CC.recordHtml(msgs, { title: msgs.length === 1 ? (msgs[0].subject || 'Email record') : 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
   const style = document.createElement('style');
   style.textContent = '@media print{' + PRINT_STYLE + '}';
   area.prepend(style);
-  try { window.print(); } catch (e) { saveRecordPage(msgs); }
+  try { window.print(); } catch (e) { saveRecordPage(list); }
 }
 
 const PRINT_STYLE = '.record{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#000}.record h1{font-size:20pt;margin:0 0 4px}.rec-msg{page-break-before:always;border-top:2px solid #000;padding-top:10px}' +
@@ -189,7 +230,9 @@ const PRINT_STYLE = '.record{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#00
   '.rec-body{white-space:pre-wrap;border-left:3px solid #999;padding-left:10px;margin:10px 0}.mono{font-family:Menlo,Consolas,monospace;font-size:8.5pt;word-break:break-all}' +
   '.rec-atts{border-collapse:collapse;width:100%;font-size:9pt}.rec-atts td,.rec-atts th{border:1px solid #999;padding:3px 6px;text-align:left}';
 
-function saveRecordPage(msgs) {
+async function saveRecordPage(list) {
+  const msgs = await fullsForRecord(list);
+  if (!msgs) return;
   const notes = msgs.map(m => S.why[m._key] || '');
   const html = CC.recordDocument(msgs, { title: 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
   const name = 'Email record ' + todayStamp() + '.html';

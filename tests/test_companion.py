@@ -341,6 +341,106 @@ class StreamingTests(Temp):
         self.assertIn('\nFrom quoted\n>From double', msgs[0].text)
 
 
+class ZippedMailboxTests(Temp):
+    """A Takeout-style ZIP64 zip: its mailboxes are streamed (tiny thresholds here, so a
+    small test takes the same path as a 20 GB download) and read exactly as the model reads the zip."""
+
+    def setUp(self):
+        super().setUp()
+        for name, value in (('CHUNK_SIZE', 4096), ('BIG_ENTRY', 3000)):
+            patcher = mock.patch.object(sources, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.entries = edgecases.takeout_entries(SAMPLES)
+        self.zip = self.write('takeout.zip', edgecases.zip64(self.entries))
+        os.mkdir(self.path('tmp'))
+        patcher = mock.patch.object(tempfile, 'tempdir', self.path('tmp'))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def bare(self):
+        folder = self.path('bare')
+        for name, data, _ in self.entries:
+            os.makedirs(os.path.dirname(os.path.join(folder, name)), exist_ok=True)
+            with open(os.path.join(folder, name), 'wb') as fh:
+                fh.write(data)
+        return folder
+
+    def test_streamed_zip_reads_as_the_model_reads_it_whole(self):
+        mf = sources.MailFile(self.zip, 'takeout.zip')
+        streamed = [files.summarise(m) for _, m in mf.read()]
+        f, whole = files.read_file('takeout.zip', slurp(self.zip))
+        self.assertEqual(streamed, [files.summarise(m) for m in whole])
+        self.assertEqual((mf.result.label, mf.result.count, mf.result.deleted, [c.label for c in mf.result.children]),
+                         (f.label, f.count, f.deleted, [c.label for c in f.children]))
+        self.assertEqual(mf.streamed, ['takeout.zip/Old.mbox/mbox', 'takeout.zip/Takeout/Mail/All mail Including Spam and Trash.mbox'])
+        self.assertLess(mf.max_read, len(self.entries[2][1]) // 4)  # no mailbox was read in one go
+        self.assertEqual(os.listdir(self.path('tmp')), [])  # unpacked, read and removed
+
+    def test_messages_reread_for_a_second_pass(self):
+        with sources.Library([sources.Found(self.zip, 'takeout.zip', True)], keep=True) as lib:
+            self.assertEqual([files.summarise(lib.load(l))['key'] for l in lib.lights], [l.key for l in lib.lights])
+            self.assertEqual(len(os.listdir(self.path('tmp'))), 1)
+            self.assertEqual({l.source['file'] for l in lib.lights if l.labels == ()},
+                             {'takeout.zip/' + n for n, _, _ in self.entries})
+        self.assertEqual(os.listdir(self.path('tmp')), [])
+
+    def test_bare_or_zipped_the_results_are_the_same(self):
+        zipped = json.loads(run('summary', '--json', self.zip)[1])[0]['messages']
+        bare = [m for f in json.loads(run('summary', '--json', self.bare())[1]) for m in f['messages']]
+        self.assertEqual(zipped, bare)
+        run('archive', self.zip, '--out', self.path('from-zip'))
+        run('archive', self.bare(), '--out', self.path('from-folder'))
+
+        def index(folder):
+            rows = slurp(os.path.join(folder, 'index.csv'), 'utf-8-sig').split('\r\n')
+            return [r.rsplit(',', 4)[0].rsplit(',', 1)[0] for r in rows]  # all but Source file and what follows it
+
+        def tree(folder):
+            return sorted(os.path.relpath(os.path.join(r, f), folder) for r, _, names in os.walk(folder) for f in names
+                          if not f.startswith(('index.', archive.MANIFEST)))
+
+        def groups(folder):
+            return [m['group'] for m in json.loads(slurp(os.path.join(folder, archive.MANIFEST), 'utf-8'))['messages']]
+
+        for check in (index, tree, groups):
+            self.assertEqual(check(self.path('from-zip')), check(self.path('from-folder')), check.__name__)
+        self.assertIn('Old', slurp(os.path.join(self.path('from-zip'), 'index.csv'), 'utf-8-sig'))
+
+    def test_no_room_to_unpack(self):
+        with mock.patch.object(sources.shutil, 'disk_usage', return_value=mock.Mock(free=1000)):
+            code, out, _ = run('check', self.zip)
+        self.assertEqual(code, 1)
+        self.assertIn('Trash.mbox needs 216 KB of free space to be unpacked', out)
+        self.assertEqual(os.listdir(self.path('tmp')), [])
+        self.assertIn('Zip of mail, 9 messages', out)  # the e-mail and the stored folder were still read
+
+    def test_damaged_compressed_mailbox_is_noted_as_the_model_does(self):
+        data = bytearray(slurp(self.zip))
+        at = data.find(b'All mail Including Spam and Trash.mbox') + 100
+        data[at:at + 64] = b'\xff' * 64
+        self.write('damaged.zip', bytes(data))
+        mf = sources.MailFile(self.path('damaged.zip'), 'damaged.zip')
+        streamed = [files.summarise(m) for _, m in mf.read()]
+        f, whole = files.read_file('damaged.zip', bytes(data))
+        self.assertEqual((streamed, [n.code for n in mf.result.notes]), ([files.summarise(m) for m in whole], ['locked-zip']))
+
+    def test_progress_only_on_a_terminal(self):
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+
+        screen = Terminal()
+        mf = sources.MailFile(self.zip, 'takeout.zip', progress=sources.Progress(screen, every=0))
+        list(mf.read())
+        self.assertIn('Unpacking \u2026out/Mail/All mail Including Spam and Trash.mbox: 216 KB of 216 KB', screen.getvalue())
+        self.assertIn('Reading takeout.zip/Old.mbox/mbox: 1 message so far', screen.getvalue())
+        self.assertIn('Trash.mbox: 174 messages so far', screen.getvalue())
+        self.assertTrue(screen.getvalue().endswith('\r'))  # the line is cleared afterwards
+        code, out, err = run('list', self.zip)
+        self.assertNotIn('\r', err + out)
+
+
 class CommandTests(Temp):
     def test_open_saves_files_and_eml_and_can_run_again(self):
         src = self.write('winmail.dat', sample('winmail.dat'))

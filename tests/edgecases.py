@@ -210,6 +210,36 @@ def zip_bytes(entries, compression=zipfile.ZIP_DEFLATED, force64=False, flag_bit
     return buf.getvalue()
 
 
+def zip64(entries):
+    """entries: [(name, data, zipfile method)]. A zip with ZIP64 local headers (force_zip64) and
+    ZIP64 end records, as a large Google Takeout download has, at a size that suits a test."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        for name, data, method in entries:
+            info = zipfile.ZipInfo(name, date_time=(2026, 12, 1, 9, 0, 0))
+            info.compress_type = method
+            with z.open(info, 'w', force_zip64=True) as fh:
+                fh.write(data)
+    data = buf.getvalue()
+    eocd = data.rfind(b'PK\x05\x06')
+    here, total, cd_size, cd_offset = struct.unpack('<HHII', data[eocd + 8:eocd + 20])
+    record = struct.pack('<IQHHIIQQQQ', 0x06064B50, 44, 45, 45, 0, 0, here, total, cd_size, cd_offset)
+    locator = struct.pack('<IIQI', 0x07064B50, 0, eocd, 1)
+    end = struct.pack('<IHHHHIIH', 0x06054B50, 0, 0, 0xFFFF, 0xFFFF, cd_size, 0xFFFFFFFF, 0)
+    return data[:eocd] + record + locator + end
+
+
+def takeout_entries(samples):
+    """What the zipped-mailbox tests put in a zip: a mail item, an Apple Mail folder (stored) and a
+    Takeout mailbox (compressed), in the order a folder walk finds the same files."""
+    def sample(name):
+        with open(os.path.join(samples, name), 'rb') as fh:
+            return fh.read()
+    return [('deposit-reminder.eml', sample('deposit-reminder.eml'), zipfile.ZIP_DEFLATED),
+            ('Old.mbox/mbox', sample('awkward/old-laptop-thunderbird.mbox'), zipfile.ZIP_STORED),
+            ('Takeout/Mail/All mail Including Spam and Trash.mbox', sample('society-inbox.mbox') * 2, zipfile.ZIP_DEFLATED)]
+
+
 def zip_files():
     one = simple('Zipped', 'text/plain', b'in a zip')
     out = {

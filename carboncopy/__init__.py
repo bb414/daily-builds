@@ -10,7 +10,8 @@ The modules port the app's model (src/model/*.js) one for one, with the same
 algorithms, note codes and texts, so both give the same results for the same
 file: core, headers, mime, containers, outlook (compound files, .msg, TNEF and
 compressed RTF), html, files and export. sources reads files and folder trees,
-a large mailbox a piece at a time, and archive writes the archive folder.
+a large mailbox a piece at a time (bare, or inside a zip such as a Google Takeout
+download), and archive writes the archive folder.
 
 Commands, run as python -m carboncopy COMMAND (add --help to any of them):
 

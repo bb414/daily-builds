@@ -103,10 +103,24 @@ function stampFor(m) {
   return '';
 }
 
+// A summary from a very large mailbox is read again from its file first.
+function shown(after) {
+  const base = currentMsg();
+  if (!base || !base.light) return base;
+  if (fullCache.has(base)) return fullCache.get(base);
+  fullOf(base).then(() => { if (currentMsg() === base) after(); }).catch(() => {});
+  return undefined;
+}
+
 function renderSheet(arrive) {
   const sheet = $('#sheet');
   const wrap = $('#sheet-wrap');
-  const m = currentMsg();
+  const m = shown(() => { renderSheet(arrive); renderEncl(arrive); });
+  if (m === undefined) {
+    sheet.textContent = '';
+    sheet.append(h('div', { class: 'empty-sheet' }, h('p', { text: 'Reading this message from ' + shortName(currentMsg()._ref.name) + '\u2026' })));
+    return;
+  }
   sheet.textContent = '';
   sheet.classList.remove('arrive');
   sheet.setAttribute('tabindex', '-1');
@@ -232,14 +246,15 @@ function attSlip(att, m, i, opts) {
   li.append(h('div', { class: 'slip-name', text: att.name }),
     h('div', { class: 'slip-meta', text: typeWord(att) + ' \u00B7 ' + CC.humanSize(att.size) + (att.fromTnef ? ' \u00B7 was inside winmail.dat' : '') }));
   if (opts.from) li.append(h('div', { class: 'slip-from', text: opts.from }));
-  if (kind === 'Pictures' && att.size < 6 * 1024 * 1024 && /^image\/(png|jpe?g|gif|webp)/.test(att.type)) {
+  if (att.data && kind === 'Pictures' && att.size < 6 * 1024 * 1024 && /^image\/(png|jpe?g|gif|webp)/.test(att.type)) {
     const url = URL.createObjectURL(new Blob([att.data], { type: att.type }));
     li.append(h('img', { class: 'slip-thumb', src: url, alt: 'Preview of ' + att.name }));
   }
   const acts = h('div', { class: 'slip-acts' });
-  acts.append(h('button', { type: 'button', class: 'btn', onclick: () => saveAtt(att), text: 'Save' }));
-  if (att.nested) acts.append(h('button', { type: 'button', class: 'btn btn-line', onclick: () => openNested(att.nested), text: 'Read it' }));
-  else if (canLook(att)) acts.append(h('button', { type: 'button', class: 'btn btn-line', onclick: e => lookInside(att, e.currentTarget), text: 'Look inside' }));
+  const real = async () => realAttachment(att, m);
+  acts.append(h('button', { type: 'button', class: 'btn', onclick: async () => { const a = await real(); if (a) saveAtt(a); }, text: 'Save' }));
+  if (att.nested || att.hasNested) acts.append(h('button', { type: 'button', class: 'btn btn-line', onclick: async () => { const a = await real(); if (a && a.nested) openNested(a.nested, m); }, text: 'Read it' }));
+  else if (canLook(att)) acts.append(h('button', { type: 'button', class: 'btn btn-line', onclick: async e => { const t = e.currentTarget; const a = await real(); if (a) lookInside(a, t); }, text: 'Look inside' }));
   li.append(acts);
   return li;
 }
@@ -247,7 +262,7 @@ function attSlip(att, m, i, opts) {
 function renderEncl(arrive) {
   const box = $('#encl');
   box.textContent = '';
-  const m = currentMsg();
+  const m = shown(() => {});
   if (!m) return;
   const vis = CC.visibleAttachments(m);
   const head = h('h2', { class: 'encl-head' }, 'Enclosures ');
@@ -279,7 +294,8 @@ function renderEncl(arrive) {
   box.append(acts);
 }
 
-function openNested(msg) {
+function openNested(msg, from) {
+  if (from && S.sel !== null && from !== currentMsg() && S.msgs.indexOf(from) >= 0) { S.sel = S.msgs.indexOf(from); S.nested = []; showView('read'); }
   S.nested.push(msg);
   renderSheet(true);
   renderEncl(true);

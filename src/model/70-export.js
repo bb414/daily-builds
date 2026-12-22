@@ -291,38 +291,45 @@ function recordDocument(msgs, opts) {
     '</title><style>' + RECORD_STYLE + '</style></head><body>' + recordHtml(msgs, opts) + '</body></html>';
 }
 
-// A single HTML file holding the kept messages, searchable, that opens in any browser.
-function archiveHtml(msgs, opts) {
-  opts = opts || {};
+// One message's entry in the one-file archive. state.budget is how much more
+// attachment data may still be embedded; the rest is linked to its saved copy.
+function archiveRow(m, i, opts, state) {
   const cap = opts.embedLimit === undefined ? 8 * 1024 * 1024 : opts.embedLimit;
-  let budget = opts.totalLimit === undefined ? 150 * 1024 * 1024 : opts.totalLimit;
   const paths = opts.paths || {};
-  const data = msgs.map((m, i) => {
-    const lp = displayDate(m);
-    const fd = frameDoc(m, {});
-    const atts = visibleAttachments(m).map(a => {
-      let href = null;
-      if (a.size <= cap && a.size <= budget) {
-        // Only a plain type/subtype goes into the link, so a crafted type cannot add to the page.
-        const type = /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(a.type || '') ? a.type : 'application/octet-stream';
-        href = 'data:' + type + ';base64,' + base64Encode(a.data);
-        budget -= a.size;
-      }
-      return { name: a.name, size: humanSize(a.size), href, path: paths[attachmentSha(a)] || '' };
-    });
-    return {
-      i, date: lp ? lp.date + ' ' + lp.time : '', from: formatAddress(m.from), to: addressLine(m.to), cc: addressLine(m.cc),
-      subject: m.subject || '(no subject)', labels: m.labels, doc: fd.doc, text: (m.text || '').slice(0, 2000), atts,
-    };
+  const lp = displayDate(m);
+  const fd = frameDoc(m, {});
+  const atts = visibleAttachments(m).map(a => {
+    let href = null;
+    if (a.data && a.size <= cap && a.size <= state.budget) {
+      // Only a plain type/subtype goes into the link, so a crafted type cannot add to the page.
+      const type = /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(a.type || '') ? a.type : 'application/octet-stream';
+      href = 'data:' + type + ';base64,' + base64Encode(a.data);
+      state.budget -= a.size;
+    }
+    return { name: a.name, size: humanSize(a.size), href, path: paths[attachmentSha(a)] || '' };
   });
-  const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return {
+    i, date: lp ? lp.date + ' ' + lp.time : '', from: formatAddress(m.from), to: addressLine(m.to), cc: addressLine(m.cc),
+    subject: m.subject || '(no subject)', labels: m.labels, doc: fd.doc, text: (m.text || '').slice(0, 2000), atts,
+  };
+}
+
+function archiveDocument(rows, opts) {
+  const json = JSON.stringify(rows).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const title = escHtml(opts.title || 'Kept mail');
   return '<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>' + title + '</title><style>' + ARCHIVE_STYLE + '</style></head><body><header><h1>' + title + '</h1><p>' + msgs.length +
+    '<title>' + title + '</title><style>' + ARCHIVE_STYLE + '</style></head><body><header><h1>' + title + '</h1><p>' + rows.length +
     ' messages kept' + (opts.made ? ' on ' + escHtml(opts.made) : '') + '. Everything is inside this one file; it needs no internet connection.</p>' +
     '<input id="q" type="search" placeholder="Search sender, subject or text" aria-label="Search the kept mail"></header>' +
     '<main><ol id="list"></ol><section id="read" aria-live="polite"></section></main>' +
     '<script type="application/json" id="data">' + json + '<\/script><script>' + ARCHIVE_SCRIPT + '<\/script></body></html>';
+}
+
+// A single HTML file holding the kept messages, searchable, that opens in any browser.
+function archiveHtml(msgs, opts) {
+  opts = opts || {};
+  const state = { budget: opts.totalLimit === undefined ? 150 * 1024 * 1024 : opts.totalLimit };
+  return archiveDocument(msgs.map((m, i) => archiveRow(m, i, opts, state)), opts);
 }
 
 const ARCHIVE_STYLE = 'body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f3d6dc;color:#231d33}' +
@@ -339,7 +346,7 @@ const ARCHIVE_SCRIPT = '(function(){var d=JSON.parse(document.getElementById("da
   'function e(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;"}[c]})}' +
   'function show(m,b){[].forEach.call(L.querySelectorAll("button"),function(x){x.removeAttribute("aria-current")});if(b)b.setAttribute("aria-current","true");' +
   'R.innerHTML="<h2>"+e(m.subject)+"</h2><dl><dt>From</dt><dd>"+e(m.from)+"</dd><dt>To</dt><dd>"+e(m.to)+"</dd>"+(m.cc?"<dt>Cc</dt><dd>"+e(m.cc)+"</dd>":"")+"<dt>Date</dt><dd>"+e(m.date)+"</dd></dl>"+' +
-  '(m.atts.length?"<ul>"+m.atts.map(function(a){return "<li>"+(a.href?"<a download=\\""+e(a.name)+"\\" href=\\""+e(a.href)+"\\">"+e(a.name)+"</a>":e(a.name)+(a.path?" (in the attachments folder: "+e(a.path)+")":""))+" \\u00B7 "+e(a.size)+"</li>"}).join("")+"</ul>":"");' +
+  '(m.atts.length?"<ul>"+m.atts.map(function(a){return "<li>"+(a.href?"<a download=\\""+e(a.name)+"\\" href=\\""+e(a.href)+"\\">"+e(a.name)+"</a>":a.path?"<a href=\\""+e(a.path.split("/").map(encodeURIComponent).join("/"))+"\\">"+e(a.name)+"</a> (in the folder next to this page)":e(a.name))+" \\u00B7 "+e(a.size)+"</li>"}).join("")+"</ul>":"");' +
   'var f=document.createElement("iframe");f.setAttribute("sandbox","allow-popups allow-popups-to-escape-sandbox");f.setAttribute("title","Message text");f.srcdoc=m.doc;R.appendChild(f)}' +
   'function draw(){var q=Q.value.toLowerCase();L.innerHTML="";d.filter(function(m){return !q||(m.from+" "+m.subject+" "+m.text+" "+m.to).toLowerCase().indexOf(q)>=0}).forEach(function(m){' +
   'var li=document.createElement("li"),b=document.createElement("button");b.innerHTML="<strong>"+e(m.subject)+"</strong><small>"+e(m.from)+" \\u00B7 "+e(m.date)+"</small>";b.onclick=function(){show(m,b)};li.appendChild(b);L.appendChild(li)})}' +

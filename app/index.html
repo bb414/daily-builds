@@ -1629,23 +1629,37 @@ function cp437(bytes) {
   return s;
 }
 
-function listZip(bytes) {
-  const min = Math.max(0, bytes.length - 65557);
+// Where a zip's central directory is, read from its last bytes alone (tail
+// starts at tailStart in the file), so a 20 GB Takeout zip is never loaded whole.
+function zipEndInfo(tail, tailStart) {
+  tailStart = tailStart || 0;
+  const min = Math.max(0, tail.length - 65557);
   let eocd = -1;
-  for (let i = bytes.length - 22; i >= min; i--) {
-    if (bytes[i] === 0x50 && bytes[i + 1] === 0x4B && bytes[i + 2] === 5 && bytes[i + 3] === 6) { eocd = i; break; }
+  for (let i = tail.length - 22; i >= min; i--) {
+    if (tail[i] === 0x50 && tail[i + 1] === 0x4B && tail[i + 2] === 5 && tail[i + 3] === 6) { eocd = i; break; }
   }
-  if (eocd < 0) return { entries: [], error: 'no-directory' };
-  let count = u16(bytes, eocd + 10), cdOffset = u32(bytes, eocd + 16);
+  if (eocd < 0) return { error: 'no-directory' };
+  let count = u16(tail, eocd + 10), cdSize = u32(tail, eocd + 12), cdOffset = u32(tail, eocd + 16);
   if (count === 0xFFFF || cdOffset === 0xFFFFFFFF) {
     const loc = eocd - 20;
-    if (loc >= 0 && u32(bytes, loc) === 0x07064B50) {
-      const rec = u64(bytes, loc + 8);
-      if (u32(bytes, rec) === 0x06064B50) { count = u64(bytes, rec + 32); cdOffset = u64(bytes, rec + 48); }
+    if (loc >= 0 && u32(tail, loc) === 0x07064B50) {
+      const rec = u64(tail, loc + 8), r = rec - tailStart;
+      if (r < 0 || r + 56 > tail.length) return { zip64At: rec, error: null };
+      if (u32(tail, r) === 0x06064B50) { count = u64(tail, r + 32); cdSize = u64(tail, r + 40); cdOffset = u64(tail, r + 48); }
     }
   }
+  return { count, cdSize, cdOffset, error: null };
+}
+
+function zip64EndInfo(rec) {
+  if (rec.length < 56 || u32(rec, 0) !== 0x06064B50) return { error: 'no-directory' };
+  return { count: u64(rec, 32), cdSize: u64(rec, 40), cdOffset: u64(rec, 48), error: null };
+}
+
+// The entries of a central directory starting at `at` in bytes.
+function centralDirectory(bytes, at, count) {
   const entries = [];
-  let p = cdOffset;
+  let p = at;
   for (let k = 0; k < count && p + 46 <= bytes.length; k++) {
     if (u32(bytes, p) !== 0x02014B50) break;
     const flags = u16(bytes, p + 8), method = u16(bytes, p + 10);
@@ -1669,7 +1683,19 @@ function listZip(bytes) {
     entries.push({ name, method, csize, usize, offset, encrypted: !!(flags & 1), dir: /\/$/.test(name) });
     p = xend + clen;
   }
-  return { entries, error: null };
+  return entries;
+}
+
+function listZip(bytes) {
+  const info = zipEndInfo(bytes, 0);
+  if (info.error || info.zip64At !== undefined) return { entries: [], error: 'no-directory' };
+  return { entries: centralDirectory(bytes, info.cdOffset, info.count), error: null };
+}
+
+// Where an entry's data starts, from the 30-byte local header at entry.offset.
+function localDataStart(head, offset) {
+  if (head.length < 30 || u32(head, 0) !== 0x04034B50) return -1;
+  return offset + 30 + u16(head, 26) + u16(head, 28);
 }
 
 async function streamToBytes(stream) {
@@ -1711,50 +1737,70 @@ function dosDateTime(ms) {
   };
 }
 
-// Write a zip. files: [{path, data, ms}]. Returns an array of byte chunks
-// (so a large archive can become a Blob without one giant copy).
+// A zip written one file at a time: add() returns the bytes for that file at
+// once (so the page can hand them to a Blob and let go of them) and finish()
+// returns the directory. Switches to ZIP64 when sizes or counts need it.
+const le16 = v => [v & 0xFF, (v >> 8) & 0xFF];
+const le32 = v => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
+const le64 = v => le32(v >>> 0).concat(le32(Math.floor(v / 4294967296)));
+
+class ZipWriter {
+  constructor(opts) {
+    opts = opts || {};
+    this.canDeflate = opts.deflate !== false && typeof CompressionStream !== 'undefined';
+    this.central = [];
+    this.offset = 0;
+    this.count = 0;
+  }
+  async add(path, data, ms) {
+    const name = utf8Bytes(path);
+    const crc = crc32(data);
+    let body = data, method = 0;
+    if (this.canDeflate && data.length > 64 && !/\.(zip|png|jpe?g|gif|webp|mp[34]|docx|xlsx|pptx|gz)$/i.test(path)) {
+      const z = await deflateRaw(data);
+      if (z.length < data.length) { body = z; method = 8; }
+    }
+    const dt = dosDateTime(ms);
+    const offset = this.offset;
+    const big = offset > 0xFFFFFFF0 || body.length > 0xFFFFFFF0 || data.length > 0xFFFFFFF0;
+    const extraLocal = big ? [1, 0, 16, 0].concat(le64(data.length), le64(body.length)) : [];
+    const local = new Uint8Array([].concat(le32(0x04034B50), le16(big ? 45 : 20), le16(0x800), le16(method), le16(dt.time), le16(dt.date),
+      le32(crc), le32(big ? 0xFFFFFFFF : body.length), le32(big ? 0xFFFFFFFF : data.length), le16(name.length), le16(extraLocal.length)));
+    const extraCentral = big ? [1, 0, 24, 0].concat(le64(data.length), le64(body.length), le64(offset)) : [];
+    this.central.push(concat([new Uint8Array([].concat(le32(0x02014B50), le16(big ? 45 : 20), le16(big ? 45 : 20), le16(0x800), le16(method),
+      le16(dt.time), le16(dt.date), le32(crc), le32(big ? 0xFFFFFFFF : body.length), le32(big ? 0xFFFFFFFF : data.length),
+      le16(name.length), le16(extraCentral.length), le16(0), le16(0), le16(0), le32(0), le32(big ? 0xFFFFFFFF : offset))), name, new Uint8Array(extraCentral)]));
+    this.offset += local.length + name.length + extraLocal.length + body.length;
+    this.count++;
+    return [local, name, new Uint8Array(extraLocal), body];
+  }
+  finish() {
+    const cd = concat(this.central);
+    const n = this.count, offset = this.offset;
+    const zip64 = n > 0xFFFE || offset > 0xFFFFFFF0;
+    const out = [cd];
+    if (zip64) {
+      const rec = offset + cd.length;
+      out.push(new Uint8Array([].concat(le32(0x06064B50), le64(44), le16(45), le16(45), le32(0), le32(0), le64(n), le64(n), le64(cd.length), le64(offset))));
+      out.push(new Uint8Array([].concat(le32(0x07064B50), le32(0), le64(rec), le32(1))));
+    }
+    out.push(new Uint8Array([].concat(le32(0x06054B50), le16(0), le16(0), le16(zip64 ? 0xFFFF : n), le16(zip64 ? 0xFFFF : n),
+      le32(cd.length), le32(zip64 ? 0xFFFFFFFF : offset), le16(0))));
+    return out;
+  }
+  get size() { return this.offset; }
+}
+
+// Write a whole zip. files: [{path, data, ms}]. Returns an array of byte chunks.
 async function writeZip(files, opts) {
   opts = opts || {};
-  const canDeflate = opts.deflate !== false && typeof CompressionStream !== 'undefined';
-  const chunks = [], central = [];
-  let offset = 0;
-  const le16 = v => [v & 0xFF, (v >> 8) & 0xFF];
-  const le32 = v => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
-  const le64 = v => le32(v >>> 0).concat(le32(Math.floor(v / 4294967296)));
-  let i = 0;
-  for (const f of files) {
-    if (opts.onProgress) opts.onProgress(i++, files.length);
-    const name = utf8Bytes(f.path);
-    const crc = crc32(f.data);
-    let data = f.data, method = 0;
-    if (canDeflate && f.data.length > 64 && !/\.(zip|png|jpe?g|gif|webp|mp[34]|docx|xlsx|pptx|gz)$/i.test(f.path)) {
-      const z = await deflateRaw(f.data);
-      if (z.length < f.data.length) { data = z; method = 8; }
-    }
-    const dt = dosDateTime(f.ms);
-    const big = offset > 0xFFFFFFF0 || data.length > 0xFFFFFFF0 || f.data.length > 0xFFFFFFF0;
-    const extraLocal = big ? [1, 0, 16, 0].concat(le64(f.data.length), le64(data.length)) : [];
-    const local = new Uint8Array([].concat(le32(0x04034B50), le16(big ? 45 : 20), le16(0x800), le16(method), le16(dt.time), le16(dt.date),
-      le32(crc), le32(big ? 0xFFFFFFFF : data.length), le32(big ? 0xFFFFFFFF : f.data.length), le16(name.length), le16(extraLocal.length)));
-    chunks.push(local, name, new Uint8Array(extraLocal), data);
-    const extraCentral = big ? [1, 0, 24, 0].concat(le64(f.data.length), le64(data.length), le64(offset)) : [];
-    central.push(concat([new Uint8Array([].concat(le32(0x02014B50), le16(big ? 45 : 20), le16(big ? 45 : 20), le16(0x800), le16(method),
-      le16(dt.time), le16(dt.date), le32(crc), le32(big ? 0xFFFFFFFF : data.length), le32(big ? 0xFFFFFFFF : f.data.length),
-      le16(name.length), le16(extraCentral.length), le16(0), le16(0), le16(0), le32(0), le32(big ? 0xFFFFFFFF : offset))), name, new Uint8Array(extraCentral)]));
-    offset += local.length + name.length + extraLocal.length + data.length;
+  const z = new ZipWriter(opts);
+  let chunks = [];
+  for (let i = 0; i < files.length; i++) {
+    if (opts.onProgress) opts.onProgress(i, files.length);
+    chunks = chunks.concat(await z.add(files[i].path, files[i].data, files[i].ms));
   }
-  const cd = concat(central);
-  const n = files.length;
-  const zip64 = n > 0xFFFE || offset > 0xFFFFFFF0;
-  chunks.push(cd);
-  if (zip64) {
-    const rec = offset + cd.length;
-    chunks.push(new Uint8Array([].concat(le32(0x06064B50), le64(44), le16(45), le16(45), le32(0), le32(0), le64(n), le64(n), le64(cd.length), le64(offset))));
-    chunks.push(new Uint8Array([].concat(le32(0x07064B50), le32(0), le64(rec), le32(1))));
-  }
-  chunks.push(new Uint8Array([].concat(le32(0x06054B50), le16(0), le16(0), le16(zip64 ? 0xFFFF : n), le16(zip64 ? 0xFFFF : n),
-    le32(cd.length), le32(zip64 ? 0xFFFFFFFF : offset), le16(0))));
-  return chunks;
+  return chunks.concat(z.finish());
 }
 
 // 40-outlook.js
@@ -2669,6 +2715,15 @@ function visibleAttachments(msg) {
   return msg.attachments.filter(a => !a.hidden && !(a.inline && a.cid && msg.html && msg.html.indexOf('cid:' + a.cid) >= 0));
 }
 
+// A summary of a message small enough to hold a hundred thousand of: what the
+// list, search, duplicate check and attachment plan need, but no file contents.
+function lightCopy(msg, snippet) {
+  const vis = visibleAttachments(msg);
+  const atts = msg.attachments.filter(a => a.hidden || vis.indexOf(a) >= 0).map(a =>
+    Object.assign({}, a, { data: null, nested: null, hasNested: !!a.nested, _sha: attachmentSha(a) }));
+  return Object.assign({}, msg, { raw: null, html: '', headers: [], text: (msg.text || '').slice(0, Math.max(500, snippet || 600)), attachments: atts, light: true });
+}
+
 function attachmentSha(a) {
   if (!a._sha) a._sha = sha256(a.data);
   return a._sha;
@@ -3034,38 +3089,45 @@ function recordDocument(msgs, opts) {
     '</title><style>' + RECORD_STYLE + '</style></head><body>' + recordHtml(msgs, opts) + '</body></html>';
 }
 
-// A single HTML file holding the kept messages, searchable, that opens in any browser.
-function archiveHtml(msgs, opts) {
-  opts = opts || {};
+// One message's entry in the one-file archive. state.budget is how much more
+// attachment data may still be embedded; the rest is linked to its saved copy.
+function archiveRow(m, i, opts, state) {
   const cap = opts.embedLimit === undefined ? 8 * 1024 * 1024 : opts.embedLimit;
-  let budget = opts.totalLimit === undefined ? 150 * 1024 * 1024 : opts.totalLimit;
   const paths = opts.paths || {};
-  const data = msgs.map((m, i) => {
-    const lp = displayDate(m);
-    const fd = frameDoc(m, {});
-    const atts = visibleAttachments(m).map(a => {
-      let href = null;
-      if (a.size <= cap && a.size <= budget) {
-        // Only a plain type/subtype goes into the link, so a crafted type cannot add to the page.
-        const type = /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(a.type || '') ? a.type : 'application/octet-stream';
-        href = 'data:' + type + ';base64,' + base64Encode(a.data);
-        budget -= a.size;
-      }
-      return { name: a.name, size: humanSize(a.size), href, path: paths[attachmentSha(a)] || '' };
-    });
-    return {
-      i, date: lp ? lp.date + ' ' + lp.time : '', from: formatAddress(m.from), to: addressLine(m.to), cc: addressLine(m.cc),
-      subject: m.subject || '(no subject)', labels: m.labels, doc: fd.doc, text: (m.text || '').slice(0, 2000), atts,
-    };
+  const lp = displayDate(m);
+  const fd = frameDoc(m, {});
+  const atts = visibleAttachments(m).map(a => {
+    let href = null;
+    if (a.data && a.size <= cap && a.size <= state.budget) {
+      // Only a plain type/subtype goes into the link, so a crafted type cannot add to the page.
+      const type = /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(a.type || '') ? a.type : 'application/octet-stream';
+      href = 'data:' + type + ';base64,' + base64Encode(a.data);
+      state.budget -= a.size;
+    }
+    return { name: a.name, size: humanSize(a.size), href, path: paths[attachmentSha(a)] || '' };
   });
-  const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return {
+    i, date: lp ? lp.date + ' ' + lp.time : '', from: formatAddress(m.from), to: addressLine(m.to), cc: addressLine(m.cc),
+    subject: m.subject || '(no subject)', labels: m.labels, doc: fd.doc, text: (m.text || '').slice(0, 2000), atts,
+  };
+}
+
+function archiveDocument(rows, opts) {
+  const json = JSON.stringify(rows).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const title = escHtml(opts.title || 'Kept mail');
   return '<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>' + title + '</title><style>' + ARCHIVE_STYLE + '</style></head><body><header><h1>' + title + '</h1><p>' + msgs.length +
+    '<title>' + title + '</title><style>' + ARCHIVE_STYLE + '</style></head><body><header><h1>' + title + '</h1><p>' + rows.length +
     ' messages kept' + (opts.made ? ' on ' + escHtml(opts.made) : '') + '. Everything is inside this one file; it needs no internet connection.</p>' +
     '<input id="q" type="search" placeholder="Search sender, subject or text" aria-label="Search the kept mail"></header>' +
     '<main><ol id="list"></ol><section id="read" aria-live="polite"></section></main>' +
     '<script type="application/json" id="data">' + json + '<\/script><script>' + ARCHIVE_SCRIPT + '<\/script></body></html>';
+}
+
+// A single HTML file holding the kept messages, searchable, that opens in any browser.
+function archiveHtml(msgs, opts) {
+  opts = opts || {};
+  const state = { budget: opts.totalLimit === undefined ? 150 * 1024 * 1024 : opts.totalLimit };
+  return archiveDocument(msgs.map((m, i) => archiveRow(m, i, opts, state)), opts);
 }
 
 const ARCHIVE_STYLE = 'body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f3d6dc;color:#231d33}' +
@@ -3082,7 +3144,7 @@ const ARCHIVE_SCRIPT = '(function(){var d=JSON.parse(document.getElementById("da
   'function e(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;"}[c]})}' +
   'function show(m,b){[].forEach.call(L.querySelectorAll("button"),function(x){x.removeAttribute("aria-current")});if(b)b.setAttribute("aria-current","true");' +
   'R.innerHTML="<h2>"+e(m.subject)+"</h2><dl><dt>From</dt><dd>"+e(m.from)+"</dd><dt>To</dt><dd>"+e(m.to)+"</dd>"+(m.cc?"<dt>Cc</dt><dd>"+e(m.cc)+"</dd>":"")+"<dt>Date</dt><dd>"+e(m.date)+"</dd></dl>"+' +
-  '(m.atts.length?"<ul>"+m.atts.map(function(a){return "<li>"+(a.href?"<a download=\\""+e(a.name)+"\\" href=\\""+e(a.href)+"\\">"+e(a.name)+"</a>":e(a.name)+(a.path?" (in the attachments folder: "+e(a.path)+")":""))+" \\u00B7 "+e(a.size)+"</li>"}).join("")+"</ul>":"");' +
+  '(m.atts.length?"<ul>"+m.atts.map(function(a){return "<li>"+(a.href?"<a download=\\""+e(a.name)+"\\" href=\\""+e(a.href)+"\\">"+e(a.name)+"</a>":a.path?"<a href=\\""+e(a.path.split("/").map(encodeURIComponent).join("/"))+"\\">"+e(a.name)+"</a> (in the folder next to this page)":e(a.name))+" \\u00B7 "+e(a.size)+"</li>"}).join("")+"</ul>":"");' +
   'var f=document.createElement("iframe");f.setAttribute("sandbox","allow-popups allow-popups-to-escape-sandbox");f.setAttribute("title","Message text");f.srcdoc=m.doc;R.appendChild(f)}' +
   'function draw(){var q=Q.value.toLowerCase();L.innerHTML="";d.filter(function(m){return !q||(m.from+" "+m.subject+" "+m.text+" "+m.to).toLowerCase().indexOf(q)>=0}).forEach(function(m){' +
   'var li=document.createElement("li"),b=document.createElement("button");b.innerHTML="<strong>"+e(m.subject)+"</strong><small>"+e(m.from)+" \\u00B7 "+e(m.date)+"</small>";b.onclick=function(){show(m,b)};li.appendChild(b);L.appendChild(li)})}' +
@@ -3096,9 +3158,9 @@ return {
   readFile, sniff, readMbox, readMsg, readTnef, tnefToMessage, readEmlx, readCfb, MboxScanner, mboxMessageBytes,
   messageFromMime, parseEntity, parseHeaderText, decodeWords, parseParams, parseAddressList, parseDate, localParts, rfc2822Date,
   decodeText, base64Decode, base64Encode, qpDecode, qpEncode, crc32, rtfCrc, sha256, decompressRtf, rtfConvert,
-  sanitiseHtml, htmlToText, textToHtml, frameDoc, cidMap, listZip, zipEntryData, writeZip, inflateRaw,
-  visibleAttachments, attachmentSha, messageKey, summarise, findDuplicates, groupKeys, fingerprint, displayDate, formatAddress,
-  exportEml, exportMbox, emlFileName, safeName, planAttachments, csvIndex, recordHtml, recordDocument, archiveHtml,
+  sanitiseHtml, htmlToText, textToHtml, frameDoc, cidMap, listZip, zipEndInfo, zip64EndInfo, centralDirectory, localDataStart, ZipWriter, zipEntryData, writeZip, inflateRaw,
+  visibleAttachments, lightCopy, attachmentSha, messageKey, summarise, findDuplicates, groupKeys, fingerprint, displayDate, formatAddress,
+  exportEml, exportMbox, emlFileName, safeName, planAttachments, csvIndex, recordHtml, recordDocument, archiveHtml, archiveRow, archiveDocument,
   humanSize, utf8Bytes, latin1, concat, NOTE_TEXT, FILE_ERRORS, SCHEMES, FormatError,
 };
 
@@ -3350,9 +3412,19 @@ async function addFiles(items, opts) {
     const it = items[k];
     progress(k / items.length, 'Opening ' + it.name + '\u2026');
     await pause();
-    let bytes;
+    let bytes, r = null;
     if (it.bytes) bytes = it.bytes;
-    else {
+    else if (it.file.size > BIG_FILE) {
+      // Too big to hold: a mailbox or zip is read from disk a slice at a time.
+      try {
+        const kind = CC.sniff(it.name, await blobBytes(it.file, 0, Math.min(it.file.size, 65536)));
+        if (kind === 'mbox') r = await readBigMboxBlob(it.name, it.file, folderLabel(it.name));
+        else if (kind === 'zip') r = await readBigZipBlob(it.name, it.file);
+      } catch (e) {
+        r = { file: { name: it.name, size: it.file.size, kind: 'unreadable', label: 'Could not be read', error: { code: 'read', text: 'Your browser stopped reading this file part-way (' + (e && e.message) + ').' }, notes: [], children: [], count: 0 }, messages: [] };
+      }
+    }
+    if (!r && !bytes) {
       if (it.file.size > MAX_BYTES) {
         S.files.push({ file: { name: it.name, size: it.file.size, kind: 'big', label: 'Too big to open here', error: { code: 'too-big',
           text: 'This file is ' + CC.humanSize(it.file.size) + ', more than this page can hold at once. The command-line companion reads files of any size a piece at a time: python -m carboncopy archive "' + it.name + '".' }, notes: [], children: [], count: 0 }, messages: [], sample: false });
@@ -3365,11 +3437,12 @@ async function addFiles(items, opts) {
         continue;
       }
     }
-    if (isKeepList(it.name, bytes)) { applyKeepList(bytes); continue; }
-    if (/(^|\/)(Info\.plist|table_of_contents|\.DS_Store)$/i.test(it.name)) continue;
-    let r;
-    try { r = await readOne(it.name, bytes, !!opts.sample); } catch (e) {
-      r = { file: { name: it.name, size: bytes.length, kind: 'unknown', label: 'Could not be read', error: { code: 'crash', text: 'Something in this file stopped it being read (' + (e && e.message) + ').' }, notes: [], children: [], count: 0 }, messages: [] };
+    if (!r) {
+      if (isKeepList(it.name, bytes)) { applyKeepList(bytes); continue; }
+      if (/(^|\/)(Info\.plist|table_of_contents|\.DS_Store)$/i.test(it.name)) continue;
+      try { r = await readOne(it.name, bytes, !!opts.sample); } catch (e) {
+        r = { file: { name: it.name, size: bytes.length, kind: 'unknown', label: 'Could not be read', error: { code: 'crash', text: 'Something in this file stopped it being read (' + (e && e.message) + ').' }, notes: [], children: [], count: 0 }, messages: [] };
+      }
     }
     const folder = /([^/]+)\.mbox\/mbox$/i.exec(it.name);
     if (folder) for (const m of r.messages) if (!m.labels.length) m.labels = [folder[1]];
@@ -3473,6 +3546,163 @@ function walkEntry(entry, prefix, items) {
       more();
     } else resolve();
   });
+}
+
+// ---------------------------------------------------------------------------
+// Very large mailboxes. A Google Takeout download or an old Thunderbird
+// mailbox can be many gigabytes: it is read from disk a slice at a time, only
+// a short summary of each message is kept in memory, and a message is read
+// again from the file whenever it is opened or saved.
+
+// (Tests make these small through window.CC_TUNE to exercise the same path on small files.)
+const TUNE = (typeof window !== 'undefined' && window.CC_TUNE) || {};
+const BIG_FILE = TUNE.big || 256 * 1024 * 1024;
+const SLICE = TUNE.slice || 16 * 1024 * 1024;
+const fullCache = new Map();
+
+async function blobBytes(blob, start, end) {
+  return new Uint8Array(await blob.slice(start, end).arrayBuffer());
+}
+
+function shortName(name) { return name.split('/').pop(); }
+
+function folderLabel(name) {
+  const m = /([^/]+)\.mbox\/mbox$/i.exec(name);
+  return m ? m[1] : '';
+}
+
+async function readBigMboxBlob(name, blob, label, share) {
+  share = share || [0, 1];
+  const span = share[1] - share[0];
+  const sc = new CC.MboxScanner();
+  for (let o = 0; o < blob.size; o += SLICE) {
+    sc.push(await blobBytes(blob, o, Math.min(blob.size, o + SLICE)), o);
+    progress(share[0] + span * 0.25 * o / blob.size, 'Finding the messages in ' + shortName(name) + ': ' + CC.humanSize(o) + ' of ' + CC.humanSize(blob.size));
+  }
+  const ranges = sc.finish();
+  const messages = [];
+  let gmail = false, moz = false;
+  let i = 0;
+  while (i < ranges.length) {
+    const winStart = ranges[i][0];
+    let j = i;
+    while (j < ranges.length && ranges[j][1] - winStart <= SLICE) j++;
+    if (j === i) j = i + 1;
+    const buf = await blobBytes(blob, winStart, ranges[j - 1][1]);
+    for (let k = i; k < j; k++) {
+      const one = CC.mboxMessageBytes(buf, ranges[k][0] - winStart, ranges[k][1] - winStart);
+      let full;
+      try { full = CC.messageFromMime(one.bytes, { format: 'mbox', fromLineDate: one.fromLineDate }); } catch (e) { continue; }
+      if (k === ranges.length - 1 && blob.size && buf[buf.length - 1] !== 10 && !full.flags.cutShort) {
+        full.flags.cutShort = true;
+        full.notes.push({ code: 'cut-short', text: CC.NOTE_TEXT['cut-short'], extra: '' });
+      }
+      if (full.threadId) gmail = true;
+      if (full.headers.some(x => x.lname === 'x-mozilla-status')) moz = true;
+      const light = CC.lightCopy(full, 600);
+      light.source = { file: name, index: k, offset: ranges[k][0] };
+      light._ref = { blob, start: ranges[k][0], end: ranges[k][1], name };
+      if (label && !light.labels.length) light.labels = [label];
+      messages.push(light);
+    }
+    progress(share[0] + span * (0.25 + 0.75 * j / ranges.length), 'Reading message ' + j.toLocaleString('en-GB') + ' of ' + ranges.length.toLocaleString('en-GB') + ' in ' + shortName(name));
+    await pause();
+    i = j;
+  }
+  return {
+    file: { name, size: blob.size, kind: 'mbox', label: gmail ? 'Google Takeout mailbox' : moz ? 'Thunderbird mailbox' : 'Mailbox', notes: [], error: null,
+      children: [], count: messages.length, deleted: messages.filter(m => m.flags.deleted).length, madeBy: gmail ? 'Gmail' : moz ? 'Thunderbird' : '', big: true },
+    messages,
+  };
+}
+
+// A zip too big to load: read its directory from the end of the file, then
+// unpack each mail file inside, streaming the large ones into a Blob that
+// the browser keeps on disk.
+async function readBigZipBlob(name, blob) {
+  const base = { name, size: blob.size, kind: 'zip', label: 'Zip of mail', notes: [], error: null, children: [], count: 0, deleted: 0, madeBy: '', big: true };
+  const tailStart = Math.max(0, blob.size - 131072);
+  let info = CC.zipEndInfo(await blobBytes(blob, tailStart, blob.size), tailStart);
+  if (info.zip64At !== undefined) info = CC.zip64EndInfo(await blobBytes(blob, info.zip64At, info.zip64At + 56));
+  if (info.error) return { file: Object.assign(base, { error: { code: 'damaged-zip', text: CC.FILE_ERRORS['damaged-zip'] } }), messages: [] };
+  const entries = CC.centralDirectory(await blobBytes(blob, info.cdOffset, info.cdOffset + info.cdSize), 0, info.count);
+  if (entries.some(e => e.name === '[Content_Types].xml')) return { file: Object.assign(base, { error: { code: 'office', text: CC.FILE_ERRORS.office } }), messages: [] };
+  const wanted = entries.filter(e => !e.dir && !/(^|\/)(__MACOSX|\.DS_Store|Info\.plist|table_of_contents)/.test(e.name) &&
+    (/\.(mbox|mbx|eml|emlx|msg|dat|zip)$/i.test(e.name) || /\/mbox$/i.test(e.name)));
+  let messages = [];
+  const total = wanted.reduce((n, e) => n + e.usize, 0) || 1;
+  let done = 0;
+  for (const e of wanted) {
+    const full = name + '/' + e.name;
+    const share = [done / total, (done + e.usize) / total];
+    done += e.usize;
+    if (e.encrypted) { base.notes.push({ code: 'locked-zip', text: CC.NOTE_TEXT['locked-zip'], extra: e.name }); continue; }
+    const start = CC.localDataStart(await blobBytes(blob, e.offset, e.offset + 30), e.offset);
+    if (start < 0 || (e.method !== 0 && e.method !== 8)) { base.notes.push({ code: 'locked-zip', text: CC.NOTE_TEXT['locked-zip'], extra: e.name }); continue; }
+    const packed = blob.slice(start, start + e.csize);
+    let inner;
+    try {
+      if (e.method === 0) inner = packed;
+      else {
+        const reader = packed.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+        const parts = [];
+        let pending = [], pendingSize = 0, got = 0;
+        for (;;) {
+          const r = await reader.read();
+          if (r.done) break;
+          pending.push(r.value); pendingSize += r.value.length; got += r.value.length;
+          if (pendingSize >= SLICE) { parts.push(new Blob(pending)); pending = []; pendingSize = 0; }
+          progress(0.5 * (share[0] + (share[1] - share[0]) * got / (e.usize || 1)), 'Unpacking ' + shortName(e.name) + ': ' + CC.humanSize(got) + ' of ' + CC.humanSize(e.usize));
+        }
+        if (pending.length) parts.push(new Blob(pending));
+        inner = new Blob(parts);
+      }
+    } catch (err) { base.notes.push({ code: 'locked-zip', text: 'Part of this zip is damaged, so ' + e.name + ' could not be unpacked.', extra: '' }); continue; }
+    const head = await blobBytes(inner, 0, Math.min(inner.size, 65536));
+    const kind = CC.sniff(e.name, head);
+    let r;
+    if (kind === 'mbox' && inner.size > 4 * 1024 * 1024) r = await readBigMboxBlob(full, inner, folderLabel(e.name), [0.5, 1]);
+    else if (kind === 'zip' && inner.size > BIG_FILE) r = await readBigZipBlob(full, inner);
+    else {
+      r = await CC.readFile(full, new Uint8Array(await inner.arrayBuffer()));
+      const label = folderLabel(e.name);
+      if (label) for (const m of r.messages) if (!m.labels.length) m.labels = [label];
+    }
+    if (r.file.kind === 'unknown' || r.file.kind === 'empty') continue;
+    base.children.push(r.file);
+    messages = messages.concat(r.messages);
+  }
+  base.count = messages.length;
+  base.deleted = messages.filter(m => m.flags.deleted).length;
+  return { file: base, messages };
+}
+
+// The whole message behind a summary, read again from the file.
+async function loadFull(m) {
+  if (!m.light) return m;
+  const bytes = await blobBytes(m._ref.blob, m._ref.start, m._ref.end);
+  const one = CC.mboxMessageBytes(bytes, 0, bytes.length);
+  const full = CC.messageFromMime(one.bytes, { format: 'mbox', fromLineDate: one.fromLineDate });
+  Object.assign(full, { _key: m._key, _file: m._file, _sample: m._sample, _files: m._files, _search: m._search, source: m.source });
+  if (!full.labels.length) full.labels = m.labels;
+  if (m.flags.cutShort && !full.flags.cutShort) { full.flags.cutShort = true; full.notes.push({ code: 'cut-short', text: CC.NOTE_TEXT['cut-short'], extra: '' }); }
+  return full;
+}
+
+async function fullOf(m) {
+  if (!m.light) return m;
+  if (fullCache.has(m)) { const f = fullCache.get(m); fullCache.delete(m); fullCache.set(m, f); return f; }
+  const full = await loadFull(m);
+  fullCache.set(m, full);
+  if (fullCache.size > 12) fullCache.delete(fullCache.keys().next().value);
+  return full;
+}
+
+// The real attachment (with its bytes) behind a summary's attachment.
+async function realAttachment(att, msg) {
+  if (att.data) return att;
+  const full = await fullOf(msg);
+  return full.attachments.find(a => CC.attachmentSha(a) === att._sha) || null;
 }
 
 // ---------------------------------------------------------------------------
@@ -3580,10 +3810,24 @@ function stampFor(m) {
   return '';
 }
 
+// A summary from a very large mailbox is read again from its file first.
+function shown(after) {
+  const base = currentMsg();
+  if (!base || !base.light) return base;
+  if (fullCache.has(base)) return fullCache.get(base);
+  fullOf(base).then(() => { if (currentMsg() === base) after(); }).catch(() => {});
+  return undefined;
+}
+
 function renderSheet(arrive) {
   const sheet = $('#sheet');
   const wrap = $('#sheet-wrap');
-  const m = currentMsg();
+  const m = shown(() => { renderSheet(arrive); renderEncl(arrive); });
+  if (m === undefined) {
+    sheet.textContent = '';
+    sheet.append(h('div', { class: 'empty-sheet' }, h('p', { text: 'Reading this message from ' + shortName(currentMsg()._ref.name) + '\u2026' })));
+    return;
+  }
   sheet.textContent = '';
   sheet.classList.remove('arrive');
   sheet.setAttribute('tabindex', '-1');
@@ -3709,14 +3953,15 @@ function attSlip(att, m, i, opts) {
   li.append(h('div', { class: 'slip-name', text: att.name }),
     h('div', { class: 'slip-meta', text: typeWord(att) + ' \u00B7 ' + CC.humanSize(att.size) + (att.fromTnef ? ' \u00B7 was inside winmail.dat' : '') }));
   if (opts.from) li.append(h('div', { class: 'slip-from', text: opts.from }));
-  if (kind === 'Pictures' && att.size < 6 * 1024 * 1024 && /^image\/(png|jpe?g|gif|webp)/.test(att.type)) {
+  if (att.data && kind === 'Pictures' && att.size < 6 * 1024 * 1024 && /^image\/(png|jpe?g|gif|webp)/.test(att.type)) {
     const url = URL.createObjectURL(new Blob([att.data], { type: att.type }));
     li.append(h('img', { class: 'slip-thumb', src: url, alt: 'Preview of ' + att.name }));
   }
   const acts = h('div', { class: 'slip-acts' });
-  acts.append(h('button', { type: 'button', class: 'btn', onclick: () => saveAtt(att), text: 'Save' }));
-  if (att.nested) acts.append(h('button', { type: 'button', class: 'btn btn-line', onclick: () => openNested(att.nested), text: 'Read it' }));
-  else if (canLook(att)) acts.append(h('button', { type: 'button', class: 'btn btn-line', onclick: e => lookInside(att, e.currentTarget), text: 'Look inside' }));
+  const real = async () => realAttachment(att, m);
+  acts.append(h('button', { type: 'button', class: 'btn', onclick: async () => { const a = await real(); if (a) saveAtt(a); }, text: 'Save' }));
+  if (att.nested || att.hasNested) acts.append(h('button', { type: 'button', class: 'btn btn-line', onclick: async () => { const a = await real(); if (a && a.nested) openNested(a.nested, m); }, text: 'Read it' }));
+  else if (canLook(att)) acts.append(h('button', { type: 'button', class: 'btn btn-line', onclick: async e => { const t = e.currentTarget; const a = await real(); if (a) lookInside(a, t); }, text: 'Look inside' }));
   li.append(acts);
   return li;
 }
@@ -3724,7 +3969,7 @@ function attSlip(att, m, i, opts) {
 function renderEncl(arrive) {
   const box = $('#encl');
   box.textContent = '';
-  const m = currentMsg();
+  const m = shown(() => {});
   if (!m) return;
   const vis = CC.visibleAttachments(m);
   const head = h('h2', { class: 'encl-head' }, 'Enclosures ');
@@ -3756,7 +4001,8 @@ function renderEncl(arrive) {
   box.append(acts);
 }
 
-function openNested(msg) {
+function openNested(msg, from) {
+  if (from && S.sel !== null && from !== currentMsg() && S.msgs.indexOf(from) >= 0) { S.sel = S.msgs.indexOf(from); S.nested = []; showView('read'); }
   S.nested.push(msg);
   renderSheet(true);
   renderEncl(true);
@@ -4022,20 +4268,29 @@ function renderEnclView() {
 
 async function saveEnclZip(plan, withList, btn) {
   btn.disabled = true;
-  const files = plan.map(p => ({ path: 'Attachments/' + p.path, data: p.att.data, ms: p.msg.dateMs }));
+  const zw = new CC.ZipWriter();
+  const parts = [];
+  let t0 = performance.now();
+  for (let k = 0; k < plan.length; k++) {
+    const p = plan[k];
+    const a = await realAttachment(p.att, p.msg);
+    if (!a) continue;
+    parts.push(new Blob(await zw.add('Attachments/' + p.path, a.data, p.msg.dateMs)));
+    if (performance.now() - t0 > 30) { progress(k / plan.length, 'Packing file ' + (k + 1) + ' of ' + plan.length); await pause(); t0 = performance.now(); }
+  }
   if (withList) {
     const rows = [['File', 'Saved as', 'Size (bytes)', 'From', 'From address', 'Date', 'Subject', 'SHA-256']];
     for (const p of plan) {
       const lp = CC.displayDate(p.msg);
       rows.push([p.att.name, p.path, p.att.size, p.msg.from ? p.msg.from.name : '', p.msg.from ? p.msg.from.address : '', lp ? lp.date + ' ' + lp.time : '', p.msg.subject, p.sha]);
     }
-    const csv = '\uFEFF' + rows.map(r => r.map(v => { const s = String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n') + '\r\n';
-    files.push({ path: 'Attachments/files.csv', data: CC.utf8Bytes(csv), ms: Date.now() });
+    const csv = '\uFEFF' + rows.map(r => r.map(v => { let s = String(v); if (/^[=+\-@\t]/.test(s) && !/^[+-]?\d+([.,:]\d+)*$/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n') + '\r\n';
+    parts.push(new Blob(await zw.add('Attachments/files.csv', CC.utf8Bytes(csv), Date.now())));
   }
-  const chunks = await CC.writeZip(files, { onProgress: (i, n) => progress(i / n, 'Packing file ' + (i + 1) + ' of ' + n) });
+  parts.push(new Blob(zw.finish()));
   progress(null);
   const name = 'Attachments ' + new Date().toISOString().slice(0, 10) + '.zip';
-  const size = download(name, chunks, 'application/zip');
+  const size = download(name, new Blob(parts, { type: 'application/zip' }));
   btn.disabled = false;
   toast('Saved ' + name + ': ' + plural(plan.length, 'file') + ' in folders, ' + CC.humanSize(size) + '.');
 }
@@ -4119,9 +4374,12 @@ function renderKeepView() {
   colA.append(h('p', { class: 'help', text: noted ? plural(noted, 'message has', 'messages have') + ' a note for the record, printed with it.' : 'You can add a note for the record to any message under it in Read.' }));
 
   colB.append(h('h2', { class: 'section-title', text: 'What goes in the zip' }));
+  const anyLight = S.msgs.some(m => m.light);
   OUTPUTS.forEach(([id, label, hint]) => {
-    const cb = h('input', { type: 'checkbox' });
-    cb.checked = !!S.outputs[id];
+    const off = id === 'mbox' && anyLight;
+    if (off) hint = 'Your mailbox is already in this form: the file you opened is the one to import.';
+    const cb = h('input', { type: 'checkbox', disabled: off ? true : null });
+    cb.checked = !!S.outputs[id] && !off;
     cb.addEventListener('change', () => { S.outputs[id] = cb.checked; store.set('outputs', S.outputs); renderKeepView(); });
     colB.append(h('label', { class: 'choice' }, cb, h('b', { text: label }), h('span', { text: hint })));
   });
@@ -4151,13 +4409,13 @@ function renderKeepView() {
   side.append(h('p', { class: 'help', text: 'The keep list remembers which messages you marked and your notes, so you can finish another day with the same files.' }));
 }
 
-function readmeText(msgs, sum) {
+function readmeText(msgs, sum, archives) {
   return [
     'Carbon copy keepsake, made ' + todayStamp(),
     '',
     plural(msgs.length, 'message') + ', oldest first.',
     '',
-    S.outputs.archive ? 'Mail archive.html  Open this in any web browser to read every message. It needs no internet connection.' : '',
+    S.outputs.archive ? (archives && archives.length > 1 ? 'Mail archive YYYY.html  One page per year. Open one in any web browser to read that year\u2019s messages; attachments open from the folder.' : 'Mail archive.html  Open this in any web browser to read every message. It needs no internet connection.') : '',
     S.outputs.eml ? 'Messages/          One .eml file per message. Double-click one to open it in your mail program.' : '',
     S.outputs.attachments ? 'Attachments/       Every attached file, saved once. ' + SCHEME_TEXT[S.scheme][0] + '.' : '',
     S.outputs.csv ? 'index.csv          A spreadsheet with a row for every message and where it was saved.' : '',
@@ -4167,63 +4425,101 @@ function readmeText(msgs, sum) {
   ].filter((l, k, a) => l || (a[k - 1] && a[k - 1] !== '')).join('\r\n') + '\r\n';
 }
 
+const PART_LIMIT = 1800 * 1024 * 1024;
+
 async function makeKeepsake(msgs, sum, btn) {
   btn.disabled = true;
   const root = sum.root;
-  const files = [];
-  const used = new Set();
-  const savedAs = new Map();
-  const total = msgs.length;
+  const big = msgs.some(m => m.light) || msgs.length > 4000;
+  const made = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const used = new Set(), savedAs = new Map(), paths = {}, planBy = new Map();
+  for (const p of sum.plan) {
+    paths[p.sha] = 'Attachments/' + p.path;
+    if (!planBy.has(p.msg)) planBy.set(p.msg, []);
+    planBy.get(p.msg).push(p);
+  }
+  // Written as it goes, a file at a time, into parts of under 2 GB.
+  let zw = new CC.ZipWriter(), parts = [];
+  const zips = [], archives = [];
+  const add = async (path, data, ms) => {
+    if (zw.size > PART_LIMIT) { parts.push(new Blob(zw.finish())); zips.push(new Blob(parts, { type: 'application/zip' })); zw = new CC.ZipWriter(); parts = []; }
+    parts.push(new Blob(await zw.add(root + '/' + path, data, ms)));
+  };
+  const state = { budget: big ? 0 : 150 * 1024 * 1024 };
+  let rows = [], rowsYear = null;
+  const flushArchive = async () => {
+    if (!rows.length) return;
+    const name = big ? 'Mail archive ' + rowsYear + '.html' : 'Mail archive.html';
+    await add(name, CC.utf8Bytes(CC.archiveDocument(rows, { title: 'Kept mail' + (big ? ', ' + rowsYear : '') + ', ' + todayStamp(), made })), Date.now());
+    archives.push(name);
+    rows = [];
+  };
   let t0 = performance.now();
   for (let k = 0; k < msgs.length; k++) {
-    const m = msgs[k];
+    const light = msgs[k];
+    const m = await loadFull(light);
+    const year = m.dateMs === null ? 'undated' : CC.displayDate(m).date.slice(0, 4);
     if (S.outputs.eml) {
-      const year = m.dateMs === null ? 'undated' : CC.displayDate(m).date.slice(0, 4);
       const path = uniqueIn('Messages/' + year + '/' + CC.emlFileName(m), used);
-      files.push({ path: root + '/' + path, data: CC.exportEml(m), ms: m.dateMs });
-      savedAs.set(m, path);
+      await add(path, CC.exportEml(m), m.dateMs);
+      savedAs.set(light, path);
     }
-    if (performance.now() - t0 > 30) { progress(k / total * 0.5, 'Writing message ' + (k + 1) + ' of ' + total); await pause(); t0 = performance.now(); }
-  }
-  const paths = {};
-  if (S.outputs.attachments) {
-    for (const p of sum.plan) {
-      files.push({ path: root + '/Attachments/' + p.path, data: p.att.data, ms: p.msg.dateMs });
-      paths[p.sha] = 'Attachments/' + p.path;
+    if (S.outputs.attachments) {
+      for (const p of planBy.get(light) || []) {
+        const a = m.attachments.find(x => CC.attachmentSha(x) === p.sha);
+        if (a) await add('Attachments/' + p.path, a.data, m.dateMs);
+      }
     }
+    if (S.outputs.archive) {
+      if (big && rowsYear !== null && year !== rowsYear) await flushArchive();
+      rowsYear = year;
+      rows.push(CC.archiveRow(m, rows.length, { paths, embedLimit: big ? 0 : undefined }, state));
+    }
+    if (performance.now() - t0 > 30) { progress(k / msgs.length, 'Keeping message ' + (k + 1).toLocaleString('en-GB') + ' of ' + msgs.length.toLocaleString('en-GB')); await pause(); t0 = performance.now(); }
   }
-  if (S.outputs.csv) files.push({ path: root + '/index.csv', data: CC.utf8Bytes(CC.csvIndex(msgs.map(m => ({ msg: m, savedAs: savedAs.get(m) || '' })))), ms: Date.now() });
-  if (S.outputs.mbox) { progress(0.55, 'Writing the mailbox file'); await pause(); files.push({ path: root + '/Mailbox.mbox', data: CC.exportMbox(msgs), ms: Date.now() }); }
-  if (S.outputs.archive) {
-    progress(0.6, 'Writing the one-file archive'); await pause();
-    const html = CC.archiveHtml(msgs, { title: 'Kept mail, ' + todayStamp(), made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), paths });
-    files.push({ path: root + '/Mail archive.html', data: CC.utf8Bytes(html), ms: Date.now() });
-  }
-  files.push({ path: root + '/Read me.txt', data: CC.utf8Bytes(readmeText(msgs, sum)), ms: Date.now() });
-  const chunks = await CC.writeZip(files, { onProgress: (i, n) => { if (i % 25 === 0) progress(0.7 + 0.3 * i / n, 'Packing ' + (i + 1) + ' of ' + n + ' files'); } });
+  if (S.outputs.archive) await flushArchive();
+  if (S.outputs.csv) await add('index.csv', CC.utf8Bytes(CC.csvIndex(msgs.map(m => ({ msg: m, savedAs: savedAs.get(m) || '' })))), Date.now());
+  if (S.outputs.mbox && !msgs.some(m => m.light)) await add('Mailbox.mbox', CC.exportMbox(msgs), Date.now());
+  await add('Read me.txt', CC.utf8Bytes(readmeText(msgs, sum, archives)), Date.now());
+  parts.push(new Blob(zw.finish()));
+  zips.push(new Blob(parts, { type: 'application/zip' }));
   progress(null);
-  const name = root + '.zip';
-  const size = download(name, chunks, 'application/zip');
+  let size = 0;
+  const names = zips.map((z, i) => root + (zips.length > 1 ? ' part ' + (i + 1) + ' of ' + zips.length : '') + '.zip');
+  zips.forEach((z, i) => { size += download(names[i], z); });
   btn.disabled = false;
   const done = $('#done-box');
   done.textContent = '';
   const stamp = h('span', { class: 'kept-stamp' + (reduced() ? '' : ' press'), 'aria-hidden': 'true', text: 'KEPT' });
-  const attCount = sum.plan.length;
   done.append(h('div', { class: 'done' }, stamp,
-    h('h3', { text: 'Saved ' + name }),
-    h('p', { text: plural(msgs.length, 'message') + (S.outputs.attachments ? ' and ' + plural(attCount, 'attachment') : '') + ', ' + CC.humanSize(size) + ', in your downloads.' }),
-    h('p', { text: S.outputs.archive ? 'Unzip it and open Mail archive.html to read everything in any browser. Copy the folder somewhere it will be backed up.' : 'Unzip it and copy the folder somewhere it will be backed up.' })));
-  toast('Saved ' + name + ' (' + CC.humanSize(size) + ').');
+    h('h3', { text: zips.length > 1 ? 'Saved ' + zips.length + ' zips' : 'Saved ' + names[0] }),
+    h('p', { text: plural(msgs.length, 'message') + (S.outputs.attachments ? ' and ' + plural(sum.plan.length, 'attachment') : '') + ', ' + CC.humanSize(size) + ', in your downloads' +
+      (zips.length > 1 ? ', split so no part is over 2 GB. Unzip them all into the same place.' : '.') }),
+    h('p', { text: archives.length ? 'Unzip it and open ' + (archives.length > 1 ? 'the Mail archive page for any year' : archives[0]) + ' to read everything in any browser. Copy the folder somewhere it will be backed up.' : 'Unzip it and copy the folder somewhere it will be backed up.' })));
+  toast('Saved ' + (zips.length > 1 ? zips.length + ' zips' : names[0]) + ' (' + CC.humanSize(size) + ').');
 }
 
-function printRecord(msgs) {
+async function fullsForRecord(msgs) {
+  if (msgs.length > 500) { toast('A printed record can hold up to 500 messages. Narrow the list in Read first.'); return null; }
+  const out = [];
+  for (let k = 0; k < msgs.length; k++) {
+    out.push(await loadFull(msgs[k]));
+    if (k % 20 === 0) { progress(k / msgs.length, 'Reading message ' + (k + 1) + ' of ' + msgs.length); await pause(); }
+  }
+  progress(null);
+  return out;
+}
+
+async function printRecord(list) {
+  const msgs = await fullsForRecord(list);
+  if (!msgs) return;
   const area = $('#print-area');
   const notes = msgs.map(m => S.why[m._key] || '');
-  area.innerHTML = '<style>' + 'body{background:#fff}' + '</style>' + CC.recordHtml(msgs, { title: msgs.length === 1 ? (msgs[0].subject || 'Email record') : 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
+  area.innerHTML = CC.recordHtml(msgs, { title: msgs.length === 1 ? (msgs[0].subject || 'Email record') : 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
   const style = document.createElement('style');
   style.textContent = '@media print{' + PRINT_STYLE + '}';
   area.prepend(style);
-  try { window.print(); } catch (e) { saveRecordPage(msgs); }
+  try { window.print(); } catch (e) { saveRecordPage(list); }
 }
 
 const PRINT_STYLE = '.record{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#000}.record h1{font-size:20pt;margin:0 0 4px}.rec-msg{page-break-before:always;border-top:2px solid #000;padding-top:10px}' +
@@ -4231,7 +4527,9 @@ const PRINT_STYLE = '.record{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#00
   '.rec-body{white-space:pre-wrap;border-left:3px solid #999;padding-left:10px;margin:10px 0}.mono{font-family:Menlo,Consolas,monospace;font-size:8.5pt;word-break:break-all}' +
   '.rec-atts{border-collapse:collapse;width:100%;font-size:9pt}.rec-atts td,.rec-atts th{border:1px solid #999;padding:3px 6px;text-align:left}';
 
-function saveRecordPage(msgs) {
+async function saveRecordPage(list) {
+  const msgs = await fullsForRecord(list);
+  if (!msgs) return;
   const notes = msgs.map(m => S.why[m._key] || '');
   const html = CC.recordDocument(msgs, { title: 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
   const name = 'Email record ' + todayStamp() + '.html';
@@ -4297,7 +4595,9 @@ function renderInView() {
     rec.messages.forEach(m => m.notes.forEach(n => { if (n.code !== 'deleted' && n.code !== 'tnef-opened' && n.code !== 'rtf-body' && n.code !== 'html-from-rtf') noteCodes[n.code] = (noteCodes[n.code] || 0) + 1; }));
     for (const c in noteCodes) extra.push((rec.messages.length > 1 ? plural(noteCodes[c], 'message') + ': ' : '') + CC.NOTE_TEXT[c]);
     extra.forEach(t => nameCell.append(h('p', { class: 'why-not', text: t })));
-    const what = h('td', null, f.label + (f.madeBy && f.kind !== 'msg' && f.kind !== 'tnef' ? ', from ' + f.madeBy : ''));
+    const inside = Array.from(new Set((f.children || []).map(c => c.label.replace(/ \(.*\)$/, ''))));
+    const what = h('td', null, f.label + (inside.length ? ' (inside: ' + inside.join(', ') + ')' : '') +
+      (f.madeBy && f.kind !== 'msg' && f.kind !== 'tnef' ? ', from ' + f.madeBy : ''));
     const actions = h('td');
     if (f.count) actions.append(h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.onlyFile = fid; S.chip = 'all'; renderChips(); renderList(); showView('read'); }, text: 'Read only these' }));
     tb.append(h('tr', null, nameCell, what, h('td', { class: 'num', 'data-label': 'Messages', text: f.error ? '0' : String(f.count) }), h('td', { class: 'num', 'data-label': 'Size', text: CC.humanSize(f.size || 0) }), actions));

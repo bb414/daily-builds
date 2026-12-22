@@ -176,21 +176,38 @@ class ZipEntry:
             setattr(self, k, v)
 
 
-def list_zip(data):
-    """(entries, error): the central directory, ZIP64 included."""
+def zip_end_info(tail, tail_start=0):
+    """Where a zip's central directory is, read from its last bytes alone (tail starts at
+    tail_start in the file), so a 20 GB Takeout zip is never loaded whole. Returns a dict:
+    count, cdSize, cdOffset; or zip64At (where to read the ZIP64 record); or error."""
     u16, u32, u64 = core.u16, core.u32, core.u64
-    lo = max(0, len(data) - 65557)
-    eocd = data.rfind(b'PK\x05\x06', lo, len(data) - 18) if len(data) >= 22 else -1
+    lo = max(0, len(tail) - 65557)
+    eocd = tail.rfind(b'PK\x05\x06', lo, len(tail) - 18) if len(tail) >= 22 else -1
     if eocd < 0:
-        return [], 'no-directory'
-    count, cd = u16(data, eocd + 10), u32(data, eocd + 16)
-    if count == 0xFFFF or cd == 0xFFFFFFFF:
+        return {'error': 'no-directory'}
+    count, cd_size, cd_offset = u16(tail, eocd + 10), u32(tail, eocd + 12), u32(tail, eocd + 16)
+    if count == 0xFFFF or cd_offset == 0xFFFFFFFF:
         loc = eocd - 20
-        if loc >= 0 and u32(data, loc) == 0x07064B50:
-            rec = u64(data, loc + 8)
-            if u32(data, rec) == 0x06064B50:
-                count, cd = u64(data, rec + 32), u64(data, rec + 48)
-    entries, p, k = [], cd, 0
+        if loc >= 0 and u32(tail, loc) == 0x07064B50:
+            rec = u64(tail, loc + 8)
+            r = rec - tail_start
+            if r < 0 or r + 56 > len(tail):
+                return {'zip64At': rec, 'error': None}
+            if u32(tail, r) == 0x06064B50:
+                count, cd_size, cd_offset = u64(tail, r + 32), u64(tail, r + 40), u64(tail, r + 48)
+    return {'count': count, 'cdSize': cd_size, 'cdOffset': cd_offset, 'error': None}
+
+
+def zip64_end_info(rec):
+    if len(rec) < 56 or core.u32(rec, 0) != 0x06064B50:
+        return {'error': 'no-directory'}
+    return {'count': core.u64(rec, 32), 'cdSize': core.u64(rec, 40), 'cdOffset': core.u64(rec, 48), 'error': None}
+
+
+def central_directory(data, at, count):
+    """The entries of a central directory starting at `at` in data."""
+    u16, u32, u64 = core.u16, core.u32, core.u64
+    entries, p, k = [], at, 0
     while k < count and p + 46 <= len(data):
         k += 1
         if u32(data, p) != 0x02014B50:
@@ -218,7 +235,22 @@ def list_zip(data):
         entries.append(ZipEntry(name=name, method=method, csize=csize, usize=usize, offset=offset,
                                 encrypted=bool(flags & 1), dir=name.endswith('/')))
         p = xend + clen
-    return entries, None
+    return entries
+
+
+def list_zip(data):
+    """(entries, error): the central directory, ZIP64 included."""
+    info = zip_end_info(data, 0)
+    if info['error'] or 'zip64At' in info:
+        return [], 'no-directory'
+    return central_directory(data, info['cdOffset'], info['count']), None
+
+
+def local_data_start(head, offset):
+    """Where an entry's data starts, from the 30-byte local header at entry.offset; -1 if there is none."""
+    if len(head) < 30 or core.u32(head, 0) != 0x04034B50:
+        return -1
+    return offset + 30 + core.u16(head, 26) + core.u16(head, 28)
 
 
 class ZipError(Exception):
