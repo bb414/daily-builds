@@ -36,9 +36,17 @@ class AppTests(unittest.TestCase):
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.on("request", lambda r: self.requests.append(r.url))
         page.goto(APP_URL)
+        self.folded = page.locator("#questions details:not([open])").count()
+        self.unfold(page)
         page.fill("#a-asof", "2026-11-24")
         page.dispatch_event("#a-asof", "change")
         return page
+
+    def unfold(self, page):
+        """The questions sit in folded groups: open them all, by pressing each heading."""
+        for group in page.locator("#questions details:not([open]) > summary").all_inner_texts():
+            page.locator("#questions summary", has_text=group.split("\n")[0]).click()
+        self.assertEqual(page.locator("#questions details:not([open])").count(), 0)
 
     def test_default_example(self):
         page = self.open()
@@ -65,7 +73,10 @@ class AppTests(unittest.TestCase):
 
     def test_answers_change_the_result(self):
         page = self.open()
+        self.assertEqual(self.folded, 6, "the questions start folded")
+        self.assertIn("None ticked", page.inner_text("#now-2"))
         page.check("#ban-socialScoring")
+        self.assertIn("1 ticked", page.inner_text("#now-2"), "the folded heading says what is inside")
         self.assertIn("Banned practice", page.inner_text("#tier"))
         self.assertEqual(page.input_value("#preset"), "")
         page.uncheck("#ban-socialScoring")
@@ -78,6 +89,7 @@ class AppTests(unittest.TestCase):
 
     def test_timeline_shows_the_omnibus_moves(self):
         page = self.open()
+        page.click("#tab-dates")
         self.assertIn("2 August 2026 moved to 2 December 2027, 487 more days", page.inner_text("#omni"))
         self.assertEqual(page.locator("#timeline svg").count(), 1)
         self.assertIn("originally 2 August 2026", page.get_attribute("#timeline svg", "aria-label"))
@@ -115,6 +127,7 @@ class AppTests(unittest.TestCase):
 
     def test_pivots_and_try_it(self):
         page = self.open()
+        page.click("#tab-what-if")
         self.assertIn("20 changes tried, 10 made a difference", page.inner_text("#piv-sub"))
         first = page.locator("#pivots li").first
         self.assertIn("Annex III use: Employment to none. Becomes Minimal risk", first.inner_text())
@@ -178,6 +191,7 @@ class AppTests(unittest.TestCase):
         page = self.open()
         page.evaluate("window.localStorage.clear()")
         page.reload()
+        self.unfold(page)
         page.fill("#a-name", "")
         page.dispatch_event("#a-name", "input")
         for _ in range(2):
@@ -192,15 +206,57 @@ class AppTests(unittest.TestCase):
         page = self.open(390, 844)
         page.evaluate("window.scrollTo(0, 0)")
         bar = page.locator("#jump")
-        self.assertTrue(bar.is_visible())
+        page.wait_for_function("document.getElementById('jump').classList.contains('away')")
+        bar.wait_for(state="hidden")  # the result itself is on the first screen
+        page.evaluate("document.getElementById('questions').scrollIntoView()")
+        bar.wait_for(state="visible")
         self.assertIn("High-risk", bar.inner_text())
         bar.click()
         page.wait_for_function("document.getElementById('jump').classList.contains('away')")
         self.assertEqual(self.errors, [])
         page.close()
         desk = self.open()
+        desk.evaluate("window.scrollTo(0, 0)")
+        desk.locator("#jump").wait_for(state="hidden")
         self.assertFalse(desk.locator("#jump").is_visible())
         desk.close()
+
+    def test_first_screen_names_the_class_and_the_deciding_reason(self):
+        page = self.open(390, 844)
+        self.assertIn("Annex III, point 4", page.inner_text("#because"))
+        for key, reason in {"moodMonitor": "Art 5(1)(f)", "transcript": "Art 6(3)(b)", "insulin": "Art 6(1)", "invoices": "minimal risk",
+                            "openModel": "Art 53(1)"}.items():
+            page.select_option("#preset", key)
+            self.assertIn(reason, page.inner_text("#because"), key)
+            self.assertEqual(page.locator("#shelf .vol.on").count(), 1)
+            self.assertEqual(page.locator("#trace .deciding").count(), 1)
+            box = page.locator("#tier .big").bounding_box()
+            self.assertLessEqual(box["x"] + box["width"], 390, key)
+            self.assertLess(box["y"] + box["height"], 844, key)
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_tabs_work_from_the_keyboard(self):
+        page = self.open()
+        page.focus("#tab-why")
+        page.keyboard.press("ArrowRight")
+        self.assertTrue(page.locator("#panel-duties").is_visible())
+        self.assertFalse(page.locator("#panel-why").is_visible())
+        page.keyboard.press("End")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "tab-uk")
+        self.assertEqual(page.locator("[role=tabpanel]:visible").count(), 1)
+        page.close()
+
+    def test_describe_your_own_starts_from_the_usual_answers(self):
+        page = self.open()
+        page.click("#own")
+        self.assertEqual(page.input_value("#preset"), "")
+        self.assertEqual(page.input_value("#a-name"), "")
+        self.assertIn("Minimal risk", page.inner_text("#tier"))
+        page.keyboard.type("Mine")
+        page.click("#own")
+        self.assertEqual(page.input_value("#a-name"), "Mine", "answers changed by hand are kept")
+        page.close()
 
     def test_every_control_has_a_label(self):
         page = self.open()

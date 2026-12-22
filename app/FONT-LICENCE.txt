@@ -1,12 +1,13 @@
 Fonts embedded in index.html
 ============================
 
-EB Garamond: regular, italic and semibold (Latin subset), from the
-@fontsource/eb-garamond package.
-Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
+Alumni Sans: variable weight, cut to 600 to 800 (Latin subset), from the
+@fontsource-variable/alumni-sans package.
+Copyright 2015 The Alumni Sans Project Authors (https://github.com/googlefonts/alumni)
 
-Cormorant SC: semibold (Latin subset), from the @fontsource/cormorant-sc package.
-Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
+Alegreya Sans: regular, medium and bold (Latin subset), from the
+@fontsource/alegreya-sans package.
+Copyright 2013 The Alegreya Sans Project Authors (https://github.com/huertatipografica/Alegreya-Sans)
 
 Both fonts are licensed under the SIL Open Font License, Version 1.1.
 The licence text from the packages is copied below.

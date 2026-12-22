@@ -7,7 +7,7 @@ Where does an AI system sit under the EU AI Act, and what follows? Answer about 
 - the **classification** (banned, high-risk, general-purpose model, transparency duties, minimal risk or out of scope), with a numbered **"Why"** chain that cites the article behind every step;
 - every **duty** that follows, who it falls on (provider or deployer), the article, and the date it applies under the amended Act, with a countdown from any date you pick;
 - a **before-and-after timeline** of what the Digital Omnibus (Regulation (EU) 2026/1744) moved for this system;
-- **what would change the result**: each answer is changed on its own and the system classified again, so you can see which answers carry the result (and which to check most carefully), with a "Try it" button for each;
+- **what would change the result**: each answer is changed on its own and the system classified again, so you can see which answers carry the result (and which to check most carefully), with a "Try it" button for each (the "What if" tab);
 - the **maximum fine** for the company's turnover, and a short **UK view** (the UK has no cross-sector AI statute, so this points to the regulators and laws already in play).
 
 For many systems at once there is an **AI register**: add systems, get one roadmap of what starts when across all of them, and download or import the register as CSV or JSON. The CSV is the same file the Python `register` command reads, which prints the plan and writes a Markdown report and a CSV of every duty.
@@ -48,25 +48,25 @@ The parity tests need Node.js and the UI tests need Playwright for Python with C
 
 | Desktop | Phone |
 |---|---|
-| ![The CV screening example: high-risk, nine duties, next deadline 2 December 2027, maximum fine €15m](docs/desktop.png) | ![The phone layout, with a bar at the bottom that shows the result and jumps to it](docs/phone.png) |
+| ![The CV screening example on a large yellow tag: high-risk because of its Annex III use, nine duties, next deadline 2 December 2027, maximum fine €15m](docs/desktop.png) | ![The phone layout: the outcome and the reason for it fill the first screen](docs/phone.png) |
 
 | What would change the result | The register and roadmap |
 |---|---|
 | ![Answers that would lighten the load or add to it, each with a Try it button](docs/pivots.png) | ![Nine example systems with classification, duties, next deadline and maximum fine](docs/register.png) |
 
-The page has one colour scheme, parchment pages and cloth bindings, and keeps it when the system is set to dark mode: ![The benefits example for a council, taken with the system set to dark mode](docs/dark.png)
+The page is set in a law library at night: one light, a shelf with a volume for each of the eight classes (the one that applies is pulled out) and the outcome on a large tag tied with pink tape. It has one colour scheme and keeps it when the system is set to dark mode: ![The benefits example for a council, taken with the system set to dark mode](docs/dark.png)
 
 ## Which language does what
 
 | Part | Language | Lines | What it does |
 |---|---|---:|---|
 | `app/index.html`: rules engine (between `MODEL START` and `MODEL END`) | JavaScript | 681 | Normalises answers, classifies, lists duties and dates, pivots, register roadmap, notes on odd input, CSV reading and writing. Includes the 98-line embedded copy of the rules |
-| `app/index.html`: interface | JavaScript, HTML, CSS | 1315 | Questions, results, timeline and roadmap charts (inline SVG), register, downloads and imports, plus the styling, the embedded fonts (licence in `app/FONT-LICENCE.txt`) and the header illustration |
+| `app/index.html`: interface | JavaScript, HTML, CSS | 1111 | Questions, results, timeline and roadmap charts (inline SVG), register, downloads and imports, plus the styling, the embedded fonts (licence in `app/FONT-LICENCE.txt`) and the library illustration |
 | `ai_act_triage/rules.json` | JSON | 709 | The rules as data: dates, bans, Annex III areas, exemptions, 37 duties, fines, UK notes, labels, examples. Copied into the app by `tools/sync_rules.py` |
 | `ai_act_triage/model.py` | Python | 648 | A line-for-line port of the rules engine |
 | `ai_act_triage/register.py`, `__main__.py` | Python | 366 | Register files (CSV and JSON), reports, and the command line |
-| `tests/` | JavaScript, Python | 879 | 25 Node tests, 11 Python tests, 11 parity tests, 11 browser tests |
-| `tools/` | Python | 112 | Rules sync and screenshots |
+| `tests/` | JavaScript, Python | 935 | 25 Node tests, 11 Python tests, 11 parity tests, 14 browser tests |
+| `tools/` | Python | 117 | Rules sync and screenshots |
 
 The rules engine exists twice so that the app works as a single offline file and the Python package can run in scripts. The parity tests run the app's own engine in Node and check that both give identical results: 400 random systems across eight dates, pivots for 90 systems, roadmaps, notes on odd answers read from files, numbers written the way JavaScript writes them (over 400 values), unusual white space, huge numbers and early years, euro formatting, and twelve awkward CSV files (quotes, new lines, a missing closing quote, duplicate and unknown columns, a column called `constructor`, a cell of 200,000 characters). They also check that the two copies of the rules are the same data.
 
