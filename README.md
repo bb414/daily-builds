@@ -6,7 +6,7 @@ Applying for a master's means reading seven or eight programme pages that each s
 
 Final call does that reading for you and keeps it straight until the offers come back.
 
-![The first screen, laid out like a bullet-journal spread on white dot-grid paper: a handwritten date and title, a sentence on what the app does, the sample's first real deadline (Wednesday 9 December at 09:00 in London, Harbourline's scholarship round) highlighted in pink with the 53 days ringed in blue pen, and on the right a note card taped onto the page listing the first four real deadlines, above washi-tape tabs](docs/01-first-screen.png)
+![The first screen: a dot-grid journal lying open on a green cutting mat. Under the handwritten line "Applying for a master's? Your first real deadline is", the date Wed 9 Dec is written huge in blue pen over a stroke of pink highlighter, with 09:00 in London, 7 days left ringed in red and Sun 31 Jan crossed out below. A note card taped to the right-hand page lists the next four deadlines, with a pen lying under it](docs/01-first-screen.png)
 
 ## Who it is for
 
@@ -150,7 +150,7 @@ Besides the sample, the model was handed to four rounds of review by someone who
 
 ## How it looks
 
-The app is kept like a bullet journal. The page is bright white dot-grid paper; headings, dates and margin notes are handwritten, and everything you read closely (programme names, times, the text of emails) is in a plain sans. The views are washi-tape tabs along the top. Lists use journal bullets: an empty box for something to do, a tick for done, a cross for closed, an exclamation for something to check. A ballpoint-blue pen draws the underlines, boxes and arrows, the closest deadlines are ringed in red, and one pink highlighter marks whatever binds you. The first screen is a two-page spread: on the left, what the app does and your first real deadline; on the right, a note card taped in with the next four deadlines and a key to the bullets. Motion is small (the pen strokes draw themselves once, the note card settles onto the page) and is switched off when your system asks for reduced motion.
+The app is kept like a bullet journal: a white dot-grid spread lying on a green cutting mat, lit from the top left, with a note card taped in and a pen resting on the page. The first screen gives most of its room to one thing, the next deadline that binds you, in blue pen over a stroke of pink highlighter, with the later date from the course page crossed out beside it. Handwriting is kept to headings, dates and day counts; everything you read closely (programme names, reasons, emails, tables) is in a plain sans. The views are washi-tape tabs. Lists use journal bullets: a dot for something open, a tick for sent, a cross for closed, and an empty box only where you can tick it. On a phone, wide tables become one block per row. Motion is small (the highlighter stroke draws itself once, the mat and the pen shift slightly as you scroll) and is switched off when your system asks for reduced motion.
 
 Fonts, embedded in the page so it works offline:
 
@@ -161,7 +161,7 @@ Fonts, embedded in the page so it works offline:
 
 | Part | Language | Roughly | What it does |
 |---|---|---|---|
-| `app/index.html` (built from `src/`) | HTML, CSS, JavaScript | 5,000 lines: model 2,900, interface 1,300, styles 700, page 90 | The whole job in the browser: reading, checks, referees, statements, arrivals, exports |
+| `app/index.html` (built from `src/`) | HTML, CSS, JavaScript | 5,200 lines: model 2,900, interface 1,400, styles 800, page 90 | The whole job in the browser: reading, checks, referees, statements, arrivals, exports |
 | `companion/final_call` | Python (standard library) | 5,900 lines | The same model, plus a whole folder of pages at once, Word drafts, re-checking saved pages, a weekly digest, all exports in one go and an HTML report |
 | `tests/`, `companion/tests/` | JavaScript and Python | 4,900 lines | Model, five fixture sets, edge cases, browser, exported files, command line and the agreement between the two |
 | `tools/` | Python | 650 lines | Builds the single-file app, writes the seeded sample, takes the screenshots |

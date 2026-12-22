@@ -14,7 +14,7 @@
     { key: 'arrivals', name: 'Arrivals' },
     { key: 'pack', name: 'Take it with you' }
   ];
-  var S = { project: null, a: null, tab: 'departures', sel: null, report: null, animateBoard: true, newIds: [], openSel: false, lastTabIndex: 0, showAllTasks: false };
+  var S = { project: null, a: null, tab: 'departures', sel: null, report: null, animateBoard: true, newIds: [], openSel: false, lastTabIndex: 0, folds: {}, showAllTasks: false };
   var motionOK = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   // ---------------------------------------------------------------- helpers
@@ -200,17 +200,29 @@
     var f = S.a.summary.first;
     var el = $('#hero-detail');
     var now = S.a.asOfLocal;
-    $('#hero-date').textContent = FC.fmtDay(now) + ', ' + FC.fmtTime(now) + ' ' + zoneCity(S.a.zone);
+    var fit = f ? itemOf(f.programmeId) : null;
+    var big = $('#hero-big'), ask = $('#hero-ask'), when = $('#hero-when');
     if (f) {
       var kind = f.kind === 'funding' ? (byId(f.programmeId).dates.some(function (d) { return d.category === 'funding' && d.fundingKind === 'application'; }) ? 'scholarship round' : 'last date that keeps its funding') : f.kind === 'round' ? 'earliest round' : f.kind === 'rolling' ? 'rolling target' : f.kind === 'final' ? 'last round' : 'application deadline';
       var dayPart = f.yourDay.replace(/ \d{4}$/, '');
-      var tail = f.daysBeforeCourse ? ', ' + ringed(String(f.daysBeforeCourse)) + ' days before the date on its course page.' : '.';
-      el.innerHTML = 'Your first real deadline is <strong>' + esc(dayPart) + ' at ' + esc(f.yourTime) + '</strong> ' + esc(zoneCity(S.a.zone)) + ': ' + esc(shortInst(byId(f.programmeId))) + '\u2019s ' + kind + tail;
+      var tail = f.daysBeforeCourse ? '. That is <b>' + f.daysBeforeCourse + '</b> days before the date on its course page.' : '.';
+      var dleft = Math.floor(fit.leftMs / 86400000);
+      ask.textContent = 'Your first real deadline is';
+      big.textContent = FC.fmtDay(FC.utcToLocal(S.a.zone, fit.bindingMs)).replace(/ \d{4}$/, '');
+      when.innerHTML = '<span>' + esc(f.yourTime) + ' ' + esc(zoneCity(S.a.zone)) + '</span> ' + ringed(dleft < 1 ? 'under a day left' : plural(dleft, 'day') + ' left', dleft < 8 ? 'red' : '');
+      el.innerHTML = esc(shortInst(byId(f.programmeId))) + '\u2019s ' + kind + ' closes <strong>' + esc(dayPart) + ' at ' + esc(f.yourTime) + '</strong> ' + esc(zoneCity(S.a.zone)) + tail;
     } else if (S.project.programmes.length) {
+      ask.textContent = 'Your first real deadline';
+      big.textContent = 'needs a date';
+      when.innerHTML = '';
       el.innerHTML = 'Nothing still open has a deadline yet. Add the dates under <strong>Programmes</strong> and the one that binds you appears here.';
     } else {
+      ask.textContent = 'Your first real deadline';
+      big.textContent = 'goes here';
+      when.innerHTML = '';
       el.innerHTML = 'Bring in the pages of the programmes you are applying to and <strong>the deadline that really binds you</strong> appears here, in your own time.';
     }
+    big.style.setProperty('--n', big.textContent.length);
     $('#hero-note').textContent = S.project.isSample ? 'The universities, applicant and referees in the sample are invented. Anything you load stays on this device.' : 'Your plan is kept in this browser. Save the plan file to keep a copy or move it to another computer.';
     // the note card lists the real first four deadlines
     var rows = sortedItems().filter(function (it) { return it.bindingMs && it.status.open && it.bindingMs > S.a.asOfMs; }).slice(0, 4);
@@ -224,8 +236,9 @@
         return '<li class="' + tone + '"><span class="fl-box" aria-hidden="true"></span><span class="fl-when">' + esc(FC.fmtDay(l).replace(/ \d{4}$/, '')) + ', ' + FC.fmtTime(l) + '</span><span class="fl-what">' + esc(shortInst(it.p)) + '</span><span class="fl-left">' + (tone === 'soon' ? ringed(left, 'red') : left) + '</span></li>';
       }).join('') || '<li class="none">Nothing closing yet</li>';
       $('#scene-asof').textContent = 'Seen ' + FC.fmtDay(now).replace(/ \d{4}$/, '') + ', ' + FC.fmtTime(now) + ' ' + zoneCity(S.a.zone);
-      var note = f && f.daysBeforeCourse ? shortInst(byId(f.programmeId)) + ' binds ' + f.daysBeforeCourse + ' days before its course page says!' : f ? 'The top one binds you first.' : 'Your deadlines will line up here.';
-      $('#scene-note-text').textContent = note;
+      // the date the course page leads with, crossed out in pen, when an earlier one binds
+      var fin = f && f.daysBeforeCourse && fit.deadline.final;
+      $('#scene-note-text').innerHTML = fin ? 'not <s>' + esc(FC.fmtDay(FC.utcToLocal(S.a.zone, fin.ms)).replace(/ \d{4}$/, '')) + '</s>!' : '';
     }
   }
 
@@ -255,12 +268,20 @@
     }).join('');
   }
 
+  // a fold that remembers whether you opened it, so changing something inside does not close it
+  function fold(key, summary, body, openByDefault) {
+    var open = S.folds.hasOwnProperty(key) ? S.folds[key] : !!openByDefault;
+    return '<details class="fold" data-fold="' + esc(key) + '"' + (open ? ' open' : '') + '><summary>' + summary + '</summary>' + body + '</details>';
+  }
+
   function switchTab(key, opts) {
     opts = opts || {};
     var from = TABS.map(function (t) { return t.key; }).indexOf(S.tab);
     var to = TABS.map(function (t) { return t.key; }).indexOf(key);
     S.tab = key;
     renderTabs();
+    var strip = $('#tablist'), chosen = $('#tab-' + key);
+    if (chosen && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = chosen.offsetLeft - 16;
     TABS.forEach(function (t) { $('#view-' + t.key).hidden = t.key !== key; });
     var v = $('#view-' + key);
     if (motionOK) {
@@ -310,19 +331,30 @@
     }).join('');
     var board = '<div class="board" id="board"><div class="board-head"><span class="board-title">Departures</span><span class="board-clock">' + esc(zoneCity(a.zone).replace(/^in /, '')) + ' · ' + esc(clock) + (S.project.asOf ? ' (fixed date)' : '') + '</span></div>' +
       (items.length ? '<table class="board-table"><caption class="visually-hidden">Programmes in order of the deadline that binds you</caption><thead><tr><th scope="col">Closes (your time)</th><th scope="col">Left</th><th scope="col">Programme</th><th scope="col">Why this date</th><th scope="col">Next step</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="board-foot">No departures yet.</div>') +
-      (items.length ? '<div class="board-foot">Choose a row to see where its date came from and what it needs. ' + (s.crunchWeeks ? plural(s.crunchWeeks, 'crunch week') + ' ahead: see the weeks below.' : '') + '</div>' : '') + '</div>';
+      (items.length ? '<div class="board-foot">Choose a row to see where its date came from. ' + (s.crunchWeeks ? plural(s.crunchWeeks, 'crunch week') + ' ahead: see the weeks below.' : '') + '</div>' : '') + '</div>';
     var limitDay = FC.isoDate.apply(null, (function () { var l = FC.utcToLocal(a.zone, a.asOfMs + 14 * 86400000); return [l.y, l.m, l.d]; })());
     var open = a.tasks.filter(function (t) { return !t.done; });
     var weekAgo = (function () { var l = FC.utcToLocal(a.zone, a.asOfMs - 14 * 86400000); return FC.isoDate(l.y, l.m, l.d); })();
     var soon = a.tasks.filter(function (t) { return t.day < limitDay && (!t.done || t.day >= weekAgo); });
     var shown = S.showAllTasks ? a.tasks : soon;
-    var todo = '<div><h3 class="section-title">' + (S.showAllTasks ? 'Everything to do' : 'Due in the next 14 days') + '</h3>' +
-      (shown.length ? '<ul class="todo">' + shown.map(function (t) {
+    var weekDay = (function () { var l = FC.utcToLocal(a.zone, a.asOfMs + 7 * 86400000); return FC.isoDate(l.y, l.m, l.d); })();
+    var late = shown.filter(function (t) { return t.overdue && !t.done; });
+    var week = shown.filter(function (t) { return late.indexOf(t) < 0 && t.day < weekDay; });
+    var after = shown.filter(function (t) { return late.indexOf(t) < 0 && t.day >= weekDay; });
+    var taskList = function (list) {
+      return '<ul class="todo">' + list.map(function (t) {
         var it = itemOf(t.programmeId);
         return '<li class="' + (t.done ? 'done' : '') + '"><input type="checkbox" id="task-' + esc(t.id.replace(/[^A-Za-z0-9]/g, '-')) + '" data-task="' + esc(t.id) + '"' + (t.done ? ' checked' : '') + ' aria-label="Done: ' + esc(t.title + ', ' + (it ? it.p.institution : '')) + '">' +
           '<span class="when' + (t.overdue && !t.done ? ' late' : '') + '">' + esc(dayName(t.day).replace(/ \d{4}$/, '')) + '</span>' +
           '<span class="what"><strong>' + esc(t.title) + '</strong> · ' + esc(it ? shortInst(it.p) : '') + (t.detail ? '<span>' + esc(t.detail) + '</span>' : '') + '</span></li>';
-      }).join('') + '</ul>' : '<p class="muted">Nothing due in the next two weeks.</p>') +
+      }).join('') + '</ul>';
+    };
+    var openAfter = after.filter(function (t) { return !t.done; }).length;
+    var todo = '<div><h3 class="section-title">' + (S.showAllTasks ? 'Everything to do' : 'Due in the next 14 days') + '</h3>' +
+      (late.length ? '<h4 class="todo-h late">Overdue <small>' + late.length + '</small></h4>' + taskList(late) : '') +
+      (week.length ? '<h4 class="todo-h">' + (late.length ? 'Then, within a week' : 'Within a week') + ' <small>' + week.filter(function (t) { return !t.done; }).length + '</small></h4>' + taskList(week) : '') +
+      (after.length ? '<details class="todo-later" id="todo-later"' + (S.showAllTasks || S.openLater || !(late.length + week.length) ? ' open' : '') + '><summary>' + (S.showAllTasks ? 'After that' : 'The week after') + ' <small>' + openAfter + ' to do</small></summary>' + taskList(after) + '</details>' : '') +
+      (shown.length ? '' : '<p class="muted">Nothing due in the next two weeks.</p>') +
       '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn secondary small" data-action="toggle-tasks">' + (S.showAllTasks ? 'Show the next 14 days only' : 'Show all ' + open.length + ' still to do') + '</button><button type="button" class="btn secondary small" data-action="copy-week">Copy this week as text</button></div></div>';
     var weeks = '<div><h3 class="section-title">Weeks ahead</h3><p class="section-lead">Shaded bars are things to do each week; a pink circle marks a deadline. Weeks boxed in red dashes are crunch weeks' + ((S.project.profile.busy || []).length ? ', and grey-hatched weeks are when you said you are busy' : '') + '.</p><div class="weeks" id="weeks"></div><div class="weeks-legend"><span><i class="key k-task"></i>Things to do</span><span><i class="key k-deadline"></i>A deadline</span><span><i class="key k-crunch"></i>Crunch week</span></div></div>';
     var banner = S.project.isSample ? '' : '';
@@ -365,16 +397,16 @@
       if (h) {
         var x0 = x + (colW - bw) / 2;
         out.push('<path d="' + handBar(i, x0, top + barH - h, x0 + bw, top + barH) + '" fill="url(#wk-shade)" stroke="' + PEN + '" stroke-width="1.8" stroke-linejoin="round"><title>' + w.tasks + ' to do in the week of ' + esc(dayName(w.start)) + '</title></path>');
-        out.push('<text x="' + (x + colW / 2) + '" y="' + (top + barH - h - 7) + '" text-anchor="middle" font-family="' + HAND + '" font-weight="700" font-size="20" fill="' + PEN + '">' + w.tasks + '</text>');
+        out.push('<text x="' + (x + colW / 2) + '" y="' + (top + barH - h - 7) + '" text-anchor="middle" font-family="' + SANS + '" font-weight="800" font-size="15" fill="' + PEN + '">' + w.tasks + '</text>');
       }
       if (w.deadlines.length) {
         var cx = x + colW / 2;
-        out.push('<g><title>' + esc(w.deadlines.map(function (id) { var p = byId(id); return p ? p.institution : ''; }).join(', ')) + '</title><circle cx="' + cx + '" cy="19" r="13" fill="' + HI + '" fill-opacity=".45"/><path d="' + loopPath(cx, 19, 11, 13) + '" fill="none" stroke="' + INK + '" stroke-width="1.6" stroke-linecap="round"/><text x="' + cx + '" y="26" text-anchor="middle" font-family="' + HAND + '" font-weight="700" font-size="20" fill="' + INK + '">' + w.deadlines.length + '</text></g>');
+        out.push('<g><title>' + esc(w.deadlines.map(function (id) { var p = byId(id); return p ? p.institution : ''; }).join(', ')) + '</title><circle cx="' + cx + '" cy="19" r="13" fill="' + HI + '" fill-opacity=".45"/><path d="' + loopPath(cx, 19, 11, 13) + '" fill="none" stroke="' + INK + '" stroke-width="1.6" stroke-linecap="round"/><text x="' + cx + '" y="24.5" text-anchor="middle" font-family="' + SANS + '" font-weight="800" font-size="15" fill="' + INK + '">' + w.deadlines.length + '</text></g>');
       }
       var p = w.start.split('-').map(Number);
       if (i % every === 0) {
         out.push('<text x="' + (x + colW / 2) + '" y="' + (H - 26) + '" text-anchor="middle" font-family="' + SANS + '" font-size="13" font-weight="600" fill="' + INK2 + '">' + p[2] + '</text>');
-        out.push('<text x="' + (x + colW / 2) + '" y="' + (H - 7) + '" text-anchor="middle" font-family="' + HAND + '" font-size="17" fill="' + INK3 + '">' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][p[1] - 1] + '</text>');
+        out.push('<text x="' + (x + colW / 2) + '" y="' + (H - 9) + '" text-anchor="middle" font-family="' + SANS + '" font-size="13" fill="' + INK3 + '">' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][p[1] - 1] + '</text>');
       }
     });
     out.push('<path d="' + handRule(0, W, top + barH + 1, 7) + '" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/></svg>');
@@ -488,18 +520,22 @@
         '</tr><tr class="snippet-row"><td></td><td colspan="5"><span class="snip">' + (d.id === bindId ? '<strong>This date binds you.</strong> ' : '') + 'Found in: \u201c' + esc((d.snippet || '').slice(0, 200)) + '\u201d' + (d.yearGuessed ? ' (year assumed)' : '') + (d.ambiguous ? ' (day and month could be swapped: check)' : '') + (d.timeNote ? ' (' + esc(d.timeNote) + ')' : '') + '</span></td></tr></tbody>';
     }).join('') + '</table></div><div class="btn-row" style="margin-top:10px"><button type="button" class="btn secondary small" data-action="add-date" data-prog="' + p.id + '">Add a date</button></div>';
     var r = p.references || {};
-    var refs = '<div class="field-grid">' +
+    var refCount = r.count == null ? 2 : r.count;
+    var refSay = refCount ? plural(refCount, 'reference') + (r.academic || r.professional ? ', ' + [r.academic ? r.academic + ' academic' : '', r.professional ? r.professional + ' professional' : ''].filter(Boolean).join(' and ') : '') + '. ' + ({ portal: 'The university emails each referee a link.', upload: 'You upload the letters.', post: 'Sent by post.' }[r.method || 'portal']) : 'None asked for.';
+    var refFields = '<div class="field-grid">' +
       '<label class="field"><span>How many references</span><select id="rf-count-' + p.id + '" data-prog="' + p.id + '" data-field="references.count" data-type="number">' + options([[0, 'None'], [1, '1'], [2, '2'], [3, '3'], [4, '4']], r.count == null ? 2 : r.count) + '</select></label>' +
       '<label class="field"><span>Of which academic</span><select id="rf-ac-' + p.id + '" data-prog="' + p.id + '" data-field="references.academic" data-type="number">' + options([0, 1, 2, 3], r.academic || 0) + '</select></label>' +
       '<label class="field"><span>Of which professional</span><select id="rf-pr-' + p.id + '" data-prog="' + p.id + '" data-field="references.professional" data-type="number">' + options([0, 1, 2], r.professional || 0) + '</select></label>' +
       '<label class="field"><span>How referees send them</span><select id="rf-m-' + p.id + '" data-prog="' + p.id + '" data-field="references.method">' + options([['portal', 'The university emails them a link'], ['upload', 'I upload their letters'], ['post', 'By post']], r.method || 'portal') + '</select></label>' +
-      '</div>' + (r.snippet ? '<span class="snip">“' + esc(r.snippet.slice(0, 220)) + '”</span>' : '') +
+      '</div>';
+    var refs = '<p><strong>' + esc(refSay) + '</strong></p>' + (r.snippet ? '<span class="snip">“' + esc(r.snippet.slice(0, 220)) + '”</span>' : '') +
       (it.refShort.length ? '<p class="lvl short" style="margin-top:8px">Referees: ' + esc(it.refShort.join('; ')) + '</p>' : '') +
-      (it.refIds.length ? '<p style="margin-top:8px">Assigned: ' + it.refIds.map(function (id) { var x = refById(id); return x ? esc(x.name) : ''; }).join(', ') + '. Change this under Referees.</p>' : '');
+      (it.refIds.length ? '<p style="margin-top:8px">Assigned: ' + it.refIds.map(function (id) { var x = refById(id); return x ? esc(x.name) : ''; }).join(', ') + '. Change this under Referees.</p>' : '') + fold('refs-' + p.id, 'Change the reference rules', refFields);
     var st = p.documents.statement;
-    var stmt = '<div class="field-grid"><label class="field"><span>Statement limit</span><input type="number" min="0" id="st-max-' + p.id + '" data-prog="' + p.id + '" data-field="statementMax" data-type="number" value="' + esc(st && st.limit ? st.limit.max : '') + '"></label>' +
+    var stmtFields = '<div class="field-grid"><label class="field"><span>Statement limit</span><input type="number" min="0" id="st-max-' + p.id + '" data-prog="' + p.id + '" data-field="statementMax" data-type="number" value="' + esc(st && st.limit ? st.limit.max : '') + '"></label>' +
       '<label class="field"><span>Counted in</span><select id="st-unit-' + p.id + '" data-prog="' + p.id + '" data-field="statementUnit">' + options([['words', 'Words'], ['characters', 'Characters with spaces'], ['characters-nospace', 'Characters without spaces'], ['pages', 'Pages']], st && st.limit ? (st.limit.unit === 'characters' && st.limit.spaces === false ? 'characters-nospace' : st.limit.unit) : (st && st.unitPref) || 'words') + '</select></label></div>' +
       '<label class="field" style="margin-top:10px"><span>What the statement should answer (one per line)</span><textarea id="st-prompts-' + p.id + '" data-prog="' + p.id + '" data-field="prompts" rows="4">' + esc((p.prompts || []).join('\n')) + '</textarea></label>';
+    var stmt = '<p><strong>' + (st ? esc((function (x) { return x.charAt(0).toUpperCase() + x.slice(1); })(FC.describeLimit(st.limit))) + '.' : 'No statement found on the page.') + '</strong></p>' + ((p.prompts || []).length ? '<ul class="prompts">' + p.prompts.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul>' : '') + fold('stmt-' + p.id, 'Change the limit or the questions', stmtFields);
     var asked = FC.DOC_TYPES.filter(function (dt) { return p.documents[dt.key] && p.documents[dt.key].status !== 'not required'; });
     var docSummary = asked.length ? '<ul class="doc-list">' + asked.map(function (dt) { var d = p.documents[dt.key]; return '<li><strong>' + esc(dt.label) + '</strong>' + (d.status === 'optional' ? ' (optional)' : '') + (d.limit ? ', ' + esc(FC.describeLimit(d.limit)) : '') + (d.notes && d.notes.length ? ', ' + esc(d.notes.join(', ')) : '') + '</li>'; }).join('') + '</ul>' : '<p class="muted">No documents found on the page.</p>';
     var docs = docSummary + '<details class="fold"><summary>Change what this programme asks for</summary><div class="field-grid">' + FC.DOC_TYPES.map(function (dt) {
@@ -550,19 +586,19 @@
         '<select id="r-kind-' + r.id + '" data-ref="' + r.id + '" data-field="kind" aria-label="Kind of referee">' + options([['academic', 'Academic'], ['professional', 'Professional']], r.kind) + '</select>' +
         '<input type="email" id="r-email-' + r.id + '" data-ref="' + r.id + '" data-field="email" value="' + esc(r.email) + '" aria-label="Email" placeholder="email (optional)">' +
         '<select id="r-zone-' + r.id + '" data-ref="' + r.id + '" data-field="timeZone" aria-label="Their time zone">' + zoneOptions(r.timeZone) + '</select>' +
-        '<input type="number" min="1" max="90" id="r-lead-' + r.id + '" data-ref="' + r.id + '" data-field="leadDays" data-type="number" value="' + esc(r.leadDays) + '" aria-label="Days of notice they want">' +
+        '<span class="notice"><input type="number" min="1" max="90" id="r-lead-' + r.id + '" data-ref="' + r.id + '" data-field="leadDays" data-type="number" value="' + esc(r.leadDays) + '" aria-label="Days of notice they want"><span class="ph">days\u2019 notice</span></span>' +
         '<button type="button" class="icon-btn" data-action="remove-ref" data-ref="' + r.id + '" aria-label="Remove ' + esc(r.name) + '">✕</button></div>';
     }).join('') + '</div>' +
       '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn secondary small" data-action="add-ref">Add a referee</button></div>' +
       '<details class="fold"><summary>Paste a list of referees</summary><p class="muted">One per line: name, role, email. Or paste a spreadsheet with Name, Role, Type, Email and Time zone columns.</p><textarea id="ref-paste" rows="4" aria-label="Referees, one per line" placeholder="Dr A. Example, dissertation supervisor, a.example@example.ac.uk"></textarea><div class="btn-row" style="margin-top:8px"><button type="button" class="btn small" data-action="read-refs">Add these referees</button><button type="button" class="btn-link" data-action="ref-template">Referee template (.csv)</button></div></details>';
     var open = sortedItems().filter(function (it) { return it.status.open && it.refNeed.count > 0; });
-    var matrix = open.length && refs.length ? '<div class="matrix-wrap"><table class="matrix"><caption class="visually-hidden">Who writes for which programme</caption><thead><tr><th scope="col">Programme</th><th scope="col">Needs</th>' + refs.map(function (r) { return '<th scope="col">' + esc(r.name) + '<br><span class="muted" style="font-weight:400">' + esc(r.kind) + '</span></th>'; }).join('') + '</tr></thead><tbody>' + open.map(function (it) {
+    var matrix = open.length && refs.length ? '<div class="matrix-wrap"><table class="matrix stack"><caption class="visually-hidden">Who writes for which programme</caption><thead><tr><th scope="col">Programme</th><th scope="col">Needs</th>' + refs.map(function (r) { return '<th scope="col">' + esc(r.name) + '<br><span class="muted" style="font-weight:400">' + esc(r.kind) + '</span></th>'; }).join('') + '</tr></thead><tbody>' + open.map(function (it) {
       var n = it.refNeed;
       return '<tr><th scope="row" style="font-weight:600;text-align:left">' + esc(it.p.institution) + '<br><span class="muted" style="font-weight:400">' + (it.refDueMs ? 'due ' + esc(FC.fmtDay(FC.utcToLocal(a.zone, it.refDueMs)).replace(/ \d{4}$/, '')) : '') + '</span></th><td class="need' + (it.refShort.length ? ' short' : '') + '">' + n.count + (n.academic ? ', ' + n.academic + ' acad.' : '') + (n.professional ? ', ' + n.professional + ' prof.' : '') + (it.refShort.length ? '<br>' + esc(it.refShort[0]) : '') + '</td>' + refs.map(function (r) {
         var on = it.refIds.indexOf(r.id) >= 0;
-        return '<td><input type="checkbox" id="as-' + it.p.id + '-' + r.id + '" data-assign="' + it.p.id + '" data-ref="' + r.id + '"' + (on ? ' checked' : '') + ' aria-label="' + esc(r.name + ' writes for ' + it.p.institution) + '"></td>';
+        return '<td><label class="cell-tick"><input type="checkbox" id="as-' + it.p.id + '-' + r.id + '" data-assign="' + it.p.id + '" data-ref="' + r.id + '"' + (on ? ' checked' : '') + ' aria-label="' + esc(r.name + ' writes for ' + it.p.institution) + '"><span class="ph">' + esc(r.name) + '</span></label></td>';
       }).join('') + '</tr>';
-    }).join('') + '<tr><th scope="row" style="text-align:left">Total</th><td></td>' + refs.map(function (r) { var x = a.referees.filter(function (y) { return y.referee.id === r.id; })[0]; return '<td class="need">' + (x ? x.load : 0) + '</td>'; }).join('') + '</tr></tbody></table></div><div class="btn-row" style="margin-top:10px"><button type="button" class="btn secondary small" data-action="auto-assign">Share them out again automatically</button></div>' : '<p class="muted">' + (refs.length ? 'No open programme needs references.' : 'Add referees above to share them out.') + '</p>';
+    }).join('') + '<tr><th scope="row" style="text-align:left">Total</th><td></td>' + refs.map(function (r) { var x = a.referees.filter(function (y) { return y.referee.id === r.id; })[0]; return '<td class="need"><span class="ph">' + esc(r.name) + '</span> ' + (x ? x.load : 0) + '</td>'; }).join('') + '</tr></tbody></table></div><div class="btn-row" style="margin-top:10px"><button type="button" class="btn secondary small" data-action="auto-assign">Share them out again automatically</button></div>' : '<p class="muted">' + (refs.length ? 'No open programme needs references.' : 'Add referees above to share them out.') + '</p>';
     var letters = FC.refereeLetters(a, S.project.profile);
     var cards = a.referees.filter(function (x) { return x.load; }).map(function (x) {
       var l = letters.filter(function (y) { return y.refereeId === x.referee.id; })[0];
@@ -574,9 +610,11 @@
         '<div class="btn-row"><button type="button" class="btn small" data-action="copy-letter" data-ref="' + r.id + '">Copy the email</button><button type="button" class="btn secondary small" data-action="eml-letter" data-ref="' + r.id + '">Download as an email draft (.eml)</button></div>' +
         '<details class="fold"><summary>Reminders to send later (' + l.chases.length + ')</summary><ul class="chases">' + l.chases.map(function (c, i) { return '<li>' + esc(dayName(c.day)) + ': ' + esc(c.subject) + ' <button type="button" class="btn-link" data-action="copy-chase" data-ref="' + r.id + '" data-i="' + i + '">Copy</button></li>'; }).join('') + '</ul></details></article>';
     }).join('');
-    return head + '<div class="section" style="margin-top:0"><h3 class="section-title">Your referees</h3>' + list + '</div>' +
+    var people = '<div class="section"' + (cards ? '' : ' style="margin-top:0"') + '><h3 class="section-title">Your referees</h3>' + list + '</div>';
+    var emails = '<div class="section" style="margin-top:0"><h3 class="section-title">One email each</h3><div class="letters">' + cards + '</div></div>';
+    return head + (cards ? emails : people) +
       '<div class="section"><h3 class="section-title">Who writes for what</h3><p class="section-lead">Shared out to meet each programme’s rules (academic or professional) and spread the load. Tick or untick to change it.</p>' + matrix + '</div>' +
-      '<div class="section"><h3 class="section-title">One email each</h3>' + (cards ? '<div class="letters">' + cards + '</div>' : '<p class="muted">Emails appear here once referees are assigned.</p>') + '</div>';
+      (cards ? people : '');
   }
 
   // ---------------------------------------------------------------- 4. statements
@@ -586,11 +624,11 @@
     var tight = withLimit.slice().sort(function (x, y) { return x.words - y.words; })[0];
     var lead = withLimit.length ? 'Write one master of about <strong>' + plan.masterWords.toLocaleString('en-GB') + ' words</strong>' + (plan.topics.length ? ' that answers every question below' : '') + ', then cut it down for each programme. ' + (plan.topics.length ? '' : 'No questions were found on these pages, so check each portal for what it asks. ') + (tight ? 'The tightest is <strong>' + esc(shortInst(byId(tight.programmeId))) + '</strong> at ' + esc(FC.describeLimit(tight.limit)) + (tight.limit.unit !== 'words' ? ' (about ' + tight.words.toLocaleString('en-GB') + ' words)' : '') + '.' : '') : 'Statement limits and questions appear here once programmes are in.';
     var head = '<div class="view-head"><div><h2 class="view-title">Statements</h2><p class="view-lead">' + lead + '</p></div></div>';
-    var limits = '<div class="section" style="margin-top:0"><h3 class="section-title">Limits, in words</h3><p class="section-lead">Character and page limits are turned into rough word counts (about 6.2 characters per word with spaces, 500 words per page) so you can compare them. The draft check below uses the real unit.</p><div class="limits-chart" id="limits-chart"></div></div>';
+    var limits = '<div class="section"><h3 class="section-title">Limits, in words</h3><p class="section-lead">Character and page limits are turned into rough word counts (about 6.2 characters per word with spaces, 500 words per page) so you can compare them. The draft check uses the real unit.</p><div class="limits-chart" id="limits-chart"></div></div>';
     var topicRows = plan.topics;
     var progs = sortedItems().filter(function (it) { return it.p.documents.statement || (it.p.topics || []).length; });
-    var topics = topicRows.length ? '<div class="section"><h3 class="section-title">What they ask you to answer</h3><div class="matrix-wrap"><table class="matrix topic-matrix"><caption class="visually-hidden">Topics each programme asks about</caption><thead><tr><th scope="col">Topic</th>' + progs.map(function (it) { return '<th scope="col">' + esc(shortInst(it.p)) + '</th>'; }).join('') + '</tr></thead><tbody>' + topicRows.map(function (t) {
-      return '<tr><th scope="row" style="text-align:left;font-weight:600">' + esc(t.label) + '</th>' + progs.map(function (it) { return t.programmes.indexOf(it.p.id) >= 0 ? '<td class="dot" aria-label="asked">●</td>' : '<td><span class="visually-hidden">not asked</span></td>'; }).join('') + '</tr>';
+    var topics = topicRows.length ? '<div class="section"><h3 class="section-title">What they ask you to answer</h3><div class="matrix-wrap"><table class="matrix stack topic-matrix"><caption class="visually-hidden">Topics each programme asks about</caption><thead><tr><th scope="col">Topic</th>' + progs.map(function (it) { return '<th scope="col">' + esc(shortInst(it.p)) + '</th>'; }).join('') + '</tr></thead><tbody>' + topicRows.map(function (t) {
+      return '<tr><th scope="row" style="text-align:left;font-weight:600">' + esc(t.label) + '</th>' + progs.map(function (it) { return t.programmes.indexOf(it.p.id) >= 0 ? '<td class="dot"><span class="mark" role="img" aria-label="asked">●</span><span class="ph">' + esc(shortInst(it.p)) + '</span></td>' : '<td class="nil"><span class="visually-hidden">not asked</span></td>'; }).join('') + '</tr>';
     }).join('') + '</tbody></table></div><details class="fold"><summary>Their exact questions</summary>' + progs.filter(function (it) { return (it.p.prompts || []).length; }).map(function (it) { return '<p><strong>' + esc(it.p.institution) + '</strong> (' + esc(FC.describeLimit(it.p.documents.statement && it.p.documents.statement.limit)) + ')</p><ul>' + it.p.prompts.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul>'; }).join('') + '</details></div>' : '';
     // every programme can take a draft; the ones that ask for a statement come first
     var programmesWithStmt = sortedItems().filter(function (it) { return it.p.documents.statement; }).concat(sortedItems().filter(function (it) { return !it.p.documents.statement; }));
@@ -619,14 +657,15 @@
         if (!list.length) list.push('Fits the limit, names the right university and covers what they ask.');
         return '<div class="result ' + (bad ? 'bad' : warnLvl ? 'warn' : '') + '"><h4>' + esc(shortInst(it.p)) + '</h4><span class="live-count">' + (lim ? c.measure.toLocaleString('en-GB') + ' / ' + esc(FC.describeLimit(lim).replace(/^up to /, '')) : c.words + ' words, no limit given') + '</span>' + gauge + '<ul>' + list.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' + cutPlan(d, it) + '</div>';
       }).join('');
+      var assign = '<div class="assign" role="group" aria-label="Programmes this draft is for">' + programmesWithStmt.map(function (it) { var on = (d.programmeIds || []).indexOf(it.p.id) >= 0; return '<label class="pill-check"><input type="checkbox" id="da-' + d.id + '-' + it.p.id + '" data-draft-assign="' + d.id + '" data-prog="' + it.p.id + '"' + (on ? ' checked' : '') + '>' + esc(shortInst(it.p)) + '</label>'; }).join('') + '</div>';
       return '<div class="draft"><div class="draft-head"><h3>' + esc(d.name) + '</h3><span class="live-count" id="count-' + d.id + '">' + FC.countWords(d.text).toLocaleString('en-GB') + ' words · ' + FC.countChars(d.text, true).toLocaleString('en-GB') + ' characters</span></div>' +
-        '<div class="assign" role="group" aria-label="Programmes this draft is for">' + programmesWithStmt.map(function (it) { var on = (d.programmeIds || []).indexOf(it.p.id) >= 0; return '<label class="pill-check"><input type="checkbox" id="da-' + d.id + '-' + it.p.id + '" data-draft-assign="' + d.id + '" data-prog="' + it.p.id + '"' + (on ? ' checked' : '') + '>' + esc(shortInst(it.p)) + '</label>'; }).join('') + '</div>' +
-        '<details class="fold"><summary>Edit the text</summary><textarea id="dtext-' + d.id + '" data-draft="' + d.id + '" rows="12" aria-label="Text of ' + esc(d.name) + '">' + esc(d.text) + '</textarea><div class="btn-row" style="margin-top:8px"><button type="button" class="btn danger small" data-action="remove-draft" data-draft="' + d.id + '">Remove this draft</button></div></details>' +
-        (results ? '<div class="draft-results">' + results + '</div>' : '<p class="muted">Tick the programmes this draft is for to check it against each one.</p>') + '</div>';
+        (results ? '<div class="draft-results">' + results + '</div>' : '<p class="muted">Tick the programmes this draft is for to check it against each one.</p>') +
+        (results ? fold('assign-' + d.id, 'Check it for other programmes', assign) : assign) +
+        '<details class="fold"><summary>Edit the text</summary><textarea id="dtext-' + d.id + '" data-draft="' + d.id + '" rows="12" aria-label="Text of ' + esc(d.name) + '">' + esc(d.text) + '</textarea><div class="btn-row" style="margin-top:8px"><button type="button" class="btn danger small" data-action="remove-draft" data-draft="' + d.id + '">Remove this draft</button></div></details></div>';
     }).join('');
-    var add = '<div class="section"><h3 class="section-title">Your drafts</h3><p class="section-lead">Paste a draft or add a text file. Each one is checked against the limit, in that programme’s own unit, for names of other universities left over from another version, and for placeholders such as [university].</p>' + draftHtml +
+    var add = '<div class="section" style="margin-top:0"><h3 class="section-title">Your drafts</h3><p class="section-lead">Each draft is checked against the programme’s own limit, for names of other universities left over from another version, and for placeholders such as [university].</p>' + draftHtml +
       '<details class="fold"' + (drafts.length ? '' : ' open') + '><summary>Add a draft</summary><label class="field"><span>Name</span><input type="text" id="new-draft-name" placeholder="e.g. Statement for Aldermoor"></label><label class="field" style="margin-top:8px"><span>Text</span><textarea id="new-draft-text" rows="8" placeholder="Paste your statement here."></textarea></label><div class="btn-row" style="margin-top:8px"><button type="button" class="btn" data-action="add-draft">Check this draft</button><button type="button" class="btn secondary" data-action="pick-draft-file">Add from a text file</button></div></details></div>';
-    return head + limits + topics + add;
+    return head + add + limits + topics;
   }
 
   var ROLE = { keep: ['Keep', 'meets'], rewrite: ['Rewrite', 'check'], trim: ['Trim', 'info'], cut: ['Could go', 'short'], frame: ['Keep', 'info'] };
@@ -659,7 +698,7 @@
       var y = i * rowH + 8, w = Math.max(4, r.l.words * scale);
       out.push('<text x="0" y="' + (y + 20) + '" font-family="' + SANS + '" font-size="14" font-weight="600" fill="' + INK + '">' + esc(shortInst(r.p).slice(0, 18)) + '</text>');
       out.push('<path d="' + handBar(i + 3, labelW, y + 3, labelW + w, y + 23).replace(/^M[^L]+L/, 'M' + labelW + ' ' + (y + 23) + 'L') + '" fill="' + (i === 0 ? HI : 'url(#lm-shade)') + '" fill-opacity="' + (i === 0 ? '.5' : '1') + '" stroke="' + (i === 0 ? INK : PEN) + '" stroke-width="1.6" stroke-linejoin="round"><title>' + esc(FC.describeLimit(r.l.limit)) + '</title></path>');
-      out.push('<text x="' + (labelW + w + 8) + '" y="' + (y + 20) + '" font-family="' + HAND + '" font-weight="700" font-size="20" fill="' + PEN + '">' + r.l.words.toLocaleString('en-GB') + (r.l.limit.unit !== 'words' ? '*' : '') + '</text>');
+      out.push('<text x="' + (labelW + w + 8) + '" y="' + (y + 20) + '" font-family="' + SANS + '" font-weight="800" font-size="15" fill="' + PEN + '">' + r.l.words.toLocaleString('en-GB') + (r.l.limit.unit !== 'words' ? '*' : '') + '</text>');
     });
     out.push('<text x="0" y="' + (H - 4) + '" font-family="' + SANS + '" font-size="12" fill="' + INK3 + '">* converted from ' + esc(uniqUnits(rows)) + '</text></svg>');
     host.innerHTML = out.join('');
@@ -674,16 +713,16 @@
     var lead = items.length ? (missing.length ? '<strong>' + plural(missing.length, 'document') + ' to get ready once</strong> and use everywhere: ' + esc(missing.map(function (r) { return r.label === r.label.toUpperCase() ? r.label : r.label.charAt(0).toLowerCase() + r.label.slice(1); }).join(', ')) + '. Tick each when you have it.' : 'Every shared document is ready. Tailored ones (statements, samples) are tracked per programme.') : 'Documents appear once programmes are in.';
     var head = '<div class="view-head"><div><h2 class="view-title">Documents</h2><p class="view-lead">' + lead + '</p></div></div>';
     var rows = a.documents.concat([a.referencesRow]).filter(function (r) { return Object.keys(r.cells).length; });
-    var table = rows.length ? '<div class="matrix-wrap"><table class="matrix docs-table"><caption class="visually-hidden">Documents each programme asks for</caption><thead><tr><th scope="col">Document</th><th scope="col">Ready?</th>' + items.map(function (it) { return '<th scope="col">' + esc(shortInst(it.p)) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function (r) {
+    var table = rows.length ? '<div class="matrix-wrap"><table class="matrix stack docs-table"><caption class="visually-hidden">Documents each programme asks for</caption><thead><tr><th scope="col">Document</th><th scope="col">Ready?</th>' + items.map(function (it) { return '<th scope="col">' + esc(shortInst(it.p)) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function (r) {
       var haveCell = r.key === 'references' ? '<td class="have muted">See Referees</td>' : r.tailored ? '<td class="have muted">Per programme</td>' : '<td class="have"><input type="checkbox" id="have-' + r.key + '" data-have="' + r.key + '"' + (r.have ? ' checked' : '') + ' aria-label="I have my ' + esc(r.label) + ' ready"></td>';
       return '<tr><th scope="row" style="text-align:left">' + esc(r.label) + '</th>' + haveCell + items.map(function (it) {
         var c = r.cells[it.p.id];
-        if (!c) return '<td class="opt">–</td>';
+        if (!c) return '<td class="opt nil">–</td>';
         var cls = c.status === 'required' ? 'req' : 'opt';
         var extra = [];
         if (c.limit) extra.push(FC.describeLimit(c.limit));
         if (c.notes && c.notes.length) extra = extra.concat(c.notes);
-        return '<td class="' + cls + '"><span class="cell-main">' + esc(c.status.charAt(0).toUpperCase() + c.status.slice(1)) + '</span>' + esc(extra.join('; ')) + '</td>';
+        return '<td class="' + cls + '"><span class="ph">' + esc(shortInst(it.p)) + '</span><span class="cell-main">' + esc(c.status.charAt(0).toUpperCase() + c.status.slice(1)) + '</span>' + esc(extra.join('; ')) + '</td>';
       }).join('') + '</tr>';
     }).join('') + '</tbody></table></div>' : '<p class="muted">No documents found yet.</p>';
     var fees = a.fees, cur = Object.keys(fees);
@@ -741,7 +780,7 @@
         '<label class="field"><span>Deposit due</span><input type="date" id="of-depby-' + p.id + '" data-prog="' + p.id + '" data-field="offer.depositBy" value="' + esc(o.depositBy || (ar.depositByMs ? (function () { var l = FC.utcToLocal(a.zone, ar.depositByMs); return FC.isoDate(l.y, l.m, l.d); })() : '')) + '"></label>' +
         '</div></div>';
     }).join('');
-    var compare = offers.length ? '<div class="matrix-wrap"><table class="matrix"><caption class="visually-hidden">Your offers side by side</caption><thead><tr><th scope="col"></th>' + offers.map(function (o) { return '<th scope="col">' + esc(shortInst(byId(o.programmeId))) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    var compare = offers.length ? '<div class="matrix-wrap"><table class="matrix offers"><caption class="visually-hidden">Your offers side by side</caption><thead><tr><th scope="col"></th>' + offers.map(function (o) { return '<th scope="col">' + esc(shortInst(byId(o.programmeId))) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       [['Tuition (your fee status)', function (ar) { return ar.tuition ? FC.fmtMoney(ar.tuition.amount, ar.tuition.currency) : 'Not known'; }],
        ['Scholarship', function (ar) { return ar.scholarship ? FC.fmtMoney(ar.scholarship.amount, ar.scholarship.currency) : 'None yet'; }],
        ['You would pay', function (ar) { return ar.net ? FC.fmtMoney(ar.net.amount, ar.net.currency) + (ar.net.mixed ? ' (scholarship in another currency, not taken off)' : '') : 'Not known'; }],
@@ -997,6 +1036,7 @@
     }
     if (el.hasAttribute('data-draft-assign')) {
       var d = draftById(el.getAttribute('data-draft-assign'));
+      S.folds['assign-' + el.getAttribute('data-draft-assign')] = true;   // stay open while programmes are being ticked
       var pp = el.getAttribute('data-prog');
       d.programmeIds = (d.programmeIds || []).filter(function (x) { return x !== pp; });
       if (el.checked) d.programmeIds.push(pp);
@@ -1301,7 +1341,11 @@
     document.addEventListener('change', onChange);
     document.addEventListener('input', onInput);
     document.addEventListener('keydown', onKey);
+    document.addEventListener('toggle', function (e) { var k = e.target.getAttribute && e.target.getAttribute('data-fold'); if (k) S.folds[k] = e.target.open; if (e.target.id === 'todo-later') S.openLater = e.target.open; }, true);
     window.addEventListener('resize', onResize);
+    // the printed pack always includes the week after, folded or not
+    window.addEventListener('beforeprint', function () { var d = $('#todo-later'); if (d && !d.open) { d.open = true; d.setAttribute('data-shut', ''); } });
+    window.addEventListener('afterprint', function () { var d = $('#todo-later[data-shut]'); if (d) { d.open = false; d.removeAttribute('data-shut'); } });
     setupDrop();
     var strip = $('#tablist');
     var edge = function () { strip.classList.toggle('at-end', strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4); };
