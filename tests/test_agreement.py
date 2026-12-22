@@ -3,12 +3,13 @@
 Every file in samples/ and samples/awkward/, and every hand-made edge case from
 edgecases.py, is read by both. The summaries, the exported .eml bytes, the CSV
 index, attachment plans for every scheme, group keys, the merged mailbox, the
-frame documents, the printable record and the one-file archive must match
-exactly. Skipped only when node is not installed.
+frame documents, the printable record, the one-file archive, the conversations
+and their records must match exactly. Skipped only when node is not installed.
 
-KnownModelBugs holds inputs on which the model is wrong (see each docstring).
-Those tests expect the correct behaviour, which the companion already has, so
-they are marked as expected failures until the model is fixed.
+HostileInput holds crafted mail that once tripped the model up. KnownModelBugs
+holds inputs on which both versions are still wrong (see each docstring): those
+tests expect the correct behaviour and are expected failures until the model is
+fixed and the companion follows it.
 """
 
 import base64
@@ -29,7 +30,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
 import edgecases  # noqa: E402
-from carboncopy import cli, containers, export, files, html, sources  # noqa: E402
+from carboncopy import cli, containers, export, files, html, sources, threads  # noqa: E402
 
 NODE = shutil.which('node')
 AGREE = os.path.join(HERE, 'agree.js')
@@ -40,6 +41,19 @@ def node(*args):
     if run.returncode:
         raise AssertionError('agree.js failed: ' + run.stderr.decode('utf-8', 'replace')[-800:])
     return json.loads(run.stdout.decode('utf-8'))
+
+
+def node_strings(texts=(), subjects=()):
+    """quotedSplit of each text and normaliseSubject of each subject, from the model."""
+    run = subprocess.run([NODE, AGREE, '--strings'], input=json.dumps({'texts': list(texts), 'subjects': list(subjects)}).encode(),
+                         capture_output=True, cwd=ROOT)
+    if run.returncode:
+        raise AssertionError('agree.js failed: ' + run.stderr.decode('utf-8', 'replace')[-800:])
+    return json.loads(run.stdout.decode('utf-8'))
+
+
+def python_strings(texts=(), subjects=()):
+    return {'splits': [list(threads.quoted_split(*t) if isinstance(t, list) else threads.quoted_split(t)) for t in texts], 'subjects': [threads.normalise_subject(s) for s in subjects]}
 
 
 def python_summary(paths):
@@ -89,6 +103,22 @@ def python_index(paths):
     }
 
 
+def python_threads(paths):
+    """What agree.js --threads prints, from the companion."""
+    loaded = load(paths)
+    msgs = [m for _, ms in loaded for m in ms]
+    convos = threads.conversations(msgs)
+    return {
+        'together': threads.thread_keys(msgs),
+        'each': {name: threads.thread_keys(ms) for name, ms in loaded},
+        'subjects': [threads.normalise_subject(m.subject) for m in msgs],
+        'splits': [list(threads.quoted_split(m.text or '')) for m in msgs],
+        'conversations': [[k, v] for k, v in convos.items()],
+        'records': [{'key': k, 'doc': export.record_document([msgs[i] for i in v], 'Conversation: ' + threads.conversation_subject(msgs[v[-1]]),
+                                                            '22 December 2026', conversation=True)} for k, v in convos.items() if len(v) > 1],
+    }
+
+
 class Agreement:
     """Shared checks; subclasses say which files."""
     paths = []
@@ -116,6 +146,18 @@ class Agreement:
         for key in ('frames', 'framesPlain', 'framesRemote'):
             for i, (a, b) in enumerate(zip(py[key], js[key])):
                 self.assertEqual(a, b, '%s %d' % (key, i))
+
+    def test_conversations_and_their_records(self):
+        js, py = node('--threads', *self.paths), python_threads(self.paths)
+        self.assertTrue(any(len(v) > 1 for _, v in js['conversations']), 'some conversations have more than one message')
+        for key in ('together', 'each', 'subjects', 'conversations'):
+            self.assertEqual(py[key], js[key], key)
+        for i, (a, b) in enumerate(zip(py['splits'], js['splits'])):
+            self.assertEqual(a, b, 'quotedSplit of message %d' % i)
+        self.assertEqual(len(py['splits']), len(js['splits']))
+        self.assertEqual([r['key'] for r in py['records']], [r['key'] for r in js['records']])
+        for a, b in zip(py['records'], js['records']):
+            self.assertEqual(a['doc'], b['doc'], a['key'])
 
     def test_mailbox_scanner_in_chunks(self):
         boxes = [p for p in self.paths if p.endswith('.mbox')]
@@ -285,6 +327,139 @@ class HostileInput(unittest.TestCase):
             [(W.PT_UNICODE, 0x0037, 'Hello'), (W.PT_UNICODE, 0x0C1A, 'Eve\r\nBcc: victim@x.example'), (W.PT_UNICODE, 0x0C1F, 'eve@x.example')],
             atts=[[(W.PT_UNICODE, 0x3707, 'a.txt'), (W.PT_UNICODE, 0x370E, 'text/plain\r\nX-Injected: yes'), (W.PT_BINARY, 0x3701, b'x')]]))
         self.assertEqual(export.export_eml(load([path])[0][1][0]), base64.b64decode(node('--eml', path)['n.msg'][0]))
+
+
+GMAIL_FORWARD = ('For your records.\n\n---------- Forwarded message ---------\nFrom: Tom Ashdown <tom@x.example>\nDate: Tue, 15 Dec 2026 '
+                 'at 09:12\nSubject: Invoice\nTo: Ana <ana@x.example>\n\nThe invoice is attached.')
+OUTLOOK_FORWARD = ('Please deal with this.\n\n________________________________\nFrom: Tom Ashdown <tom@x.example>\nSent: 15 December 2026 '
+                   '09:12\nTo: Ana\nSubject: FW: Invoice\n\nThe invoice is attached.')
+
+QUOTED = [
+    # Gmail, the "On ... wrote:" line wrapped over two lines, and on one
+    'Sounds good.\n\nOn Tue, 15 Dec 2026 at 09:12, Ana Novak <ana@x.example>\nwrote:\n> Shall we meet?\n',
+    'Yes.\r\n\r\nOn Tue, 15 Dec 2026, Ana wrote:\r\n> Hi\r\n',
+    'Yes.\n\nOn Tue, 15 Dec 2026, Ana wrote: \t\n> Hi',
+    'Yes.\n\nOn Tue, 15 Dec 2026, Ana Wrote:\n> capital W is not a quote line',
+    'Ja.\n\nOn 15.12.2026 Ana schrieb:\n> Hallo',
+    'Oui.\n\nOn 15 d\u00e9c. 2026, Ana a \u00e9crit :\n> Bonjour',
+    'Oui.\n\nLe 15 d\u00e9c. 2026, Ana a \u00e9crit :\n> only the English "On" opens the line',
+    'One\n\nOn a\nsecond\nthird line wrote:\n> three lines is too many',
+    # Outlook From:/Sent: blocks, with and without the line of underscores
+    'Agreed.\n\nFrom: Ana Novak <ana@x.example>\nSent: 15 December 2026 09:12\nTo: Ben\nSubject: Offer\n\nHello',
+    'Agreed.\n\n________________________________\nFrom: Ana\nSent: Tuesday\nTo: Ben',
+    'Agreed.\n\n_________\nFrom: nine underscores and no Sent line',
+    'Souhlas\u00edm.\n\nOd: Ana Nov\u00e1kov\u00e1 <ana@x.cz>\nOdesl\u00e1no: 15. prosince 2026 9:12\nKomu: Ben',
+    'Danke.\n\nVon: Ana\nGesendet: Dienstag',
+    # "-----Original Message-----" and its translations, in any case
+    'See below.\n\n-----Original Message-----\nFrom: Ana',
+    'See below.\n\n----- original message ----- \t\nFrom: Ana',
+    'See below.\n\n--\u00a0ORIGINAL MESSAGE\u00a0--\nFrom: Ana',
+    'Viz n\u00ed\u017ee.\n\n-------- P\u016fvodn\u00ed zpr\u00e1va --------\nOd: Ana',
+    'Viz n\u00ed\u017ee.\n\n-------- P\u016eVODN\u00cd ZPR\u00c1VA --------\nOd: Ana',
+    'Pozri ni\u017e\u0161ie.\n\n----- P\u00f4vodn\u00e1 spr\u00e1va -----\nOd: Ana',
+    'Siehe unten.\n\n-----URSPR\u00dcNGLICHE NACHRICHT-----\nVon: Ana',
+    'Voir ci-dessous.\n\n-------- Message d\'origine --------\nDe: Ana',
+    'Ver abajo.\n\n-----Mensaje original-----\nDe: Ana',
+    'Not a quote.\n\n- Original Message -\nFrom: Ana',
+    # Czech "Dne ... napsal(a):", on one line and wrapped
+    'D\u011bkuji.\n\nDne \u00fat 15. 12. 2026 v 9:12 Ana Nov\u00e1kov\u00e1 <ana@x.cz> napsal(a):\n> Dobr\u00fd den',
+    'D\u011bkuji.\n\nDne 15.12.2026 9:12 Ana\nnapsala:\n> Dobr\u00fd den',
+    'D\u011bkuji.\n\nDne 15.12.2026 9:12 Jan napsal :\n> Dobr\u00fd den',
+    # ">" quoting: two quoted lines in a row, not one
+    'I agree.\n\n> You said\n> this',
+    'I agree.\n> only one quoted line\nand more of mine',
+    'I agree.\r\n> one\r\n> two',
+    # forwarded messages (see KnownModelBugs) and one the model leaves whole
+    GMAIL_FORWARD, OUTLOOK_FORWARD,
+    'FYI\n\nBegin forwarded message:\n\nFrom: Tom <tom@x.example>\nSubject: Invoice\nDate: 15 December 2026\n\nAttached.',
+    # all quote, or nothing of the sender's own before the quote
+    '> earlier\n> text',
+    'On Tue, Ana wrote:\n> x',
+    ' \t\n\u3000\nOn Tue, Ana wrote:\n> x',
+    '',
+    # the earliest quote wins; whitespace JavaScript knows (and \x85, which it does not) is trimmed
+    'Mine.\n\n> a\n> b\n\nOn Tue, Ana wrote:\n> c',
+    'Mine.\ufeff\u2003\n\n> a\n> b',
+    'Mine.\x85\n\n> a\n> b',
+    # other line breaks, and lengths counted in UTF-16 units as JavaScript counts them
+    'ok\u2028On Tue, Ana wrote:\u2028> x',
+    'ok\rOn Tue, Ana wrote:\r> x',
+    '\U0001F600 ok\n\nOn Tue, Ana wrote:\n> x \U0001F600',
+    'ok\n\nOn ' + '\U0001F600' * 99 + ' wrote:\n> 199 units fit',
+    'ok\n\nOn ' + '\U0001F600' * 100 + ' wrote:\n> 201 units do not',
+    'ok\n\nOn ' + 'x' * 200 + '\n' + '\U0001F600' * 100 + 'wrote:\n> exactly 200 on each line',
+    'ok\n\nOn ' + 'x' * 201 + ' wrote:\n> too long',
+    'ok \ud83d\n\n> a lone surrogate\n> before the quote',
+]
+
+SUBJECTS = [
+    '', 'Re:', 'Re: Fwd: RE: Deposit', 'Re[2]: Re[10]: Offer', 'AW: WG: Angebot', 'Odp: Ynt: Antw: SV: VS: RIF: TR: ENC: RES: R: x',
+    '[Society] Re: [Society] Agenda', 'Re: [a] Re: [b] Re: [c] Re: [d] Re: [e] Re: [f] x', '  re :  RE:x', 'Re:Re:Re:x',
+    '\u3000Re:\u3000x', 'Re:\x1cx', 'Fw: Re[x]: y', '[] x', '[x]', '[' + 'a' * 40 + '] kept off', '[' + 'a' * 41 + '] kept on',
+    '[' + '\U0001F600' * 20 + '] forty units', '[' + '\U0001F600' * 20 + 'a] forty-one units', 'Re: \U0001F600',
+    'R\u00c9SUM\u00c9', '\u0130stanbul', '\u03a3\u0391\u03a3', '\u017fv: long s is not s', 'Re:Invent recap', 'Re\t:\tTabs  and\n\nlines',
+]
+
+
+@unittest.skipUnless(NODE, 'node is not installed')
+class ConversationsAgree(unittest.TestCase):
+    """Hand-made quoting and subjects, and the limit on how many messages one subject may join."""
+
+    def test_quoted_split(self):
+        js, py = node_strings(texts=QUOTED)['splits'], python_strings(texts=QUOTED)['splits']
+        for text, a, b in zip(QUOTED, py, js):
+            self.assertEqual(a, b, repr(text[:60]))
+        self.assertEqual(len(py), len(js))
+        cut = sum(1 for _, q in js if q)
+        self.assertGreater(cut, 25, 'most of the hand-made cases are split')
+        self.assertLess(cut, len(QUOTED) - 10, 'and some are left whole')
+
+    def test_normalised_subjects(self):
+        self.assertEqual(python_strings(subjects=SUBJECTS)['subjects'], node_strings(subjects=SUBJECTS)['subjects'])
+
+    def test_one_subject_joins_at_most_400_messages(self):
+        """Every message is a reply sharing a person with every other; 400 make one conversation, 401 make 401.
+        Unrelated mail makes up the rest of each mailbox, so the shared people are not taken for its owner."""
+        folder = tempfile.mkdtemp()
+        try:
+            paths = []
+            for n in (400, 401):
+                paths.append(os.path.join(folder, 'news-%d.mbox' % n))
+                news = [edgecases.note('Club <club@x.example>', 'Me <me@x.example>', 'Re: Weekly news', None, 'News %d' % i,
+                                       '<n%d@x.example>' % i) for i in range(n)]
+                other = [edgecases.note('Sender %d <s%d@y.example>' % (i, i), 'Reader %d <r%d@y.example>' % (i, i), 'Topic number %d' % i,
+                                        None, 'Other %d' % i, '<o%d@y.example>' % i) for i in range(n + 1)]
+                with open(paths[-1], 'wb') as fh:
+                    fh.write(edgecases.mbox(news + other))
+            js = node('--threads', *paths)
+            self.assertEqual(python_threads(paths)['each'], js['each'])
+            self.assertEqual(len(set(js['each']['news-400.mbox'][:400])), 1)
+            self.assertEqual(len(set(js['each']['news-401.mbox'][:401])), 401)
+            self.assertEqual(threads.thread_keys([m for _, ms in load(paths) for m in ms]), js['together'])
+        finally:
+            shutil.rmtree(folder)
+
+
+@unittest.skipUnless(NODE, 'node is not installed')
+class QuotesThatOnceWentWrong(unittest.TestCase):
+    """Forwards and Czech attributions that the first version of quotedSplit cut in the wrong place."""
+
+    def test_forwarded_messages_are_left_whole(self):
+        """A forwarded message's own "From:" and "Date:" (Gmail) or underscores and "From:" (Outlook) look like
+        quoted history; a forward is kept whole, found by Gmail's marker line or, for Outlook, the FW: subject."""
+        whole = [[GMAIL_FORWARD, ''], [OUTLOOK_FORWARD, '']]
+        texts = [GMAIL_FORWARD, [OUTLOOK_FORWARD, 'FW: Invoice']]
+        self.assertEqual(node_strings(texts=texts)['splits'], whole)
+        self.assertEqual(python_strings(texts=texts)['splits'], whole)
+        cut = node_strings(texts=[[OUTLOOK_FORWARD, 'RE: Invoice']])['splits'][0]
+        self.assertEqual(cut[0], 'Please deal with this.')
+
+    def test_plain_napsal_opens_a_quote(self):
+        """Gmail's Czech attribution ends "napsal:", with no "(a)"."""
+        text = 'D\u00edky.\n\nDne \u00fat 15. 12. 2026 v 9:12 u\u017eivatel Ana <ana@x.cz> napsal:\n> Dobr\u00fd den\n> jak se m\u00e1te'
+        right = [['D\u00edky.', text[text.index('Dne'):]]]
+        self.assertEqual(node_strings(texts=[text])['splits'], right)
+        self.assertEqual(python_strings(texts=[text])['splits'], right)
 
 
 if __name__ == '__main__':

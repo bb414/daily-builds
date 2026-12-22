@@ -3,6 +3,7 @@
     python3 -m unittest discover -s tests -p "test_*.py"
 """
 
+import datetime
 import io
 import json
 import os
@@ -21,7 +22,7 @@ sys.path.insert(0, HERE)
 
 import edgecases  # noqa: E402
 from carboncopy import (archive, cli, containers, core, export, files, headers as hd, html, mime,  # noqa: E402
-                        outlook, sources)
+                        outlook, sources, threads)
 
 SAMPLES = os.path.join(ROOT, 'samples')
 AWK = os.path.join(SAMPLES, 'awkward')
@@ -558,6 +559,201 @@ class CommandTests(Temp):
         self.assertNotIn('scan.eml', names)  # a PDF found in a folder is left alone
         named = json.loads(run('summary', '--json', os.path.join(AWK, 'scan.eml'))[1])
         self.assertEqual(named[0]['error']['code'], 'pdf')
+
+
+class ThreadTests(unittest.TestCase):
+    """Conversations in the hand-made mailbox of edgecases.thread_files() (its docstring lists the cases)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.msgs = files.read_file('threads.mbox', edgecases.thread_files()['threads.mbox'])[1]
+
+    def partition(self, msgs):
+        groups = {}
+        for m, k in zip(msgs, threads.thread_keys(msgs)):
+            groups.setdefault(k, []).append(m.subject)
+        return sorted(sorted(g) for g in groups.values())
+
+    def test_normalised_subjects(self):
+        n = threads.normalise_subject
+        self.assertEqual(n(' RE: Fwd:  AW: Deposit  for 14B '), 'deposit for 14b')
+        self.assertEqual(n('Re[3]: [Society] Odp: Agenda'), 'agenda')
+        self.assertEqual(n('Re: [' + 'x' * 41 + '] Agenda'), '[' + 'x' * 41 + '] agenda')
+        self.assertEqual(n('Re:Invent'), 'invent')
+        self.assertEqual(n(None), '')
+
+    def test_replies_gmail_threads_and_copies_join(self):
+        subjects = [m.subject for m in self.msgs]
+        groups = self.partition(self.msgs)
+        deposit = next(g for g in groups if 'Inventory photos' in g)
+        self.assertEqual(len(deposit), 6, 'by In-Reply-To in another case, References, a shared person, a forward and a copy')
+        self.assertIn(['Deposit for 14 Marlowe Street', 'Re: deposit for 14 marlowe street'], groups, 'strangers stay apart')
+        self.assertIn(['Job offer', 'Start date'], groups)
+        self.assertIn(['hi'], groups)
+        self.assertIn(['Re: hi'], groups, 'subjects under four characters join nothing')
+        self.assertIn(['Re[2]: Odp: Sponsor deal', 'Sponsor deal'], groups)
+        self.assertEqual(len(subjects), 20)
+        self.assertEqual(len(groups), 9)
+
+    def test_the_order_of_messages_does_not_change_the_conversations(self):
+        self.assertEqual(self.partition(self.msgs[::-1]), self.partition(self.msgs))
+
+    def test_conversations_oldest_first_and_numbered(self):
+        convos = threads.conversations(self.msgs)
+        for members in convos.values():
+            dates = [self.msgs[i].date_ms for i in members]
+            self.assertEqual(dates, sorted(dates))
+        keys = files.group_keys(self.msgs)
+        entries = [threads.thread_entry(m) for m in self.msgs]
+        numbers, numbered = threads.numbered(keys, entries, [m.date_ms for m in self.msgs])
+        self.assertEqual(numbers[0], numbers[-1], 'a copy has its first\u2019s number')
+        self.assertEqual(len(numbered), 9, 'the copy is counted once, so "hi" and "Re: hi" are 4 and 5 of 9')
+        self.assertEqual(sorted(i for v in numbered.values() for i in v), list(range(19)))
+        firsts = [self.msgs[v[0]].date_ms for _, v in sorted(numbered.items())]
+        self.assertEqual(firsts, sorted(firsts))
+
+    def test_quoted_split(self):
+        q = threads.quoted_split
+        self.assertEqual(q('Fine.\n\nOn Tue, 15 Dec 2026 at 09:12, Ana <a@x.example>\nwrote:\n> Hi'),
+                         ('Fine.', 'On Tue, 15 Dec 2026 at 09:12, Ana <a@x.example>\nwrote:\n> Hi'))
+        self.assertEqual(q('Yes \U0001F600\n\n-----Original Message-----\nFrom: A')[0], 'Yes \U0001F600')
+        self.assertEqual(q('> all\n> quote'), ('> all\n> quote', ''))
+        self.assertEqual(q(None), ('', ''))
+
+    def test_record_of_a_conversation_leaves_out_what_was_quoted(self):
+        reply = next(m for m in self.msgs if m.subject.startswith('RE: RE:'))
+        whole = export.record_document([reply], 'Email record')
+        # The oldest message keeps what it quotes (nothing earlier has an entry); later ones lose it.
+        conversation = export.record_document([reply, reply], 'Conversation: Deposit', conversation=True)
+        self.assertIn('&gt; We will deduct the cleaning.', whole)
+        self.assertEqual(conversation.count('&gt; We will deduct the cleaning.'), 1)
+        self.assertNotIn('rec-cut"', whole)
+        self.assertIn('<p class="rec-cut">Earlier messages quoted below this one are left out here', conversation)
+        self.assertTrue(export.RECORD_STYLE.startswith('@page{'))
+        self.assertIn('counter(pages)', conversation)
+
+
+class ConversationCommandTests(Temp):
+    def setUp(self):
+        super().setUp()
+        self.box = self.write('threads.mbox', edgecases.thread_files()['threads.mbox'])
+        here = os.getcwd()
+        os.chdir(self.tmp)
+        self.addCleanup(os.chdir, here)
+
+    def pages(self):
+        return sorted(n for n in os.listdir(self.tmp) if n.endswith('.html'))
+
+    def test_several_matches_are_listed_and_nothing_is_written(self):
+        code, out, err = run('conversation', self.box, '--subject', 'Re: DEPOSIT')
+        self.assertEqual(code, 1)
+        self.assertIn('2 conversations with a subject containing "Re: DEPOSIT"', out)
+        self.assertRegex(out, r'\n +1  5 messages +2026-12-01 09:00  2026-12-15 09:12  Inventory photos\n +with Tenant, Lettings, Me\n')
+        self.assertRegex(out, r'\n +2  2 messages .* deposit for 14 marlowe street\n +with Stranger, Other\n')
+        self.assertIn('Run the command again with --pick', err)
+        self.assertEqual(self.pages(), [])
+        code, listed, _ = run('conversation', self.box, '--subject', 'Re: DEPOSIT', '--list')
+        self.assertEqual((code, listed), (0, out))
+
+    def test_picked_conversation_is_written_and_never_overwritten(self):
+        today = datetime.date.today().isoformat()
+        for _ in range(2):
+            code, out, _ = run('conversation', self.box, '--subject', 'deposit', '--pick', '1')
+            self.assertEqual(code, 0)
+        self.assertEqual(self.pages(), ['Conversation Inventory photos %s (2).html' % today, 'Conversation Inventory photos %s.html' % today])
+        page = slurp(self.pages()[1], 'utf-8')
+        self.assertIn('<title>Conversation: Inventory photos</title>', page)
+        self.assertEqual(page.count('<section class="rec-msg">'), 5)
+        self.assertEqual(page.count('<p class="rec-cut">'), 3)
+        self.assertLess(page.index('Please return my deposit'), page.index('For your records.'))
+        self.assertIn('5 messages oldest first', out)
+
+    def test_by_person_and_to_a_named_page(self):
+        code, out, _ = run('conversation', self.box, '--with', 'DEALS@brand', '--out', 'sponsor.html')
+        self.assertEqual(code, 0)
+        page = slurp('sponsor.html', 'utf-8')
+        self.assertIn('<h1>Conversation: Sponsor deal</h1>', page)
+        self.assertLess(page.index('Our terms are attached.'), page.index('Agreed. \U0001F600'))
+        self.assertEqual(run('conversation', self.box, '--with', 'Brand', '--out', 'sponsor.html')[0], 2, 'never overwritten')
+        self.assertEqual(slurp('sponsor.html', 'utf-8'), page)
+
+    def test_mistakes_and_nothing_found(self):
+        self.assertEqual(run('conversation', self.box)[0], 2)
+        self.assertEqual(run('conversation', self.box, '--subject', 'x', '--with', 'y')[0], 2)
+        self.assertEqual(run('conversation', self.box, '--subject', ' \t ')[0], 2)
+        code, _, err = run('conversation', self.box, '--subject', 'deposit', '--pick', '3')
+        self.assertEqual(code, 2)
+        self.assertIn('Choose from 1, 2.', err)
+        code, _, err = run('conversation', self.box, '--with', 'nobody@nowhere')
+        self.assertEqual(code, 1)
+        self.assertIn('No conversation in the 20 messages read has messages to or from "nobody@nowhere".', err)
+        self.assertEqual(self.pages(), [])
+
+    def test_a_message_on_its_own_keeps_what_it_quotes(self):
+        box = self.write('one.eml', edgecases.note('Ana <ana@x.example>', 'Ben <ben@x.example>', 'Re: Offer letter', None,
+                                                   'Accepted.\n\nOn Monday, Ben wrote:\n> Here is the offer.\n> Salary attached.'))
+        code, out, _ = run('conversation', box, '--subject', 'offer', '--out', 'offer.html')
+        self.assertEqual(code, 0)
+        self.assertIn('a single message, with all it quotes', out)
+        page = slurp('offer.html', 'utf-8')
+        self.assertIn('&gt; Here is the offer.', page)
+        self.assertNotIn('<p class="rec-cut">', page)
+
+    def test_deleted_messages_are_kept_in_the_record_and_said_so(self):
+        code, out, _ = run('conversation', os.path.join(AWK, 'old-laptop-thunderbird.mbox'), '--subject', 'meant to delete')
+        self.assertEqual(code, 0)
+        self.assertIn('1 message had been deleted in your mail program but was still in the file, so it is in the record too.', out)
+        self.assertEqual(len(self.pages()), 1)
+
+    def test_attachments_are_saved_once_with_a_list(self):
+        sources_ = [os.path.join(SAMPLES, 'Sponsorship terms 2027.msg'), os.path.join(SAMPLES, 'society-inbox.mbox')]
+        code, out, _ = run('conversation', *sources_, '--subject', 'draft for your committee', '--out', 'rec.html', '--attachments', 'Files')
+        self.assertEqual(code, 0)
+        page = slurp('rec.html', 'utf-8')
+        self.assertEqual(page.count('<section class="rec-msg">'), 3, 'the message in both files counts once')
+        saved = sorted(os.listdir('Files'))
+        self.assertEqual(len(saved), 2)
+        self.assertIn('files.csv', saved)
+        listing = slurp(os.path.join('Files', 'files.csv'), 'utf-8-sig').splitlines()
+        self.assertEqual(len(listing), 2)
+        sha = listing[1].split(',')[4]
+        self.assertIn(sha, page, 'the record and the list give the same SHA-256')
+        self.assertEqual(sha, core.sha256(slurp(os.path.join('Files', listing[1].split(',')[0]))))
+        run('conversation', *sources_, '--subject', 'draft for your committee', '--out', 'again.html', '--attachments', 'Files')
+        self.assertEqual(sorted(os.listdir('Files')), saved, 'nothing doubled when run again')
+
+
+class ListThreadsTests(Temp):
+    def test_conversation_column(self):
+        box = os.path.join(SAMPLES, 'society-inbox.mbox')
+        plain, threaded = self.path('plain.csv'), self.path('threaded.csv')
+        code, out, _ = run('list', box, '--csv', plain)
+        self.assertEqual(code, 0)
+        code, tout, _ = run('list', box, '--csv', threaded, '--threads')
+        self.assertEqual(code, 0)
+        rows = [r.split(',') for r in slurp(plain, 'utf-8-sig').splitlines()]
+        trows = [r.split(',') for r in slurp(threaded, 'utf-8-sig').splitlines()]
+        self.assertEqual(rows[0], export.CSV_COLUMNS)
+        self.assertEqual(trows[0], export.CSV_COLUMNS + ['Conversation'])
+        self.assertEqual([r[:-1] for r in trows[1:]], rows[1:])
+        numbers = [int(r[-1]) for r in trows[1:]]
+        self.assertEqual(set(numbers), set(range(1, max(numbers) + 1)))
+        self.assertLess(max(numbers), len(numbers), 'replies share their conversation\u2019s number')
+        self.assertEqual(numbers[0], 1)
+        lines = tout.splitlines()
+        self.assertEqual([int(l.split()[0]) for l in lines[:-1]], numbers)
+        self.assertEqual([l[7:] for l in lines[:-1]], out.splitlines()[:-1], 'the same table with the number in front')
+        self.assertIn('in %d conversations numbered from the oldest in the first column.' % max(numbers), lines[-1])
+        listed = json.loads(run('list', box, '--json', '--threads')[1])
+        self.assertEqual([m['conversation'] for m in listed], numbers)
+        self.assertNotIn('conversation', json.loads(run('list', box, '--json')[1])[0])
+
+    def test_numbers_match_the_conversation_command(self):
+        box = os.path.join(SAMPLES, 'society-inbox.mbox')
+        listed = json.loads(run('list', box, '--json', '--threads')[1])
+        agenda = {m['conversation'] for m in listed if 'committee meeting' in m['subject']}
+        out = run('conversation', box, '--subject', 'committee meeting', '--list')[1]
+        self.assertEqual({int(l.split()[0]) for l in out.splitlines() if 'messages' in l or ' message ' in l}, agenda)
 
 
 if __name__ == '__main__':

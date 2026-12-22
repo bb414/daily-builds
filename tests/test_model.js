@@ -1424,3 +1424,55 @@ print(json.dumps(base64.b64encode(W.cfb_build(top)).decode()))`);
     assert.deepEqual([r['deep.msg'].error, r['deep.msg'].depth, r['deep.msg'].subject], [null, 24, 'Level 24']);
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('conversations', () => {
+  test('normaliseSubject takes off reply and forward prefixes in several languages and list tags', () => {
+    assert.equal(CC.normaliseSubject('Re: RE: Fwd: Budget'), 'budget');
+    assert.equal(CC.normaliseSubject('AW: WG: Odp: [committee] Room booking'), 'room booking');
+    assert.equal(CC.normaliseSubject('Re[2]:   Deposit  return'), 'deposit return');
+    assert.equal(CC.conversationSubject('Re: Fwd: Deposit return'), 'Deposit return');
+    assert.equal(CC.conversationSubject(''), '(no subject)');
+  });
+  test('quotedSplit finds Gmail, Outlook, Czech and ">" quoting, and keeps forwards whole', () => {
+    assert.deepEqual(CC.quotedSplit('Fine.\n\nOn Tue, 15 Dec 2026 at 09:12, Ana <a@x.example>\nwrote:\n> Hi'),
+      { fresh: 'Fine.', quoted: 'On Tue, 15 Dec 2026 at 09:12, Ana <a@x.example>\nwrote:\n> Hi' });
+    assert.equal(CC.quotedSplit('Thanks.\n\n-----Original Message-----\nFrom: A').fresh, 'Thanks.');
+    assert.equal(CC.quotedSplit('D\u00edky.\n\nDne \u00fat 15. 12. 2026 v 9:12 u\u017eivatel Ana <ana@x.cz> napsal:\n> Dobr\u00fd den').fresh, 'D\u00edky.');
+    const outlook = 'Please deal with this.\n\n________________________________\nFrom: Tom <t@x.example>\nSent: 15 December 2026 09:12\nSubject: Invoice\n\nAttached.';
+    assert.equal(CC.quotedSplit(outlook, 'RE: Invoice').fresh, 'Please deal with this.');
+    assert.equal(CC.quotedSplit(outlook, 'FW: Invoice').quoted, '');
+    assert.equal(CC.quotedSplit('FYI\n\n---------- Forwarded message ---------\nFrom: Tom <t@x.example>\nDate: today\n\nHi').quoted, '');
+    assert.deepEqual(CC.quotedSplit('> only\n> quoted'), { fresh: '> only\n> quoted', quoted: '' });
+  });
+  test('threadKeys joins replies, Gmail threads and copies, and keeps the bare winmail.dat with its mailbox copy', async () => {
+    const box = await read('society-inbox.mbox');
+    const tnef = await read('winmail.dat');
+    const msgs = [tnef.messages[0]].concat(box.messages);
+    const keys = CC.threadKeys(msgs);
+    const copy = box.messages.findIndex(m => m.subject === tnef.messages[0].subject) + 1;
+    assert.equal(keys[0], keys[copy]);
+    const agenda = msgs.map((m, i) => i).filter(i => /week 1\)$/.test(msgs[i].subject));
+    assert.ok(agenda.length >= 2);
+    assert.equal(new Set(agenda.map(i => keys[i])).size, 1);
+    const news = msgs.map((m, i) => i).filter(i => /^This week at the union/.test(msgs[i].subject));
+    assert.equal(new Set(news.map(i => keys[i])).size, news.length, 'newsletters stay apart');
+  });
+  test('a reply sharing only the mailbox owner with another message is not joined to it', () => {
+    const mk = (from, to, subject, id) => eml('From: ' + from + '\nTo: ' + to + '\nSubject: ' + subject + '\nMessage-ID: <' + id + '>\nDate: Tue, 1 Dec 2026 10:00:00 +0000\n\nx');
+    const msgs = [mk('a@sup.example', 'me@x.example', 'Invoice', 'i1'), mk('me@x.example', 'b@other.example', 'Re: Invoice', 'i2'),
+      mk('c@z.example', 'me@x.example', 'Hello', 'i3'), mk('me@x.example', 'd@z.example', 'Lunch', 'i4')];
+    const keys = CC.threadKeys(msgs);
+    assert.notEqual(keys[0], keys[1]);
+    const conv = CC.conversations(msgs);
+    assert.equal(conv.size, 4);
+  });
+  test('a conversation record keeps the oldest message whole and cuts the quotes from later ones', () => {
+    const first = eml('From: a@x.example\nSubject: Deposit\nMessage-ID: <d1>\n\nWe will deduct the cleaning.\n\nOn Mon, Ana wrote:\n> earlier');
+    const reply = eml('From: b@x.example\nSubject: Re: Deposit\nMessage-ID: <d2>\nIn-Reply-To: <d1>\n\nIt was cleaned.\n\nOn Tue, A wrote:\n> We will deduct the cleaning.');
+    const html = CC.recordHtml([first, reply], { conversation: true });
+    assert.equal((html.match(/rec-cut/g) || []).length, 1);
+    assert.match(html, /&gt; earlier/);
+    assert.doesNotMatch(html, /&gt; We will deduct/);
+  });
+});

@@ -398,6 +398,24 @@ select, input[type=text], input[type=date] {
   .nudged.settled { transform: none; }
 }
 
+/* --- a conversation: a pad of sheets, oldest at the top ------------------ */
+.convo-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 0 0; padding: 8px 12px; background: var(--yellow); font-size: 14px; }
+.convo-head { padding-bottom: 14px; border-bottom: 2px solid var(--ink); }
+.convo-title { margin: 0 0 10px; font-size: 21px; line-height: 1.25; }
+.convo { list-style: none; margin: 0; padding: 14px 18px 20px; display: grid; gap: 14px; background: var(--pink-hi); }
+.csheet { position: relative; background: var(--sheet); padding: 14px 16px 10px 20px; box-shadow: var(--lift); border-radius: 2px; }
+.csheet::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--pink-3); }
+.csheet.is-current::before { background: var(--carbon); }
+.csheet-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.csheet-date { font-size: 12px; color: var(--muted); }
+.csheet-to { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.csheet-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 6px; font-size: 15px; }
+.csheet-text.quoted { color: var(--muted); border-left: 3px solid var(--pink-2); padding-left: 10px; font-size: 14px; }
+.csheet details summary { cursor: pointer; color: var(--carbon); font-size: 13.5px; padding: 4px 0; }
+.csheet-files { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; }
+.csheet-files .btn-quiet { padding: 4px 0; }
+.csheet-open { font-size: 13.5px; padding: 4px 0; }
+
 </style>
 </head>
 <body>
@@ -2795,6 +2813,129 @@ function findDuplicates(messages) {
   return groups;
 }
 
+// 65-threads.js
+// ---------------------------------------------------------------------------
+// Conversations: which messages belong together, and which part of each
+// message is new rather than quoted from the one before.
+
+const REPLY_PREFIX = /^\s*((re|fw|fwd|aw|wg|sv|vs|odp|rif|tr|antw|ynt|enc|res|r)(\[\d+\])?\s*:\s*)+/i;
+
+function normaliseSubject(s) {
+  let t = (s || '').replace(/\s+/g, ' ').trim();
+  for (let k = 0; k < 5; k++) {
+    const before = t;
+    t = t.replace(REPLY_PREFIX, '').replace(/^\[[^\]]{1,40}\]\s*/, '');
+    if (t === before) break;
+  }
+  return t.toLowerCase().trim();
+}
+
+function people(m) {
+  const out = new Set();
+  for (const a of [m.from].concat(m.to, m.cc)) if (a && a.address) out.add(a.address.toLowerCase());
+  return out;
+}
+
+// A conversation's title: a subject as written, without its reply and forward prefixes.
+function conversationSubject(subject) {
+  const s = subject || '(no subject)';
+  const m = REPLY_PREFIX.exec(s);
+  return m ? (s.slice(m[0].length) || '(no subject)') : s;
+}
+
+// One conversation key per message. Messages join when one answers another
+// (In-Reply-To or References), when Gmail filed them in one thread, when they
+// are copies of the same message, or when a reply ("Re:", "Fwd:" and their
+// equivalents in other languages) shares its subject and a person with another.
+function threadKeys(messages) {
+  const n = messages.length;
+  const parent = new Int32Array(n);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const union = (a, b) => { a = find(a); b = find(b); if (a !== b) { if (a < b) parent[b] = a; else parent[a] = b; } };
+  const keys = groupKeys(messages);
+  const byKey = new Map(), byId = new Map(), byThread = new Map(), bySubject = new Map();
+  messages.forEach((m, i) => {
+    if (byKey.has(keys[i])) union(i, byKey.get(keys[i])); else byKey.set(keys[i], i);
+    if (m.messageId) { const id = m.messageId.toLowerCase(); if (!byId.has(id)) byId.set(id, i); }
+    if (m.threadId) { if (byThread.has(m.threadId)) union(i, byThread.get(m.threadId)); else byThread.set(m.threadId, i); }
+  });
+  messages.forEach((m, i) => {
+    for (const r of [m.inReplyTo].concat(m.references)) {
+      if (!r) continue;
+      const j = byId.get(r.toLowerCase());
+      if (j !== undefined) union(i, j);
+    }
+  });
+  messages.forEach((m, i) => {
+    const s = normaliseSubject(m.subject);
+    if (s.length < 4) return;
+    if (!bySubject.has(s)) bySubject.set(s, []);
+    bySubject.get(s).push(i);
+  });
+  // The mailbox's owner is in nearly every message, so sharing them proves nothing:
+  // anyone in more than half the messages (and at least three) is left out of the test.
+  const seenIn = new Map();
+  messages.forEach(m => { for (const p of people(m)) seenIn.set(p, (seenIn.get(p) || 0) + 1); });
+  const owners = new Set();
+  for (const [p, c] of seenIn) if (c >= 3 && c * 2 > n) owners.add(p);
+  for (const list of bySubject.values()) {
+    if (list.length < 2 || list.length > 400) continue;
+    const isReply = list.map(i => REPLY_PREFIX.test(messages[i].subject || ''));
+    const who = list.map(i => { const s = people(messages[i]); for (const o of owners) s.delete(o); return s; });
+    for (let a = 0; a < list.length; a++) {
+      for (let b = a + 1; b < list.length; b++) {
+        if (!isReply[a] && !isReply[b]) continue;
+        let shared = false;
+        for (const p of who[a]) if (who[b].has(p)) { shared = true; break; }
+        if (shared) union(list[a], list[b]);
+      }
+    }
+  }
+  return messages.map((m, i) => 'thread:' + keys[find(i)]);
+}
+
+const QUOTE_STARTS = [
+  /^On [^\n]{1,200}(\n[^\n]{0,200})?(wrote|napsal|napsala|napísal|schrieb|a écrit|escribió|scrisse|schreef|skrev)\s*:[ \t]*$/m,
+  /^Dne [^\n]{1,200}(\n[^\n]{0,200})?(napsal|napsala)\s*(\(a\))?\s*:[ \t]*$/m,
+  /^-{2,}\s*(Original Message|Původní zpráva|Pôvodná správa|Ursprüngliche Nachricht|Message d'origine|Mensaje original)\s*-{2,}[ \t]*$/im,
+  /^_{10,}[ \t]*\n(From|Od|Von|De): /m,
+  /^(From|Od|Von|De): [^\n]+\n(Sent|Date|Odesláno|Gesendet|Envoyé|Datum): /m,
+  /^>[^\n]*\n>/m,
+];
+
+const FORWARD_PREFIX = /^\s*(fw|fwd|wg|tr|enc|rv)\s*:/i;
+const FORWARD_MARK = /^(-{2,}\s*(Forwarded message|Přeposlaná zpráva|Preposlaná správa|Weitergeleitete Nachricht)\s*-{2,}|Begin forwarded message:)/im;
+
+// Split a message's text into what the sender wrote and the earlier
+// messages quoted below it. Forwarded messages are left whole: there, the
+// forwarded part is the point (Outlook forwards look like replies, so the
+// subject is checked too).
+function quotedSplit(text, subject) {
+  text = text || '';
+  let at = -1;
+  for (const re of QUOTE_STARTS) {
+    const m = re.exec(text);
+    if (m && (at < 0 || m.index < at)) at = m.index;
+  }
+  if (at <= 0) return { fresh: text, quoted: '' };
+  if (subject && FORWARD_PREFIX.test(subject)) return { fresh: text, quoted: '' };
+  const fwd = FORWARD_MARK.exec(text);
+  if (fwd && fwd.index <= at) return { fresh: text, quoted: '' };
+  const fresh = text.slice(0, at).replace(/\s+$/, '');
+  if (!fresh) return { fresh: text, quoted: '' };
+  return { fresh, quoted: text.slice(at) };
+}
+
+// The messages of each conversation, oldest first: Map key -> [indices].
+function conversations(messages) {
+  const keys = threadKeys(messages);
+  const map = new Map();
+  keys.forEach((k, i) => { if (!map.has(k)) map.set(k, []); map.get(k).push(i); });
+  for (const list of map.values()) list.sort((a, b) => (messages[a].dateMs === null ? Infinity : messages[a].dateMs) - (messages[b].dateMs === null ? Infinity : messages[b].dateMs) || a - b);
+  return map;
+}
+
 // 70-export.js
 // ---------------------------------------------------------------------------
 // Taking things away: .eml, mbox, file names, attachment folders, the CSV
@@ -3057,7 +3198,9 @@ function addressLine(list) { return list.map(formatAddress).join(', '); }
 function recordHtml(msgs, opts) {
   opts = opts || {};
   const title = opts.title || 'Email record';
+  // The oldest message keeps what it quotes: nothing earlier has an entry of its own.
   const rows = msgs.map((m, i) => {
+    const split = opts.conversation && i > 0 ? quotedSplit(m.text || '', m.subject) : { fresh: m.text || '', quoted: '' };
     const lp = displayDate(m);
     const vis = visibleAttachments(m);
     const atts = vis.length ? '<table class="rec-atts"><tr><th>Attachment</th><th>Size</th><th>SHA-256</th></tr>' +
@@ -3068,7 +3211,8 @@ function recordHtml(msgs, opts) {
       '<dt>Date</dt><dd>' + (lp ? lp.date + ' ' + lp.time + ' (' + lp.zone + ')' : 'no date') + '</dd>' +
       '<dt>Message-ID</dt><dd class="mono">' + escHtml(m.messageId || 'none') + '</dd>' +
       (opts.notes && opts.notes[i] ? '<dt>Why kept</dt><dd>' + escHtml(opts.notes[i]) + '</dd>' : '') + '</dl>' +
-      '<div class="rec-body">' + escHtml(m.text || '') + '</div>' + atts + '</section>';
+      '<div class="rec-body">' + escHtml(split.fresh) + '</div>' +
+      (split.quoted ? '<p class="rec-cut">Earlier messages quoted below this one are left out here; each has its own entry.</p>' : '') + atts + '</section>';
   }).join('');
   const contents = '<ol class="rec-contents">' + msgs.map(m => {
     const lp = displayDate(m);
@@ -3078,7 +3222,8 @@ function recordHtml(msgs, opts) {
     (opts.made ? ', made ' + escHtml(opts.made) : '') + '.</p>' + contents + '</header>' + rows + '</article>';
 }
 
-const RECORD_STYLE = 'body{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#1f1b2d;margin:0;padding:24px}' +
+const RECORD_STYLE = '@page{margin:16mm 15mm 18mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8.5pt Helvetica,Arial,sans-serif;color:#555}}' +
+  'body{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#1f1b2d;margin:0;padding:24px}.rec-cut{font-size:9pt;color:#555;font-style:italic}' +
   '.record h1{font-size:20pt;margin:0 0 4px}.rec-msg{page-break-before:always;border-top:2px solid #1f1b2d;padding-top:10px}' +
   '.rec-msg h2{font-size:13pt}.rec-n{color:#9b2346}dl{display:grid;grid-template-columns:110px 1fr;gap:2px 10px;margin:8px 0}dt{font-weight:bold}dd{margin:0}' +
   '.rec-body{white-space:pre-wrap;border-left:3px solid #e3c7ce;padding-left:10px;margin:10px 0}.mono{font-family:Menlo,Consolas,monospace;font-size:8.5pt;word-break:break-all}' +
@@ -3159,7 +3304,7 @@ return {
   messageFromMime, parseEntity, parseHeaderText, decodeWords, parseParams, parseAddressList, parseDate, localParts, rfc2822Date,
   decodeText, base64Decode, base64Encode, qpDecode, qpEncode, crc32, rtfCrc, sha256, decompressRtf, rtfConvert,
   sanitiseHtml, htmlToText, textToHtml, frameDoc, cidMap, listZip, zipEndInfo, zip64EndInfo, centralDirectory, localDataStart, ZipWriter, zipEntryData, writeZip, inflateRaw,
-  visibleAttachments, lightCopy, attachmentSha, messageKey, summarise, findDuplicates, groupKeys, fingerprint, displayDate, formatAddress,
+  visibleAttachments, lightCopy, attachmentSha, messageKey, summarise, findDuplicates, normaliseSubject, conversationSubject, threadKeys, quotedSplit, conversations, groupKeys, fingerprint, displayDate, formatAddress,
   exportEml, exportMbox, emlFileName, safeName, planAttachments, csvIndex, recordHtml, recordDocument, archiveHtml, archiveRow, archiveDocument,
   humanSize, utf8Bytes, latin1, concat, NOTE_TEXT, FILE_ERRORS, SCHEMES, FormatError,
 };
@@ -3278,6 +3423,8 @@ const S = {
   sel: null,          // index into msgs
   nested: [],         // stack of nested messages being read (attachments opened as messages)
   chip: 'all',
+  grouped: false,
+  convo: null,
   query: '',
   onlyFile: null,
   listLimit: 150,
@@ -3321,7 +3468,15 @@ function rebuildIndex() {
     if (y === null) return -1;
     return y - x;
   });
+  // Conversations, over the distinct messages only, each oldest first.
+  const tk = CC.threadKeys(S.uniq.map(i => S.msgs[i]));
+  S.threads = new Map();
+  S.uniq.forEach((i, k) => { S.msgs[i]._thread = tk[k]; if (!S.threads.has(tk[k])) S.threads.set(tk[k], []); S.threads.get(tk[k]).push(i); });
+  const when = i => (S.msgs[i].dateMs === null ? Infinity : S.msgs[i].dateMs);
+  for (const list of S.threads.values()) list.sort((a, b) => when(a) - when(b) || a - b);
 }
+
+function threadOf(i) { return (S.threads && S.threads.get(S.msgs[i]._thread)) || [i]; }
 
 function copiesOf(i) { return S.dups.get(keyOf(i)) || [i]; }
 
@@ -3330,14 +3485,17 @@ function systemLabel(l) { return /^(opened|unread|important|starred|archived|cat
 function filtered() {
   const q = S.query.trim().toLowerCase();
   const words = q ? q.split(/\s+/) : [];
+  const seen = new Set();
   return S.uniq.filter(i => {
     const m = S.msgs[i];
+    if (S.grouped) { if (seen.has(m._thread)) return false; }
     if (S.onlyFile && !copiesOf(i).some(j => S.msgs[j]._file === S.onlyFile)) return false;
     if (S.chip === 'files' && !m._files) return false;
     if (S.chip === 'kept' && !S.keep.has(m._key)) return false;
     if (S.chip === 'deleted' && !m.flags.deleted) return false;
     if (S.chip.startsWith('label:') && m.labels.indexOf(S.chip.slice(6)) < 0) return false;
     for (const w of words) if (m._search.indexOf(w) < 0) return false;
+    if (S.grouped) seen.add(m._thread);
     return true;
   });
 }
@@ -3728,6 +3886,11 @@ function renderChips() {
   const chip = (id, text, n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': S.chip === id ? 'true' : 'false',
     onclick: () => { S.chip = S.chip === id && id !== 'all' ? 'all' : id; S.listLimit = 150; renderChips(); renderList(); } }, text, ' ', h('span', { class: 'n', text: String(n) }));
   box.append(chip('all', 'All', counts.all), chip('files', 'With files', counts.files));
+  const multi = Array.from(S.threads ? S.threads.values() : []).filter(l => l.length > 1).length;
+  if (multi) {
+    box.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': S.grouped ? 'true' : 'false', title: 'Show each conversation once, by its newest message',
+      onclick: () => { S.grouped = !S.grouped; S.listLimit = 150; renderChips(); renderList(); } }, 'Conversations', ' ', h('span', { class: 'n', text: String(S.threads.size) })));
+  }
   if (counts.kept) box.append(chip('kept', 'Kept', counts.kept));
   if (counts.deleted) box.append(chip('deleted', 'Deleted', counts.deleted));
   Object.keys(labels).sort((a, b) => labels[b] - labels[a]).slice(0, 7).forEach(l => box.append(chip('label:' + l, l, labels[l])));
@@ -3741,6 +3904,8 @@ function rowMeta(i) {
   const m = S.msgs[i];
   const bits = [];
   if (m._files) bits.push(plural(m._files, 'file'));
+  const t = threadOf(i).length;
+  if (t > 1) bits.push(t + ' in conversation');
   const c = copiesOf(i).length;
   if (c > 1) bits.push('in ' + c + ' files');
   if (S.keep.has(m._key)) bits.push('kept');
@@ -3785,6 +3950,7 @@ function renderList() {
 function selectMsg(i, focusSheet) {
   S.sel = i;
   S.nested = [];
+  S.convo = S.grouped && threadOf(i).length > 1 ? S.msgs[i]._thread : null;
   S.justLoaded = new Set();
   $$('#mlist .mrow').forEach(r => r.setAttribute('aria-current', +r.dataset.i === i ? 'true' : 'false'));
   renderSheet(true);
@@ -3822,6 +3988,7 @@ function shown(after) {
 function renderSheet(arrive) {
   const sheet = $('#sheet');
   const wrap = $('#sheet-wrap');
+  if (S.convo && !S.nested.length && S.sel !== null) { renderConversation(arrive); return; }
   const m = shown(() => { renderSheet(arrive); renderEncl(arrive); });
   if (m === undefined) {
     sheet.textContent = '';
@@ -3874,6 +4041,13 @@ function renderSheet(arrive) {
     notes.append(h('li', { text: 'Invitation: ' + (ev.summary || 'an event') + (when ? ', ' + when : '') + (ev.location ? ', ' + ev.location : '') + '. Save invite.ics to add it to your calendar.' }));
   }
   if (notes.childNodes.length) top.append(notes);
+  const thread = S.nested.length ? [] : threadOf(S.sel);
+  if (thread.length > 1) {
+    const first = S.msgs[thread[0]], last = S.msgs[thread[thread.length - 1]];
+    top.append(h('p', { class: 'convo-bar' }, h('span', { text: 'Part of a conversation of ' + thread.length + ' messages' +
+      (first.dateMs !== null && last.dateMs !== null ? ', ' + fmtDate(first, true) + ' to ' + fmtDate(last, true) : '') + '.' }),
+      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = S.msgs[S.sel]._thread; renderSheet(true); }, text: 'Read the whole conversation' })));
+  }
   sheet.append(top);
   const allow = S.remote.has(m._key || m.messageId);
   const fd = CC.frameDoc(m, { allowRemote: allow });
@@ -4107,6 +4281,54 @@ function closeLook() {
   if (lookReturn && lookReturn.focus) lookReturn.focus();
 }
 
+// --- a whole conversation, oldest first, each sheet showing only what is new --
+
+async function renderConversation(arrive) {
+  const sheet = $('#sheet');
+  const key = S.convo;
+  const list = threadOf(S.sel);
+  sheet.textContent = '';
+  sheet.classList.remove('arrive');
+  $('#sheet-wrap').classList.toggle('has-copies', true);
+  $('#crumb').hidden = true;
+  const newest = list.filter(i => S.msgs[i].dateMs !== null).pop();
+  const subject = CC.conversationSubject(S.msgs[newest === undefined ? list[list.length - 1] : newest].subject);
+  const head = h('div', { class: 'sheet-top convo-head' },
+    h('h2', { class: 'convo-title' }, 'Conversation: ' + subject, ' ', h('span', { class: 'n', text: '(' + list.length + ' messages)' })),
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = null; renderSheet(true); renderEncl(false); }, text: 'Back to the single message' }),
+      h('button', { type: 'button', class: 'btn btn-line', onclick: () => printRecord(list.map(i => S.msgs[i]), { conversation: true, title: 'Conversation: ' + subject }), text: 'Print the conversation' }),
+      h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => saveRecordPage(list.map(i => S.msgs[i]), { conversation: true, title: 'Conversation: ' + subject }), text: 'Save it as a page' }),
+      h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { list.forEach(i => S.keep.add(S.msgs[i]._key)); saveKeep(); renderChips(); renderList(); updateCounts(); toast('Marked all ' + list.length + ' messages to keep.'); }, text: 'Keep all ' + list.length })),
+    h('p', { class: 'help', text: 'Each message shows only what its sender added; the earlier messages they quoted are folded away under it.' }));
+  sheet.append(head);
+  const stack = h('ol', { class: 'convo' });
+  sheet.append(stack);
+  const fulls = [];
+  for (let k = 0; k < list.length && k < 300; k++) {
+    fulls.push(S.msgs[list[k]].light ? await fullOf(S.msgs[list[k]]) : S.msgs[list[k]]);
+    if (S.convo !== key) return;
+  }
+  fulls.forEach((m, k) => {
+    const split = CC.quotedSplit(m.text || '', m.subject);
+    const li = h('li', { class: 'csheet' + (list[k] === S.sel ? ' is-current' : '') + (arrive && !reduced() ? ' rise' : ''), style: arrive && !reduced() ? '--i:' + Math.min(k, 12) : null });
+    li.append(h('div', { class: 'csheet-head' },
+      h('strong', { text: m.from ? (m.from.name || m.from.address) : '(no sender)' }),
+      h('span', { class: 'mono csheet-date', text: fmtDate(m) })));
+    if (m.to.length) li.append(h('div', { class: 'csheet-to', text: 'to ' + addrLine(m.to) }));
+    li.append(h('div', { class: 'csheet-text', text: split.fresh || '(no text)' }));
+    if (split.quoted) li.append(h('details', null, h('summary', { text: 'Quoted from earlier (' + plural(split.quoted.split('\n').length, 'line') + ')' }), h('div', { class: 'csheet-text quoted', text: split.quoted })));
+    const vis = CC.visibleAttachments(m);
+    if (vis.length) {
+      li.append(h('ul', { class: 'csheet-files' }, vis.map(a => h('li', null,
+        h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => saveAtt(a), text: a.name }), ' ', h('span', { class: 'mono', text: CC.humanSize(a.size) })))));
+    }
+    li.append(h('button', { type: 'button', class: 'btn btn-quiet csheet-open', onclick: () => { S.convo = null; selectMsg(list[k]); }, text: 'Open this one on its own' }));
+    stack.append(li);
+  });
+  if (list.length > 300) stack.append(h('li', { class: 'csheet', text: 'The first 300 messages are shown; print or keep to include the rest.' }));
+}
+
 // ---------------------------------------------------------------------------
 // Enclosures: every file that came with the mail, saved once, in folders
 
@@ -4314,6 +4536,10 @@ function todayStamp() {
 function keepIndices() {
   let idx;
   if (S.keepWhich === 'kept') idx = S.uniq.filter(i => S.keep.has(S.msgs[i]._key));
+  else if (S.keepWhich === 'threads') {
+    const want = new Set(S.uniq.filter(i => S.keep.has(S.msgs[i]._key)).map(i => S.msgs[i]._thread));
+    idx = S.uniq.filter(i => want.has(S.msgs[i]._thread));
+  }
   else if (S.keepWhich === 'shown') idx = filtered();
   else idx = S.uniq.slice();
   if (!S.outputs.deleted) idx = idx.filter(i => !S.msgs[i].flags.deleted);
@@ -4354,12 +4580,14 @@ function renderKeepView() {
   colA.append(h('h2', { class: 'section-title', text: 'Which messages' }));
   const which = [['all', 'Everything', S.uniq.length - (S.outputs.deleted ? 0 : deletedCount)],
     ['kept', 'Only the ones marked \u201CKeep a copy\u201D', keptCount],
+    ['threads', 'The whole conversations of the marked ones', (() => { const w = new Set(S.uniq.filter(i => S.keep.has(S.msgs[i]._key)).map(i => S.msgs[i]._thread)); return S.uniq.filter(i => w.has(S.msgs[i]._thread)).length; })()],
     ['shown', 'Only what Read is showing now', shownCount]];
   const rg = h('div', { role: 'radiogroup', 'aria-label': 'Which messages to keep' });
   which.forEach(([id, label, n]) => {
     const input = h('input', { type: 'radio', name: 'keepwhich', value: id, checked: S.keepWhich === id ? true : null, disabled: n ? null : true });
     input.addEventListener('change', () => { S.keepWhich = id; renderKeepView(); });
     const hint = id === 'kept' ? (n ? 'Marked while reading.' : 'Open a message in Read and press Keep a copy to mark it.') :
+      id === 'threads' ? 'Every reply and earlier message that goes with them, for a full record.' :
       id === 'shown' ? (S.query || S.chip !== 'all' || S.onlyFile !== null ? 'Your search or filter in Read.' : 'Search or filter in Read to narrow this.') : 'Every distinct message in every file, each once.';
     rg.append(h('label', { class: 'choice' }, input, h('b', null, label + ' ', h('span', { class: 'n', text: '(' + n.toLocaleString('en-GB') + ')' })), h('span', { text: hint })));
   });
@@ -4510,29 +4738,33 @@ async function fullsForRecord(msgs) {
   return out;
 }
 
-async function printRecord(list) {
+async function printRecord(list, opts) {
+  opts = opts || {};
   const msgs = await fullsForRecord(list);
   if (!msgs) return;
   const area = $('#print-area');
   const notes = msgs.map(m => S.why[m._key] || '');
-  area.innerHTML = CC.recordHtml(msgs, { title: msgs.length === 1 ? (msgs[0].subject || 'Email record') : 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
+  area.innerHTML = CC.recordHtml(msgs, { title: opts.title || (msgs.length === 1 ? (msgs[0].subject || 'Email record') : 'Email record'), conversation: !!opts.conversation,
+    made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
   const style = document.createElement('style');
   style.textContent = '@media print{' + PRINT_STYLE + '}';
   area.prepend(style);
   try { window.print(); } catch (e) { saveRecordPage(list); }
 }
 
-const PRINT_STYLE = '.record{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#000}.record h1{font-size:20pt;margin:0 0 4px}.rec-msg{page-break-before:always;border-top:2px solid #000;padding-top:10px}' +
+const PRINT_STYLE = '@page{margin:16mm 15mm 18mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8.5pt Helvetica,Arial,sans-serif;color:#555}}.rec-cut{font-size:9pt;color:#555;font-style:italic}' +
+  '.record{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#000}.record h1{font-size:20pt;margin:0 0 4px}.rec-msg{page-break-before:always;border-top:2px solid #000;padding-top:10px}' +
   '.rec-msg h2{font-size:13pt}dl{display:grid;grid-template-columns:110px 1fr;gap:2px 10px;margin:8px 0}dt{font-weight:bold}dd{margin:0}' +
   '.rec-body{white-space:pre-wrap;border-left:3px solid #999;padding-left:10px;margin:10px 0}.mono{font-family:Menlo,Consolas,monospace;font-size:8.5pt;word-break:break-all}' +
   '.rec-atts{border-collapse:collapse;width:100%;font-size:9pt}.rec-atts td,.rec-atts th{border:1px solid #999;padding:3px 6px;text-align:left}';
 
-async function saveRecordPage(list) {
+async function saveRecordPage(list, opts) {
+  opts = opts || {};
   const msgs = await fullsForRecord(list);
   if (!msgs) return;
   const notes = msgs.map(m => S.why[m._key] || '');
-  const html = CC.recordDocument(msgs, { title: 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
-  const name = 'Email record ' + todayStamp() + '.html';
+  const html = CC.recordDocument(msgs, { title: opts.title || 'Email record', conversation: !!opts.conversation, made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
+  const name = CC.safeName((opts.conversation ? opts.title : 'Email record') + ' ' + todayStamp(), 90) + '.html';
   download(name, CC.utf8Bytes(html), 'text/html');
   toast('Saved ' + name + '. Open it and print it, or keep it as it is.');
 }

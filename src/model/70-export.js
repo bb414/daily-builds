@@ -259,7 +259,9 @@ function addressLine(list) { return list.map(formatAddress).join(', '); }
 function recordHtml(msgs, opts) {
   opts = opts || {};
   const title = opts.title || 'Email record';
+  // The oldest message keeps what it quotes: nothing earlier has an entry of its own.
   const rows = msgs.map((m, i) => {
+    const split = opts.conversation && i > 0 ? quotedSplit(m.text || '', m.subject) : { fresh: m.text || '', quoted: '' };
     const lp = displayDate(m);
     const vis = visibleAttachments(m);
     const atts = vis.length ? '<table class="rec-atts"><tr><th>Attachment</th><th>Size</th><th>SHA-256</th></tr>' +
@@ -270,7 +272,8 @@ function recordHtml(msgs, opts) {
       '<dt>Date</dt><dd>' + (lp ? lp.date + ' ' + lp.time + ' (' + lp.zone + ')' : 'no date') + '</dd>' +
       '<dt>Message-ID</dt><dd class="mono">' + escHtml(m.messageId || 'none') + '</dd>' +
       (opts.notes && opts.notes[i] ? '<dt>Why kept</dt><dd>' + escHtml(opts.notes[i]) + '</dd>' : '') + '</dl>' +
-      '<div class="rec-body">' + escHtml(m.text || '') + '</div>' + atts + '</section>';
+      '<div class="rec-body">' + escHtml(split.fresh) + '</div>' +
+      (split.quoted ? '<p class="rec-cut">Earlier messages quoted below this one are left out here; each has its own entry.</p>' : '') + atts + '</section>';
   }).join('');
   const contents = '<ol class="rec-contents">' + msgs.map(m => {
     const lp = displayDate(m);
@@ -280,7 +283,8 @@ function recordHtml(msgs, opts) {
     (opts.made ? ', made ' + escHtml(opts.made) : '') + '.</p>' + contents + '</header>' + rows + '</article>';
 }
 
-const RECORD_STYLE = 'body{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#1f1b2d;margin:0;padding:24px}' +
+const RECORD_STYLE = '@page{margin:16mm 15mm 18mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8.5pt Helvetica,Arial,sans-serif;color:#555}}' +
+  'body{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#1f1b2d;margin:0;padding:24px}.rec-cut{font-size:9pt;color:#555;font-style:italic}' +
   '.record h1{font-size:20pt;margin:0 0 4px}.rec-msg{page-break-before:always;border-top:2px solid #1f1b2d;padding-top:10px}' +
   '.rec-msg h2{font-size:13pt}.rec-n{color:#9b2346}dl{display:grid;grid-template-columns:110px 1fr;gap:2px 10px;margin:8px 0}dt{font-weight:bold}dd{margin:0}' +
   '.rec-body{white-space:pre-wrap;border-left:3px solid #e3c7ce;padding-left:10px;margin:10px 0}.mono{font-family:Menlo,Consolas,monospace;font-size:8.5pt;word-break:break-all}' +

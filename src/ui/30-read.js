@@ -21,6 +21,11 @@ function renderChips() {
   const chip = (id, text, n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': S.chip === id ? 'true' : 'false',
     onclick: () => { S.chip = S.chip === id && id !== 'all' ? 'all' : id; S.listLimit = 150; renderChips(); renderList(); } }, text, ' ', h('span', { class: 'n', text: String(n) }));
   box.append(chip('all', 'All', counts.all), chip('files', 'With files', counts.files));
+  const multi = Array.from(S.threads ? S.threads.values() : []).filter(l => l.length > 1).length;
+  if (multi) {
+    box.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': S.grouped ? 'true' : 'false', title: 'Show each conversation once, by its newest message',
+      onclick: () => { S.grouped = !S.grouped; S.listLimit = 150; renderChips(); renderList(); } }, 'Conversations', ' ', h('span', { class: 'n', text: String(S.threads.size) })));
+  }
   if (counts.kept) box.append(chip('kept', 'Kept', counts.kept));
   if (counts.deleted) box.append(chip('deleted', 'Deleted', counts.deleted));
   Object.keys(labels).sort((a, b) => labels[b] - labels[a]).slice(0, 7).forEach(l => box.append(chip('label:' + l, l, labels[l])));
@@ -34,6 +39,8 @@ function rowMeta(i) {
   const m = S.msgs[i];
   const bits = [];
   if (m._files) bits.push(plural(m._files, 'file'));
+  const t = threadOf(i).length;
+  if (t > 1) bits.push(t + ' in conversation');
   const c = copiesOf(i).length;
   if (c > 1) bits.push('in ' + c + ' files');
   if (S.keep.has(m._key)) bits.push('kept');
@@ -78,6 +85,7 @@ function renderList() {
 function selectMsg(i, focusSheet) {
   S.sel = i;
   S.nested = [];
+  S.convo = S.grouped && threadOf(i).length > 1 ? S.msgs[i]._thread : null;
   S.justLoaded = new Set();
   $$('#mlist .mrow').forEach(r => r.setAttribute('aria-current', +r.dataset.i === i ? 'true' : 'false'));
   renderSheet(true);
@@ -115,6 +123,7 @@ function shown(after) {
 function renderSheet(arrive) {
   const sheet = $('#sheet');
   const wrap = $('#sheet-wrap');
+  if (S.convo && !S.nested.length && S.sel !== null) { renderConversation(arrive); return; }
   const m = shown(() => { renderSheet(arrive); renderEncl(arrive); });
   if (m === undefined) {
     sheet.textContent = '';
@@ -167,6 +176,13 @@ function renderSheet(arrive) {
     notes.append(h('li', { text: 'Invitation: ' + (ev.summary || 'an event') + (when ? ', ' + when : '') + (ev.location ? ', ' + ev.location : '') + '. Save invite.ics to add it to your calendar.' }));
   }
   if (notes.childNodes.length) top.append(notes);
+  const thread = S.nested.length ? [] : threadOf(S.sel);
+  if (thread.length > 1) {
+    const first = S.msgs[thread[0]], last = S.msgs[thread[thread.length - 1]];
+    top.append(h('p', { class: 'convo-bar' }, h('span', { text: 'Part of a conversation of ' + thread.length + ' messages' +
+      (first.dateMs !== null && last.dateMs !== null ? ', ' + fmtDate(first, true) + ' to ' + fmtDate(last, true) : '') + '.' }),
+      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = S.msgs[S.sel]._thread; renderSheet(true); }, text: 'Read the whole conversation' })));
+  }
   sheet.append(top);
   const allow = S.remote.has(m._key || m.messageId);
   const fd = CC.frameDoc(m, { allowRemote: allow });
@@ -398,4 +414,52 @@ function closeLook() {
   if (look._url) setTimeout(() => URL.revokeObjectURL(look._url), 1000);
   $('#look-body').textContent = '';
   if (lookReturn && lookReturn.focus) lookReturn.focus();
+}
+
+// --- a whole conversation, oldest first, each sheet showing only what is new --
+
+async function renderConversation(arrive) {
+  const sheet = $('#sheet');
+  const key = S.convo;
+  const list = threadOf(S.sel);
+  sheet.textContent = '';
+  sheet.classList.remove('arrive');
+  $('#sheet-wrap').classList.toggle('has-copies', true);
+  $('#crumb').hidden = true;
+  const newest = list.filter(i => S.msgs[i].dateMs !== null).pop();
+  const subject = CC.conversationSubject(S.msgs[newest === undefined ? list[list.length - 1] : newest].subject);
+  const head = h('div', { class: 'sheet-top convo-head' },
+    h('h2', { class: 'convo-title' }, 'Conversation: ' + subject, ' ', h('span', { class: 'n', text: '(' + list.length + ' messages)' })),
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = null; renderSheet(true); renderEncl(false); }, text: 'Back to the single message' }),
+      h('button', { type: 'button', class: 'btn btn-line', onclick: () => printRecord(list.map(i => S.msgs[i]), { conversation: true, title: 'Conversation: ' + subject }), text: 'Print the conversation' }),
+      h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => saveRecordPage(list.map(i => S.msgs[i]), { conversation: true, title: 'Conversation: ' + subject }), text: 'Save it as a page' }),
+      h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { list.forEach(i => S.keep.add(S.msgs[i]._key)); saveKeep(); renderChips(); renderList(); updateCounts(); toast('Marked all ' + list.length + ' messages to keep.'); }, text: 'Keep all ' + list.length })),
+    h('p', { class: 'help', text: 'Each message shows only what its sender added; the earlier messages they quoted are folded away under it.' }));
+  sheet.append(head);
+  const stack = h('ol', { class: 'convo' });
+  sheet.append(stack);
+  const fulls = [];
+  for (let k = 0; k < list.length && k < 300; k++) {
+    fulls.push(S.msgs[list[k]].light ? await fullOf(S.msgs[list[k]]) : S.msgs[list[k]]);
+    if (S.convo !== key) return;
+  }
+  fulls.forEach((m, k) => {
+    const split = CC.quotedSplit(m.text || '', m.subject);
+    const li = h('li', { class: 'csheet' + (list[k] === S.sel ? ' is-current' : '') + (arrive && !reduced() ? ' rise' : ''), style: arrive && !reduced() ? '--i:' + Math.min(k, 12) : null });
+    li.append(h('div', { class: 'csheet-head' },
+      h('strong', { text: m.from ? (m.from.name || m.from.address) : '(no sender)' }),
+      h('span', { class: 'mono csheet-date', text: fmtDate(m) })));
+    if (m.to.length) li.append(h('div', { class: 'csheet-to', text: 'to ' + addrLine(m.to) }));
+    li.append(h('div', { class: 'csheet-text', text: split.fresh || '(no text)' }));
+    if (split.quoted) li.append(h('details', null, h('summary', { text: 'Quoted from earlier (' + plural(split.quoted.split('\n').length, 'line') + ')' }), h('div', { class: 'csheet-text quoted', text: split.quoted })));
+    const vis = CC.visibleAttachments(m);
+    if (vis.length) {
+      li.append(h('ul', { class: 'csheet-files' }, vis.map(a => h('li', null,
+        h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => saveAtt(a), text: a.name }), ' ', h('span', { class: 'mono', text: CC.humanSize(a.size) })))));
+    }
+    li.append(h('button', { type: 'button', class: 'btn btn-quiet csheet-open', onclick: () => { S.convo = null; selectMsg(list[k]); }, text: 'Open this one on its own' }));
+    stack.append(li);
+  });
+  if (list.length > 300) stack.append(h('li', { class: 'csheet', text: 'The first 300 messages are shown; print or keep to include the rest.' }));
 }

@@ -17,6 +17,10 @@ function todayStamp() {
 function keepIndices() {
   let idx;
   if (S.keepWhich === 'kept') idx = S.uniq.filter(i => S.keep.has(S.msgs[i]._key));
+  else if (S.keepWhich === 'threads') {
+    const want = new Set(S.uniq.filter(i => S.keep.has(S.msgs[i]._key)).map(i => S.msgs[i]._thread));
+    idx = S.uniq.filter(i => want.has(S.msgs[i]._thread));
+  }
   else if (S.keepWhich === 'shown') idx = filtered();
   else idx = S.uniq.slice();
   if (!S.outputs.deleted) idx = idx.filter(i => !S.msgs[i].flags.deleted);
@@ -57,12 +61,14 @@ function renderKeepView() {
   colA.append(h('h2', { class: 'section-title', text: 'Which messages' }));
   const which = [['all', 'Everything', S.uniq.length - (S.outputs.deleted ? 0 : deletedCount)],
     ['kept', 'Only the ones marked \u201CKeep a copy\u201D', keptCount],
+    ['threads', 'The whole conversations of the marked ones', (() => { const w = new Set(S.uniq.filter(i => S.keep.has(S.msgs[i]._key)).map(i => S.msgs[i]._thread)); return S.uniq.filter(i => w.has(S.msgs[i]._thread)).length; })()],
     ['shown', 'Only what Read is showing now', shownCount]];
   const rg = h('div', { role: 'radiogroup', 'aria-label': 'Which messages to keep' });
   which.forEach(([id, label, n]) => {
     const input = h('input', { type: 'radio', name: 'keepwhich', value: id, checked: S.keepWhich === id ? true : null, disabled: n ? null : true });
     input.addEventListener('change', () => { S.keepWhich = id; renderKeepView(); });
     const hint = id === 'kept' ? (n ? 'Marked while reading.' : 'Open a message in Read and press Keep a copy to mark it.') :
+      id === 'threads' ? 'Every reply and earlier message that goes with them, for a full record.' :
       id === 'shown' ? (S.query || S.chip !== 'all' || S.onlyFile !== null ? 'Your search or filter in Read.' : 'Search or filter in Read to narrow this.') : 'Every distinct message in every file, each once.';
     rg.append(h('label', { class: 'choice' }, input, h('b', null, label + ' ', h('span', { class: 'n', text: '(' + n.toLocaleString('en-GB') + ')' })), h('span', { text: hint })));
   });
@@ -213,29 +219,33 @@ async function fullsForRecord(msgs) {
   return out;
 }
 
-async function printRecord(list) {
+async function printRecord(list, opts) {
+  opts = opts || {};
   const msgs = await fullsForRecord(list);
   if (!msgs) return;
   const area = $('#print-area');
   const notes = msgs.map(m => S.why[m._key] || '');
-  area.innerHTML = CC.recordHtml(msgs, { title: msgs.length === 1 ? (msgs[0].subject || 'Email record') : 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
+  area.innerHTML = CC.recordHtml(msgs, { title: opts.title || (msgs.length === 1 ? (msgs[0].subject || 'Email record') : 'Email record'), conversation: !!opts.conversation,
+    made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
   const style = document.createElement('style');
   style.textContent = '@media print{' + PRINT_STYLE + '}';
   area.prepend(style);
   try { window.print(); } catch (e) { saveRecordPage(list); }
 }
 
-const PRINT_STYLE = '.record{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#000}.record h1{font-size:20pt;margin:0 0 4px}.rec-msg{page-break-before:always;border-top:2px solid #000;padding-top:10px}' +
+const PRINT_STYLE = '@page{margin:16mm 15mm 18mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8.5pt Helvetica,Arial,sans-serif;color:#555}}.rec-cut{font-size:9pt;color:#555;font-style:italic}' +
+  '.record{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#000}.record h1{font-size:20pt;margin:0 0 4px}.rec-msg{page-break-before:always;border-top:2px solid #000;padding-top:10px}' +
   '.rec-msg h2{font-size:13pt}dl{display:grid;grid-template-columns:110px 1fr;gap:2px 10px;margin:8px 0}dt{font-weight:bold}dd{margin:0}' +
   '.rec-body{white-space:pre-wrap;border-left:3px solid #999;padding-left:10px;margin:10px 0}.mono{font-family:Menlo,Consolas,monospace;font-size:8.5pt;word-break:break-all}' +
   '.rec-atts{border-collapse:collapse;width:100%;font-size:9pt}.rec-atts td,.rec-atts th{border:1px solid #999;padding:3px 6px;text-align:left}';
 
-async function saveRecordPage(list) {
+async function saveRecordPage(list, opts) {
+  opts = opts || {};
   const msgs = await fullsForRecord(list);
   if (!msgs) return;
   const notes = msgs.map(m => S.why[m._key] || '');
-  const html = CC.recordDocument(msgs, { title: 'Email record', made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
-  const name = 'Email record ' + todayStamp() + '.html';
+  const html = CC.recordDocument(msgs, { title: opts.title || 'Email record', conversation: !!opts.conversation, made: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), notes });
+  const name = CC.safeName((opts.conversation ? opts.title : 'Email record') + ' ' + todayStamp(), 90) + '.html';
   download(name, CC.utf8Bytes(html), 'text/html');
   toast('Saved ' + name + '. Open it and print it, or keep it as it is.');
 }

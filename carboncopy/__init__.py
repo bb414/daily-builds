@@ -9,7 +9,8 @@ library (3.9 or later).
 The modules port the app's model (src/model/*.js) one for one, with the same
 algorithms, note codes and texts, so both give the same results for the same
 file: core, headers, mime, containers, outlook (compound files, .msg, TNEF and
-compressed RTF), html, files and export. sources reads files and folder trees,
+compressed RTF), html, files, threads (conversations) and export. sources reads
+files and folder trees,
 a large mailbox a piece at a time (bare, or inside a zip such as a Google Takeout
 download), and archive writes the archive folder.
 
@@ -25,7 +26,12 @@ Commands, run as python -m carboncopy COMMAND (add --help to any of them):
     --out FILE.mbox     mboxrd mailbox
   extract SOURCE...     just the attachments matching --kind, --from, --since,
     --out DIR           --until and --name, each once, with files.csv
-  list SOURCE...        every message; --csv FILE writes the index, --json
+  list SOURCE...        every message; --csv FILE writes the index, --json,
+                        --threads numbers the conversations
+  conversation SOURCE...  a printable record of one whole exchange, found by
+    --subject TEXT      subject or by a person taking part (--list shows the
+    or --with NAME      matches, --pick N chooses one; --attachments DIR also
+                        saves its files, each once, with files.csv)
   check SOURCE...       what each file is and every problem found; exits 0 when
                         all read cleanly, 1 when something could not be read or
                         was cut short, encrypted or damaged, 2 for a usage mistake

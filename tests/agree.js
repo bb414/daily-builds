@@ -11,6 +11,12 @@
 //                                               record and one-file archive pages
 //   node tests/agree.js --ranges N FILE...      mailbox message ranges found by
 //                                               MboxScanner fed N bytes at a time
+//   node tests/agree.js --threads FILE...       threadKeys over all the files together
+//                                               and over each alone, normaliseSubject and
+//                                               quotedSplit of every message, conversations
+//                                               and the record of each with two or more
+//   node tests/agree.js --strings < JSON        quotedSplit of each of {"texts": [...]} (a text, or [text, subject]) and
+//                                               normaliseSubject of each of {"subjects": [...]}
 //
 // File names in the output are the base names of the paths given. Set CC_APP
 // to another built page to try a changed model before rebuilding app/index.html.
@@ -69,8 +75,16 @@ async function readAll(paths) {
 async function main() {
   const args = process.argv.slice(2);
   let mode = 'summary', chunk = 0;
-  if (args[0] === '--eml' || args[0] === '--index') mode = args.shift().slice(2);
+  if (args[0] === '--eml' || args[0] === '--index' || args[0] === '--threads') mode = args.shift().slice(2);
   else if (args[0] === '--ranges') { mode = 'ranges'; args.shift(); chunk = parseInt(args.shift(), 10); }
+  else if (args[0] === '--strings') {
+    const given = JSON.parse(fs.readFileSync(0, 'utf8'));
+    process.stdout.write(JSON.stringify({
+      splits: (given.texts || []).map(t => { const s = Array.isArray(t) ? CC.quotedSplit(t[0], t[1]) : CC.quotedSplit(t); return [s.fresh, s.quoted]; }),
+      subjects: (given.subjects || []).map(CC.normaliseSubject),
+    }) + '\n');
+    return;
+  }
   if (!args.length) {
     process.stderr.write('Give one or more mail files.\n');
     process.exit(2);
@@ -97,9 +111,28 @@ async function main() {
     process.stdout.write(JSON.stringify(out) + '\n');
     return;
   }
-  // index: everything loaded together, as the app holds it
+  // index and threads: everything loaded together, as the app holds it
   const msgs = [];
   for (const f of files) for (const m of f.r.messages) msgs.push(m);
+  if (mode === 'threads') {
+    const each = {};
+    for (const f of files) each[f.name] = CC.threadKeys(f.r.messages);
+    const convos = CC.conversations(msgs);
+    const records = [];
+    for (const [key, list] of convos) {
+      if (list.length < 2) continue;
+      // The title the companion's conversation command gives: the newest message's subject without REPLY_PREFIX.
+      const subject = (msgs[list[list.length - 1]].subject || '(no subject)').replace(/^\s*((re|fw|fwd|aw|wg|sv|vs|odp|rif|tr|antw|ynt|enc|res|r)(\[\d+\])?\s*:\s*)+/i, '') || '(no subject)';
+      records.push({ key, doc: CC.recordDocument(list.map(i => msgs[i]), { conversation: true, title: 'Conversation: ' + subject, made: '22 December 2026' }) });
+    }
+    process.stdout.write(JSON.stringify({
+      together: CC.threadKeys(msgs), each,
+      subjects: msgs.map(m => CC.normaliseSubject(m.subject)),
+      splits: msgs.map(m => { const s = CC.quotedSplit(m.text || ''); return [s.fresh, s.quoted]; }),
+      conversations: Array.from(convos.entries()), records,
+    }) + '\n');
+    return;
+  }
   const keys = CC.groupKeys(msgs);
   const firsts = [];
   const seen = new Set();

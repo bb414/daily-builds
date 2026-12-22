@@ -192,6 +192,60 @@ def mbox_files():
     return out
 
 
+def note(frm, to, subject, date, body, mid=None, extra=()):
+    """A plain text message for the conversation tests; body is text with \\n line ends."""
+    h = [('From', frm), ('To', to), ('Subject', subject)] + ([('Date', date)] if date else []) + ([('Message-ID', mid)] if mid else [])
+    return eml(h + [('MIME-Version', '1.0'), ('Content-Type', 'text/plain; charset=utf-8')] + list(extra),
+               body.replace('\n', '\r\n').encode('utf-8'))
+
+
+def mbox(messages):
+    return b''.join(b'From x@x.example Tue Dec 15 09:12:00 2026\n' + m.replace(CRLF, b'\n') + b'\n\n' for m in messages)
+
+
+def thread_files():
+    """Conversations to join and keep apart: replies by In-Reply-To and References (in either order and
+    any case), Gmail threads, copies, reply prefixes in many languages, list tags, short subjects, and
+    strangers who happen to share a subject. The bodies quote in the ways mail programs do."""
+    t, a, s, o = 'Tenant <tenant@flat.example>', 'Lettings <lettings@agent.example>', 'Stranger <someone@else.example>', 'Other <other@else.example>'
+    day = 'Tue, %d Dec 2026 09:%02d:00 +0000'
+    first = note(t, a, 'Deposit for 14 Marlowe Street', day % (1, 0), 'Hello,\n\nPlease return my deposit.\n\nTenant', '<dep1@flat.example>')
+    box = [
+        first,
+        note(a, t, 'Re: Deposit for 14 Marlowe Street', day % (2, 0), 'We will deduct the cleaning.\n\nFrom: Tenant <tenant@flat.example>\n'
+             'Sent: 01 December 2026 09:00\nTo: Lettings\nSubject: Deposit for 14 Marlowe Street\n\nHello,', '<dep2@agent.example>',
+             [('In-Reply-To', '<DEP1@Flat.Example>')]),
+        note(t, a, 'RE: RE:  Deposit for 14 Marlowe Street', day % (3, 0), 'The flat was cleaned professionally.\n\nOn Wed, 2 Dec 2026 at '
+             '09:00, Lettings <lettings@agent.example>\nwrote:\n> We will deduct the cleaning.', '<dep3@flat.example>'),
+        note(s, o, 'Deposit for 14 Marlowe Street', day % (4, 0), 'A different flat with the same address.', '<x4@else.example>'),
+        note(o, s, 'Re: deposit for 14 marlowe street', day % (5, 0), 'Thanks.\n\n> A different flat\n> with the same address.', '<x5@else.example>'),
+        note(a, t, 'Inventory photos', None, 'Attached are the photos.\n\n-----Original Message-----\nFrom: Tenant', '<dep6@agent.example>',
+             [('References', '<dep2@agent.example> <nowhere@x.example>')]),
+        note('HR <hr@firm.example>', 'Me <me@home.example>', 'Job offer', day % (6, 0), 'We are pleased to offer you the role.',
+             '<job1@firm.example>', [('X-GM-THRID', '1790000000000000001')]),
+        note('Boss <boss@firm.example>', 'Me <me@home.example>', 'Start date', day % (7, 0), 'Could you start on 4 January?',
+             '<job2@firm.example>', [('X-GM-THRID', '1790000000000000001')]),
+        note(t, a, 'hi', day % (8, 0), 'hi', '<hi1@flat.example>'),
+        note(a, t, 'Re: hi', day % (8, 5), 'hello', '<hi2@agent.example>'),
+        note('Ama <ama@uni.example>', 'Society <society@uni.example>', '[Society] Agenda for Thursday', day % (9, 0), 'Agenda attached.', '<ag1@uni.example>'),
+        note('Ravi <ravi@uni.example>', 'Society <society@uni.example>', 'Re: [Society] Agenda for Thursday', day % (9, 30),
+             'Could we keep it short?\n\nDne 9. 12. 2026 v 9:00 Ama <ama@uni.example>\nnapsal(a):\n> Agenda attached.', '<ag2@uni.example>'),
+        note('Jan <jan@firma.example>', 'Me <me@home.example>', 'Angebot 2027', day % (10, 0), 'Unser Angebot.', '<an1@firma.example>'),
+        note('Me <me@home.example>', 'Jan <jan@firma.example>', 'AW: WG: Angebot 2027', day % (11, 0), 'Danke.\n\n-----Urspr\u00fcngliche '
+             'Nachricht-----\nVon: Jan', '<an2@firma.example>'),
+        note('Me <me@home.example>', 'Brand <deals@brand.example>', 'Re[2]: Odp: Sponsor deal', day % (12, 0), 'Agreed. \U0001F600\n\n'
+             '________________________________\nFrom: Brand\nSent: Friday', '<sp2@home.example>', [('In-Reply-To', '<sp9@brand.example>')]),
+        note('Brand <deals@brand.example>', 'Me <me@home.example>', 'Sponsor deal', day % (11, 30), 'Our terms are attached.', '<sp9@brand.example>'),
+        note('Me <me@home.example>', 'Lettings <LETTINGS@agent.example>', 'Fwd: Deposit for 14 Marlowe Street', day % (13, 0), 'For your '
+             'records.\n\n---------- Forwarded message ---------\nFrom: Lettings <lettings@agent.example>\nDate: Wed, 2 Dec 2026\nSubject: Re: '
+             'Deposit\n\nWe will deduct the cleaning.', '<fw1@home.example>'),
+        note(s, o, 'Re: [a list tag far too long to be taken off a subject line] Minutes', day % (14, 0), 'Minutes.', '<m1@else.example>'),
+        note(o, s, '[a list tag far too long to be taken off a subject line] Minutes', day % (14, 5), 'Thanks.', '<m2@else.example>'),
+        first,
+    ]
+    return {'threads.mbox': mbox(box)}
+
+
 def emlx_files():
     raw = simple('Apple', 'text/plain', b'From Apple Mail')
     plist = b'<?xml version="1.0"?><plist><dict><key>flags</key><integer>8590195714</integer></dict></plist>'
@@ -335,7 +389,7 @@ def msg_files():
 def build(folder):
     os.makedirs(folder, exist_ok=True)
     made = {}
-    for group in (charset_files, header_files, date_files, mime_files, mbox_files, emlx_files, zip_files, msg_files):
+    for group in (charset_files, header_files, date_files, mime_files, mbox_files, thread_files, emlx_files, zip_files, msg_files):
         made.update(group())
     made['tnef-html.dat'] = tnef_html()
     made['tnef-cut.dat'] = tnef_html()[:300]

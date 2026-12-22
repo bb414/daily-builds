@@ -108,6 +108,8 @@ const S = {
   sel: null,          // index into msgs
   nested: [],         // stack of nested messages being read (attachments opened as messages)
   chip: 'all',
+  grouped: false,
+  convo: null,
   query: '',
   onlyFile: null,
   listLimit: 150,
@@ -151,7 +153,15 @@ function rebuildIndex() {
     if (y === null) return -1;
     return y - x;
   });
+  // Conversations, over the distinct messages only, each oldest first.
+  const tk = CC.threadKeys(S.uniq.map(i => S.msgs[i]));
+  S.threads = new Map();
+  S.uniq.forEach((i, k) => { S.msgs[i]._thread = tk[k]; if (!S.threads.has(tk[k])) S.threads.set(tk[k], []); S.threads.get(tk[k]).push(i); });
+  const when = i => (S.msgs[i].dateMs === null ? Infinity : S.msgs[i].dateMs);
+  for (const list of S.threads.values()) list.sort((a, b) => when(a) - when(b) || a - b);
 }
+
+function threadOf(i) { return (S.threads && S.threads.get(S.msgs[i]._thread)) || [i]; }
 
 function copiesOf(i) { return S.dups.get(keyOf(i)) || [i]; }
 
@@ -160,14 +170,17 @@ function systemLabel(l) { return /^(opened|unread|important|starred|archived|cat
 function filtered() {
   const q = S.query.trim().toLowerCase();
   const words = q ? q.split(/\s+/) : [];
+  const seen = new Set();
   return S.uniq.filter(i => {
     const m = S.msgs[i];
+    if (S.grouped) { if (seen.has(m._thread)) return false; }
     if (S.onlyFile && !copiesOf(i).some(j => S.msgs[j]._file === S.onlyFile)) return false;
     if (S.chip === 'files' && !m._files) return false;
     if (S.chip === 'kept' && !S.keep.has(m._key)) return false;
     if (S.chip === 'deleted' && !m.flags.deleted) return false;
     if (S.chip.startsWith('label:') && m.labels.indexOf(S.chip.slice(6)) < 0) return false;
     for (const w of words) if (m._search.indexOf(w) < 0) return false;
+    if (S.grouped) seen.add(m._thread);
     return true;
   });
 }

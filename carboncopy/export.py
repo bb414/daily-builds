@@ -8,6 +8,7 @@ from . import core, headers as hd
 from .core import WS, rx, trim
 from .files import attachment_sha, display_date, visible_attachments
 from .html import esc_html, frame_doc
+from .threads import quoted_split
 
 
 def is_ascii(s):
@@ -316,11 +317,14 @@ def address_line(lst):
     return ', '.join(map(hd.format_address, lst))
 
 
-def record_html(msgs, title='Email record', made='', notes=None):
+def record_html(msgs, title='Email record', made='', notes=None, conversation=False):
     """A printable record: one message after another, with what was attached and
-    each attachment's SHA-256 so a copy can be shown to be unchanged."""
+    each attachment's SHA-256 so a copy can be shown to be unchanged. For a conversation,
+    each message shows only what its sender wrote, not the earlier messages quoted below it."""
     rows = []
     for i, m in enumerate(msgs):
+        # The oldest message keeps what it quotes: nothing earlier has an entry of its own.
+        fresh, quoted = quoted_split(m.text or '', m.subject) if conversation and i > 0 else (m.text or '', '')
         lp = display_date(m)
         vis = visible_attachments(m)
         atts = ('<table class="rec-atts"><tr><th>Attachment</th><th>Size</th><th>SHA-256</th></tr>' + ''.join(
@@ -333,7 +337,9 @@ def record_html(msgs, title='Email record', made='', notes=None):
             + '<dt>Date</dt><dd>' + (lp['date'] + ' ' + lp['time'] + ' (' + lp['zone'] + ')' if lp else 'no date') + '</dd>'
             + '<dt>Message-ID</dt><dd class="mono">' + esc_html(m.message_id or 'none') + '</dd>'
             + ('<dt>Why kept</dt><dd>' + esc_html(notes[i]) + '</dd>' if notes and i < len(notes) and notes[i] else '')
-            + '</dl><div class="rec-body">' + esc_html(m.text or '') + '</div>' + atts + '</section>')
+            + '</dl><div class="rec-body">' + esc_html(fresh) + '</div>'
+            + ('<p class="rec-cut">Earlier messages quoted below this one are left out here; each has its own entry.</p>' if quoted else '')
+            + atts + '</section>')
     contents = '<ol class="rec-contents">' + ''.join(
         '<li>' + date_stamp(m) + ' \u00b7 ' + esc_html((m.from_.name or m.from_.address) if m.from_ else '') + ' \u00b7 '
         + esc_html(m.subject or '(no subject)') + '</li>' for m in msgs) + '</ol>'
@@ -343,7 +349,10 @@ def record_html(msgs, title='Email record', made='', notes=None):
 
 
 RECORD_STYLE = (
-    'body{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#1f1b2d;margin:0;padding:24px}'
+    '@page{margin:16mm 15mm 18mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8.5pt Helvetica,'
+    'Arial,sans-serif;color:#555}}'
+    'body{font:11pt/1.45 Helvetica,Arial,sans-serif;color:#1f1b2d;margin:0;padding:24px}.rec-cut{font-size:9pt;color:#555;'
+    'font-style:italic}'
     '.record h1{font-size:20pt;margin:0 0 4px}.rec-msg{page-break-before:always;border-top:2px solid #1f1b2d;padding-top:10px}'
     '.rec-msg h2{font-size:13pt}.rec-n{color:#9b2346}dl{display:grid;grid-template-columns:110px 1fr;gap:2px 10px;margin:8px 0}'
     'dt{font-weight:bold}dd{margin:0}'
@@ -353,9 +362,9 @@ RECORD_STYLE = (
     '6px;text-align:left}')
 
 
-def record_document(msgs, title='Email record', made='', notes=None):
+def record_document(msgs, title='Email record', made='', notes=None, conversation=False):
     return ('<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>' + esc_html(title or 'Email record')
-            + '</title><style>' + RECORD_STYLE + '</style></head><body>' + record_html(msgs, title, made, notes)
+            + '</title><style>' + RECORD_STYLE + '</style></head><body>' + record_html(msgs, title, made, notes, conversation)
             + '</body></html>')
 
 
@@ -383,7 +392,7 @@ def archive_html(msgs, title='Kept mail', made='', paths=None, embed_limit=8 * 1
         atts = []
         for a in visible_attachments(m):
             href = None
-            if a.size <= embed_limit and a.size <= budget:
+            if a.data is not None and a.size <= embed_limit and a.size <= budget:
                 # Only a plain type/subtype goes into the link: the page's script puts it in an attribute unescaped.
                 href = 'data:' + (a.type if _TOKEN_TYPE.fullmatch(a.type or '') else 'application/octet-stream') + ';base64,' + core.base64_encode(a.data)
                 budget -= a.size

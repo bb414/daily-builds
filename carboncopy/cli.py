@@ -9,13 +9,15 @@ import re
 import sys
 import time
 
-from . import __version__, archive, core, export, files, headers as hd, sources
+from . import __version__, archive, core, export, files, headers as hd, sources, threads
 
 # Notes that mean part of a message could not be read; check exits with 1 when any turn up.
 PROBLEM_NOTES = {'cut-short', 'no-end-boundary', 'damaged-base64', 'encrypted', 'rights-protected', 'locked-zip',
                  'nested-limit', 'ole-object'}
 QUIET_NOTES = {'deleted', 'tnef-opened', 'rtf-body', 'html-from-rtf'}
 KINDS = ['documents', 'spreadsheets', 'pictures', 'invitations', 'messages', 'other']
+MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November',
+          'December']
 
 
 class UsageError(Exception):
@@ -288,28 +290,50 @@ def cmd_check(args):
     return 0 if tally['ok'] == len(shown) else 1
 
 
+def stamp(m):
+    lp = files.display_date(m)
+    return lp['date'] + ' ' + lp['time'] if lp else 'no date'
+
+
 def cmd_list(args):
-    msgs, rows = [], []
+    msgs, rows, lines, entries = [], [], [], []
 
     def take(mf, m):
+        if args.threads:
+            entries.append(threads.thread_entry(m))
         if args.json:
             msgs.append(dict(files.summarise(m), file=mf.name))
         if args.csv:
             rows.append(export.csv_row(m))
         if not args.json:
             vis = files.visible_attachments(m)
-            lp = files.display_date(m)
             who = (m.from_.name or m.from_.address) if m.from_ else '(no sender)'
-            out('%-16s  %-24.24s  %-44.44s  %-8s  %s' % (lp['date'] + ' ' + lp['time'] if lp else 'no date', who,
-                                                       m.subject or '(no subject)', plural(len(vis), 'file') if vis else '', mf.name))
+            line = '%-16s  %-24.24s  %-44.44s  %-8s  %s' % (stamp(m), who, m.subject or '(no subject)',
+                                                          plural(len(vis), 'file') if vis else '', mf.name)
+            if args.threads:
+                lines.append(line)  # shown once the conversations are known
+            else:
+                out(line)
 
     lib = library(args.sources, on_message=take)
+    keys = files.group_keys_from([(l.key, l.fp, l.has_id) for l in lib.lights])
+    columns, joined = export.CSV_COLUMNS, ''
+    if args.threads:
+        numbers, convos = threads.numbered(keys, entries, [l.date_ms for l in lib.lights])
+        for line, n in zip(lines, numbers):
+            out('%5d  %s' % (n, line))
+        for m, n in zip(msgs, numbers):
+            m['conversation'] = n
+        for row, n in zip(rows, numbers):
+            row.append(n)
+        columns = columns + ['Conversation']
+        joined = ', in %s numbered from the oldest%s' % (plural(len(convos), 'conversation'), '' if args.json else ' in the first column')
     if args.json:
         write_json(msgs)
     if args.csv:
-        archive.write_atomic(os.path.abspath(args.csv), core.utf8_bytes(export.csv_text(rows)))
-    distinct = len(set(files.group_keys_from([(l.key, l.fp, l.has_id) for l in lib.lights])))
-    summary = '%s in %s (%s different).' % (plural(len(lib.lights), 'message'), plural(len(lib.shown_files()), 'file'), '{:,}'.format(distinct))
+        archive.write_atomic(os.path.abspath(args.csv), core.utf8_bytes(export.csv_text(rows, columns)))
+    summary = '%s in %s (%s different)%s.' % (plural(len(lib.lights), 'message'), plural(len(lib.shown_files()), 'file'),
+                                             '{:,}'.format(len(set(keys))), joined)
     if args.csv:
         summary += ' The index is in %s.' % args.csv
     if args.json:
@@ -449,11 +473,18 @@ def cmd_extract(args):
     wanted = {a._sha for m in msgs for a in m.attachments if att_ok(a)}
     msgs = [m for m in msgs if any(a._sha in wanted for a in m.attachments)]
     plan = [p for p in export.plan_attachments(msgs, args.scheme) if not p['dupOf'] and p['sha'] in wanted]
-    rows, there = [], 0
     folder = os.path.abspath(args.out)
+    if save_planned(plan, folder, lambda p: lib.load(p['msg']), plural(len(msgs), 'message')) == 0:
+        out('No attachments match among the %s read.' % plural(len(lib.lights), 'message'))
+    return report_unread(lib)
+
+
+def save_planned(plan, folder, full_message, from_what):
+    """Save each planned attachment (taking its bytes from full_message(p)) and files.csv listing them.
+    Returns how many were saved."""
+    rows, there = [], 0
     for p in plan:
-        full = lib.load(p['msg'])
-        data = next(a.data for a in files.visible_attachments(full) if files.attachment_sha(a) == p['sha'])
+        data = next(a.data for a in files.visible_attachments(full_message(p)) if files.attachment_sha(a) == p['sha'])
         sub, name = os.path.split(p['path'])
         path, same = save_file(os.path.join(folder, sub), name, data)
         there += same
@@ -464,9 +495,122 @@ def cmd_extract(args):
     if rows:
         archive.write_atomic(os.path.join(folder, 'files.csv'), core.utf8_bytes(export.csv_text(rows, EXTRACT_COLUMNS)))
         out('Saved %s from %s in %s%s, with a list in files.csv.' % (
-            plural(len(rows), 'file'), plural(len(msgs), 'message'), folder, ' (%s already there)' % '{:,}'.format(there) if there else ''))
+            plural(len(rows), 'file'), from_what, folder, ' (%s already there)' % '{:,}'.format(there) if there else ''))
+    return len(rows)
+
+
+# ---------------------------------------------------------------------------
+# conversation
+
+def free_path(path):
+    """path, or path with (2), (3) ... before its extension when something is already there."""
+    base, ext = os.path.splitext(path)
+    n = 2
+    while os.path.exists(path):
+        path, n = '%s (%d)%s' % (base, n, ext), n + 1
+    return path
+
+
+def cmd_conversation(args):
+    if args.out and os.path.exists(args.out):
+        raise UsageError('%s already exists. Choose another name, or move the old one out of the way first.' % args.out)
+    if args.pick is not None and args.pick < 1:
+        raise UsageError('--pick takes the number shown for a conversation, for example --pick 2.')
+    if args.subject is not None:
+        wanted = threads.normalise_subject(args.subject) or core.squash(args.subject).lower()
+        what = 'a subject containing "%s"' % core.squash(args.subject)
     else:
-        out('No attachments match among the %s read.' % plural(len(lib.lights), 'message'))
+        wanted = core.squash(args.person).lower()
+        what = 'messages to or from "%s"' % core.squash(args.person)
+    if not wanted:
+        raise UsageError('give some text to look for, for example --subject "deposit" or --with landlord@example.com')
+    entries, people = [], []
+
+    def take(mf, m):
+        entries.append(threads.thread_entry(m))
+        people.append(tuple((a.name, a.address) for a in [m.from_] + list(m.to) + list(m.cc) if a))
+
+    lib = library(args.sources, on_message=take, keep=True)
+    lights = lib.lights
+    _, convos = threads.numbered(files.group_keys_from([(l.key, l.fp, l.has_id) for l in lights]), entries,
+                                 [l.date_ms for l in lights])
+    if args.subject is not None:
+        found = [n for n, v in convos.items() if any(wanted in threads.normalise_subject(lights[i].subject) for i in v)]
+    else:
+        found = [n for n, v in convos.items() if any(wanted in (name or '').lower() or wanted in (address or '').lower()
+                                                      for i in v for name, address in people[i])]
+    if args.pick is not None:
+        if args.pick not in found:
+            raise UsageError('%d is not the number of a conversation with %s. %s' % (
+                args.pick, what, 'Choose from %s.' % ', '.join(map(str, found)) if found else 'None has.'))
+        found = [args.pick]
+    if not found:
+        err('No conversation in the %s read has %s.' % (plural(len(lights), 'message'), what))
+        report_unread(lib)
+        return 1
+
+    def newest(v):
+        dated = [i for i in v if lights[i].date_ms is not None]
+        return lights[dated[-1] if dated else v[-1]]
+
+    if args.list or len(found) > 1:
+        out('%s with %s:' % (plural(len(found), 'conversation'), what))
+        out()
+        out('  No.  Messages      First             Last              Subject')
+        for n in found:
+            v = convos[n]
+            out('%5d  %-12s  %-16s  %-16s  %s' % (n, plural(len(v), 'message'), stamp(lights[v[0]]), stamp(newest(v)),
+                                               threads.conversation_subject(newest(v))))
+            out('       with ' + who_took_part([people[i] for i in v]))
+        if args.list:
+            return report_unread(lib)
+        err('')
+        err('Several conversations match. Run the command again with --pick and the number of the one to keep, '
+            'for example --pick %d.' % found[0])
+        report_unread(lib)
+        return 1
+    return keep_conversation(args, lib, convos[found[0]], newest(convos[found[0]]))
+
+
+def who_took_part(groups, most=6):
+    names, seen = [], set()
+    for group in groups:
+        for name, address in group:
+            key = (address or name).lower()
+            if key and key not in seen:
+                seen.add(key)
+                names.append(name or address)
+    if not names:
+        return '(no names or addresses)'
+    return ', '.join(names[:most]) + (' and %d more' % (len(names) - most) if len(names) > most else '')
+
+
+def keep_conversation(args, lib, members, newest):
+    subject = threads.conversation_subject(newest)
+    title = 'Conversation: ' + subject
+    today = datetime.date.today()
+    path = os.path.abspath(args.out) if args.out else free_path(export.safe_name(title + ' ' + today.isoformat(), 90) + '.html')
+    lights = [lib.lights[i] for i in members]
+    msgs = [lib.load(l) for l in lights]
+    made = '%d %s %d' % (today.day, MONTHS[today.month - 1], today.year)
+    # A message on its own keeps what it quotes: there is no other entry for the quoted messages.
+    alone = len(msgs) == 1
+    archive.write_atomic(path, core.utf8_bytes(export.record_document(msgs, title, made, conversation=not alone)))
+    cut = 0 if alone else sum(1 for k, m in enumerate(msgs) if k and threads.quoted_split(m.text or '', m.subject)[1])
+    out('Wrote the conversation "%s", %s, to %s.' % (subject, 'a single message, with all it quotes' if alone else
+                                                      plural(len(msgs), 'message') + ' oldest first', path))
+    out('Open it in a browser to read it, or print it (each message starts on a new page, numbered "Page 1 of ...").')
+    if cut:
+        out('In %s the earlier messages quoted below the sender\u2019s own words are left out, as each has its own entry.'
+            % plural(cut, 'message'))
+    deleted = sum(1 for l in lights if l.deleted)
+    if deleted:
+        out('%s had been deleted in your mail program but %s still in the file, so %s in the record too.' % (
+            plural(deleted, 'message'), 'was' if deleted == 1 else 'were', 'it is' if deleted == 1 else 'they are'))
+    if args.attachments:
+        plan = [p for p in export.plan_attachments(msgs, 'flat') if not p['dupOf']]
+        if save_planned(plan, os.path.abspath(args.attachments), lambda p: p['msg'], 'the conversation') == 0:
+            out('No files came with these messages, so nothing was saved in %s.' % args.attachments)
     return report_unread(lib)
 
 
@@ -500,6 +644,7 @@ def build_parser():
         epilog='Examples:\n  python -m carboncopy open ~/Downloads/winmail.dat\n'
                '  python -m carboncopy archive "Takeout/Mail" --out ~/Mail-archive\n'
                '  python -m carboncopy extract ~/Mail-archive/Messages --kind documents --from accounts@ --since 2026-04-01 --out Invoices\n'
+               '  python -m carboncopy conversation ~/Mail-archive/Messages --subject "deposit" --attachments Deposit\n'
                '  python -m carboncopy check ~/Downloads/*.msg\n\n'
                'Mailboxes of any size are read a piece at a time, including one inside a zip such as a Google Takeout\n'
                'download: a compressed one is unpacked into the temporary folder (set TMPDIR to choose where) and\n'
@@ -564,7 +709,29 @@ def build_parser():
     c.add_argument('sources', nargs='+', metavar='SOURCE', help='mail files or folders to read')
     c.add_argument('--csv', metavar='FILE', help='also write the index as a spreadsheet (the same columns as the browser app\u2019s index.csv)')
     c.add_argument('--json', action='store_true', help='print the list as JSON instead')
+    c.add_argument('--threads', action='store_true',
+                   help='also number the conversations, in the order each began, and show the number with each message '
+                        '(as a Conversation column in the spreadsheet)')
     c.set_defaults(run=cmd_list)
+
+    c = add('conversation', 'keep a printable record of a whole exchange of messages',
+            'Finds the conversations (a message and the replies to it, and the replies to those) whose subject contains '
+            'TEXT, or in which a person took part, and writes one as a page to read, print or keep: each message in turn, '
+            'oldest first, showing only what its sender wrote, with the date, the people and each attachment\u2019s '
+            'SHA-256. Good for a deposit dispute, a job offer or a sponsorship deal. When several conversations match, '
+            'they are listed with a number each; run the command again with --pick and the number.')
+    c.add_argument('sources', nargs='+', metavar='SOURCE', help='mail files or folders to read')
+    which = c.add_mutually_exclusive_group(required=True)
+    which.add_argument('--subject', metavar='TEXT', help='conversations whose subject contains this (Re: and Fwd: are ignored)')
+    which.add_argument('--with', dest='person', metavar='ADDRESS_OR_NAME',
+                       help='conversations with a message from, to or copied to someone whose address or name contains this')
+    c.add_argument('--out', metavar='FILE.html', help='the page to write (it must not exist yet); by default a name made from '
+                                                      'the subject and today\u2019s date, in the current folder')
+    c.add_argument('--list', action='store_true', help='only list the conversations that match')
+    c.add_argument('--pick', type=int, metavar='N', help='the number of the conversation to keep, from the list')
+    c.add_argument('--attachments', metavar='DIR', help='also save every file sent in the conversation into this folder, '
+                                                        'each once, with files.csv listing them')
+    c.set_defaults(run=cmd_conversation)
 
     c = add('check', 'say what each file is and whether it read cleanly (for scripts too)',
             'Reports, for each file, what it is, how many messages it holds, any deleted ones, and every problem found. '
