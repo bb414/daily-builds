@@ -13,7 +13,7 @@ The two can differ in size and even in sign. The three example grids are built t
 
 There are two parts, built on the same model and tested to give identical numbers:
 
-- **The browser app** (`app/index.html`): one self-contained file. Double-click it and it runs offline, with no installs and nothing sent anywhere.
+- **The browser app** (`app/index.html`): one self-contained file. Double-click it and it runs offline, with no installs and nothing sent anywhere. One panel, **Tonight on a real grid**, goes online only if you press its button: it fetches Great Britain's real 48-hour carbon forecast and picks the cleanest start for a job (the reported, average-intensity saving only).
 - **The Python companion** (`cleanhours/`): a command-line tool for your own jobs file, full-year CSV exports, and batch sweeps across grids, weather years and settings. Standard library only.
 
 ## What it shows
@@ -110,6 +110,8 @@ The browser app is the version anyone can open and explore. The Python companion
 - **GHG Protocol public consultations on Scope 2 and on electricity-sector consequential accounting (opened October 2025):** background on the debate about hourly accounting and about measuring the consequences of a change in demand. The "real" figures use a short-run marginal emissions rate, one common way of estimating consequences. Nothing here implements or anticipates the outcome of those consultations.
 
 This is a teaching model, not a carbon accounting tool, and it gives no advice on how any organisation should report its emissions.
+
+**The real grid.** On a press, the app asks the National Energy System Operator's [Carbon Intensity API](https://carbonintensity.org.uk) (free, no key, CC BY 4.0) for the next 48 hours, sending only the time now, and finds the block of half-hours with the lowest average. The Python version stays offline and does not include it.
 
 ## Tests
 

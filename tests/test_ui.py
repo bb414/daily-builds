@@ -1,6 +1,8 @@
 """Drives the browser app in headless Chromium. Skipped if Playwright is not installed."""
 
+import json
 import os
+import time
 import unittest
 
 import sys
@@ -59,6 +61,34 @@ class UiTests(unittest.TestCase):
         self.assertIn("does more good than the report shows", page.inner_text("#verdict"))
         self.assertEqual(self.problems, [])
         self.assertEqual(self.requests, [])
+
+    def test_real_grid_only_when_asked(self):
+        for width in (1280, 390):
+            page = self.open(width)
+            asked = []
+
+            def answer(route):
+                asked.append(route.request.url)
+                if len(asked) == 1:
+                    route.fulfill(status=500, headers={"Access-Control-Allow-Origin": "*"}, body="")
+                    return
+                start = int(time.time() // 1800) * 1800
+                iso = lambda t: time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(t))  # noqa: E731
+                rows = [{"from": iso(start + 1800 * i), "to": iso(start + 1800 * (i + 1)),
+                         "intensity": {"forecast": 50 if 20 <= i < 28 else 200, "actual": None, "index": "low"}} for i in range(96)]
+                route.fulfill(status=200, headers={"Access-Control-Allow-Origin": "*"}, content_type="application/json", body=json.dumps({"data": rows}))
+            page.route("https://api.carbonintensity.org.uk/**", answer)
+            page.wait_for_timeout(200)
+            self.assertEqual(asked, [])
+            page.click("#liveBtn")
+            page.wait_for_function("document.getElementById('liveSay').innerText.includes('could not be fetched')")
+            page.click("#liveBtn")
+            page.wait_for_function("document.getElementById('liveSay').innerText.includes('75% lower')")
+            self.assertEqual(page.locator("#liveChart rect").count(), 96)
+            page.select_option("#liveHours", "24")
+            page.wait_for_function("document.getElementById('liveSay').innerText.includes('reported')")
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+            self.assertEqual(page.evaluate(UNLABELLED_JS), [])
 
     def test_every_control_is_labelled(self):
         page = self.open()

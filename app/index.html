@@ -701,6 +701,20 @@ footer.foot .foot-band .wrap::before { content: ""; width: 30px; height: 3px; ba
           <div class="table-scroll"><table id="yearsTable"></table></div>
         </section>
 
+        <section class="panel" aria-labelledby="h-live">
+          <div class="chart-head">
+            <h2 id="h-live">Tonight on a real grid</h2>
+            <div class="btn-row">
+              <label for="liveHours">Job length <select id="liveHours"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4" selected>4 hours</option><option value="8">8 hours</option><option value="12">12 hours</option><option value="24">24 hours</option></select></label>
+              <button type="button" id="liveBtn">Get Great Britain's next 48 hours</button>
+            </div>
+          </div>
+          <p class="hint" id="liveHint">Everything above is invented. This asks the National Energy System Operator for the real forecast, so it needs the internet. Only the time now is sent; your jobs and settings stay here.</p>
+          <p id="liveSay" role="status"></p>
+          <div class="chart" id="liveChart"></div>
+          <details id="liveMore" hidden><summary>Show the forecast as a table</summary><div class="table-scroll"><table id="liveTable"></table></div></details>
+        </section>
+
         <section class="panel" aria-labelledby="h-jobs">
           <div class="chart-head">
             <h2 id="h-jobs">Your compute jobs</h2>
@@ -744,7 +758,7 @@ footer.foot .foot-band .wrap::before { content: ""; width: 30px; height: 3px; ba
     <path d="M0,60 V40 C140,22 280,26 430,40 C580,54 740,26 890,28 C1030,30 1120,44 1200,38 V60 Z" fill="#3f7550"/>
     <path d="M0,60 V52 C200,42 400,46 600,52 C800,58 1000,44 1200,50 V60 Z" fill="#1f4433"/>
   </svg>
-  <div class="foot-band"><div class="wrap">Clean hours runs entirely in your browser. Nothing is sent anywhere.</div></div>
+  <div class="foot-band"><div class="wrap">Clean hours runs entirely in your browser. Nothing is sent anywhere unless you ask for the real grid, and then only the time now.</div></div>
 </footer>
 <div class="tooltip" id="tooltip" aria-hidden="true"></div>
 <script>
@@ -1365,6 +1379,38 @@ var CleanHours = (function () {
     };
   }
 
+  // --- Great Britain's real grid, asked for only on a press -------------------------------
+  // National Energy System Operator's Carbon Intensity API: half-hours of average intensity
+  // (g CO2 per kWh), forecast for the next 48 hours. Browser only; the Python port stays offline.
+  function liveUrl(now) {
+    return 'https://api.carbonintensity.org.uk/intensity/' + new Date(now).toISOString().slice(0, 16) + 'Z/fw48h';
+  }
+  // The half-hours not yet over, in order, stopping at the first gap.
+  function liveSlots(data, now) {
+    var rows = data && Array.isArray(data.data) ? data.data : [], out = [];
+    rows.forEach(function (r) {
+      var from = r && Date.parse(r.from), to = r && Date.parse(r.to), g = r && r.intensity && r.intensity.forecast;
+      if (!(to - from === 1800000) || typeof g !== 'number' || !(g >= 0) || to <= now) return;
+      out.push({ from: from, to: to, g: g });
+    });
+    out.sort(function (a, b) { return a.from - b.from; });
+    for (var i = 1; i < out.length; i++) if (out[i].from !== out[i - 1].to) return out.slice(0, i);
+    return out;
+  }
+  // The block of half-hours with the lowest average, against starting now. Ties go to the earliest.
+  function liveWindow(slots, hours) {
+    var n = Math.round(hours * 2), best = null, first = null;
+    if (!(n > 0) || slots.length < n) return null;
+    for (var i = 0; i + n <= slots.length; i++) {
+      var sum = 0;
+      for (var k = 0; k < n; k++) sum += slots[i + k].g;
+      var w = { start: i, from: slots[i].from, to: slots[i + n - 1].to, avg: sum / n };
+      if (!first) first = w;
+      if (!best || w.avg < best.avg - 1e-9) best = w;
+    }
+    return { now: first, best: best, half: n };
+  }
+
   return {
     DAYS: DAYS, HOURS: HOURS, PRESETS: PRESETS, POLICIES: POLICIES,
     DEFAULT_JOBS: DEFAULT_JOBS, DEFAULT_CONFIG: DEFAULT_CONFIG,
@@ -1373,7 +1419,8 @@ var CleanHours = (function () {
     validateJobs: validateJobs, scaledWindow: scaledWindow, buildInstances: buildInstances,
     chooseHours: chooseHours, spareHours: spareHours, midnightHours: midnightHours, run: run, verdict: verdict, curve: curve,
     median: median, robustness: robustness, explainRun: explainRun, formatJobsCsv: formatJobsCsv, parseJobsCsv: parseJobsCsv,
-    gridSummary: gridSummary, marginLabels: marginLabels, marginKeys: marginKeys
+    gridSummary: gridSummary, marginLabels: marginLabels, marginKeys: marginKeys,
+    liveUrl: liveUrl, liveSlots: liveSlots, liveWindow: liveWindow
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours;
@@ -1633,6 +1680,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
   }
 
   function render() {
+    renderLive();
     if (!last) return;
     renderTiles();
     renderPolicyChart();
@@ -1972,6 +2020,59 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     });
     $('runTable').innerHTML = '<caption class="visually-hidden">This run under each scheduler</caption>' + h + '</tbody>';
   }
+  // --- the real grid ---
+  var live = null, liveBusy = false;
+  function londonTime(ms, day) {
+    return new Date(ms).toLocaleString('en-GB', day ? { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' } : { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+  }
+  function getLive() {
+    if (liveBusy) return;
+    liveBusy = true;
+    var btn = $('liveBtn'), now = Date.now(), stop = window.AbortController ? new AbortController() : null;
+    btn.disabled = true; btn.textContent = 'Asking\u2026';
+    var late = setTimeout(function () { if (stop) stop.abort(); }, 15000);
+    fetch(M.liveUrl(now), { credentials: 'omit', referrerPolicy: 'no-referrer', signal: stop ? stop.signal : undefined }).then(function (r) {
+      if (!r.ok) throw new Error('refused');
+      return r.json();
+    }).then(function (data) {
+      var slots = M.liveSlots(data, now);
+      if (slots.length < 2) throw new Error('empty');
+      live = slots; renderLive();
+      btn.textContent = 'Refresh the forecast';
+    }).catch(function () {
+      $('liveSay').textContent = 'The real forecast could not be fetched. Check your connection and try again; everything else here works without it.';
+      btn.textContent = 'Try again';
+    }).then(function () { clearTimeout(late); liveBusy = false; btn.disabled = false; });
+  }
+  function renderLive() {
+    if (!live) return;
+    var hours = Number($('liveHours').value), w = M.liveWindow(live, hours), say = $('liveSay');
+    if (!w) say.textContent = 'The forecast is too short for a job that long.';
+    else {
+      var cut = w.now.avg > 0 ? (w.now.avg - w.best.avg) / w.now.avg : 0;
+      say.innerHTML = (w.best.start === 0 || cut < 0.01 ? '<strong>Start now.</strong> No later ' + (hours === 1 ? 'hour' : hours + ' hours') + ' in the forecast ' + (hours === 1 ? 'is' : 'are') + ' noticeably cleaner on average (' + Math.round(w.now.avg) + ' g per kWh).'
+        : '<strong>Start at ' + esc(londonTime(w.best.from, true)) + '.</strong> Those ' + (hours === 1 ? '60 minutes' : hours + ' hours') + ' average ' + Math.round(w.best.avg) + ' g of CO\u2082 per kWh, against ' + Math.round(w.now.avg) + ' g starting now: ' + Math.round(cut * 100) + '% lower.') +
+        ' That is the <em>reported</em> saving. The forecast gives average intensity only, so it cannot say which plant would answer, or what the real saving is.';
+    }
+    var box = $('liveChart'), W = chartWidth(box), H = 210, x0 = 44, x1 = W - 8, y0 = 178, y1 = 12;
+    var top = Math.max.apply(null, live.map(function (s) { return s.g; })), tk = ticks(0, Math.max(50, top), 4), hi = Math.max(tk[tk.length - 1], top, 50);
+    var bw = (x1 - x0) / live.length, y = function (v) { return y0 - (y0 - y1) * v / hi; };
+    var s = svgOpen(W, H, 'Forecast carbon intensity in Great Britain for the next ' + Math.round(live.length / 2) + ' hours');
+    tk.forEach(function (t) { s += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + y(t) + '" y2="' + y(t) + '" stroke="' + css('--grid') + '"/><text x="' + (x0 - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end" font-size="11" fill="' + css('--text-2') + '">' + t + '</text>'; });
+    live.forEach(function (p, i) {
+      var on = w && i >= w.best.start && i < w.best.start + w.half;
+      s += '<rect x="' + (x0 + i * bw).toFixed(1) + '" y="' + y(p.g).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + Math.max(0, y0 - y(p.g)).toFixed(1) + '" fill="' + css(on ? '--forest' : '--avg') + '"' + (on ? '' : ' fill-opacity=".55"') + '/>';
+    });
+    var step = W < 480 ? 24 : 12;
+    for (var i = 0; i < live.length; i += step) s += '<text x="' + (x0 + i * bw).toFixed(1) + '" y="' + (y0 + 18) + '" font-size="11" fill="' + css('--text-2') + '">' + esc(londonTime(live[i].from, true)) + '</text>';
+    box.innerHTML = s + '</svg>';
+    $('liveHint').textContent = 'Grams of CO\u2082 per kWh, UK time; the cleanest start is in green. Source: NESO Carbon Intensity API, CC BY 4.0. Fetched at ' + londonTime(Date.now()) + '.';
+    $('liveMore').hidden = false;
+    $('liveTable').innerHTML = '<thead><tr><th scope="col">Half-hour from</th><th scope="col">Forecast, g per kWh</th></tr></thead><tbody>' + live.map(function (p) { return '<tr><td>' + esc(londonTime(p.from, true)) + '</td><td>' + p.g + '</td></tr>'; }).join('') + '</tbody>';
+  }
+  $('liveBtn').addEventListener('click', getLive);
+  $('liveHours').addEventListener('change', renderLive);
+
   $('runJob').addEventListener('change', function () { runState.job = Number(this.value); runState.run = 1; renderRun(); });
   $('runIndex').addEventListener('input', function () { runState.run = Number(this.value); renderRun(); });
 

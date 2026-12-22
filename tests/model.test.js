@@ -246,3 +246,21 @@ test('jobs CSV: round trip, quoting and strict numbers', () => {
   assert.ok(M.parseJobsCsv('name,mw\nA,2\n').error.includes('Missing column'));
   assert.ok(M.parseJobsCsv('').error);
 });
+
+test('the real grid: only the time is asked for, and the cleanest block is found', () => {
+  const now = Date.parse('2026-12-22T12:10:00Z');
+  assert.equal(M.liveUrl(now), 'https://api.carbonintensity.org.uk/intensity/2026-12-22T12:10Z/fw48h');
+  // The first rows as the service returned them, then invented ones.
+  const row = (h, g) => ({ from: new Date(Date.parse('2026-12-22T11:30Z') + h * 1800000).toISOString(), to: new Date(Date.parse('2026-12-22T12:00Z') + h * 1800000).toISOString(), intensity: { forecast: g, actual: null, index: 'moderate' } });
+  const data = { data: [{ from: '2026-12-22T11:30Z', to: '2026-12-22T12:00Z', intensity: { forecast: 156, actual: 162, index: 'moderate' } },
+    { from: '2026-12-22T12:00Z', to: '2026-12-22T12:30Z', intensity: { forecast: 155, actual: 165, index: 'moderate' } },
+    row(2, 145), row(3, 60), row(4, 40), row(5, 90), row(7, 1)] };
+  const slots = M.liveSlots(data, now);
+  assert.deepEqual(slots.map((s) => s.g), [155, 145, 60, 40, 90]);  // the past half-hour and all after the gap are left out
+  const w = M.liveWindow(slots, 1);
+  assert.equal(w.best.start, 2);
+  assert.equal(w.best.avg, 50);
+  assert.equal(w.now.avg, 150);
+  assert.equal(M.liveWindow(slots, 24), null);
+  for (const bad of [null, {}, { data: 'x' }, { data: [null, {}, { from: 'x', to: 'y' }] }, { error: { code: '400' } }]) assert.deepEqual(M.liveSlots(bad, now), []);
+});
