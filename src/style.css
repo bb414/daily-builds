@@ -395,3 +395,11 @@ select, input[type=text], input[type=date] {
 .csheet-files { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; }
 .csheet-files .btn-quiet { padding: 4px 0; }
 .csheet-open { font-size: 13.5px; padding: 4px 0; }
+
+/* --- folders to keep ------------------------------------------------------ */
+.keep-sub { font-size: 17px; margin: 18px 0 6px; }
+.folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 10px; }
+.folder { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 4px; cursor: pointer; min-height: 40px; }
+.folder:hover { background: var(--pink-hi); }
+.folder input { width: 18px; height: 18px; accent-color: var(--carbon); margin: 0; }
+.folder.is-junk span:first-of-type { color: var(--muted); }

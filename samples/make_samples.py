@@ -570,6 +570,15 @@ def build_takeout():
     for k, (_, who, subj, line) in enumerate(sent_lines):
         add(message(ME, [who], subj, when(11, 9 + k * 5, 20, 15), text(line + "\n\nEllis\n")), ["Sent"], ("sent", k))
 
+    # What Takeout calls "All mail Including Spam and Trash" really does include them
+    junk = [
+        (("Prize desk", "winner@prize-desk.example"), "You have been selected!!!", ["Spam", "Category Promotions"]),
+        (("Cheap print deals", "offers@print-deals.example"), "50% off flyers this week only", ["Spam", "Category Promotions"]),
+        (("Box office", "tickets@boxoffice.example"), "Your basket is waiting", ["Trash", "Opened"]),
+    ]
+    for k, (who, subj, labels) in enumerate(junk):
+        add(message(who, [ME], subj, when(12, 2 + k * 3, 3, 33), text("Click here to find out more.\n")), labels, ("junk", k))
+
     mails.sort(key=lambda m: m[0]["date"])
     out = bytearray()
     for rec, labels, thrid in mails:

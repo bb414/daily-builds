@@ -21,7 +21,7 @@ import time
 import weakref
 import zlib
 
-from . import containers, core, files
+from . import containers, core, files, folders as folders_
 from .files import FileResult
 
 CHUNK_SIZE = 8 * 1024 * 1024
@@ -481,13 +481,16 @@ class Light:
     mailbox can hold a million of them: recipients, labels, notes and the opening
     text are kept only with detail (for the archive's index)."""
     __slots__ = ('where', 'key', 'fp', 'has_id', 'subject', 'from_', 'date_ms', 'date_offset', 'message_id', 'deleted',
-                 'attachments', 'source', 'to', 'cc', 'labels', 'notes', 'snippet', 'group')
+                 'attachments', 'source', 'to', 'cc', 'labels', 'notes', 'snippet', 'group', 'folders')
     html = ''
     _shared = {}
 
-    def __init__(self, msg, where, source, detail=False):
+    def __init__(self, msg, where, source, detail=False, folders=None):
         share = Light._shared.setdefault
         self.where, self.source = where, source
+        # the folders it was filed in; a message attached to another goes with that one
+        names = tuple(folders_.folder_names(msg)) if folders is None else folders
+        self.folders = share(('folders',) + names, names)
         self.key, self.fp, self.has_id = files.message_key(msg), files.fingerprint(msg), bool(msg.message_id)
         self.subject, self.message_id, self.date_ms, self.date_offset = msg.subject, msg.message_id, msg.date_ms, msg.date_offset
         self.from_ = share(('from', msg.from_.name, msg.from_.address), msg.from_) if msg.from_ else None
@@ -521,7 +524,7 @@ class Library:
                         source = sources.setdefault(name, {'file': name})
                         self.lights.append(Light(m, (n, i), source, detail))
                         if inside:
-                            self._inside(m, (n, i), source)
+                            self._inside(m, (n, i), source, self.lights[-1].folders)
                     if on_message:
                         on_message(mf, m)
                 if on_file:
@@ -542,12 +545,13 @@ class Library:
         for mf in self.files:
             mf.close()
 
-    def _inside(self, msg, where, source, depth=0):
-        """Messages attached to messages (a forwarded invoice, say), each as a message in its own right."""
+    def _inside(self, msg, where, source, folders, depth=0):
+        """Messages attached to messages (a forwarded invoice, say), each as a message in its own right,
+        filed where the message they came with was."""
         for k, a in enumerate(files.visible_attachments(msg)):
             if a.nested is not None and depth < 24:
-                self.lights.append(Light(a.nested, where + (k,), source, self.detail))
-                self._inside(a.nested, where + (k,), source, depth + 1)
+                self.lights.append(Light(a.nested, where + (k,), source, self.detail, folders))
+                self._inside(a.nested, where + (k,), source, folders, depth + 1)
 
     def load(self, light):
         n, i = light.where[:2]

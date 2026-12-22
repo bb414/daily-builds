@@ -78,7 +78,7 @@ function renderInView() {
 
 function startOver(samples) {
   S.files = []; S.msgs = []; S.uniq = []; S.dups = new Map(); S.sel = null; S.nested = [];
-  S.chip = 'all'; S.query = ''; S.onlyFile = null; S.sampleMode = false; S.enclOff = new Set();
+  S.chip = 'all'; S.query = ''; S.onlyFile = null; S.sampleMode = false; S.enclOff = new Set(); S.folderOff = null;
   $('#q').value = '';
   if (samples) loadSamples(false).then(() => { selectOpening(); showView('read'); });
   else renderAll();

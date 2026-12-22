@@ -297,6 +297,35 @@ class ZipWriter {
       le32(cd.length), le32(zip64 ? 0xFFFFFFFF : offset), le16(0))));
     return out;
   }
+  // A file too big to hold, written as it is read and stored as it is. The
+  // caller keeps the bytes more() returns; end() gives the header, which goes
+  // in front of them, once the size and checksum are known. No data
+  // descriptor, so every unzip tool reads it.
+  start(path, ms) {
+    const name = utf8Bytes(path);
+    this.cur = { name, dt: dosDateTime(ms), offset: this.offset, crc: 0, size: 0 };
+    this.offset += 30 + name.length + 20;
+  }
+  more(bytes) {
+    const c = this.cur;
+    c.crc = crc32(bytes, c.crc);
+    c.size += bytes.length;
+    this.offset += bytes.length;
+    return bytes;
+  }
+  end() {
+    const c = this.cur;
+    this.cur = null;
+    const local = new Uint8Array([].concat(le32(0x04034B50), le16(45), le16(0x800), le16(0), le16(c.dt.time), le16(c.dt.date),
+      le32(c.crc), le32(0xFFFFFFFF), le32(0xFFFFFFFF), le16(c.name.length), le16(20)));
+    const extraLocal = new Uint8Array([1, 0, 16, 0].concat(le64(c.size), le64(c.size)));
+    const extra = [1, 0, 24, 0].concat(le64(c.size), le64(c.size), le64(c.offset));
+    this.central.push(concat([new Uint8Array([].concat(le32(0x02014B50), le16(45), le16(45), le16(0x800), le16(0),
+      le16(c.dt.time), le16(c.dt.date), le32(c.crc), le32(0xFFFFFFFF), le32(0xFFFFFFFF), le16(c.name.length), le16(extra.length),
+      le16(0), le16(0), le16(0), le32(0), le32(0xFFFFFFFF))), c.name, new Uint8Array(extra)]));
+    this.count++;
+    return [local, c.name, extraLocal];
+  }
   get size() { return this.offset; }
 }
 

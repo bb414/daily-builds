@@ -490,9 +490,9 @@ a,b
 
 // ---------------------------------------------------------------------------
 describe('mailboxes', () => {
-  test('the Takeout sample: 87 messages with Gmail labels and threads', async () => {
+  test('the Takeout sample: 90 messages with Gmail labels and threads', async () => {
     const r = await read('society-inbox.mbox');
-    assert.equal(r.messages.length, 87);
+    assert.equal(r.messages.length, 90);
     assert.equal(r.file.label, 'Google Takeout mailbox');
     const m = r.messages;
     assert.equal(m[0].subject, 'This week at the union: Winter market on the plaza and more', 'the first newsletter, 7 September');
@@ -531,11 +531,12 @@ describe('mailboxes', () => {
   test('the cut-short sample: the last message is flagged, the rest match the full mailbox', async () => {
     const cut = (await read('awkward/cut-short.mbox')).messages;
     const full = (await read('society-inbox.mbox')).messages;
-    assert.equal(cut.length, 36);
-    assert.equal(cut[35].flags.cutShort, true);
-    assert.ok(notes(cut[35]).includes('cut-short'));
-    assert.ok(cut.slice(0, 35).every(m => !m.flags.cutShort));
-    assert.deepEqual(cut.slice(0, 35).map(m => CC.summarise(m)), full.slice(0, 35).map(m => CC.summarise(m)));
+    const n = cut.length;
+    assert.ok(n > 20 && n < full.length, 'about two fifths of the mailbox, cut mid-message');
+    assert.equal(cut[n - 1].flags.cutShort, true);
+    assert.ok(notes(cut[n - 1]).includes('cut-short'));
+    assert.ok(cut.slice(0, n - 1).every(m => !m.flags.cutShort));
+    assert.deepEqual(cut.slice(0, n - 1).map(m => CC.summarise(m)), full.slice(0, n - 1).map(m => CC.summarise(m)));
   });
   test('MboxScanner gives the same ranges fed in one go or in 1-byte, 7-byte and 4 KB chunks', () => {
     const synthetic = bytes('From a@x Mon Jan  1 00:00:00 2024\r\nSubject: one\r\n\r\nFrom the start\r\n\r\nFrom b@x Tue Jan  2 00:00:00 2024\nSubject: two\n\nbody\nFrom c@x Wed Jan  3 00:00:00 2024\n');
@@ -1012,9 +1013,9 @@ describe('files: recognising, reading, grouping and summing up', () => {
     const want = {
       'FW Invoice HR-2026-114.msg': ['msg', 'Outlook message (.msg)', 1, null], 'Potvrzeni objednavky 2611.msg': ['msg', 'Outlook message (.msg)', 1, null],
       'Sponsorship terms 2027.msg': ['msg', 'Outlook message (.msg)', 1, null], 'deposit-reminder.eml': ['eml', 'Email file (.eml)', 1, null],
-      'society-inbox.mbox': ['mbox', 'Google Takeout mailbox', 87, null], 'winmail.dat': ['tnef', 'Outlook winmail.dat (TNEF)', 1, null],
+      'society-inbox.mbox': ['mbox', 'Google Takeout mailbox', 90, null], 'winmail.dat': ['tnef', 'Outlook winmail.dat (TNEF)', 1, null],
       'awkward/48213.emlx': ['emlx', 'Apple Mail message (.emlx)', 1, null], 'awkward/Outlook backup.pst': ['pst', 'Outlook data file', 0, 'pst'],
-      'awkward/Receipts export.zip': ['zip', 'Zip of mail', 5, null], 'awkward/cut-short.mbox': ['mbox', 'Google Takeout mailbox', 36, null],
+      'awkward/Receipts export.zip': ['zip', 'Zip of mail', 5, null], 'awkward/cut-short.mbox': ['mbox', 'Google Takeout mailbox', 37, null],
       'awkward/damaged.msg': ['msg', 'Outlook message', 0, 'damaged-msg'], 'awkward/no-end-boundary.eml': ['eml', 'Email file (.eml)', 1, null],
       'awkward/old-laptop-thunderbird.mbox': ['mbox', 'Thunderbird mailbox', 8, null], 'awkward/scan.eml': ['pdf', 'PDF', 0, 'pdf'],
       'awkward/secure-message.eml': ['eml', 'Email file (.eml)', 1, null],
@@ -1474,5 +1475,57 @@ describe('conversations', () => {
     assert.equal((html.match(/rec-cut/g) || []).length, 1);
     assert.match(html, /&gt; earlier/);
     assert.doesNotMatch(html, /&gt; We will deduct/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('folders', () => {
+  test('folderNames: Gmail labels without the system ones, archived mail, a Thunderbird file, loose files', async () => {
+    const box = (await read('society-inbox.mbox')).messages;
+    const deposit = box.find(x => /^Deposit return/.test(x.subject));
+    assert.deepEqual(CC.folderNames(deposit), ['Inbox']);
+    assert.deepEqual(CC.folderNames(box.find(x => /^Sponsorship terms/.test(x.subject))), ['Sponsors', 'Inbox']);
+    assert.deepEqual(CC.folderNames(box.find(x => /flyers/.test(x.subject))), ['Spam']);
+    const tb = (await read('awkward/old-laptop-thunderbird.mbox')).messages;
+    assert.deepEqual(CC.folderNames(tb[0]), ['old-laptop-thunderbird']);
+    assert.deepEqual(CC.folderNames((await read('winmail.dat')).messages[0]), ['Loose messages']);
+    const archived = Object.assign({}, deposit, { labels: ['Opened', 'Category Updates'] });
+    assert.deepEqual(CC.folderNames(archived), ['Archive']);
+    assert.deepEqual(CC.folderNames(Object.assign({}, deposit, { labels: ['Archived', 'Inbox', 'Inbox'] })), ['Archive', 'Inbox']);
+  });
+  test('folderList puts Inbox and Sent first and marks spam and trash to leave out', async () => {
+    const box = (await read('society-inbox.mbox')).messages;
+    const list = CC.folderList(box);
+    assert.deepEqual(list.slice(0, 2).map(f => f.name), ['Inbox', 'Sent']);
+    assert.deepEqual(list.filter(f => f.leftOut).map(f => f.name), ['Spam', 'Trash']);
+    assert.equal(list.find(f => f.name === 'Spam').count, 2);
+    assert.equal(CC.folderPath('Clubs/Rugby: 1st XV'), 'Clubs/Rugby 1st XV');
+  });
+  test('a streamed zip entry (ZipWriter start, more, end) reads back with the right bytes', async () => {
+    const z = new CC.ZipWriter();
+    const parts = [].concat(await z.add('a.txt', bytes('hello'), Date.UTC(2026, 0, 1)));
+    z.start('box/Inbox.mbox', Date.UTC(2026, 0, 1));
+    const chunks = [bytes('From a@x Mon Jan  1 00:00:00 2024\n'), bytes('Subject: one\n\nbody\n\n')];
+    const stored = chunks.map(c => z.more(c));
+    parts.push(...z.end(), ...stored, ...z.finish());
+    const zip = CC.concat(parts);
+    const list = CC.listZip(zip);
+    assert.deepEqual(list.entries.map(e => e.name), ['a.txt', 'box/Inbox.mbox']);
+    const data = await CC.zipEntryData(zip, list.entries[1]);
+    assert.equal(Buffer.from(data).toString('latin1'), Buffer.concat(chunks).toString('latin1'));
+    const py = H.python('import zipfile, sys, io, base64\nz = zipfile.ZipFile(io.BytesIO(base64.b64decode(sys.stdin.read())))\nprint(z.testzip(), z.read("box/Inbox.mbox").count(b"From "))', [], Buffer.from(zip).toString('base64'));
+    if (py.ok) assert.equal(py.out.trim(), 'None 1');
+  });
+});
+
+describe('folders in other languages and Thunderbird subfolders', () => {
+  test('spam and deleted folders are recognised in Czech, Slovak, German and French too', () => {
+    const list = CC.folderList(['Inbox', 'Ko\u0161', 'Nevy\u017e\u00e1dan\u00e1 po\u0161ta', 'Papierkorb', 'Junk-E-Mail', 'Corbeille', 'Bulk Mail', 'Projects']
+      .map(l => ({ labels: [l], format: 'mbox', source: { file: 'x.mbox' } })));
+    assert.deepEqual(list.filter(f => !f.leftOut).map(f => f.name), ['Inbox', 'Projects']);
+  });
+  test('a Thunderbird "Name.sbd" folder nests the mailboxes inside it', () => {
+    const m = { labels: [], format: 'mbox', source: { file: 'Local Folders/Inbox.sbd/Clubs.sbd/Rugby' } };
+    assert.deepEqual(CC.folderNames(m), ['Inbox/Clubs/Rugby']);
   });
 });

@@ -6,7 +6,7 @@ const OUTPUTS = [
   ['eml', 'Each message as an .eml file', 'The standard email file. Double-click to open in Outlook, Apple Mail or Thunderbird, or drag back into a mailbox.'],
   ['attachments', 'The attachments, in folders', 'Every file sent with the mail, saved once even if it was sent several times.'],
   ['csv', 'A spreadsheet of every message', 'index.csv: date, sender, recipients, subject, attachments and where each one was saved. Opens in Excel, Numbers or Sheets.'],
-  ['mbox', 'A mailbox file to import', 'For bringing the mail back into Thunderbird or Apple Mail in one go.'],
+  ['mbox', 'A mailbox file for each folder', 'Mailboxes/Inbox.mbox, Sent.mbox and so on. Import them into Thunderbird (with ImportExportTools NG) or Apple Mail (File, Import Mailboxes) and your folders come back.'],
 ];
 
 function todayStamp() {
@@ -24,7 +24,21 @@ function keepIndices() {
   else if (S.keepWhich === 'shown') idx = filtered();
   else idx = S.uniq.slice();
   if (!S.outputs.deleted) idx = idx.filter(i => !S.msgs[i].flags.deleted);
+  // Messages marked to keep are kept whatever folder they are in (evidence can sit in Spam).
+  const off = folderOff();
+  if (off.size && (S.keepWhich === 'all' || S.keepWhich === 'shown')) idx = idx.filter(i => CC.folderNames(S.msgs[i]).some(f => !off.has(f)));
   return idx.slice().sort((a, b) => (S.msgs[a].dateMs === null ? Infinity : S.msgs[a].dateMs) - (S.msgs[b].dateMs === null ? Infinity : S.msgs[b].dateMs));
+}
+
+// Folders left out of the keepsake: spam, junk and trash unless asked for.
+function folderOff() {
+  if (!S.folderOff) S.folderOff = new Set(CC.folderList(S.uniq.map(i => S.msgs[i])).filter(f => f.leftOut).map(f => f.name));
+  return S.folderOff;
+}
+
+function emlPath(m) {
+  if (S.emlBy === 'folder') return 'Messages/' + CC.folderPath(CC.folderNames(m).find(f => !folderOff().has(f)) || CC.folderNames(m)[0]);
+  return 'Messages/' + (m.dateMs === null ? 'undated' : CC.displayDate(m).date.slice(0, 4));
 }
 
 function keepSummary(msgs) {
@@ -34,8 +48,10 @@ function keepSummary(msgs) {
   const years = new Set(msgs.map(m => m.dateMs === null ? 'undated' : CC.displayDate(m).date.slice(0, 4)));
   if (S.outputs.archive) lines.push(['Mail archive.html', 'open this to read everything']);
   if (S.outputs.csv) lines.push(['index.csv', 'a row for every message']);
-  if (S.outputs.mbox) lines.push(['Mailbox.mbox', 'to import into Thunderbird or Apple Mail']);
-  if (S.outputs.eml) lines.push(['Messages/', plural(msgs.length, '.eml file') + ' in ' + plural(years.size, 'year folder')]);
+  const filterFolders = S.keepWhich === 'all' || S.keepWhich === 'shown';
+  const folders = CC.folderList(msgs).filter(f => !filterFolders || !folderOff().has(f.name));
+  if (S.outputs.mbox) lines.push(['Mailboxes/', plural(folders.length, 'mailbox file') + ', one for each folder']);
+  if (S.outputs.eml) lines.push(['Messages/', plural(msgs.length, '.eml file') + ' in ' + (S.emlBy === 'folder' ? plural(folders.length, 'folder') : plural(years.size, 'year folder'))]);
   if (S.outputs.attachments) lines.push(['Attachments/', plural(plan.length, 'file') + ', ' + SCHEME_TEXT[S.scheme][0].toLowerCase()]);
   lines.push(['Read me.txt', 'what is in here and how to open it']);
   const width = Math.max.apply(null, lines.map(l => l[0].length)) + 3;
@@ -43,7 +59,7 @@ function keepSummary(msgs) {
   const attBytes = plan.reduce((n, p) => n + p.att.size, 0);
   const emlBytes = S.outputs.eml ? msgs.reduce((n, m) => n + (m.raw ? m.raw.length : 4096), 0) : 0;
   const estimate = attBytes * (S.outputs.archive ? 2.33 : 1) + emlBytes * (S.outputs.mbox ? 2 : 1) + msgs.length * 600;
-  return { root, text, plan, estimate };
+  return { root, text, plan, estimate, folders };
 }
 
 function renderKeepView() {
@@ -81,14 +97,28 @@ function renderKeepView() {
   }
   const noted = Object.keys(S.why).filter(k => S.dups.has(k)).length;
   colA.append(h('p', { class: 'help', text: noted ? plural(noted, 'message has', 'messages have') + ' a note for the record, printed with it.' : 'You can add a note for the record to any message under it in Read.' }));
+  const folders = CC.folderList(S.uniq.map(i => S.msgs[i]));
+  if (folders.length > 1) {
+    const off = folderOff();
+    colA.append(h('h3', { class: 'keep-sub', text: 'From these folders' }));
+    const box = h('div', { class: 'folders', role: 'group', 'aria-label': 'Folders to keep' });
+    const shownFolders = S.allFolders ? folders : folders.slice(0, 10);
+    for (const f of shownFolders) {
+      const cb = h('input', { type: 'checkbox' });
+      cb.checked = !off.has(f.name);
+      cb.addEventListener('change', () => { if (cb.checked) off.delete(f.name); else off.add(f.name); renderKeepView(); });
+      box.append(h('label', { class: 'folder' + (f.leftOut ? ' is-junk' : '') }, cb, h('span', { text: f.name }), h('span', { class: 'n', text: f.count.toLocaleString('en-GB') })));
+    }
+    colA.append(box);
+    if (folders.length > 10) colA.append(h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { S.allFolders = !S.allFolders; renderKeepView(); }, text: S.allFolders ? 'Show fewer folders' : 'Show all ' + folders.length + ' folders' }));
+    const junk = folders.filter(f => f.leftOut && off.has(f.name));
+    colA.append(h('p', { class: 'help', text: junk.length ? 'Spam and deleted mail (' + junk.map(f => f.name).join(', ') + ') are left out unless you tick them. A message filed in several folders is kept once.' : 'A message filed in several folders is kept once.' }));
+  }
 
   colB.append(h('h2', { class: 'section-title', text: 'What goes in the zip' }));
-  const anyLight = S.msgs.some(m => m.light);
   OUTPUTS.forEach(([id, label, hint]) => {
-    const off = id === 'mbox' && anyLight;
-    if (off) hint = 'Your mailbox is already in this form: the file you opened is the one to import.';
-    const cb = h('input', { type: 'checkbox', disabled: off ? true : null });
-    cb.checked = !!S.outputs[id] && !off;
+    const cb = h('input', { type: 'checkbox' });
+    cb.checked = !!S.outputs[id];
     cb.addEventListener('change', () => { S.outputs[id] = cb.checked; store.set('outputs', S.outputs); renderKeepView(); });
     colB.append(h('label', { class: 'choice' }, cb, h('b', { text: label }), h('span', { text: hint })));
   });
@@ -96,6 +126,12 @@ function renderKeepView() {
     const sel = h('select', { id: 'keep-scheme', onchange: e => { S.scheme = e.target.value; store.set('scheme', S.scheme); renderKeepView(); } },
       CC.SCHEMES.map(s => h('option', { value: s, selected: S.scheme === s ? true : null, text: SCHEME_TEXT[s][0] })));
     colB.append(h('div', { class: 'field', style: 'margin:6px 12px 0 42px' }, h('label', { for: 'keep-scheme', text: 'Arrange the attachments' }), sel));
+  }
+  if (S.outputs.eml) {
+    const by = h('select', { id: 'keep-emlby', onchange: e => { S.emlBy = e.target.value; store.set('emlBy', S.emlBy); renderKeepView(); } },
+      h('option', { value: 'year', selected: S.emlBy !== 'folder' ? true : null, text: 'In a folder for each year' }),
+      h('option', { value: 'folder', selected: S.emlBy === 'folder' ? true : null, text: 'In the folders they were filed in' }));
+    colB.append(h('div', { class: 'field', style: 'margin:10px 12px 0 42px' }, h('label', { for: 'keep-emlby', text: 'Arrange the .eml files' }), by));
   }
 
   const msgs = keepIndices().map(i => S.msgs[i]);
@@ -128,7 +164,7 @@ function readmeText(msgs, sum, archives) {
     S.outputs.eml ? 'Messages/          One .eml file per message. Double-click one to open it in your mail program.' : '',
     S.outputs.attachments ? 'Attachments/       Every attached file, saved once. ' + SCHEME_TEXT[S.scheme][0] + '.' : '',
     S.outputs.csv ? 'index.csv          A spreadsheet with a row for every message and where it was saved.' : '',
-    S.outputs.mbox ? 'Mailbox.mbox       Import into Thunderbird (ImportExportTools NG) or Apple Mail (File, Import Mailboxes).' : '',
+    S.outputs.mbox ? 'Mailboxes/         One mailbox file per folder. Import them into Thunderbird (ImportExportTools NG) or Apple Mail (File, Import Mailboxes).' : '',
     '',
     'Made on this device. Nothing was uploaded.',
   ].filter((l, k, a) => l || (a[k - 1] && a[k - 1] !== '')).join('\r\n') + '\r\n';
@@ -169,7 +205,7 @@ async function makeKeepsake(msgs, sum, btn) {
     const m = await loadFull(light);
     const year = m.dateMs === null ? 'undated' : CC.displayDate(m).date.slice(0, 4);
     if (S.outputs.eml) {
-      const path = uniqueIn('Messages/' + year + '/' + CC.emlFileName(m), used);
+      const path = uniqueIn(emlPath(m) + '/' + CC.emlFileName(m), used);
       await add(path, CC.exportEml(m), m.dateMs);
       savedAs.set(light, path);
     }
@@ -188,7 +224,30 @@ async function makeKeepsake(msgs, sum, btn) {
   }
   if (S.outputs.archive) await flushArchive();
   if (S.outputs.csv) await add('index.csv', CC.utf8Bytes(CC.csvIndex(msgs.map(m => ({ msg: m, savedAs: savedAs.get(m) || '' })))), Date.now());
-  if (S.outputs.mbox && !msgs.some(m => m.light)) await add('Mailbox.mbox', CC.exportMbox(msgs), Date.now());
+  if (S.outputs.mbox) {
+    // One mailbox file per folder, written as a stream so a huge one never sits in memory.
+    const boxNames = new Set();
+    const newPart = () => { parts.push(new Blob(zw.finish())); zips.push(new Blob(parts, { type: 'application/zip' })); zw = new CC.ZipWriter(); parts = []; };
+    for (const f of sum.folders) {
+      const inFolder = msgs.filter(m => CC.folderNames(m).indexOf(f.name) >= 0);
+      if (!inFolder.length) continue;
+      const base = uniqueIn('Mailboxes/' + CC.folderPath(f.name) + '.mbox', boxNames);
+      let piece = 1, data = [];
+      if (zw.size > PART_LIMIT) newPart();
+      zw.start(root + '/' + base, Date.now());
+      for (let k = 0; k < inFolder.length; k++) {
+        // A folder too big for one part goes on in the next as "Inbox (continued 2).mbox".
+        if (zw.size > PART_LIMIT && data.length) {
+          parts.push(new Blob(zw.end()), new Blob(data)); data = [];
+          newPart();
+          zw.start(root + '/' + base.replace(/\.mbox$/, ' (continued ' + (++piece) + ').mbox'), Date.now());
+        }
+        data.push(zw.more(CC.exportMbox([await loadFull(inFolder[k])])));
+        if (performance.now() - t0 > 30) { progress(k / inFolder.length, 'Writing the ' + f.name + ' mailbox: ' + (k + 1) + ' of ' + inFolder.length); await pause(); t0 = performance.now(); }
+      }
+      parts.push(new Blob(zw.end()), new Blob(data));
+    }
+  }
   await add('Read me.txt', CC.utf8Bytes(readmeText(msgs, sum, archives)), Date.now());
   parts.push(new Blob(zw.finish()));
   zips.push(new Blob(parts, { type: 'application/zip' }));

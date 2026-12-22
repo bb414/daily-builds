@@ -1,13 +1,15 @@
-"""The archive folder: messages by year, attachments saved once, a CSV index and
-a static website of the mail, with a manifest so later runs add only new messages."""
+"""The archive folder: messages by year (or by folder), attachments saved once, a CSV index,
+a static website of the mail and, if asked, a mailbox file per folder, with a manifest so later
+runs add only new messages."""
 
 import datetime
 import json
 import os
 import tempfile
+from collections import OrderedDict
 from urllib.parse import quote
 
-from . import core, export, files, headers as hd
+from . import core, export, files, folders as fo, headers as hd
 from .html import esc_html, frame_doc
 
 MANIFEST = 'carboncopy-archive.json'
@@ -17,6 +19,7 @@ SCHEME_TEXT = {
     'by-message': 'In a folder for each message',
     'flat': 'All in one folder, dated',
 }
+ARRANGE_TEXT = {'year': 'in a folder for each year', 'folder': 'in the folders they were filed in'}
 
 
 UMASK = os.umask(0o22)
@@ -52,6 +55,55 @@ def same_file(path, data):
         return False
 
 
+class Mailboxes:
+    """Mailbox files written side by side as the messages come, each under a temporary name until
+    all are complete, with only a few open at once: nothing is held in memory, however big."""
+
+    MOST_OPEN = 32
+
+    def __init__(self):
+        self.open, self.started = OrderedDict(), []
+
+    def write(self, path, data):
+        fh = self.open.pop(path, None)
+        if fh is None:
+            if len(self.open) >= self.MOST_OPEN:
+                self.open.popitem(last=False)[1].close()
+            os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+            fh = open(path + '.part', 'ab' if path in self.started else 'wb')
+            if path not in self.started:
+                self.started.append(path)
+        self.open[path] = fh
+        fh.write(data)
+
+    def _close(self):
+        while self.open:
+            self.open.popitem()[1].close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, tb):
+        self._close()
+        for path in self.started:
+            if kind is None:
+                os.replace(path + '.part', path)
+            elif os.path.exists(path + '.part'):
+                os.unlink(path + '.part')
+
+
+def mailbox_paths(names, prefix='', used=None):
+    """{folder: its mailbox file}, as folderPath gives it, made different where two would share a name."""
+    used = set() if used is None else used
+    return {name: export.unique_path(prefix + fo.folder_path(name) + '.mbox', used) for name in names}
+
+
+def kept_folder(names, off):
+    """Where an .eml file goes when arranged by folder: the first folder not left out, else the first
+    (emlPath in src/ui/50-keep.js)."""
+    return next((f for f in names if not off(f)), names[0])
+
+
 def url(path):
     return '/'.join(quote(part) for part in path.split('/'))
 
@@ -62,11 +114,13 @@ def year_of(m):
 
 
 class Archive:
-    def __init__(self, folder, scheme='by-sender'):
+    def __init__(self, folder, scheme='by-sender', arrange=None, mailboxes=False):
         self.folder = folder
         self.path = os.path.join(folder, MANIFEST)
-        self.data = {'app': 'carbon-copy', 'kind': 'archive', 'version': 1, 'scheme': scheme, 'messages': [], 'attachments': {}}
-        self.scheme_changed = False
+        self.data = {'app': 'carbon-copy', 'kind': 'archive', 'version': 1, 'scheme': scheme, 'arrange': arrange or 'year',
+                     'mailboxes': {} if mailboxes else None, 'messages': [], 'attachments': {}}
+        self.scheme_changed = self.arrange_changed = False
+        self.new_folders = set()
         if os.path.exists(self.path):
             try:
                 with open(self.path, encoding='utf-8') as fh:
@@ -77,6 +131,10 @@ class Archive:
                 raise ArchiveError('%s in %s was not made by Carbon copy\u2019s archive command.' % (MANIFEST, folder))
             self.data = data
             self.scheme_changed = data.get('scheme') != scheme
+            data.setdefault('arrange', 'year')
+            self.arrange_changed = arrange is not None and arrange != data['arrange']
+            if mailboxes and data.get('mailboxes') is None:
+                data['mailboxes'] = {}
         elif os.path.isdir(folder) and any(not n.startswith('.') for n in os.listdir(folder)):
             raise ArchiveError('%s already has files in it but is not a Carbon copy archive. Choose an empty folder '
                                'or one made by this command.' % folder)
@@ -85,11 +143,16 @@ class Archive:
     def scheme(self):
         return self.data['scheme']
 
+    @property
+    def arrange(self):
+        return self.data['arrange']
+
     def known(self):
         return [(m['key'], m['fp'], m['hasId'], m['group']) for m in self.data['messages']]
 
-    def add(self, library, chosen):
-        """Write the chosen messages (Lights, distinct and not yet archived). Returns (messages added, files saved)."""
+    def add(self, library, chosen, off=fo.left_out):
+        """Write the chosen messages (Lights, distinct and not yet archived); off says which folders are
+        left out. Returns (messages added, files saved)."""
         msgs = self.data['messages']
         used_msgs = {m['saved'].lower() for m in msgs}
         seen = {sha: p[len('Attachments/'):] for sha, p in self.data['attachments'].items()}
@@ -103,7 +166,8 @@ class Archive:
         for light in chosen:
             full = library.load(light)
             year = year_of(light)
-            saved = export.unique_path('Messages/' + year + '/' + export.eml_file_name(light), used_msgs)
+            where = fo.folder_path(kept_folder(light.folders, off)) if self.arrange == 'folder' else year
+            saved = export.unique_path('Messages/' + where + '/' + export.eml_file_name(light), used_msgs)
             page = 'pages/' + saved[len('Messages/'):-len('.eml')] + '.html'
             write_atomic(os.path.join(self.folder, *saved.split('/')), export.export_eml(full))
             data_by_sha = {files.attachment_sha(a): a.data for a in files.visible_attachments(full)}
@@ -125,21 +189,67 @@ class Archive:
                 'fromName': (light.from_.name or light.from_.address) if light.from_ else '',
                 'to': export.address_line(light.to), 'cc': export.address_line(light.cc),
                 'date': lp['date'] + ' ' + lp['time'] + ' (' + lp['zone'] + ')' if lp else 'no date',
-                'labels': light.labels, 'snippet': light.snippet, 'deleted': light.deleted, 'atts': atts,
+                'labels': light.labels, 'folders': light.folders, 'snippet': light.snippet, 'deleted': light.deleted, 'atts': atts,
                 'notes': [n.code for n in light.notes if n.code not in ('tnef-opened', 'rtf-body', 'html-from-rtf')],
             }
             write_atomic(os.path.join(self.folder, *page.split('/')), core.utf8_bytes(message_page(full, entry)))
             msgs.append(entry)
+            self.new_folders.update(light.folders)
         return len(chosen), saved_files
 
-    def save(self):
+    def save(self, off=fo.left_out):
+        """Write the index, the website, the read-me and the mailboxes (if kept), then the manifest.
+        Returns the mailboxes as [(folder, messages, path)] when they are kept, else None."""
         msgs = sorted(self.data['messages'], key=lambda m: float('inf') if m['dateMs'] is None else m['dateMs'])
         self.data['messages'] = msgs
+        boxes = self.write_mailboxes(off) if self.data.get('mailboxes') is not None else None
         write_atomic(os.path.join(self.folder, 'index.csv'), core.utf8_bytes(export.csv_text(m['row'] for m in msgs)))
         write_atomic(os.path.join(self.folder, 'index.html'), core.utf8_bytes(index_page(msgs, self.scheme)))
-        write_atomic(os.path.join(self.folder, 'Read me.txt'), core.utf8_bytes(readme(msgs, self.scheme)))
+        self.data['added'] = datetime.date.today().isoformat()
+        self.write_readme(boxes is not None)
+        self.write_manifest()
+        return boxes
+
+    def refresh_mailboxes(self, off=fo.left_out):
+        """With nothing new to add, bring the mailboxes up to date with the folders chosen this time."""
+        boxes = self.write_mailboxes(off)
+        self.write_readme(True)
+        self.write_manifest()
+        return boxes
+
+    def write_readme(self, mailboxes):
+        text = readme(self.data['messages'], self.scheme, self.arrange, mailboxes, self.data.get('added'))
+        write_atomic(os.path.join(self.folder, 'Read me.txt'), core.utf8_bytes(text))
+
+    def write_manifest(self):
         text = json.dumps(self.data, ensure_ascii=False, indent=1)
         write_atomic(self.path, core._SURR.sub(lambda m: '\\u%04x' % ord(m.group()), text).encode('utf-8'))
+
+    def write_mailboxes(self, off):
+        """Mailboxes/<folder>.mbox for every folder of the archived messages not left out, oldest first,
+        made from the .eml files kept here. Only those with new messages (or none yet) are written again."""
+        msgs = self.data['messages']
+        listed = fo.folder_list_from(entry_folders(m) for m in msgs)
+        wanted = [f['name'] for f in listed if not off(f['name'])]
+        before = self.data['mailboxes']
+        paths = {f: before[f] for f in wanted if f in before}  # a folder keeps its file from run to run
+        paths.update(mailbox_paths([f for f in wanted if f not in before], 'Mailboxes/', {p.lower() for p in paths.values()}))
+        redo = {f for f in wanted if f in self.new_folders or before.get(f) != paths[f]
+                or not os.path.exists(os.path.join(self.folder, *paths[f].split('/')))}
+        with Mailboxes() as out:
+            for m in msgs:
+                names = [f for f in entry_folders(m) if f in redo]
+                if names:
+                    with open(os.path.join(self.folder, *m['saved'].split('/')), 'rb') as fh:
+                        data = export.mbox_entry(fh.read(), m['row'][4], m['dateMs'])
+                    for f in names:
+                        out.write(os.path.join(self.folder, *paths[f].split('/')), data)
+        for f, p in before.items():
+            if paths.get(f) != p and os.path.exists(os.path.join(self.folder, *p.split('/'))):
+                os.unlink(os.path.join(self.folder, *p.split('/')))
+        self.data['mailboxes'] = {f: paths[f] for f in wanted}
+        counts = {f['name']: f['count'] for f in listed}
+        return [(f, counts[f], paths[f]) for f in wanted]
 
 
 PAGE_STYLE = (
@@ -221,20 +331,26 @@ def index_page(msgs, scheme):
             + INDEX_SCRIPT + '</script></body></html>')
 
 
-def readme(msgs, scheme):
-    today = datetime.date.today().isoformat()
+def entry_folders(entry):
+    """The folders of a message in the manifest; for one archived before folders were kept, from its labels."""
+    return entry.get('folders') or fo.folder_names_of(entry.get('labels') or [], '', '')
+
+
+def readme(msgs, scheme, arrange='year', mailboxes=False, added=None):
     lines = [
-        'Carbon copy mail archive, last added to on ' + today,
+        'Carbon copy mail archive, last added to on ' + (added or datetime.date.today().isoformat()),
         '',
         '%d message%s.' % (len(msgs), '' if len(msgs) == 1 else 's'),
         '',
         'index.html     Open this in any web browser to read and search every message. It needs no internet connection.',
-        'Messages/      One .eml file per message, in a folder for each year. Double-click one to open it in your mail program.',
+        'Messages/      One .eml file per message, %s. Double-click one to open it in your mail program.' % ARRANGE_TEXT[arrange],
         'Attachments/   Every attached file, saved once. ' + SCHEME_TEXT.get(scheme, scheme) + '.',
         'pages/         One page per message, opened from index.html.',
         'index.csv      A spreadsheet with a row for every message and where it was saved.',
+        'Mailboxes/     One mailbox file per folder. Import them into Thunderbird (ImportExportTools NG) or Apple Mail '
+        '(File, Import Mailboxes) and your folders come back.' if mailboxes else None,
         MANIFEST + '  What is in here, so that running the archive again adds only new messages. Leave it in place.',
         '',
         'Made on this computer with python -m carboncopy archive. Nothing was uploaded.',
     ]
-    return '\r\n'.join(lines) + '\r\n'
+    return '\r\n'.join(line for line in lines if line is not None) + '\r\n'

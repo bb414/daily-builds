@@ -21,8 +21,8 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
 import edgecases  # noqa: E402
-from carboncopy import (archive, cli, containers, core, export, files, headers as hd, html, mime,  # noqa: E402
-                        outlook, sources, threads)
+from carboncopy import (archive, cli, containers, core, export, files, folders, headers as hd, html,  # noqa: E402
+                        mime, outlook, sources, threads)
 
 SAMPLES = os.path.join(ROOT, 'samples')
 AWK = os.path.join(SAMPLES, 'awkward')
@@ -35,6 +35,21 @@ def sample(name):
 
 def read(name):
     return files.read_file(os.path.basename(name), sample(name))
+
+
+def kept_by_default(path):
+    """What archive, merge and split keep from a folder unless told otherwise, worked out the plain way: the first
+    copy of each distinct message, not deleted, and not filed only in spam, junk or trash. Returns (kept, deleted)."""
+    msgs = []
+    for item in sources.find([path]):
+        msgs += files.read_file(item.name, slurp(item.path))[1]
+    firsts, seen = [], set()
+    for m, k in zip(msgs, files.group_keys(msgs)):
+        if k not in seen:
+            seen.add(k)
+            firsts.append(m)
+    firsts = [m for m in firsts if not all(folders.left_out(f) for f in folders.folder_names(m))]
+    return [m for m in firsts if not m.flags.get('deleted')], [m for m in firsts if m.flags.get('deleted')]
 
 
 def slurp(path, encoding=None):
@@ -313,7 +328,7 @@ class StreamingTests(Temp):
             sources.CHUNK_SIZE = saved
         whole = [files.summarise(m) for m in files.read_file('big.mbox', slurp(box))[1]]
         self.assertEqual(streamed, whole)
-        self.assertEqual(mf.result.count, 261)
+        self.assertEqual(mf.result.count, 3 * len(read('society-inbox.mbox')[1]))
         self.assertLessEqual(mf.max_read, max([8192] + [r1 - r0 for r0, r1 in mf.ranges]))  # 8 KB to see what it is
         self.assertLess(mf.max_read, os.path.getsize(box) // 10)
 
@@ -354,6 +369,7 @@ class ZippedMailboxTests(Temp):
             self.addCleanup(patcher.stop)
         self.entries = edgecases.takeout_entries(SAMPLES)
         self.zip = self.write('takeout.zip', edgecases.zip64(self.entries))
+        self.big = next(data for name, data, _ in self.entries if name.endswith('Trash.mbox'))
         os.mkdir(self.path('tmp'))
         patcher = mock.patch.object(tempfile, 'tempdir', self.path('tmp'))
         patcher.start()
@@ -408,13 +424,25 @@ class ZippedMailboxTests(Temp):
             self.assertEqual(check(self.path('from-zip')), check(self.path('from-folder')), check.__name__)
         self.assertIn('Old', slurp(os.path.join(self.path('from-zip'), 'index.csv'), 'utf-8-sig'))
 
+    def test_split_of_a_streamed_takeout_is_the_split_of_its_files(self):
+        self.assertEqual(run('split', self.zip, '--out', self.path('zipped'))[0], 0)
+        self.assertEqual(run('split', self.bare(), '--out', self.path('folder'))[0], 0)
+        names = sorted(os.listdir(self.path('zipped')))
+        self.assertIn('Old.mbox', names)  # the Apple Mail folder in the zip
+        self.assertIn('Committee.mbox', names)  # a Gmail label
+        self.assertEqual(names, sorted(os.listdir(self.path('folder'))))
+        for n in names:
+            self.assertEqual(slurp(self.path('zipped', n)), slurp(self.path('folder', n)), n)
+        self.assertEqual(os.listdir(self.path('tmp')), [])
+
     def test_no_room_to_unpack(self):
         with mock.patch.object(sources.shutil, 'disk_usage', return_value=mock.Mock(free=1000)):
             code, out, _ = run('check', self.zip)
         self.assertEqual(code, 1)
-        self.assertIn('Trash.mbox needs 216 KB of free space to be unpacked', out)
+        self.assertIn('Trash.mbox needs %s of free space to be unpacked' % export.human_size(len(self.big)), out)
         self.assertEqual(os.listdir(self.path('tmp')), [])
-        self.assertIn('Zip of mail, 9 messages', out)  # the e-mail and the stored folder were still read
+        rest = sum(len(files.read_file(name, data)[1]) for name, data, _ in self.entries if data is not self.big)
+        self.assertIn('Zip of mail, %d messages' % rest, out)  # the e-mail and the stored folder were still read
 
     def test_damaged_compressed_mailbox_is_noted_as_the_model_does(self):
         data = bytearray(slurp(self.zip))
@@ -434,9 +462,10 @@ class ZippedMailboxTests(Temp):
         screen = Terminal()
         mf = sources.MailFile(self.zip, 'takeout.zip', progress=sources.Progress(screen, every=0))
         list(mf.read())
-        self.assertIn('Unpacking \u2026out/Mail/All mail Including Spam and Trash.mbox: 216 KB of 216 KB', screen.getvalue())
+        size = export.human_size(len(self.big))
+        self.assertIn('Unpacking \u2026out/Mail/All mail Including Spam and Trash.mbox: %s of %s' % (size, size), screen.getvalue())
         self.assertIn('Reading takeout.zip/Old.mbox/mbox: 1 message so far', screen.getvalue())
-        self.assertIn('Trash.mbox: 174 messages so far', screen.getvalue())
+        self.assertIn('Trash.mbox: %d messages so far' % len(files.read_file('x.mbox', self.big)[1]), screen.getvalue())
         self.assertTrue(screen.getvalue().endswith('\r'))  # the line is cleared afterwards
         code, out, err = run('list', self.zip)
         self.assertNotIn('\r', err + out)
@@ -467,13 +496,17 @@ class CommandTests(Temp):
         run('archive', SAMPLES, '--out', out)
         manifest = json.loads(slurp(os.path.join(out, archive.MANIFEST), 'utf-8'))
         total = len(manifest['messages'])
-        self.assertEqual(total, 104)  # the winmail.dat message is the Takeout one, so it is not added twice
+        kept, deleted = kept_by_default(SAMPLES)
+        self.assertEqual(total, len(kept))  # the winmail.dat message is the Takeout one, so it is not added twice
         code, text, _ = run('archive', SAMPLES, '--out', out)
         self.assertIn('Nothing new to add', text)
         self.assertEqual(len(json.loads(slurp(os.path.join(out, archive.MANIFEST), 'utf-8'))['messages']), total)
-        self.assertEqual(len(os.listdir(os.path.join(out, 'Messages', '2026'))), total - 6)  # six kept from 2020
+        in_2026 = sum(1 for m in kept if files.display_date(m)['date'].startswith('2026'))
+        self.assertEqual(len(os.listdir(os.path.join(out, 'Messages', '2026'))), in_2026)
+        self.assertLess(in_2026, total, 'some were kept from 2020')
         run('archive', SAMPLES, '--out', out, '--include-deleted')
-        self.assertEqual(len(json.loads(slurp(os.path.join(out, archive.MANIFEST), 'utf-8'))['messages']), total + 2)
+        self.assertEqual(len(json.loads(slurp(os.path.join(out, archive.MANIFEST), 'utf-8'))['messages']), total + len(deleted))
+        self.assertTrue(deleted)
 
     def test_archive_folder_contents(self):
         out = self.path('a')
@@ -500,10 +533,11 @@ class CommandTests(Temp):
     def test_merge_writes_each_message_once_oldest_first(self):
         target = self.path('all.mbox')
         code, text, _ = run('merge', SAMPLES, '--out', target)
-        self.assertIn('Wrote 104 messages', text)
+        total = len(kept_by_default(SAMPLES)[0])
+        self.assertIn('Wrote %d messages' % total, text)
         msgs = files.read_file('all.mbox', slurp(target))[1]
         dates = [m.date_ms for m in msgs if m.date_ms is not None]
-        self.assertEqual((len(msgs), dates), (104, sorted(dates)))
+        self.assertEqual((len(msgs), dates), (total, sorted(dates)))
         self.assertEqual(run('merge', SAMPLES, '--out', target)[0], 2)
 
     def test_extract_filters(self):
@@ -531,7 +565,7 @@ class CommandTests(Temp):
         self.assertEqual(run('check', os.path.join(SAMPLES, 'winmail.dat'), os.path.join(SAMPLES, 'society-inbox.mbox'))[0], 0)
         code, out, _ = run('check', os.path.join(AWK, 'cut-short.mbox'))
         self.assertEqual(code, 1)
-        self.assertIn('problem   cut-short.mbox: Google Takeout mailbox, 36 messages', out)
+        self.assertIn('problem   cut-short.mbox: Google Takeout mailbox, %d messages' % len(read('awkward/cut-short.mbox')[1]), out)
         code, out, _ = run('check', os.path.join(AWK, 'damaged.msg'), self.write('empty.eml', b''))
         self.assertEqual(code, 1)
         self.assertIn('not read  empty.eml: This file is empty.', out)
@@ -727,9 +761,9 @@ class ListThreadsTests(Temp):
     def test_conversation_column(self):
         box = os.path.join(SAMPLES, 'society-inbox.mbox')
         plain, threaded = self.path('plain.csv'), self.path('threaded.csv')
-        code, out, _ = run('list', box, '--csv', plain)
+        code, out, _ = run('list', box, '--csv', plain, '--all')
         self.assertEqual(code, 0)
-        code, tout, _ = run('list', box, '--csv', threaded, '--threads')
+        code, tout, _ = run('list', box, '--csv', threaded, '--threads', '--all')
         self.assertEqual(code, 0)
         rows = [r.split(',') for r in slurp(plain, 'utf-8-sig').splitlines()]
         trows = [r.split(',') for r in slurp(threaded, 'utf-8-sig').splitlines()]
@@ -744,9 +778,14 @@ class ListThreadsTests(Temp):
         self.assertEqual([int(l.split()[0]) for l in lines[:-1]], numbers)
         self.assertEqual([l[7:] for l in lines[:-1]], out.splitlines()[:-1], 'the same table with the number in front')
         self.assertIn('in %d conversations numbered from the oldest in the first column.' % max(numbers), lines[-1])
-        listed = json.loads(run('list', box, '--json', '--threads')[1])
+        listed = json.loads(run('list', box, '--json', '--threads', '--all')[1])
         self.assertEqual([m['conversation'] for m in listed], numbers)
         self.assertNotIn('conversation', json.loads(run('list', box, '--json')[1])[0])
+        without_junk = json.loads(run('list', box, '--json', '--threads')[1])
+        self.assertLess(len(without_junk), len(listed))
+        same = {m['key']: m['conversation'] for m in listed}
+        self.assertEqual([m['conversation'] for m in without_junk], [same[m['key']] for m in without_junk],
+                         'a conversation keeps its number when spam and trash are left out')
 
     def test_numbers_match_the_conversation_command(self):
         box = os.path.join(SAMPLES, 'society-inbox.mbox')
@@ -754,6 +793,170 @@ class ListThreadsTests(Temp):
         agenda = {m['conversation'] for m in listed if 'committee meeting' in m['subject']}
         out = run('conversation', box, '--subject', 'committee meeting', '--list')[1]
         self.assertEqual({int(l.split()[0]) for l in out.splitlines() if 'messages' in l or ' message ' in l}, agenda)
+
+
+class FolderTests(Temp):
+    def test_folders_of_the_samples(self):
+        box = read('society-inbox.mbox')[1]
+        self.assertEqual(folders.folder_names(next(m for m in box if m.subject.startswith('Sponsorship terms'))), ['Sponsors', 'Inbox'])
+        self.assertEqual(folders.folder_names(next(m for m in box if 'flyers' in m.subject)), ['Spam'])
+        self.assertEqual(folders.folder_names(read('awkward/old-laptop-thunderbird.mbox')[1][0]), ['old-laptop-thunderbird'])
+        self.assertEqual(folders.folder_names(read('winmail.dat')[1][0]), ['Loose messages'])
+        listed = folders.folder_list(box)
+        self.assertEqual([f['name'] for f in listed[:2]], ['Inbox', 'Sent'])
+        self.assertEqual([(f['name'], f['count']) for f in listed if f['leftOut']], [('Spam', 2), ('Trash', 1)])
+        self.assertEqual(folders.folder_path('Clubs/Rugby: 1st XV'), 'Clubs/Rugby 1st XV')
+        self.assertEqual(folders.folder_path('../CON'), 'untitled/_CON')
+
+    def test_a_message_attached_to_another_is_filed_with_it(self):
+        inner = edgecases.note('Tom <tom@x.example>', 'Ana <ana@x.example>', 'Invoice', None, 'Attached.', '<in@x.example>')
+        body, ctype = edgecases.multipart('mixed', [edgecases.part([('Content-Type', 'text/plain')], b'See the attached.'),
+                                                     edgecases.part([('Content-Type', 'message/rfc822')], inner)])
+        outer = edgecases.note('Ana <ana@x.example>', 'Ben <ben@x.example>', 'Fwd: Invoice', None, '', '<out@x.example>',
+                               [('X-Gmail-Labels', 'Spam')]).replace(b'text/plain; charset=utf-8', ctype.encode())
+        box = self.write('fwd.mbox', edgecases.mbox([outer[:outer.index(b'\r\n\r\n') + 4] + body]))
+        lib = sources.Library(sources.find([box]), inside=True)
+        self.assertEqual([(l.subject, l.folders) for l in lib.lights], [('Fwd: Invoice', ('Spam',)), ('Invoice', ('Spam',))])
+
+
+class SplitTests(Temp):
+    def setUp(self):
+        super().setUp()
+        self.box = os.path.join(SAMPLES, 'society-inbox.mbox')
+        self.kept = [m for m in kept_by_default(self.box)[0]]
+
+    def mailboxes(self, folder):
+        found = {}
+        for root, _, names in os.walk(folder):
+            for n in names:
+                found[os.path.relpath(os.path.join(root, n), folder).replace(os.sep, '/')] = files.read_file(n, slurp(os.path.join(root, n)))[1]
+        return found
+
+    def test_a_mailbox_for_each_folder(self):
+        code, out, err = run('split', self.box, '--out', self.path('boxes'))
+        self.assertEqual(code, 0, err)
+        boxes = self.mailboxes(self.path('boxes'))
+        listed = folders.folder_list(self.kept)
+        self.assertEqual(sorted(boxes), sorted(folders.folder_path(f['name']) + '.mbox' for f in listed if not f['leftOut']))
+        for f in listed:
+            if not f['leftOut']:
+                msgs = boxes[f['name'] + '.mbox']
+                self.assertEqual(len(msgs), f['count'], f['name'])
+                dates = [m.date_ms for m in msgs]
+                self.assertEqual(dates, sorted(dates), 'oldest first')
+                self.assertEqual({m.message_id for m in msgs}, {m.message_id for m in self.kept if f['name'] in folders.folder_names(m)})
+        both = next(m for m in self.kept if len(folders.folder_names(m)) > 1)
+        for f in folders.folder_names(both):
+            self.assertIn(both.message_id, [m.message_id for m in boxes[f + '.mbox']], 'in the mailbox of each of its folders')
+        self.assertRegex(out, r'\n  Spam +2  left out\n  Trash +1  left out\n')
+        self.assertIn('Left out 3 messages filed only in Spam (2) and Trash (1).', out)
+        self.assertIn('Wrote %d mailbox files holding %d messages' % (len(boxes), len(self.kept)), out)
+        self.assertEqual(slurp(self.path('boxes', 'Sent.mbox')), export.export_mbox(export.by_date(
+            [m for m in self.kept if 'Sent' in folders.folder_names(m)])), 'mboxrd, as exportMbox writes it')
+
+    def test_never_writes_over_a_mailbox(self):
+        run('split', self.box, '--out', self.path('boxes'))
+        before = {n: slurp(self.path('boxes', n)) for n in os.listdir(self.path('boxes'))}
+        code, _, err = run('split', self.box, '--out', self.path('boxes'), '--include', 'spam')
+        self.assertEqual(code, 1)
+        self.assertIn('already in', err)
+        self.assertIn('never writes over a mailbox', err)
+        self.assertEqual({n: slurp(self.path('boxes', n)) for n in os.listdir(self.path('boxes'))}, before, 'nothing written, not even Spam')
+
+    def test_include_leave_out_and_all(self):
+        code, out, err = run('split', self.box, '--out', self.path('a'), '--include', 'SPAM', '--leave-out', 'Sponsors', '--include', 'Nope')
+        self.assertEqual(code, 0)
+        self.assertIn('Spam.mbox', os.listdir(self.path('a')))
+        self.assertNotIn('Sponsors.mbox', os.listdir(self.path('a')))
+        self.assertNotIn('Trash.mbox', os.listdir(self.path('a')))
+        self.assertIn('There is no folder called "Nope" in what was read. The folders are Inbox, Sent,', err)
+        run('split', self.box, '--out', self.path('b'), '--all')
+        self.assertTrue({'Spam.mbox', 'Trash.mbox', 'Sponsors.mbox'} <= set(os.listdir(self.path('b'))))
+        self.assertEqual(run('split', self.box, '--out', self.path('c'), '--include', 'Spam', '--leave-out', 'spam')[0], 2)
+        self.assertEqual(run('split', self.box, '--out', self.write('f.txt', b'x'))[0], 2)
+
+    def test_folders_that_make_the_same_file_name(self):
+        box = self.write('labels.mbox', edgecases.folder_files()['labels.mbox'])
+        with mock.patch.object(archive.Mailboxes, 'MOST_OPEN', 2):  # files closed and opened again as the messages come
+            code, out, _ = run('split', box, '--out', self.path('boxes'), '--all')
+        self.assertEqual(code, 0)
+        boxes = self.mailboxes(self.path('boxes'))
+        self.assertIn('Work Old.mbox', boxes)
+        self.assertIn('Work Old (2).mbox', boxes)
+        self.assertIn('INBOX (2).mbox', boxes)
+        self.assertIn('_CON/_aux.mbox', boxes)
+        self.assertIn('untitled.mbox', boxes)
+        self.assertEqual(sum(len(v) for v in boxes.values()),
+                         sum(len(folders.folder_names(m)) for m in files.read_file('labels.mbox', slurp(box))[1]))
+        self.assertEqual([n for n in os.listdir(self.path('boxes')) if n.endswith('.part')], [])
+
+
+class ArchiveFolderTests(Temp):
+    def test_arranged_by_folder_with_mailboxes_kept_up_to_date(self):
+        out = self.path('arch')
+        box = os.path.join(SAMPLES, 'society-inbox.mbox')
+        code, text, _ = run('archive', box, '--out', out, '--arrange', 'folder', '--mailboxes')
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(os.listdir(os.path.join(out, 'Messages'))), ['Committee', 'Events', 'Inbox', 'Sent', 'Sponsors'])
+        sponsor = [n for n in os.listdir(os.path.join(out, 'Messages', 'Sponsors')) if 'Sponsorship terms' in n]
+        self.assertTrue(sponsor, 'filed in Sponsors first, then Inbox')
+        page = slurp(os.path.join(out, 'pages', 'Sponsors', sponsor[0][:-4] + '.html'), 'utf-8')
+        self.assertIn('href="../../Messages/Sponsors/', page)
+        self.assertIn('Left out 3 messages filed only in Spam (2) and Trash (1).', text)
+        self.assertRegex(text, r'\n  Inbox +\d+  Mailboxes/Inbox\.mbox\n')
+        boxes = sorted(os.listdir(os.path.join(out, 'Mailboxes')))
+        self.assertEqual(boxes, ['Committee.mbox', 'Events.mbox', 'Inbox.mbox', 'Sent.mbox', 'Sponsors.mbox'])
+        self.assertIn('Mailboxes/', slurp(os.path.join(out, 'Read me.txt'), 'utf-8'))
+        self.assertIn('in the folders they were filed in', slurp(os.path.join(out, 'Read me.txt'), 'utf-8'))
+        stamps = {n: os.stat(os.path.join(out, 'Mailboxes', n)).st_mtime_ns for n in boxes}
+
+        # A later run: new messages go where the archive was set up to put them, and only the mailboxes they change are
+        # written again; a folder now included gets its own.
+        os.utime(os.path.join(out, 'Mailboxes', 'Sent.mbox'), ns=(1, 1))
+        code, text, _ = run('archive', box, os.path.join(AWK, 'old-laptop-thunderbird.mbox'), '--out', out, '--arrange', 'year',
+                            '--include', 'Spam')
+        self.assertIn('already keeps its .eml files in the folders they were filed in', text)
+        self.assertIn('Added 8 messages', text)  # 6 from the old laptop and the 2 in Spam
+        self.assertTrue(os.path.isdir(os.path.join(out, 'Messages', 'old-laptop-thunderbird')))
+        boxes = sorted(os.listdir(os.path.join(out, 'Mailboxes')))
+        self.assertEqual(boxes, ['Committee.mbox', 'Events.mbox', 'Inbox.mbox', 'Sent.mbox', 'Spam.mbox', 'Sponsors.mbox',
+                                 'old-laptop-thunderbird.mbox'])
+        self.assertEqual(os.stat(os.path.join(out, 'Mailboxes', 'Sent.mbox')).st_mtime_ns, 1, 'Sent had nothing new')
+        self.assertEqual(len(files.read_file('s.mbox', slurp(os.path.join(out, 'Mailboxes', 'Spam.mbox')))[1]), 2)
+        manifest = json.loads(slurp(os.path.join(out, archive.MANIFEST), 'utf-8'))
+        self.assertEqual(slurp(os.path.join(out, 'index.csv'), 'utf-8'), export.csv_text(m['row'] for m in manifest['messages']))
+        self.assertTrue(all(m['saved'].startswith('Messages/' + folders.folder_path(m['folders'][0]) + '/') for m in manifest['messages']))
+
+        # Nothing new, and Spam no longer asked for: its mailbox goes, its messages stay
+        code, text, _ = run('archive', box, '--out', out)
+        self.assertIn('Nothing new to add', text)
+        self.assertNotIn('Spam.mbox', os.listdir(os.path.join(out, 'Mailboxes')))
+        self.assertEqual(len(json.loads(slurp(os.path.join(out, archive.MANIFEST), 'utf-8'))['messages']), len(manifest['messages']))
+
+    def test_mailboxes_from_the_eml_files_match_the_messages(self):
+        out = self.path('arch')
+        run('archive', os.path.join(SAMPLES, 'society-inbox.mbox'), '--out', out, '--mailboxes')
+        kept = kept_by_default(os.path.join(SAMPLES, 'society-inbox.mbox'))[0]
+        self.assertEqual(slurp(os.path.join(out, 'Mailboxes', 'Inbox.mbox')),
+                         export.export_mbox(export.by_date([m for m in kept if 'Inbox' in folders.folder_names(m)])))
+
+
+class FolderDefaultsTests(Temp):
+    def test_list_merge_and_extract_leave_out_spam_and_trash(self):
+        box = os.path.join(SAMPLES, 'society-inbox.mbox')
+        everything = len(read('society-inbox.mbox')[1])
+        code, out, _ = run('list', box)
+        self.assertIn('%d messages in 1 file' % (everything - 3), out)
+        self.assertIn('Left out 3 messages filed only in Spam (2) and Trash (1). To keep them too, add --include Spam', out)
+        self.assertIn('%d messages in 1 file' % everything, run('list', box, '--all')[1])
+        self.assertIn('%d messages in 1 file' % (everything - 1), run('list', box, '--include', 'spam')[1])
+        code, out, err = run('list', box, '--json', '--leave-out', 'Inbox', '--leave-out', 'Committee')
+        self.assertTrue(all(set(m['labels']) - {'Inbox', 'Committee'} for m in json.loads(out)))
+        self.assertIn('filed only in Inbox', err)
+        self.assertIn('Wrote %d messages' % (everything - 3), run('merge', box, '--out', self.path('m.mbox'))[1])
+        self.assertIn('Wrote %d messages' % everything, run('merge', box, '--out', self.path('all.mbox'), '--all')[1])
+        code, out, _ = run('extract', box, '--out', self.path('x'), '--kind', 'documents')
+        self.assertIn('Left out 3 messages', out)
 
 
 if __name__ == '__main__':

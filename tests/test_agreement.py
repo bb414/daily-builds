@@ -30,7 +30,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
 import edgecases  # noqa: E402
-from carboncopy import cli, containers, export, files, html, sources, threads  # noqa: E402
+from carboncopy import archive, cli, containers, export, files, folders, html, sources, threads  # noqa: E402
 
 NODE = shutil.which('node')
 AGREE = os.path.join(HERE, 'agree.js')
@@ -78,11 +78,17 @@ def python_index(paths):
         if k not in seen:
             seen.add(k)
             firsts.append(m)
-    kept = export.by_date([m for m in firsts if not m.flags.get('deleted')])
-    used, saved = set(), {}
+    off = {f['name'] for f in folders.folder_list(firsts) if f['leftOut']}
+    kept = export.by_date([m for m in firsts if not m.flags.get('deleted') and any(f not in off for f in folders.folder_names(m))])
+    used, saved, used_f, by_folder = set(), {}, set(), {}
     for m in kept:
         year = files.display_date(m)['date'][:4] if m.date_ms is not None else 'undated'
         saved[id(m)] = export.unique_path('Messages/' + year + '/' + export.eml_file_name(m), used)
+        where = folders.folder_path(archive.kept_folder(folders.folder_names(m), off.__contains__))
+        by_folder[id(m)] = export.unique_path('Messages/' + where + '/' + export.eml_file_name(m), used_f)
+    mailboxes = [{'name': f['name'], 'path': 'Mailboxes/' + folders.folder_path(f['name']) + '.mbox', 'mbox': base64.b64encode(
+        export.export_mbox([m for m in kept if f['name'] in folders.folder_names(m)])).decode()}
+        for f in folders.folder_list(kept) if f['name'] not in off]
     paths_map = {p['sha']: 'Attachments/' + p['path'] for p in export.plan_attachments(kept, 'by-sender') if not p['dupOf']}
     frame = lambda m, o: dict(zip(('doc', 'stats'), html.frame_doc(m, o)))  # noqa: E731
     return {
@@ -90,6 +96,8 @@ def python_index(paths):
         'emlNames': [export.eml_file_name(m) for m in msgs],
         'csvAll': export.csv_index([(m, '') for m in msgs]),
         'csvKept': export.csv_index([(m, saved[id(m)]) for m in kept]),
+        'csvKeptByFolder': export.csv_index([(m, by_folder[id(m)]) for m in kept]),
+        'mailboxes': mailboxes,
         'plans': {s: [{'path': p['path'], 'dupOf': p['dupOf'], 'sha': p['sha'], 'name': p['att'].name}
                       for p in export.plan_attachments(kept, s)] for s in export.SCHEMES},
         'mbox': base64.b64encode(export.export_mbox(kept)).decode(),
@@ -141,7 +149,8 @@ class Agreement:
 
     def test_index_plans_groups_and_pages(self):
         js, py = node('--index', *self.paths), python_index(self.paths)
-        for key in ('groupKeys', 'emlNames', 'csvAll', 'csvKept', 'plans', 'mbox', 'record', 'archive', 'archiveSmall'):
+        for key in ('groupKeys', 'emlNames', 'csvAll', 'csvKept', 'csvKeptByFolder', 'mailboxes', 'plans', 'mbox', 'record',
+                    'archive', 'archiveSmall'):
             self.assertEqual(py[key], js[key], key)
         for key in ('frames', 'framesPlain', 'framesRemote'):
             for i, (a, b) in enumerate(zip(py[key], js[key])):
@@ -159,6 +168,15 @@ class Agreement:
         for a, b in zip(py['records'], js['records']):
             self.assertEqual(a['doc'], b['doc'], a['key'])
 
+    def test_folders(self):
+        js = node('--folders', *self.paths)
+        loaded = load(self.paths)
+        self.assertEqual({name: [folders.folder_names(m) for m in ms] for name, ms in loaded}, js['names'])
+        self.assertEqual({name: folders.folder_list(ms) for name, ms in loaded}, js['each'])
+        together = folders.folder_list([m for _, ms in loaded for m in ms])
+        self.assertEqual(together, js['together'])
+        self.assertEqual([folders.folder_path(f['name']) for f in together], js['paths'])
+
     def test_mailbox_scanner_in_chunks(self):
         boxes = [p for p in self.paths if p.endswith('.mbox')]
         for chunk in (1, 13, 512, 65536):
@@ -172,11 +190,28 @@ class Agreement:
                 self.assertEqual([list(r) for r in sc.finish()], f['ranges'], '%s in %d-byte chunks' % (f['name'], chunk))
 
     def test_archive_command_index_matches_csv_index(self):
+        """By year and by folder (emlPath in src/ui/50-keep.js), with the mailbox for each folder the app writes."""
         out = tempfile.mkdtemp()
         try:
-            subprocess.run([sys.executable, '-m', 'carboncopy', 'archive'] + self.paths + ['--out', out], capture_output=True, cwd=ROOT)
-            with open(os.path.join(out, 'index.csv'), encoding='utf-8', newline='') as fh:
-                self.assertEqual(fh.read(), node('--index', *self.paths)['csvKept'])
+            js = node('--index', *self.paths)
+            for arrange, key in (('year', 'csvKept'), ('folder', 'csvKeptByFolder')):
+                folder = os.path.join(out, arrange)
+                subprocess.run([sys.executable, '-m', 'carboncopy', 'archive'] + self.paths + ['--out', folder, '--arrange', arrange,
+                                                                                               '--mailboxes'], capture_output=True, cwd=ROOT)
+                with open(os.path.join(folder, 'index.csv'), encoding='utf-8', newline='') as fh:
+                    self.assertEqual(fh.read(), js[key], arrange)
+            # Each folder's mailbox holds what the app writes. Where two folders make the same file name (Inbox and
+            # INBOX, Work:Old and Work Old), the app writes two zip entries with one name; the companion numbers the second.
+            with open(os.path.join(out, 'year', archive.MANIFEST), encoding='utf-8') as fh:
+                written = json.load(fh)['mailboxes']
+            self.assertEqual(sorted(written), sorted(b['name'] for b in js['mailboxes']))
+            clashes = {b['path'].lower() for b in js['mailboxes'] if [c['path'].lower() for c in js['mailboxes']].count(b['path'].lower()) > 1}
+            for b in js['mailboxes']:
+                with open(os.path.join(out, 'year', *written[b['name']].split('/')), 'rb') as fh:
+                    self.assertEqual(fh.read(), base64.b64decode(b['mbox']), b['name'])
+                if b['path'].lower() not in clashes:
+                    self.assertEqual(written[b['name']], b['path'])
+            self.assertEqual(len({p.lower() for p in written.values()}), len(written))
         finally:
             shutil.rmtree(out)
 

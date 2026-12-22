@@ -118,6 +118,8 @@ const S = {
   remote: new Set(),
   sampleMode: false,
   scheme: store.get('scheme', 'by-sender'),
+  emlBy: store.get('emlBy', 'year'),
+  folderOff: null,
   outputs: Object.assign({ eml: true, attachments: true, csv: true, archive: true, mbox: false, deleted: false }, store.get('outputs', {})),
   keepWhich: 'all',
   enclKind: 'all', enclSender: '', enclQuery: '', enclOff: new Set(),

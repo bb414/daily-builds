@@ -111,6 +111,7 @@ async function addFiles(items, opts) {
   progress(null);
   if (opts.sample) S.sampleMode = true;
   S.justLoaded = new Set();
+  S.folderOff = null;
   for (let i = before; i < S.msgs.length; i++) S.justLoaded.add(i);
   rebuildIndex();
   if (firstNew !== null) {

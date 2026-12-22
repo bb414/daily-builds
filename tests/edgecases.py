@@ -246,6 +246,20 @@ def thread_files():
     return {'threads.mbox': mbox(box)}
 
 
+def folder_files():
+    """Folders: Gmail labels (system ones, Archived, nested, quoted with a comma, ones that make the same file
+    name, spam and trash in their many spellings, and an order that needs UTF-16 to sort), and mailbox files
+    named as Thunderbird, Outlook and Apple Mail name them."""
+    labels = ['Inbox,Opened,Category Updates', 'Opened,Unread,Important,Starred', 'Archived,Inbox,Inbox', 'Category ,Clubs/Rugby: 1st XV',
+              '"Work, old",Work:Old,Work Old', 'INBOX,Spam', 'Junk E-mail', 'Deleted Items,bin', 'junk email,Deleted Messages',
+              '\uff01 Wide', '\U0001F600 Smile', 'Sent Mail,Sent Items,sent', '..,CON/aux', 'Trash,Category Social', 'category']
+    box = [note('Ana <ana@x.example>', 'Ben <ben@x.example>', 'Labelled %d' % i, 'Tue, %d Dec 2026 09:00:00 +0000' % (i + 1), 'Body %d.' % i,
+                '<lab%d@x.example>' % i, [('X-Gmail-Labels', l), ('X-GM-THRID', str(1000 + i))]) for i, l in enumerate(labels)]
+    plain = [note('Cy <cy@x.example>', 'Di <di@x.example>', 'Plain %d' % i, 'Wed, %d Dec 2026 10:00:00 +0000' % (i + 1), 'Plain.', None)
+             for i in range(2)]
+    return {'labels.mbox': mbox(box), 'Inbox': mbox(plain), 'mbox': mbox(plain[:1]), 'Sent Items.MBX': mbox(plain[1:])}
+
+
 def emlx_files():
     raw = simple('Apple', 'text/plain', b'From Apple Mail')
     plist = b'<?xml version="1.0"?><plist><dict><key>flags</key><integer>8590195714</integer></dict></plist>'
@@ -389,7 +403,8 @@ def msg_files():
 def build(folder):
     os.makedirs(folder, exist_ok=True)
     made = {}
-    for group in (charset_files, header_files, date_files, mime_files, mbox_files, thread_files, emlx_files, zip_files, msg_files):
+    for group in (charset_files, header_files, date_files, mime_files, mbox_files, thread_files, folder_files, emlx_files, zip_files,
+                  msg_files):
         made.update(group())
     made['tnef-html.dat'] = tnef_html()
     made['tnef-cut.dat'] = tnef_html()[:300]

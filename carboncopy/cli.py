@@ -9,7 +9,7 @@ import re
 import sys
 import time
 
-from . import __version__, archive, core, export, files, headers as hd, sources, threads
+from . import __version__, archive, core, export, files, folders, headers as hd, sources, threads
 
 # Notes that mean part of a message could not be read; check exits with 1 when any turn up.
 PROBLEM_NOTES = {'cut-short', 'no-end-boundary', 'damaged-base64', 'encrypted', 'rights-protected', 'locked-zip',
@@ -100,6 +100,78 @@ def save_file(folder, name, data):
         n += 1
     archive.write_atomic(path, data)
     return path, False
+
+
+def and_list(items):
+    items = list(items)
+    return ', '.join(items[:-1]) + ' and ' + items[-1] if len(items) > 1 else ''.join(items)
+
+
+def as_argument(text):
+    return text if re.fullmatch(r'[\w@.,/+-]+', text) else '"%s"' % text
+
+
+class FolderChoice:
+    """Which folders to keep: every one but spam, junk and trash unless --all, with --include and
+    --leave-out naming more (any case). A message filed in several folders is kept if any of them is,
+    as in the browser app's Keep view."""
+
+    def __init__(self, args):
+        self.all = args.all
+        self.include = {core.squash(f).lower(): core.squash(f) for f in args.include or []}
+        self.leave_out = {core.squash(f).lower(): core.squash(f) for f in args.leave_out or []}
+        both = sorted(set(self.include) & set(self.leave_out))
+        if both:
+            raise UsageError('"%s" is given to both --include and --leave-out; choose one.' % self.include[both[0]])
+
+    def off(self, name):
+        low = name.lower()
+        if low in self.leave_out:
+            return True
+        return low not in self.include and not self.all and folders.left_out(name)
+
+    def keeps(self, names):
+        return any(not self.off(f) for f in names)
+
+    def sort(self, items):
+        """Lights into (kept, left out) by their folders."""
+        kept, left = [], []
+        for x in items:
+            (kept if self.keeps(x.folders) else left).append(x)
+        return kept, left
+
+    def report(self, left, seen, say=None):
+        """Say how many messages were left out and how to keep them (left and seen hold the folder names
+        of the messages left out and of every message), and name any folder asked for that is not there."""
+        say = say or out
+        if left:
+            per = {}
+            for names in left:
+                for f in names:
+                    per[f] = per.get(f, 0) + 1
+            order = [f['name'] for f in folders.folder_list_from(left)]
+            where = and_list('%s (%s)' % (f, '{:,}'.format(per[f])) for f in order)
+            them = 'it' if len(left) == 1 else 'them'
+            if all(f.lower() in self.leave_out for f in order):
+                say('Left out %s filed only in %s, as asked.' % (plural(len(left), 'message'), where))
+            else:
+                example = as_argument(next(f for f in order if f.lower() not in self.leave_out))
+                say('Left out %s filed only in %s. To keep %s too, add --include %s (or another folder\u2019s name), '
+                    'or --all.' % (plural(len(left), 'message'), where, them, example))
+        known = {f['name'].lower(): f['name'] for f in folders.folder_list_from(seen)}
+        names = list(known.values())
+        names = names[:20] + ['%d more' % (len(names) - 20)] if len(names) > 20 else names
+        for low, given in sorted(self.include.items()) + sorted(self.leave_out.items()):
+            if low not in known:
+                err('There is no folder called "%s" in what was read. The folders are %s.' % (given, and_list(names) or 'none'))
+
+
+def folder_table(rows):
+    """rows: (folder, messages, where they went)."""
+    width = min(40, max([6] + [len(r[0]) for r in rows]))
+    out('  %-*s  %8s  %s' % (width, 'Folder', 'Messages', 'Mailbox file'))
+    for name, count, where in rows:
+        out('  %-*s  %8s  %s' % (width, name if len(name) <= width else name[:width - 1] + '\u2026', '{:,}'.format(count), where))
 
 
 # ---------------------------------------------------------------------------
@@ -296,11 +368,14 @@ def stamp(m):
 
 
 def cmd_list(args):
+    choice = FolderChoice(args)
     msgs, rows, lines, entries = [], [], [], []
 
     def take(mf, m):
         if args.threads:
-            entries.append(threads.thread_entry(m))
+            entries.append(threads.thread_entry(m))  # of every message, so the numbers stay the same whatever is left out
+        if not choice.keeps(folders.folder_names(m)):
+            return
         if args.json:
             msgs.append(dict(files.summarise(m), file=mf.name))
         if args.csv:
@@ -316,10 +391,14 @@ def cmd_list(args):
                 out(line)
 
     lib = library(args.sources, on_message=take)
-    keys = files.group_keys_from([(l.key, l.fp, l.has_id) for l in lib.lights])
+    listed, left = choice.sort(lib.lights)
+    keys = files.group_keys_from([(l.key, l.fp, l.has_id) for l in listed])
     columns, joined = export.CSV_COLUMNS, ''
     if args.threads:
-        numbers, convos = threads.numbered(keys, entries, [l.date_ms for l in lib.lights])
+        every, _ = threads.numbered(files.group_keys_from([(l.key, l.fp, l.has_id) for l in lib.lights]), entries,
+                                    [l.date_ms for l in lib.lights])
+        numbers = [n for n, l in zip(every, lib.lights) if choice.keeps(l.folders)]
+        convos = set(numbers)
         for line, n in zip(lines, numbers):
             out('%5d  %s' % (n, line))
         for m, n in zip(msgs, numbers):
@@ -332,14 +411,13 @@ def cmd_list(args):
         write_json(msgs)
     if args.csv:
         archive.write_atomic(os.path.abspath(args.csv), core.utf8_bytes(export.csv_text(rows, columns)))
-    summary = '%s in %s (%s different)%s.' % (plural(len(lib.lights), 'message'), plural(len(lib.shown_files()), 'file'),
+    summary = '%s in %s (%s different)%s.' % (plural(len(listed), 'message'), plural(len(lib.shown_files()), 'file'),
                                              '{:,}'.format(len(set(keys))), joined)
     if args.csv:
         summary += ' The index is in %s.' % args.csv
-    if args.json:
-        err(summary)
-    else:
-        out(summary)
+    say = err if args.json else out
+    say(summary)
+    choice.report([l.folders for l in left], [l.folders for l in lib.lights], say)
     return report_unread(lib)
 
 
@@ -382,24 +460,35 @@ def distinct(lib, include_deleted, known=()):
 
 
 def cmd_archive(args):
+    choice = FolderChoice(args)
     folder = os.path.abspath(args.out)
     try:
-        arch = archive.Archive(folder, args.scheme)
+        arch = archive.Archive(folder, args.scheme, args.arrange, args.mailboxes)
     except archive.ArchiveError as e:
         raise UsageError(str(e)) from e
     if arch.scheme_changed:
         out('This archive already arranges attachments %s, so it keeps doing that.' % archive.SCHEME_TEXT[arch.scheme].lower())
+    if arch.arrange_changed:
+        out('This archive already keeps its .eml files %s, so it keeps doing that.' % archive.ARRANGE_TEXT[arch.arrange])
     lib = library(args.sources, exclude=[folder], detail=True, keep=True)
     kept, deleted, repeats = distinct(lib, args.include_deleted, arch.known())
+    kept, left = choice.sort(kept)
     out('Read %s: %s.' % (plural(len(lib.shown_files()), 'file'), plural(len(lib.lights), 'message')))
+    boxes = None
     if not lib.lights:
         out('No messages were found in what was given, so nothing was added.')
     elif kept:
-        added, saved = arch.add(lib, kept)
-        arch.save()
+        added, saved = arch.add(lib, kept, choice.off)
+        boxes = arch.save(choice.off)
         out('Added %s and %s to %s.' % (plural(added, 'message'), plural(saved, 'attachment'), folder))
     elif arch.data['messages']:
         out('Nothing new to add: the archive already holds every one of these messages.')
+        if arch.data.get('mailboxes') is not None:
+            boxes = arch.refresh_mailboxes(choice.off)
+    choice.report([l.folders for l in left], [l.folders for l in lib.lights])
+    if boxes:
+        out('A mailbox file for each folder, to import into Thunderbird or Apple Mail:')
+        folder_table([(f, n, p) for f, n, p in boxes])
     if repeats:
         out('%s already in the archive or found more than once, so kept once.' % plural(repeats, 'copy was', 'copies were'))
     if deleted and not args.include_deleted:
@@ -414,8 +503,10 @@ def cmd_merge(args):
     target = os.path.abspath(args.out)
     if os.path.exists(target):
         raise UsageError('%s already exists. Choose another name, or move the old one out of the way first.' % args.out)
+    choice = FolderChoice(args)
     lib = library(args.sources, keep=True)
     kept, deleted, repeats = distinct(lib, args.include_deleted)
+    kept, left = choice.sort(kept)
     with WholeFile(target) as fh:
         for light in export.by_date(kept):
             fh.write(export.export_mbox_one(lib.load(light)))
@@ -424,6 +515,7 @@ def cmd_merge(args):
         out('%s of messages found more than once left out.' % plural(repeats, 'copy', 'copies'))
     if deleted and not args.include_deleted:
         out('%s deleted in your mail program left out; add --include-deleted to keep them.' % plural(deleted, 'message'))
+    choice.report([l.folders for l in left], [l.folders for l in lib.lights])
     return report_unread(lib)
 
 
@@ -455,8 +547,10 @@ def cmd_extract(args):
     if unknown:
         raise UsageError('%s is not a kind of file this knows. Use %s.' % (', '.join(sorted(unknown)), ', '.join(KINDS)))
     who = (args.sender or '').lower()
+    choice = FolderChoice(args)
     lib = library(args.sources, exclude=[os.path.abspath(args.out)], inside=True, keep=True)
     kept, _, _ = distinct(lib, args.include_deleted)
+    kept, left = choice.sort(kept)
 
     def message_ok(m):
         lp = files.display_date(m)
@@ -476,6 +570,50 @@ def cmd_extract(args):
     folder = os.path.abspath(args.out)
     if save_planned(plan, folder, lambda p: lib.load(p['msg']), plural(len(msgs), 'message')) == 0:
         out('No attachments match among the %s read.' % plural(len(lib.lights), 'message'))
+    choice.report([l.folders for l in left], [l.folders for l in lib.lights])
+    return report_unread(lib)
+
+
+def cmd_split(args):
+    choice = FolderChoice(args)
+    folder = os.path.abspath(args.out)
+    if os.path.exists(folder) and not os.path.isdir(folder):
+        raise UsageError('%s is a file. Give a folder to write the mailbox files into.' % args.out)
+    lib = library(args.sources, exclude=[folder], keep=True)
+    kept, deleted, repeats = distinct(lib, args.include_deleted)
+    listed = folders.folder_list_from(l.folders for l in kept)
+    paths = archive.mailbox_paths(f['name'] for f in listed if not choice.off(f['name']))
+    full = {f: os.path.join(folder, *p.split('/')) for f, p in paths.items()}
+    there = [p for f, p in paths.items() if os.path.exists(full[f])]
+    if there:
+        named = there[:5] + (['%d more' % (len(there) - 5)] if len(there) > 5 else [])
+        err('%s %s already in %s, and split never writes over a mailbox. Choose another folder with --out, or move '
+            '%s out of the way.' % (and_list(named), 'is' if len(there) == 1 else 'are', folder, 'it' if len(there) == 1 else 'them'))
+        report_unread(lib)
+        return 1
+    written = 0
+    with archive.Mailboxes() as boxes:
+        for light in export.by_date(kept):
+            names = [f for f in light.folders if f in paths]
+            if names:
+                data = export.export_mbox_one(lib.load(light))
+                for f in names:
+                    boxes.write(full[f], data)
+                written += 1
+    if not listed:
+        out('No messages were found in what was given, so no mailbox was written.')
+    else:
+        folder_table([(f['name'], f['count'], paths.get(f['name'], 'left out')) for f in listed])
+        out()
+        several = sum(f['count'] for f in listed if f['name'] in paths) > written
+        out('Wrote %s holding %s to %s, each oldest first.%s' % (
+            plural(len(paths), 'mailbox file'), plural(written, 'message'), folder,
+            ' A message filed in several folders is in the mailbox of each.' if several else ''))
+    choice.report([l.folders for l in kept if not choice.keeps(l.folders)], [l.folders for l in lib.lights])
+    if repeats:
+        out('%s of messages found more than once left out.' % plural(repeats, 'copy', 'copies'))
+    if deleted and not args.include_deleted:
+        out('%s deleted in your mail program left out; add --include-deleted to keep them.' % plural(deleted, 'message'))
     return report_unread(lib)
 
 
@@ -645,10 +783,14 @@ def build_parser():
                '  python -m carboncopy archive "Takeout/Mail" --out ~/Mail-archive\n'
                '  python -m carboncopy extract ~/Mail-archive/Messages --kind documents --from accounts@ --since 2026-04-01 --out Invoices\n'
                '  python -m carboncopy conversation ~/Mail-archive/Messages --subject "deposit" --attachments Deposit\n'
+               '  python -m carboncopy split ~/Downloads/takeout.zip --out ~/Mailboxes\n'
                '  python -m carboncopy check ~/Downloads/*.msg\n\n'
                'Mailboxes of any size are read a piece at a time, including one inside a zip such as a Google Takeout\n'
                'download: a compressed one is unpacked into the temporary folder (set TMPDIR to choose where) and\n'
-               'removed afterwards. While a big file is read, a progress line is shown if the output is a terminal.',
+               'removed afterwards. While a big file is read, a progress line is shown if the output is a terminal.\n\n'
+               'Each message is put back in the folders it was filed in: its Gmail labels, or the mailbox file it came\n'
+               'from. archive, merge, extract, list and split leave out spam, junk and trash (and deleted items) unless\n'
+               'told otherwise with --include FOLDER or --all, and say how many messages they left out.',
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--version', action='version', version='Carbon copy companion ' + __version__)
     sub = p.add_subparsers(dest='command', metavar='COMMAND')
@@ -656,6 +798,13 @@ def build_parser():
 
     def add(name, helptext, description):
         return sub.add_parser(name, help=helptext, description=description)
+
+    def folder_options(c):
+        c.add_argument('--include', action='append', metavar='FOLDER',
+                       help='also keep this folder (or Gmail label), for example --include Spam; repeat it for more')
+        c.add_argument('--leave-out', action='append', metavar='FOLDER',
+                       help='leave this folder out too (a message is kept if any of its folders is); repeat it for more')
+        c.add_argument('--all', action='store_true', help='keep every folder, spam, junk and trash included')
 
     c = add('open', 'save the attachments and a readable .eml from each mail file',
             'Opens each mail file (winmail.dat, .msg, .eml, .emlx, .mbox or a zip of them), saves its attachments and a '
@@ -668,16 +817,24 @@ def build_parser():
     c = add('archive', 'keep mail in a folder with an index and a website to read it',
             'Reads files and whole folders (mailboxes of any size, bare or inside a zip such as a Google Takeout '
             'download, are read a piece at a time) and adds every distinct '
-            'message to an archive folder: Messages/<year>/ as .eml files, Attachments/ with each file saved once, '
-            'index.csv, index.html to read and search everything in a browser, and Read me.txt. Run it again with more '
-            'files, for example every week, and only messages not already there are added.')
+            'message to an archive folder: Messages/<year>/ (or Messages/<folder>/) as .eml files, Attachments/ with '
+            'each file saved once, index.csv, index.html to read and search everything in a browser, Read me.txt and, '
+            'with --mailboxes, a mailbox file for each folder. Run it again with more files, for example every week, and '
+            'only messages not already there are added. Spam, junk and trash are left out unless asked for.')
     c.add_argument('sources', nargs='+', metavar='SOURCE', help='mail files or folders to read')
     c.add_argument('--out', required=True, metavar='DIR', help='the archive folder (made if it is not there)')
     c.add_argument('--scheme', choices=export.SCHEMES, default='by-sender',
                    help='how to arrange the attachments: a folder for each sender (the default), each month or each '
                         'message, or all in one folder')
+    c.add_argument('--arrange', choices=['year', 'folder'],
+                   help='keep the .eml files in a folder for each year (the default) or in the folders they were filed in; '
+                        'an archive keeps the arrangement it was made with')
+    c.add_argument('--mailboxes', action='store_true',
+                   help='also keep Mailboxes/<folder>.mbox for each folder, to import into Thunderbird or Apple Mail; once '
+                        'asked for, they are kept up to date on every run, for the folders that run keeps')
     c.add_argument('--include-deleted', action='store_true',
                    help='also keep messages your mail program had deleted but not yet cleared from the file')
+    folder_options(c)
     c.set_defaults(run=cmd_archive)
 
     c = add('merge', 'combine mailboxes and files into one .mbox, each message once',
@@ -686,7 +843,20 @@ def build_parser():
     c.add_argument('sources', nargs='+', metavar='SOURCE', help='mail files or folders to read')
     c.add_argument('--out', required=True, metavar='FILE.mbox', help='the mailbox file to write (it must not exist yet)')
     c.add_argument('--include-deleted', action='store_true', help='also keep messages your mail program had deleted')
+    folder_options(c)
     c.set_defaults(run=cmd_merge)
+
+    c = add('split', 'one mailbox file per folder, from Gmail\u2019s one big file',
+            'Writes a mailbox file (mboxrd) for each folder into DIR, each message once per folder and oldest first, ready '
+            'to import into Thunderbird or Apple Mail: Inbox.mbox, Sent.mbox, one for each Gmail label (a message with '
+            'several labels goes into each), and so on. A Google Takeout download keeps every folder as a label on one '
+            '"All mail Including Spam and Trash" file; this puts them back. Spam, junk and trash are left out unless '
+            'asked for. An existing mailbox is never written over.')
+    c.add_argument('sources', nargs='+', metavar='SOURCE', help='mail files or folders to read')
+    c.add_argument('--out', required=True, metavar='DIR', help='the folder to write the mailbox files into')
+    c.add_argument('--include-deleted', action='store_true', help='also keep messages your mail program had deleted')
+    folder_options(c)
+    c.set_defaults(run=cmd_split)
 
     c = add('extract', 'pull out just the attachments you want, each once',
             'Saves the attachments that match every rule given, each distinct file once, arranged as with archive, plus '
@@ -703,15 +873,18 @@ def build_parser():
     c.add_argument('--name', metavar='GLOB', help='only files whose name matches, for example "*.pdf" or "Invoice*"')
     c.add_argument('--scheme', choices=export.SCHEMES, default='by-sender', help='how to arrange the files (as for archive)')
     c.add_argument('--include-deleted', action='store_true', help='also look in messages your mail program had deleted')
+    folder_options(c)
     c.set_defaults(run=cmd_extract)
 
-    c = add('list', 'list every message', 'Lists every message in the sources: date, sender, subject, files and where it came from.')
+    c = add('list', 'list every message', 'Lists every message in the sources: date, sender, subject, files and where it '
+                                          'came from. Spam, junk and trash are left out unless asked for.')
     c.add_argument('sources', nargs='+', metavar='SOURCE', help='mail files or folders to read')
     c.add_argument('--csv', metavar='FILE', help='also write the index as a spreadsheet (the same columns as the browser app\u2019s index.csv)')
     c.add_argument('--json', action='store_true', help='print the list as JSON instead')
     c.add_argument('--threads', action='store_true',
                    help='also number the conversations, in the order each began, and show the number with each message '
                         '(as a Conversation column in the spreadsheet)')
+    folder_options(c)
     c.set_defaults(run=cmd_list)
 
     c = add('conversation', 'keep a printable record of a whole exchange of messages',

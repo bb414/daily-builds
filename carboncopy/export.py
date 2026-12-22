@@ -5,7 +5,7 @@ import json
 import re
 
 from . import core, headers as hd
-from .core import WS, rx, trim
+from .core import WS, rx
 from .files import attachment_sha, display_date, visible_attachments
 from .html import esc_html, frame_doc
 from .threads import quoted_split
@@ -166,10 +166,14 @@ _SENDER_WS = re.compile('[' + WS + ']')
 
 def export_mbox_one(m):
     """One message as mboxrd: its From_ line, the message with ">From " quoting, a blank line."""
-    eml = export_eml(m)
+    return mbox_entry(export_eml(m), m.from_ and m.from_.address, m.date_ms)
+
+
+def mbox_entry(eml, sender, date_ms):
+    """export_mbox_one from the message's .eml bytes, its sender's address and its date."""
     nl = '\r\n' if eml.find(b'\r\n', 0, min(len(eml), 4096)) >= 0 else '\n'
-    sender = _SENDER_WS.sub('', (m.from_ and m.from_.address) or 'MAILER-DAEMON')
-    parts = [core.utf8_bytes('From ' + sender + ' ' + asctime(m.date_ms) + nl), _NEEDS_QUOTE.sub(b'>', eml)]
+    sender = _SENDER_WS.sub('', sender or 'MAILER-DAEMON')
+    parts = [core.utf8_bytes('From ' + sender + ' ' + asctime(date_ms) + nl), _NEEDS_QUOTE.sub(b'>', eml)]
     if eml and eml[-1] != 10:
         parts.append(nl.encode())
     parts.append(nl.encode())

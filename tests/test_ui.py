@@ -79,7 +79,7 @@ class AppInBrowser(unittest.TestCase):
         self.assertEqual(page.inner_text('#encl .count'), '3')
         self.assertIn('wrapped inside winmail.dat', page.inner_text('#encl'))
         self.assertEqual(page.locator('#encl > .slips > .slip').count(), 3)
-        self.assertIn('89', page.inner_text('#n-read'))
+        self.assertIn('92', page.inner_text('#n-read'))
         self.assertEqual(page.errors, [])
         self.assertEqual(page.requests, [])
 
@@ -114,7 +114,7 @@ class AppInBrowser(unittest.TestCase):
         path = self.write('All mail.mbox', data)
         page = self.open(tune='{big: 200000, slice: 65536}')
         page.set_input_files('#pick', path)
-        page.wait_for_function("document.querySelector('#n-read').textContent.replace(/\\D/g, '') === '%d'" % (87 * 12))
+        page.wait_for_function("document.querySelector('#n-read').textContent.replace(/\\D/g, '') === '%d'" % (90 * 12))
         light = page.evaluate("document.querySelectorAll('#mlist .mrow').length")
         self.assertGreater(light, 100)
         # Opening one reads it again from the file: the body and attachments are all there.
@@ -136,6 +136,7 @@ class AppInBrowser(unittest.TestCase):
         z = zipfile.ZipFile(dl.value.path())
         self.assertIsNone(z.testzip())
         names = z.namelist()
+        # Spam and trash (three in each copy) are left out unless ticked.
         self.assertEqual(len([n for n in names if '/Messages/' in n and n.endswith('.eml')]), 87 * 12)
         self.assertTrue(any(re.search(r'Mail archive 2026\.html$', n) for n in names))
         self.assertTrue(any(n.endswith('index.csv') for n in names))
@@ -150,10 +151,35 @@ class AppInBrowser(unittest.TestCase):
         path = self.write('takeout-20261222.zip', buf.getvalue())
         page = self.open(tune='{big: 100000, slice: 65536}')
         page.set_input_files('#pick', path)
-        page.wait_for_function("document.querySelector('#n-read').textContent.replace(/\\D/g, '') === '%d'" % (87 * 6))
+        page.wait_for_function("document.querySelector('#n-read').textContent.replace(/\\D/g, '') === '%d'" % (90 * 6))
         page.click('#tab-in')
         self.assertIn('Zip of mail (inside: Google Takeout mailbox)', page.inner_text('#view-in'))
         self.assertEqual(page.errors, [])
+
+    def test_keeping_one_mailbox_file_per_folder(self):
+        import mailbox
+        page = self.open()
+        page.click('#tab-keep')
+        page.get_by_text('A mailbox file for each folder').click()
+        self.assertFalse(page.locator('.folder:has-text("Spam") input').is_checked())
+        with page.expect_download() as dl:
+            page.get_by_role('button', name=re.compile('Make the zip')).click()
+        z = zipfile.ZipFile(dl.value.path())
+        self.assertIsNone(z.testzip())
+        boxes = sorted(n.split('/Mailboxes/')[1] for n in z.namelist() if '/Mailboxes/' in n)
+        self.assertIn('Inbox.mbox', boxes)
+        self.assertIn('Sent.mbox', boxes)
+        self.assertNotIn('Spam.mbox', boxes)
+        target = os.path.join(self.tmp, 'Sent.mbox')
+        with open(target, 'wb') as fh:
+            fh.write(z.read([n for n in z.namelist() if n.endswith('/Mailboxes/Sent.mbox')][0]))
+        sent = mailbox.mbox(target)
+        try:
+            self.assertEqual(len(sent), 11)
+            self.assertTrue(all('e.moran@' in (m['From'] or '') for m in sent))
+        finally:
+            sent.close()
+        self.assertEqual(page.locator('#done-box .done').count(), 1)
 
     def test_works_inside_a_frame(self):
         host = self.write('host.html', ('<!doctype html><title>Host</title><iframe id="f" src="file://%s" '
