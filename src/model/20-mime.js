@@ -147,7 +147,10 @@ function fillFromHeaders(msg, headers, ctx) {
     const rec = headerGet(headers, 'received');
     if (rec && rec.lastIndexOf(';') >= 0) d = parseDate(rec.slice(rec.lastIndexOf(';') + 1));
   }
-  if (!d && ctx && ctx.fromLineDate) d = parseDate(ctx.fromLineDate);
+  if (!d && ctx && ctx.fromLineDate) {
+    const fd = parseDate(ctx.fromLineDate);
+    if (fd && fd.ms !== 0) d = fd; // exportMbox writes 1 January 1970 for a message with no date
+  }
   if (d) {
     msg.dateMs = d.ms; msg.dateOffset = d.offset;
     if (d.guessed && msg.dateRaw) addNote(msg, 'date-guessed');

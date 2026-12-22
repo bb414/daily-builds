@@ -107,8 +107,9 @@ function pctBytes(s) {
       out.push((hexVal(s.charCodeAt(i + 1)) << 4) | hexVal(s.charCodeAt(i + 2)));
       i += 2;
     } else {
-      const b = utf8Bytes(s[i]);
-      for (const x of b) out.push(x);
+      const cp = s.codePointAt(i);
+      for (const x of utf8Bytes(String.fromCodePoint(cp))) out.push(x);
+      if (cp > 0xFFFF) i++;
     }
   }
   return new Uint8Array(out);
@@ -127,7 +128,7 @@ function parseParams(value) {
   }
   parts.push(cur);
   const main = (parts.shift() || '').trim().toLowerCase().replace(/\s+/g, '');
-  const plain = {}, star = {}, cont = {};
+  const plain = Object.create(null), star = Object.create(null), cont = Object.create(null);
   for (const p of parts) {
     const eq = p.indexOf('=');
     if (eq < 0) continue;
@@ -137,7 +138,7 @@ function parseParams(value) {
     if (quoted) v = unquote(v);
     const m = /^([^*]+)\*(\d+)(\*?)$/.exec(k);
     if (m) {
-      (cont[m[1]] = cont[m[1]] || {})[+m[2]] = { v, enc: !!m[3] };
+      (cont[m[1]] = cont[m[1]] || Object.create(null))[+m[2]] = { v, enc: !!m[3] };
     } else if (k.endsWith('*')) {
       const bits = v.split("'");
       if (bits.length >= 3) star[k.slice(0, -1)] = decodeText(pctBytes(bits.slice(2).join("'")), bits[0] || 'utf-8').text;
@@ -146,7 +147,7 @@ function parseParams(value) {
       plain[k] = decodeWords(v);
     }
   }
-  const params = Object.assign({}, plain, star);
+  const params = Object.assign(Object.create(null), plain, star);
   for (const name in cont) {
     const pieces = cont[name];
     const idxs = Object.keys(pieces).map(Number).sort((a, b) => a - b);
@@ -219,6 +220,7 @@ function parseMailbox(s) {
       continue;
     }
     if (!q && ch === '(') { depth = 1; continue; }
+    if (q && ch === '\\') { bare += ch + (s[i + 1] || ''); i++; continue; }
     if (ch === '"') q = !q;
     bare += ch;
   }
@@ -234,7 +236,7 @@ function parseMailbox(s) {
     name = comments.join(' ').trim();
   }
   if (!address && !name) return null;
-  if (address.indexOf('@') < 0 && lt < 0 && /\s/.test(address)) { name = address; address = ''; }
+  if (address.indexOf('@') < 0 && lt < 0) { name = unquote(bare.trim()); address = ''; }
   name = decodeWords(name).replace(/\s+/g, ' ').trim();
   if (name === address) name = '';
   return { name, address };
@@ -290,6 +292,7 @@ function parseDate(str) {
   if (offset === null) { offset = 0; guessed = true; }
   const ms = Date.UTC(fullYear(y), month, +d, +h, +mi, +(sec || 0)) - offset * 60000;
   if (isNaN(ms) || +d < 1 || +d > 31 || +h > 23 || +mi > 59) return null;
+  if (new Date(ms + offset * 60000).getUTCDate() !== +d) return null; // 31 February and the like
   return { ms, offset, guessed };
 }
 

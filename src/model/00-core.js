@@ -216,7 +216,6 @@ const CHARSET_ALIASES = {
   'iso8859-1': 'windows-1252', 'iso8859-2': 'iso-8859-2', 'iso8859-15': 'iso-8859-15',
   'latin-2': 'iso-8859-2', 'latin2': 'iso-8859-2', 'ascii': 'windows-1252', 'us-ascii': 'windows-1252',
   'iso-8859-1': 'windows-1252', 'latin1': 'windows-1252', 'latin-1': 'windows-1252', 'ansi_x3.4-1968': 'windows-1252',
-  'unicode': 'utf-16le', 'utf-16': 'utf-16le',
 };
 
 const CODEPAGES = {
@@ -279,6 +278,11 @@ function hasHighBytes(bytes) {
 function decodeText(bytes, label) {
   const want = normaliseCharset(label);
   if (want === 'utf-7' || want === 'unicode-1-1-utf-7') return { text: utf7Decode(bytes), charset: 'utf-7', note: null };
+  if (want === 'utf-16' || want === 'unicode') {
+    // The byte order mark decides; without one, RFC 2781 says big-endian, Microsoft's "unicode" little-endian.
+    const label = bytes[0] === 0xFE && bytes[1] === 0xFF ? 'utf-16be' : bytes[0] === 0xFF && bytes[1] === 0xFE ? 'utf-16le' : want === 'unicode' ? 'utf-16le' : 'utf-16be';
+    return { text: getDecoder(label).decode(bytes), charset: label, note: null };
+  }
   if (!want) {
     if (!hasHighBytes(bytes)) return { text: latin1(bytes), charset: 'us-ascii', note: null };
     if (isValidUtf8(bytes)) return { text: getDecoder('utf-8').decode(bytes), charset: 'utf-8', note: null };

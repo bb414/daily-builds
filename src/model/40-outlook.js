@@ -521,7 +521,7 @@ function rtfConvert(bytes) {
       case 'htmlrtf': flush(); st.htmlrtf = param !== 0; break;
       case 'bin': i += Math.max(0, param || 0); break;
       default:
-        if (RTF_CHARS[word]) emit(RTF_CHARS[word]);
+        if (Object.prototype.hasOwnProperty.call(RTF_CHARS, word)) emit(RTF_CHARS[word]);
     }
   }
   flush();

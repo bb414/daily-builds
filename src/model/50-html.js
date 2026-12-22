@@ -12,16 +12,32 @@ function decodeForCheck(v) {
     .replace(/&colon;/gi, ':').replace(/&tab;|&newline;/gi, '').replace(/[\s\x00-\x1f]/g, '').toLowerCase();
 }
 
+function cidUri(opts, key) {
+  return opts.cid && Object.prototype.hasOwnProperty.call(opts.cid, key) ? opts.cid[key] : '';
+}
+
+// CSS escapes (u\72l, \68ttp) are undone first, so nothing can be hidden from the checks.
+function unescapeCss(css) {
+  return css.replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (m, hex) => {
+    const cp = parseInt(hex, 16);
+    return cp > 0 && cp < 0x110000 && !(cp >= 0xD800 && cp <= 0xDFFF) ? String.fromCodePoint(cp) : '\uFFFD';
+  }).replace(/\\([^\r\n\f0-9a-fA-F])/g, '$1');
+}
+
 function sanitiseCss(css, opts, stats) {
-  return css
+  return unescapeCss(css)
     .replace(/@import[^;]*;?/gi, '')
     .replace(/expression\s*\(/gi, 'x(').replace(/behavior\s*:/gi, 'x:').replace(/-moz-binding/gi, 'x')
-    .replace(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi, (m, q, url) => {
+    .replace(/url\(\s*(['"]?)([^'")]*)\1\s*\)|(['"])\s*((?:https?:)?\/\/[^'"]*)\3/gi, (m, q, url, q2, bare) => {
+      if (bare !== undefined) {
+        stats.remote++;
+        return opts.allowRemote ? m : '""';
+      }
       const u = url.trim();
       const low = u.toLowerCase();
       if (low.startsWith('data:image/')) return m;
       if (low.startsWith('cid:')) {
-        const uri = opts.cid && opts.cid[u.slice(4).replace(/[<>]/g, '').toLowerCase()];
+        const uri = cidUri(opts, u.slice(4).replace(/[<>]/g, '').toLowerCase());
         return uri ? 'url("' + uri + '")' : 'none';
       }
       if (/^(https?:)?\/\//.test(low)) {
@@ -105,9 +121,10 @@ function sanitiseHtml(html, opts) {
     let remote = null, w = '', h = '';
     for (const a of attrs) {
       if (a.name.startsWith('on') || a.name === 'srcdoc' || a.name === 'http-equiv' || a.name === 'formaction') { stats.removed++; continue; }
+      if (outName === 'a' && (a.name === 'target' || a.name === 'rel')) continue; // links always open outside, with no way back
       if (a.name === 'width') w = a.value;
       if (a.name === 'height') h = a.value;
-      if (a.name === 'style') { kept.push(['style', sanitiseCss(a.value, opts, stats)]); continue; }
+      if (a.name === 'style') { kept.push(['style', sanitiseCss(decodeEntities(a.value), opts, stats).replace(/&/g, '&amp;')]); continue; }
       if (URL_ATTRS.has(a.name)) {
         const low = decodeForCheck(a.value);
         if (/^(javascript|vbscript|livescript):/.test(low)) { stats.removed++; continue; }
@@ -117,7 +134,7 @@ function sanitiseHtml(html, opts) {
         }
         if (a.name === 'src' || a.name === 'background' || a.name === 'poster') {
           if (low.startsWith('cid:')) {
-            const uri = opts.cid && opts.cid[a.value.trim().slice(4).replace(/[<>]/g, '').toLowerCase()];
+            const uri = cidUri(opts, a.value.trim().slice(4).replace(/[<>]/g, '').toLowerCase());
             if (uri) kept.push([a.name, uri]);
             continue;
           }
@@ -149,7 +166,8 @@ const ENTITIES = {
   ldquo: '\u201C', rdquo: '\u201D', bull: '\u2022', middot: '\u00B7', times: '\u00D7', deg: '\u00B0',
   eacute: '\u00E9', egrave: '\u00E8', aacute: '\u00E1', agrave: '\u00E0', ccedil: '\u00E7', uuml: '\u00FC',
   ouml: '\u00F6', auml: '\u00E4', szlig: '\u00DF', iacute: '\u00ED', oacute: '\u00F3', uacute: '\u00FA', ntilde: '\u00F1',
-  zwnj: '', zwj: '', shy: '',
+  zwnj: '', zwj: '', shy: '', lpar: '(', rpar: ')', colon: ':', sol: '/', bsol: '\\', semi: ';', comma: ',', period: '.',
+  num: '#', excl: '!', quest: '?', lowbar: '_', lsqb: '[', rsqb: ']',
 };
 
 function decodeEntities(s) {
@@ -158,7 +176,8 @@ function decodeEntities(s) {
       const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
     }
-    return e in ENTITIES ? ENTITIES[e] : (e.toLowerCase() in ENTITIES ? ENTITIES[e.toLowerCase()] : m);
+    const own = k => Object.prototype.hasOwnProperty.call(ENTITIES, k);
+    return own(e) ? ENTITIES[e] : (own(e.toLowerCase()) ? ENTITIES[e.toLowerCase()] : m);
   });
 }
 
@@ -177,16 +196,24 @@ function htmlToText(html) {
   return s.replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// Links are found in the raw text, then everything is escaped, so <https://...> keeps its brackets outside.
 function textToHtml(text) {
-  const lines = escHtml(text).split('\n').map(l => {
-    const linked = l.replace(/\b(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
-    return /^&gt;/.test(l) ? '<span class="cc-quote">' + linked + '</span>' : linked;
+  const lines = text.split('\n').map(l => {
+    let out = '', last = 0, m;
+    const re = /\bhttps?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'>]/g;
+    while ((m = re.exec(l))) {
+      const url = escHtml(m[0]).replace(/"/g, '&quot;');
+      out += escHtml(l.slice(last, m.index)) + '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + escHtml(m[0]) + '</a>';
+      last = re.lastIndex;
+    }
+    out += escHtml(l.slice(last));
+    return /^>/.test(l) ? '<span class="cc-quote">' + out + '</span>' : out;
   });
   return '<div class="cc-text">' + lines.join('\n') + '</div>';
 }
 
 function cidMap(msg) {
-  const map = {};
+  const map = Object.create(null);
   for (const a of msg.attachments) {
     if (a.cid && /^image\//.test(a.type) && a.data && a.data.length < 8 * 1024 * 1024) {
       map[a.cid.toLowerCase()] = 'data:' + a.type + ';base64,' + base64Encode(a.data);

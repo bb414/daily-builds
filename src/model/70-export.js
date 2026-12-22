@@ -22,14 +22,18 @@ function encodeHeaderText(s) {
   return isAscii(s) && s.indexOf('=?') < 0 ? s : encodeWordUtf8(s);
 }
 
+// Line breaks never reach a header: a crafted name must not be able to add one.
+function oneLine(s) { return (s || '').replace(/[\r\n]+/g, ' '); }
+
 function encodeAddress(a) {
   if (!a) return '';
-  if (!a.name) return a.address ? '<' + a.address + '>' : '';
+  const raw = oneLine(a.name), address = oneLine(a.address).replace(/[<>]/g, '');
+  if (!raw) return address ? '<' + address + '>' : '';
   let name;
-  if (!isAscii(a.name)) name = encodeWordUtf8(a.name);
-  else if (/[()<>\[\]:;@\\,."]/.test(a.name)) name = '"' + a.name.replace(/(["\\])/g, '\\$1') + '"';
-  else name = a.name;
-  return a.address ? name + ' <' + a.address + '>' : name + ' <undisclosed>';
+  if (!isAscii(raw)) name = encodeWordUtf8(raw);
+  else if (address && !/[()<>\[\]:;@\\,."]/.test(raw)) name = raw;
+  else name = '"' + raw.replace(/(["\\])/g, '\\$1') + '"';
+  return address ? name + ' <' + address + '>' : name;
 }
 
 function qpEncode(text) {
@@ -86,42 +90,30 @@ function exportEml(msg) {
   h.push('X-Carbon-Copy-From: ' + (msg.format === 'msg' ? 'Outlook .msg' : msg.format === 'tnef' ? 'winmail.dat' : msg.format));
   let counter = 0;
   const bnd = () => '=_cc_' + seed + '_' + (counter++);
-  const textPart = () => 'Content-Type: text/plain; charset=utf-8' + nl + 'Content-Transfer-Encoding: quoted-printable' + nl + nl + qpEncode(msg.text || '');
-  const htmlPart = () => 'Content-Type: text/html; charset=utf-8' + nl + 'Content-Transfer-Encoding: quoted-printable' + nl + nl + qpEncode(msg.html);
+  const textPart = () => ['Content-Type: text/plain; charset=utf-8' + nl + 'Content-Transfer-Encoding: quoted-printable' + nl + nl + qpEncode(msg.text || '')];
+  const htmlPart = () => ['Content-Type: text/html; charset=utf-8' + nl + 'Content-Transfer-Encoding: quoted-printable' + nl + nl + qpEncode(msg.html)];
+  // Every part is a list of chunks: strings, or bytes for an attached message kept as it is.
   const multipart = (type, parts) => {
     const b = bnd();
-    const body = parts.map(p => '--' + b + nl + p).join(nl) + nl + '--' + b + '--' + nl;
-    return 'Content-Type: multipart/' + type + '; boundary="' + b + '"' + nl + nl + body;
+    let out = ['Content-Type: multipart/' + type + '; boundary="' + b + '"' + nl + nl];
+    for (const p of parts) out = out.concat(['--' + b + nl], p, [nl]);
+    return out.concat(['--' + b + '--' + nl]);
   };
-  const binaries = [];
   const attPart = a => {
     const fp = fileParams(a.name);
     if (a.nested || a.type === 'message/rfc822') {
-      binaries.push(a.data);
-      return { idx: binaries.length - 1, head: 'Content-Type: message/rfc822' + nl + 'Content-Disposition: attachment' + fp.cd + nl + nl };
+      return ['Content-Type: message/rfc822' + nl + 'Content-Disposition: attachment' + fp.cd + nl + nl, a.data];
     }
-    let s = 'Content-Type: ' + (a.type || 'application/octet-stream') + fp.ct + nl + 'Content-Transfer-Encoding: base64' + nl;
+    let s = 'Content-Type: ' + oneLine(a.type || 'application/octet-stream') + fp.ct + nl + 'Content-Transfer-Encoding: base64' + nl;
     s += 'Content-Disposition: ' + (a.inline ? 'inline' : 'attachment') + fp.cd + nl;
     if (a.cid) s += 'Content-ID: <' + a.cid + '>' + nl;
-    return s + nl + base64Encode(a.data, 76);
+    return [s + nl + base64Encode(a.data, 76)];
   };
   const alt = msg.html ? multipart('alternative', [textPart(), htmlPart()]) : textPart();
   const inline = msg.html ? msg.attachments.filter(a => a.cid && msg.html.indexOf('cid:' + a.cid) >= 0) : [];
   const files = msg.attachments.filter(a => inline.indexOf(a) < 0);
   const rel = inline.length ? multipart('related', [alt].concat(inline.map(attPart))) : alt;
-  const mixedParts = [rel].concat(files.map(attPart));
-  let root;
-  if (files.length) {
-    const b = bnd();
-    const chunks = ['Content-Type: multipart/mixed; boundary="' + b + '"' + nl + nl];
-    for (const p of mixedParts) {
-      chunks.push('--' + b + nl);
-      if (typeof p === 'string') chunks.push(p + nl);
-      else { chunks.push(p.head); chunks.push(binaries[p.idx]); chunks.push(nl); }
-    }
-    chunks.push('--' + b + '--' + nl);
-    root = chunks;
-  } else root = [rel + nl];
+  const root = files.length ? multipart('mixed', [rel].concat(files.map(attPart))) : rel.concat([nl]);
   const parts = [utf8Bytes(h.join(nl) + nl)];
   for (const c of root) parts.push(typeof c === 'string' ? utf8Bytes(c) : c);
   return concat(parts);
@@ -171,7 +163,7 @@ function safeName(s, max) {
   if (Array.from(n).length > max) {
     const m = /(\.[A-Za-z0-9]{1,5})$/.exec(n);
     const ext = m ? m[1] : '';
-    n = Array.from(n.slice(0, n.length - ext.length)).slice(0, max - ext.length).join('').trim() + ext;
+    n = Array.from(n.slice(0, n.length - ext.length)).slice(0, max - ext.length).join('').replace(/[.\s]+$/, '') + ext;
   }
   return n;
 }
@@ -310,7 +302,12 @@ function archiveHtml(msgs, opts) {
     const fd = frameDoc(m, {});
     const atts = visibleAttachments(m).map(a => {
       let href = null;
-      if (a.size <= cap && a.size <= budget) { href = 'data:' + (a.type || 'application/octet-stream') + ';base64,' + base64Encode(a.data); budget -= a.size; }
+      if (a.size <= cap && a.size <= budget) {
+        // Only a plain type/subtype goes into the link, so a crafted type cannot add to the page.
+        const type = /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(a.type || '') ? a.type : 'application/octet-stream';
+        href = 'data:' + type + ';base64,' + base64Encode(a.data);
+        budget -= a.size;
+      }
       return { name: a.name, size: humanSize(a.size), href, path: paths[attachmentSha(a)] || '' };
     });
     return {
@@ -342,7 +339,7 @@ const ARCHIVE_SCRIPT = '(function(){var d=JSON.parse(document.getElementById("da
   'function e(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;"}[c]})}' +
   'function show(m,b){[].forEach.call(L.querySelectorAll("button"),function(x){x.removeAttribute("aria-current")});if(b)b.setAttribute("aria-current","true");' +
   'R.innerHTML="<h2>"+e(m.subject)+"</h2><dl><dt>From</dt><dd>"+e(m.from)+"</dd><dt>To</dt><dd>"+e(m.to)+"</dd>"+(m.cc?"<dt>Cc</dt><dd>"+e(m.cc)+"</dd>":"")+"<dt>Date</dt><dd>"+e(m.date)+"</dd></dl>"+' +
-  '(m.atts.length?"<ul>"+m.atts.map(function(a){return "<li>"+(a.href?"<a download=\\""+e(a.name)+"\\" href=\\""+a.href+"\\">"+e(a.name)+"</a>":e(a.name)+(a.path?" (in the attachments folder: "+e(a.path)+")":""))+" \\u00B7 "+e(a.size)+"</li>"}).join("")+"</ul>":"");' +
+  '(m.atts.length?"<ul>"+m.atts.map(function(a){return "<li>"+(a.href?"<a download=\\""+e(a.name)+"\\" href=\\""+e(a.href)+"\\">"+e(a.name)+"</a>":e(a.name)+(a.path?" (in the attachments folder: "+e(a.path)+")":""))+" \\u00B7 "+e(a.size)+"</li>"}).join("")+"</ul>":"");' +
   'var f=document.createElement("iframe");f.setAttribute("sandbox","allow-popups allow-popups-to-escape-sandbox");f.setAttribute("title","Message text");f.srcdoc=m.doc;R.appendChild(f)}' +
   'function draw(){var q=Q.value.toLowerCase();L.innerHTML="";d.filter(function(m){return !q||(m.from+" "+m.subject+" "+m.text+" "+m.to).toLowerCase().indexOf(q)>=0}).forEach(function(m){' +
   'var li=document.createElement("li"),b=document.createElement("button");b.innerHTML="<strong>"+e(m.subject)+"</strong><small>"+e(m.from)+" \\u00B7 "+e(m.date)+"</small>";b.onclick=function(){show(m,b)};li.appendChild(b);L.appendChild(li)})}' +
