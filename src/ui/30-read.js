@@ -181,7 +181,7 @@ function renderSheet(arrive) {
     const first = S.msgs[thread[0]], last = S.msgs[thread[thread.length - 1]];
     top.append(h('p', { class: 'convo-bar' }, h('span', { text: 'Part of a conversation of ' + thread.length + ' messages' +
       (first.dateMs !== null && last.dateMs !== null ? ', ' + fmtDate(first, true) + ' to ' + fmtDate(last, true) : '') + '.' }),
-      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = S.msgs[S.sel]._thread; renderSheet(true); }, text: 'Read the whole conversation' })));
+      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = S.msgs[S.sel]._thread; renderSheet(true); renderEncl(true); }, text: 'Read the whole conversation' })));
   }
   sheet.append(top);
   const allow = S.remote.has(m._key || m.messageId);
@@ -278,6 +278,7 @@ function attSlip(att, m, i, opts) {
 function renderEncl(arrive) {
   const box = $('#encl');
   box.textContent = '';
+  if (S.convo && !S.nested.length && S.sel !== null) { renderConvoEncl(box); return; }
   const m = shown(() => {});
   if (!m) return;
   const vis = CC.visibleAttachments(m);
@@ -462,4 +463,23 @@ async function renderConversation(arrive) {
     stack.append(li);
   });
   if (list.length > 300) stack.append(h('li', { class: 'csheet', text: 'The first 300 messages are shown; print or keep to include the rest.' }));
+}
+
+// Beside a conversation: every file sent in it, oldest first, each once.
+function renderConvoEncl(box) {
+  const list = threadOf(S.sel);
+  const seen = new Set(), items = [];
+  for (const i of list) {
+    const m = S.msgs[i];
+    for (const a of CC.visibleAttachments(m)) {
+      const sha = CC.attachmentSha(a);
+      if (!seen.has(sha)) { seen.add(sha); items.push([a, m]); }
+    }
+  }
+  const head = h('h2', { class: 'encl-head' }, 'Enclosures ', h('span', { class: 'count', text: String(items.length) }));
+  box.append(head, h('p', { class: items.length ? 'encl-intro' : 'encl-none',
+    text: items.length ? 'Every file sent in this conversation, each once, oldest first.' : 'Nothing was attached anywhere in this conversation.' }));
+  const ul = h('ul', { class: 'slips' });
+  items.forEach(([a, m], k) => ul.append(attSlip(a, m, k, { from: (m.from ? (m.from.name || m.from.address) : 'unknown') + ', ' + fmtDate(m, true) })));
+  box.append(ul);
 }
