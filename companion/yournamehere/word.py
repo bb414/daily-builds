@@ -3,9 +3,9 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from .fields import field_key, has_each, make_ref, names_a_column, typed_fields, virtual_kind
-from .jslike import LINE_ENDS, number_text, replace_text, rx, sub, sub1, test, to_number, trim
-from .templates import Context, FieldCollector, Segment, Template, context_snippet, replace_across, set_text
+from .fields import field_key, make_ref, names_a_column, typed_fields, virtual_kind
+from .jslike import LINE_ENDS, number_text, rx, sub, sub1, test, to_number, trim
+from .templates import Context, FieldCollector, Segment, Template, context_snippet, repeat_rows, replace_across, set_text, tidy_gaps
 from .textio import Encrypted, UserError, from_utf8, read_zip, utf8, write_zip
 from .values import format_date, parse_date, parse_number
 from .xmltree import (El, attr, child, children, clone, find_all, is_el, keep, parse_xml, remove_attr, serialize_xml,
@@ -120,7 +120,7 @@ def fill_address_format(fmt, value_of):
         if not value:
             return ''
         found.append(name)
-        return replace_text(m[1], tm.group(), value)
+        return m[1].replace(tm.group(), value, 1)
     return re.sub(r'(?s)<<(.*?)>>', group, fmt), bool(found)
 
 
@@ -390,39 +390,18 @@ def _split_breaks(run):
     run.c = out
 
 
-def expand_each(root, ctx):
-    """Repeat a table row (or a line on its own) holding {{each}} for every row the person has, filled from that row."""
-    if ctx.rows is None:
-        return
-    rows = ctx.rows()
-
-    def filled(x, row):
-        holder, drops = El('#document', [], [clone(x)]), []
-        process_part(holder, ctx.but(rows=None, value=lambda ref: ctx.value(ref, row), drop=drops.append))
-        drop_paragraphs(holder, [p for p in drops if p is not holder.c[0]])
-        return holder.c[0]
-
-    def walk(node):
-        i = 0
-        while i < len(node.c):
-            x = node.c[i]
-            i += 1
-            if not is_el(x):
-                continue
-            repeats = x.n == 'w:p' or x.n == 'w:tr' and not find_all(x, 'w:tbl')
-            if repeats and has_each(''.join(map(text_of, find_all(x, 'w:t')))):
-                copies = [filled(x, row) for row in rows]
-                node.c[i - 1:i] = copies
-                i += len(copies) - 1
-            else:
-                walk(x)
-    walk(root)
+def _fill_row(x, row, ctx):
+    """One copy of a repeated line or table row, filled from one of the person's rows."""
+    holder, drops = El('#document', [], [x]), []
+    process_part(holder, ctx.but(rows=None, value=lambda ref: ctx.value(ref, row), drop=drops.append))
+    drop_paragraphs(holder, [p for p in drops if p is not x])
+    return holder.c[0]
 
 
 def process_part(root, ctx):
     """Fill (or, with ctx.scan, just find) every field in one XML part."""
-    if not ctx.scan:
-        expand_each(root, ctx)
+    if ctx.rows and not ctx.scan:
+        repeat_rows(root, 'w:t', lambda x: x.n == 'w:p' or x.n == 'w:tr' and not find_all(x, 'w:tbl'), ctx.rows(), lambda x, row: _fill_row(x, row, ctx))
     for sdt in find_all(root, 'w:sdt'):
         _content_control(sdt, ctx)
     for p in find_all(root, 'w:p'):
@@ -523,7 +502,7 @@ def _fill_paragraph(p, ctx):
         if seg and '\n' in r.text:
             _split_breaks(seg.run)
     if blanks:
-        _tidy_gaps(inline_tokens(p))
+        tidy_gaps(text_segments(inline_tokens(p))[0], _set_word_text, at_end=True)
     # a line made only of fields that all came out empty is left out,
     # the way Word leaves blank address lines out
     if count and blanks == count:
@@ -534,22 +513,6 @@ def _fill_paragraph(p, ctx):
 
 def _has_visible_content(p):
     return any(find_all(p, n) for n in ('w:drawing', 'w:pict', 'w:object', 'w:footnoteReference', 'w:endnoteReference', 'w:sectPr'))
-
-
-def _tidy_gaps(tokens):
-    """Close up the spaces left either side of an empty field."""
-    segs = [s for s in text_segments(tokens)[0] if s.text]
-    after_space = True
-    for seg in segs:
-        t = re.sub(' {2,}', ' ', seg.text)
-        if after_space:
-            t = t.lstrip(' ')
-        if seg is segs[-1]:
-            t = t.rstrip(' ')
-        if t != seg.text:
-            _set_word_text(seg, t)
-        if t:
-            after_space = t.endswith(' ')
 
 
 MUST_KEEP_ONE = {'w:tc', 'w:txbxContent', 'w:sdtContent', 'w:footnote', 'w:endnote', 'w:hdr', 'w:ftr', 'w:comment'}

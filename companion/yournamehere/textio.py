@@ -79,7 +79,7 @@ def decode_charset(data, charset):
     cs = (charset or 'utf-8').lower()
     if re.search(r'utf-?8|us-ascii|ascii', cs):
         return from_utf8(data)
-    if re.search(r'1252|8859-1|latin1|latin-1', cs):
+    if re.search(r'1252|8859-1\Z|latin-?1\Z', cs):
         return from_cp1252(data)
     try:
         return data.decode(_CHARSETS.get(cs, cs), 'replace')

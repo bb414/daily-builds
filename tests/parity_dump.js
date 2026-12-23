@@ -31,6 +31,12 @@ function attempt(fn) {
   try { const v = fn(); return v === undefined ? null : v; } catch (e) { return { error: e.user ? e.message : 'crash' }; }
 }
 
+// Things the model does but does not hand out by themselves.
+const EXTRA = {
+  xml: (s) => M.serializeXml(M.parseXml(s)),
+  charset: (cs) => M.parseMime(`Content-Type: text/plain; charset=${cs}\nContent-Transfer-Encoding: quoted-printable\n\n=A4=E8=E9 5`).text,
+};
+
 // A Word or PowerPoint file as its parts: XML as text, the rest as checksums.
 function contents(zipBytes) {
   const out = {};
@@ -102,14 +108,21 @@ function dumpRun(c) {
   return out;
 }
 
+// A project as the app saves it, with an email that carries only some of the documents.
+function saveProject(p) {
+  const templates = p.templates.map((t, i) => Object.assign(readTemplate(t, i), { bytes: t.kind === 'email' ? null : bytes(t.data), attach: t.attach || null }));
+  return M.projectJson({ listFile: { name: p.list.name, bytes: bytes(p.list.data) }, templates, overrides: p.overrides, settings: p.settings, saved: '2026-12-23T09:00:00.000Z' });
+}
+
 const cases = JSON.parse(fs.readFileSync(0, 'utf8'));
 const answers = {
-  calls: cases.calls.map(([fn, ...args]) => attempt(() => (fn === 'xml' ? M.serializeXml(M.parseXml(args[0])) : M[fn](...unpack(args))))),
+  calls: cases.calls.map(([fn, ...args]) => attempt(() => (EXTRA[fn] ? EXTRA[fn](...args) : M[fn](...unpack(args))))),
   lists: cases.lists.map((l) => attempt(() => {
     const list = M.loadList(l.name, bytes(l.data), { sheet: l.sheet, headerRow: l.headerRow });
     return Object.assign({ groups: M.groupChoices(list), roles: M.roleColumns(list) }, list);
   })),
   zips: cases.zips.map((z) => attempt(() => { const r = M.readZip(bytes(z)); return { damaged: r.damaged, notes: r.notes, entries: r.entries.map((e) => [e.name, M.crc32(e.data)]) }; })),
   runs: cases.runs.map((c) => attempt(() => dumpRun(c))),
+  project: saveProject(cases.project),
 };
 process.stdout.write(JSON.stringify(answers));

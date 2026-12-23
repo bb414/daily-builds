@@ -448,16 +448,18 @@ def build_list(rows, header_row=None):
     def cell(r, c):
         return r[c] if c < len(r) else ''
 
-    columns, seen = [], {}      # columns: (name, position)
+    columns, seen = [], set()       # columns: (name, position)
     for c in range(last_col + 1):
         name = trim(sub(r'\s+', ' ', cell(head, c)))
         if not name:
             if not any(trim(cell(r, c)) for _, r in below):
                 continue
             name = f'Column {col_letter(c)}'
-        key = name.lower()
-        seen[key] = seen.get(key, 0) + 1
-        columns.append((f'{name} ({seen[key]})' if seen[key] > 1 else name, c))
+        plain, k = name, 2
+        while name.lower() in seen:
+            name, k = f'{plain} ({k})', k + 1
+        seen.add(name.lower())
+        columns.append((name, c))
     records, repeats = [], 0
     for n, r in below:
         filled = [c for c in r if trim(c)]
@@ -485,7 +487,7 @@ NAME_HEADERS = (r'^(full name|name|your name|first name|firstname|forename|given
 @functools.lru_cache(maxsize=4096)
 def norm_header(s):
     s = re.sub("[_\\-.:'’()]+", ' ', fold_accents(s).lower())
-    return trim(sub(r'\s+', ' ', re.sub('[^a-z0-9 ]', '', s)))
+    return trim(sub(r'\s+', ' ', sub(r'[^\p{L}\p{M}\p{N} ]', '', s)))
 
 
 def column_kind(name, values):
@@ -510,7 +512,7 @@ def column_kind(name, values):
 
 # ---------------------------------------------------------------- tidying people
 
-_FOLD = str.maketrans({'Ł': 'L', 'ł': 'l', 'ø': 'o', 'Ø': 'O', 'æ': 'ae', 'ß': 'ss'})
+_FOLD = str.maketrans({'Ł': 'L', 'ł': 'l', 'ø': 'o', 'Ø': 'O', 'æ': 'ae', 'Æ': 'Ae', 'ß': 'ss'})
 
 
 def fold_accents(s):
@@ -528,11 +530,11 @@ PARTICLES = ['van', 'von', 'der', 'den', 'de', 'du', 'da', 'di', 'dos', 'das', '
 def _title_word(w):
     if re.fullmatch('ii|iii|iv|vi|vii|viii', w):
         return w.upper()
-    parts = re.split("([-'’])", w)
+    parts = re.split("([-'’./&])", w)
     out = []
     for i, part in enumerate(parts):
-        possessive = i > 0 and parts[i - 1] != '-' and units(part) == 1 and units(parts[i - 2]) > 1
-        if part and part not in '-\'’' and not possessive:      # the s in Ada's stays small
+        possessive = i > 0 and parts[i - 1] in "'’" and units(part) == 1 and units(parts[i - 2]) > 1
+        if part and part not in "-'’./&" and not possessive:      # the s in Ada's stays small
             part = part[0].upper() + part[1:]
             if re.match('Mc[a-z]{2,}', part):
                 part = 'Mc' + part[2].upper() + part[3:]
@@ -608,6 +610,7 @@ def role_columns(people_list):
 
 
 def person_label(values, n, roles):
+    values = {k: sub(r'\s*\n\s*', ' ', v) for k, v in values.items()}
     if roles.full and values[roles.full]:
         return values[roles.full]
     both = ' '.join(values[c] for c in (roles.first, roles.last) if c and values[c])
@@ -694,7 +697,7 @@ def _join_rows(people, people_list, column):
     for p in people:
         if p.held:
             continue
-        key = re.sub('[^a-z0-9@.]', '', fold_accents(p.values[column]).lower())
+        key = sub(r'[^\p{L}\p{M}\p{N}@.]', '', fold_accents(p.values[column]).lower())
         p_rows = dict(p.values)
         if not key:
             p.rows = [p.values]
@@ -718,7 +721,7 @@ def _hold_duplicates(people, people_list, roles):
         if email:
             key = 'e:' + email.lower()
         elif p.label and not re.fullmatch('Row [0-9]+', p.label):
-            key = 'n:' + re.sub('[^a-z]', '', fold_accents(p.label).lower())
+            key = 'n:' + sub(r'[^\p{L}\p{M}\p{N}]', '', fold_accents(p.label).lower())
         else:
             continue
         groups.setdefault(key, []).append(p)

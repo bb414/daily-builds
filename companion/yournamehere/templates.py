@@ -1,8 +1,11 @@
 """What every kind of template has in common, and the context a merge runs in."""
 import copy
+import re
 from dataclasses import dataclass, field
 
+from .fields import has_each
 from .jslike import head_units, sub1, tail_units, units
+from .xmltree import clone, find_all, is_el, text_of
 
 
 @dataclass
@@ -56,7 +59,6 @@ class FieldUse:
     bare: bool = False          # some use has no fallback wording
     plain: bool = False         # some use is outside an IF test
     group: str = None           # Address block or Greeting line
-    form_field: bool = False
 
 
 class FieldCollector:
@@ -84,7 +86,8 @@ class FieldCollector:
         if part not in f.parts:
             f.parts.append(part)
         f.group = group or f.group
-        f.plain = f.plain or not conditional
+        # used in the wording itself, not only in an address block or an IF test
+        f.plain = f.plain or not (conditional or group)
 
     def list(self):
         return list(self.by_key.values())
@@ -146,3 +149,32 @@ def replace_across(segs, start, end, value, write):
         after = seg.text[min(len(seg.text), end - seg.start):]
         write(seg, seg.text[:max(0, start - seg.start)] + value + after if seg is first else after)
     return first
+
+
+def tidy_gaps(segs, write, at_end=False):
+    """Close up the spaces left either side of an empty field."""
+    segs = [s for s in segs if s.text]
+    after_space = True
+    for seg in segs:
+        t = re.sub(' {2,}', ' ', seg.text)
+        if after_space:
+            t = t.lstrip(' ')
+        if at_end and seg is segs[-1]:
+            t = t.rstrip(' ')
+        if t != seg.text:
+            write(seg, t)
+        if t:
+            after_space = t.endswith(' ')
+
+
+def repeat_rows(node, text_tag, repeats, rows, fill):
+    """Repeat each table row, or line on its own, that holds {{each}}: one filled copy for every row the person has."""
+    out = []
+    for x in node.c:
+        if is_el(x) and repeats(x) and has_each(''.join(map(text_of, find_all(x, text_tag)))):
+            out += [fill(clone(x), row) for row in rows]
+            continue
+        if is_el(x):
+            repeat_rows(x, text_tag, repeats, rows, fill)
+        out.append(x)
+    node.c = out

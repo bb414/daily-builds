@@ -146,6 +146,21 @@ def each_lines(text, value):
     return '\n'.join(out)
 
 
+def each_html(html, value):
+    """The same for HTML: the table row, list item or paragraph around {{each}}."""
+    if not has_each(html):
+        return html
+    rows = value.rows()
+
+    def repeat(m):
+        if not has_each(m.group()):
+            return m.group()
+        return ''.join(fill_text(m.group(), lambda ref: value(ref, row), esc_html, value.columns) for row in rows)
+    for tag in ('tr', 'li', 'p', 'div'):
+        html = sub(rf'<{tag}\b[^>]*>(?:(?!<{tag}\b|</{tag}>)[\s\S])*</{tag}>', repeat, html, 'i')
+    return html
+
+
 def fill_text(text, value, escape, known_columns):
     """Fill typed placeholders in a piece of text.
 
@@ -184,7 +199,7 @@ def render_email(tpl, value, known_columns):
     return Message(
         subject=trim(sub(r'\s*\n\s*', ' ', fill(tpl.subject))),
         text=fill(each_lines(tpl.text, value)),
-        html=fill_text(tpl.html, value, esc_html, known_columns),
+        html=fill_text(each_html(tpl.html, value), value, esc_html, known_columns),
         to=trim(fill(tpl.to)), cc=trim(fill(tpl.cc)), bcc=trim(fill(tpl.bcc)), reply_to=tpl.reply_to)
 
 

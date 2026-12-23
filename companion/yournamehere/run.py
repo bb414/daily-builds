@@ -120,7 +120,7 @@ def fields_of(tpl, columns):
             k = field_key(ff.name)
             if ff.type in ('text', 'checkbox', 'dropdown', 'radio') and k not in seen:
                 seen.add(k)
-                tpl.fields.append(FieldUse(ff.name, k, 1, ['form'], parts=['form'], bare=True, form_field=True))
+                tpl.fields.append(FieldUse(ff.name, k, 1, ['form'], parts=['form'], bare=True))
     tpl.scanned_for = key
     return tpl.fields
 
@@ -136,7 +136,7 @@ def collect_fields(templates, columns):
             g.syntaxes += [s for s in f.syntaxes if s not in g.syntaxes]
             g.formats += [s for s in f.formats if s not in g.formats]
             g.snippets += [{'template': t.id, **s} for s in f.snippets][:3 - len(g.snippets)]
-            if not f.group and not f.form_field and f.plain:
+            if f.plain:
                 g.optional = False
             g.group = f.group or g.group
     return list(by_key.values())
@@ -422,7 +422,7 @@ def read_log(name, data):
 
 
 def plain_name(s):
-    return re.sub('[^a-z0-9]+', ' ', fold_accents(s).lower()).strip(' ')
+    return trim(sub(r'[^\p{L}\p{M}\p{N}]+', ' ', fold_accents(s).lower()))
 
 
 def already_done(skip, p, roles):
@@ -454,17 +454,17 @@ def match_files(names, plan, run):
     def reason(e, file, stem):
         v, words = e.person.values, f' {stem} '
         for c in run.columns:
-            if v[c] and (trim(v[c]).lower() == file.lower() or _bare_name(v[c]) == stem and len(stem) > 2):
+            if v[c] and (trim(v[c]).lower() == file.lower() or _bare_name(v[c]) == stem and units(stem) > 2):
                 return f'the {c} column'
         name = plain_name(e.person.label)
-        parts = [w for w in name.split(' ') if len(w) > 1]
+        parts = [w for w in name.split(' ') if units(w) > 1]
         if len(parts) > 1 and (all(f' {w} ' in words for w in parts) or name.replace(' ', '') in stem.replace(' ', '')):
             return 'their name'
         local = v[plan.roles.email].split('@')[0] if plan.roles.email else ''
         if units(local) > 3 and f' {plain_name(local)} ' in words:
             return 'their email address'
         for c, t in plain[e.id].items():
-            if len(t) >= 4 and re.search('[0-9]', t) and counts[c, t] == 1 and f' {t} ' in words:
+            if units(t) >= 4 and re.search('[0-9]', t) and counts[c, t] == 1 and f' {t} ' in words:
                 return f'the {c} column'
         return ''
 
@@ -536,6 +536,13 @@ def check_pdf_fits(run, plan, fonts):
                     e.issues.append(_issue('warn', 'too-long', f'“{shown}” does not fit its box on the {label}, even at {size} pt. Make the box wider or allow a smaller size.', template=t.id))
                 elif lay.shrunk:
                     e.issues.append(_issue('info', 'shrunk', f"“{shown}” is set at {size} pt instead of {number_text(b.get('size') or 12)} pt so it fits the {label}.", template=t.id))
+    for t in plan.templates:
+        limits = [f for f in t.form or [] if f.max_length]
+        for e in plan.included() if limits else []:
+            values = form_values(run, plan, t, e)
+            for f in limits:
+                if units(values.get(f.name) or '') > f.max_length:
+                    e.issues.append(_issue('warn', 'too-long', f'“{values[f.name]}” is longer than the {f.max_length} letters the form allows for {f.name}, so that field stays empty.', template=t.id))
     plan.counts.update(_count_warnings(plan.included()))
     plan.proof = proof_picks(plan, run)
 
@@ -545,8 +552,8 @@ def form_values(run, plan, tpl, entry):
     context = value_context(run, plan, entry.number)
     out = {}
     for ff in tpl.form:
-        if field_key(ff.name) not in plan.mapping:
-            continue
+        if unmatched(plan.mapping.get(field_key(ff.name), {})):
+            continue        # a field nothing is joined to keeps whatever the form already says
         text = resolve_value(make_ref(ff.name), entry.person, context).text
         out[ff.name] = test(r'^(yes|y|true|1|x|✓|ticked|checked|on)$', trim(text), 'i') if ff.type == 'checkbox' else text
     return out

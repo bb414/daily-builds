@@ -7,7 +7,7 @@ function renderTitleBlock() {
   if (!S.plan) { st.textContent = 'Bring in a list to start'; return; }
   const c = S.plan.counts;
   const left = S.plan.proof.filter((p) => !S.checked.has(p.id)).length;
-  st.append(h('b', String(c.included)), ' ready', c.held ? `, ${c.held} held back` : '',
+  st.append(h('b', String(c.included)), ' ready', c.held > c.grouped ? `, ${c.held - c.grouped} held back` : '',
     c.errors ? h('span.warn', `, ${plural(c.errors, 'field')} to join`) : left ? `, ${words(left)} to proofread` : ', proofs checked');
 }
 
@@ -21,7 +21,7 @@ function renderLede() {
   if (S.sample) {
     p.replaceChildren('On the invented sample, a case competition’s sign-up sheet, it made ', h('b', what), ` and held back the ${c.held === 2 ? 'two' : c.held} rows that would have gone wrong: a test entry and a double sign-up.`);
   } else {
-    p.replaceChildren(`From ${S.listFile ? S.listFile.name : 'your list'}: `, h('b', `${plural(c.included, 'person', 'people')} ready`), c.held ? `, ${words(c.held)} held back on sheet A2.` : '.', c.errors ? ` ${plural(c.errors, 'field')} still need a column on sheet A1.` : '');
+    p.replaceChildren(`From ${S.listFile ? S.listFile.name : 'your list'}: `, h('b', `${plural(c.included, 'person', 'people')} ready`), c.held > c.grouped ? `, ${words(c.held - c.grouped)} held back on sheet A2.` : '.', c.errors ? ` ${plural(c.errors, 'field')} still need a column on sheet A1.` : '');
   }
 }
 

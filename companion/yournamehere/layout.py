@@ -119,7 +119,7 @@ class HelveticaMetrics:
 
     def has(self, ch):
         cp = ord(ch)
-        return 32 <= cp < 127 or 160 <= cp <= 255 or cp in CP1252_HIGH
+        return 32 <= cp < 127 or 160 <= cp <= 255 or cp != 0xFFFD and cp in CP1252_HIGH
 
     def width(self, ch):
         if ch in HELV_EXTRA:

@@ -187,6 +187,8 @@ const VIRTUAL = {
   initials: ['initials'],
 };
 const COUNT_KEYS = ['count', 'how many', 'number of rows', 'number of items', 'rows', 'items'];
+// Player name, Name on certificate: the person's name under a longer heading
+const PERSON_NAME = /^(player|member|student|pupil|child|guest|customer|client|volunteer|speaker|judge|delegate|employee|candidate|applicant|winner|recipient|certificate|badge|attendee|participant|preferred|display) name$|^name (for|on|as)\b/;
 const STOP = ['your', 'the', 'a', 'an', 'of', 'for', 'if', 'different', 'please', 'optional', 'on', 'to', 'be', 'used', 'as'];
 
 function synonymGroup(key) {
@@ -257,7 +259,7 @@ function matchFields(fieldNames, list, overrides) {
     if (group === 0 && roles.full) mapping[key] = { field: name, derive: 'first-word', from: roles.full, how: `first word of ${roles.full}` };
     else if (group === 1 && roles.full) mapping[key] = { field: name, derive: 'last-word', from: roles.full, how: `last word of ${roles.full}` };
     else if (group === 2 && roles.first) mapping[key] = { field: name, derive: 'join-name', how: [roles.first, roles.last].filter(Boolean).join(' and ') };
-    else if (group === 2 && roles.full) mapping[key] = { field: name, column: roles.full, how: 'the column with people’s names', score: 0.8 };
+    else if ((group === 2 || PERSON_NAME.test(key)) && roles.full) mapping[key] = { field: name, column: roles.full, how: 'the column with people’s names', score: 0.8 };
     else if (vk === 'today') mapping[key] = { field: name, derive: 'today', how: 'the date of the run' };
     else if (vk === 'number') mapping[key] = { field: name, derive: 'number', how: 'a running number, 1, 2, 3' };
     else if (vk === 'initials') mapping[key] = { field: name, derive: 'initials', from: roles.full, how: 'initials of the name' };

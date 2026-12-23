@@ -79,7 +79,6 @@ def read_template(name, data, meta):
         tpl = {'docx': read_docx_template, 'pptx': read_pptx_template, 'email': read_email_template}[kind](name, data)
     tpl.label = meta.get('label') or template_label(name)
     tpl.use = meta.get('use') is not False
-    tpl.attach = meta.get('attach')
     return tpl
 
 
@@ -99,6 +98,10 @@ def _templates(items):
         tpl = _guarded(name, read_template, name, data, meta)
         tpl.id = f't{len(out) + 1}'
         out.append(tpl)
+    for tpl, (_, _, meta) in zip(out, items):
+        chosen = (meta.get('email') or {}).get('attach')        # documents by their place in the file
+        if chosen is not None:
+            tpl.attach = [out[k].id for k in chosen if 0 <= k < len(out)]
     return out
 
 

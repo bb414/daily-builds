@@ -48,13 +48,7 @@ function renderA2(opts) {
     row1.append(h('label', { for: 'sheet-pick' }, 'Sheet'), h('select#sheet-pick', { onchange: (e) => { S.list = M.loadList(S.listFile.name, S.listFile.bytes, { sheet: e.target.value }); S.include = {}; recompute({ fresh: true }); } },
       list.sheets.map((s) => h('option', { value: s, selected: s === list.sheet }, s))));
   }
-  row1.append(h('label', { for: 'header-pick' }, 'Headings are in row'), h('select#header-pick', { style: { minWidth: '70px' }, onchange: (e) => { S.headerRow = +e.target.value; S.list = M.loadList(S.listFile.name, S.listFile.bytes, { sheet: list.sheet, headerRow: S.headerRow }); S.include = {}; S.overrides = {}; recompute({ fresh: true }); } },
-    Array.from({ length: Math.min(12, list.headerRow + 8) }, (x, i) => h('option', { value: i + 1, selected: i + 1 === list.headerRow }, String(i + 1)))));
   left.append(row1);
-  const toggles = h('div.tools-row');
-  const tog = (key, label) => h('label.toggle', h('input', { type: 'checkbox', checked: S.settings[key] !== false, onchange: (e) => { S.settings[key] = e.target.checked; recompute(); } }), label);
-  toggles.append(tog('tidyNames', 'Fix names typed in capitals'), tog('dropTests', 'Hold back test entries'), tog('dropDuplicates', 'Hold back double sign-ups'));
-  left.append(toggles);
   const groups = M.groupChoices(list);
   if (groups.length) {
     left.append(h('div.tools-row', h('label', { for: 'group-by' }, 'One letter for each'),
@@ -62,8 +56,18 @@ function renderA2(opts) {
         h('option', { value: '' }, 'row'), groups.map((g) => h('option', { value: g.column, selected: S.settings.groupBy === g.column }, `${g.column} (${g.groups})`))),
       S.settings.groupBy ? h('span.place-hint', 'Put {{each}} in a table row or line to repeat it for each of their rows. {{Total Amount}} adds a column up.') : null));
   }
+  const changed = S.settings.filter || S.settings.skip || ['tidyNames', 'dropTests', 'dropDuplicates'].some((k) => S.settings[k] === false);
+  const more = h('details.more', { open: !!(S.moreOpen || changed), ontoggle: (e) => { S.moreOpen = e.target.open; } }, h('summary', 'More about who is in and how names are tidied'));
+  left.append(more);
+  const headerRow = h('div.tools-row', h('label', { for: 'header-pick' }, 'Headings are in row'), h('select#header-pick', { style: { minWidth: '70px' }, onchange: (e) => { S.headerRow = +e.target.value; S.list = M.loadList(S.listFile.name, S.listFile.bytes, { sheet: list.sheet, headerRow: S.headerRow }); S.include = {}; S.overrides = {}; recompute({ fresh: true }); } },
+    Array.from({ length: Math.min(12, list.headerRow + 8) }, (x, i) => h('option', { value: i + 1, selected: i + 1 === list.headerRow }, String(i + 1)))));
+  more.append(headerRow);
+  const toggles = h('div.tools-row');
+  const tog = (key, label) => h('label.toggle', h('input', { type: 'checkbox', checked: S.settings[key] !== false, onchange: (e) => { S.settings[key] = e.target.checked; recompute(); } }), label);
+  toggles.append(tog('tidyNames', 'Fix names typed in capitals'), tog('dropTests', 'Hold back test entries'), tog('dropDuplicates', 'Hold back double sign-ups'));
+  more.append(toggles);
   const last = S.settings.skip;
-  left.append(h('div.tools-row', h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, 'Only people new since a merge log',
+  more.append(h('div.tools-row', h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, 'Only people new since a merge log',
     h('input', { type: 'file', accept: '.csv', onchange: async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try { S.settings.skip = M.readLog(f.name, new Uint8Array(await f.arrayBuffer())); recompute(); say(`${S.plan.counts.skipped} already done, ${S.plan.counts.included} new.`); } catch (err) { showProblems([err.message]); }
@@ -75,7 +79,7 @@ function renderA2(opts) {
   if (groupCols.length) {
     const fcol = list.columns.find((c) => c.name === filter.column);
     const values = fcol ? Array.from(new Set(list.records.map((r) => (r.values[fcol.name] || '').trim()))).sort() : [];
-    left.append(h('div.tools-row', h('label', { for: 'group-col' }, 'Only people whose'),
+    more.append(h('div.tools-row', h('label', { for: 'group-col' }, 'Only people whose'),
       h('select#group-col', { onchange: (e) => { S.settings.filter = e.target.value ? { column: e.target.value, values: [] } : null; recompute(); } },
         h('option', { value: '' }, '(everyone)'), groupCols.map((c) => h('option', { value: c.name, selected: c.name === filter.column }, c.name))),
       fcol ? [h('label', { for: 'group-val' }, 'is'), h('select#group-val', { onchange: (e) => { S.settings.filter = { column: fcol.name, values: e.target.value === '\u0000' ? [] : [e.target.value] }; recompute(); } },
@@ -89,7 +93,7 @@ function renderA2(opts) {
   const roles = run.tidy.roles;
   const extra = usedColumns();
   const table = h('table.schedule');
-  table.append(h('caption', `${plural(plan.counts.included, 'person', 'people')} in this run, ${plural(plan.counts.held, 'row')} left out. Untick anyone to leave them out, or click a value to change it.`));
+  table.append(h('caption', `${plural(plan.counts.included, 'person', 'people')} in this run${plan.counts.grouped ? `, ${plural(plan.counts.grouped, 'row')} joined to them` : ''}${plan.counts.held > plan.counts.grouped ? `, ${plural(plan.counts.held - plan.counts.grouped, 'row')} left out` : ''}. Untick anyone to leave them out, or click a value to change it.`));
   table.append(h('thead', h('tr', h('th', { scope: 'col' }, 'In'), h('th', { scope: 'col' }, 'Row'), h('th', { scope: 'col' }, 'Name'), roles.email ? h('th', { scope: 'col' }, roles.email) : null,
     extra.map((c) => h('th', { scope: 'col' }, c)), h('th', { scope: 'col' }, 'Status'))));
   const tbody = h('tbody');
@@ -98,10 +102,10 @@ function renderA2(opts) {
     const p = e.person;
     const warn = e.issues.filter((i) => i.level === 'warn');
     const tidied = e.issues.filter((i) => i.code === 'tidied');
-    const status = !e.included ? h('span.status.warn', e.reason) : warn.length ? h('span.status.warn', warn.map((w) => w.text).join(' ')) : h('span.status.ok', tidied.length ? 'ready, name tidied' : 'ready');
+    const status = e.held === 'grouped' && !e.included ? h('span.status', e.reason) : !e.included ? h('span.status.warn', e.reason) : warn.length ? h('span.status.warn', warn.map((w) => w.text).join(' ')) : h('span.status.ok', tidied.length ? 'ready, name tidied' : 'ready');
     const nameCol = roles.full || roles.first;
     const was = nameCol && p.original[nameCol] && p.original[nameCol].trim() !== p.values[nameCol] && p.original[nameCol].replace(/\s+/g, ' ').trim() !== p.values[nameCol] ? h('span.was', p.original[nameCol].trim()) : null;
-    const tr = h('tr', { class: `${e.included ? '' : 'out'}${e.held && e.held !== 'grouped' ? ' held' : ''}${S.proofId === e.id ? ' focus' : ''}`, 'data-id': e.id, 'data-held': e.held || '' },
+    const tr = h('tr', { class: `${e.included ? '' : e.held === 'grouped' ? 'joined' : 'out'}${e.held && e.held !== 'grouped' ? ' held' : ''}${S.proofId === e.id ? ' focus' : ''}`, 'data-id': e.id, 'data-held': e.held || '' },
       h('td.inc', h('input', { type: 'checkbox', checked: e.included, 'aria-label': `Include ${p.label}`, onchange: (ev) => { S.include[e.id] = ev.target.checked; recompute({ keepRows: true }); } })),
       h('td.num', String(p.n)),
       h('td.who', nameCol && p.label === p.values[nameCol] ? editable(p, nameCol) : p.label, was),
@@ -131,7 +135,7 @@ function editable(p, col) {
       const again = $(`tr[data-id="${p.id}"] .cell`);
       if (again) again.focus();
     };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } if (e.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(true));
     btn.replaceWith(input);
     input.focus(); input.select();
@@ -185,9 +189,15 @@ function markHeldRows() {
     if (!noted && tr.dataset.held === 'test') {
       noted = true;
       const note = h('div.pencil-note', { 'aria-hidden': 'true' }, 'nobody is called Test Test');
-      // written across the first empty cells of the row
-      const gap = Array.from(tr.children).slice(3, -1).find((td) => !td.textContent.trim());
-      const gl = gap ? gap.getBoundingClientRect().left - wr.left + wrap.scrollLeft + 6 : x + 150;
+      // written across the widest stretch of empty cells in the row
+      let best = null, start = null;
+      for (const td of Array.from(tr.children).slice(3)) {
+        const r = td.getBoundingClientRect();
+        if (td.querySelector('.status') || td.textContent.trim()) { start = null; continue; }
+        if (start === null) start = r.left;
+        if (!best || r.right - start > best.width) best = { left: start, width: r.right - start };
+      }
+      const gl = best ? best.left - wr.left + wrap.scrollLeft + 8 : x + 150;
       note.style.left = `${gl}px`;
       note.style.top = `${y + hgt / 2 - 14}px`;
       const u = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

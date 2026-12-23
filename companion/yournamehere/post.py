@@ -58,7 +58,6 @@ def outgoing(job, maker, attachments, entries):
     out = []
     for e in entries:
         msg = email_for(job.run, job.plan, e)
-        msg.to_name = ' '.join(msg.to_name.split())     # a name typed over two lines would break the To line
         out.append(Outgoing(e, e.person.label, msg, maker.attached(personal[e.id], template) + attachments.for_entry(e)))
     return out
 
@@ -167,17 +166,33 @@ def _reason(reply):
     return ' '.join((reply.decode('utf-8', 'replace') if isinstance(reply, bytes) else str(reply)).split())
 
 
-class Smtp:
-    """A connection to an outgoing mail server that is opened when needed, and again after it drops."""
-    done, verb = 'sent', 'Sent'
+class Carrier:
+    """A connection to a mail server that is opened when needed, and again after it drops."""
 
-    def __init__(self, host, port, tls, user, password, sender):
-        self.host, self.tls, self.user, self.password, self.sender = host, tls, user, password, sender
-        self.port = port or {'starttls': 587, 'ssl': 465, 'none': 25}[tls]
+    def __init__(self, host, port, tls, user, password):
+        self.host, self.port, self.tls, self.user, self.password = host, port or self.ports[tls], tls, user, password
+        self.where = f'{self.host}, port {self.port}'
         self.server = None
 
+    def wrong_password(self, reply):
+        return UserError(f'{self.host} did not accept the user name and password ({_reason(reply)}). Many providers want an app password for this.')
+
+    def not_secure(self, e):
+        return UserError(f'No secure connection could be made to {self.where} ({e.reason or e}). Check --port and --tls.')
+
+    def not_reached(self, e):
+        return NotSent(f'{self.where} could not be reached ({e})')
+
+
+class Smtp(Carrier):
+    done, verb = 'sent', 'Sent'
+    ports = {'starttls': 587, 'ssl': 465, 'none': 25}
+
+    def __init__(self, *login, sender):
+        super().__init__(*login)
+        self.sender = sender
+
     def connect(self):
-        where = f'{self.host}, port {self.port}'
         try:
             context = ssl.create_default_context()
             if self.tls == 'ssl':
@@ -190,14 +205,14 @@ class Smtp:
                 self.server.login(self.user, self.password)
             self.server.ehlo_or_helo_if_needed()
         except smtplib.SMTPAuthenticationError as e:
-            raise UserError(f'{self.host} did not accept the user name and password ({_reason(e.smtp_error)}). Many providers want an app password for this.') from None
+            raise self.wrong_password(e.smtp_error) from None
         except smtplib.SMTPNotSupportedError as e:
-            raise UserError(f'{where} does not offer what was asked for ({e}). Try --tls ssl, or ask whoever runs the server.') from None
+            raise UserError(f'{self.where} does not offer what was asked for ({e}). Try --tls ssl, or ask whoever runs the server.') from None
         except ssl.SSLError as e:
-            raise UserError(f'No secure connection could be made to {where} ({e.reason or e}). Check --port and --tls.') from None
+            raise self.not_secure(e) from None
         except (OSError, smtplib.SMTPException) as e:
             self.close()
-            raise NotSent(f'{where} could not be reached ({e})') from None
+            raise self.not_reached(e) from None
 
     def close(self):
         if self.server:
@@ -254,18 +269,16 @@ def imap_folder_name(name):
     return '"' + packed.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
-class Imap:
-    """A connection to a mailbox that messages are put into as drafts."""
+class Imap(Carrier):
+    """Puts messages into a mailbox as drafts."""
     done, verb = 'draft', 'Saved'
+    ports = {'ssl': 993, 'starttls': 143, 'none': 143}
 
-    def __init__(self, host, port, tls, user, password, folder):
-        self.host, self.tls, self.user, self.password = host, tls, user, password
-        self.port = port or (993 if tls == 'ssl' else 143)
+    def __init__(self, *login, folder):
+        super().__init__(*login)
         self.folder = imap_folder_name(folder) if folder else None
-        self.server = None
 
     def connect(self):
-        where = f'{self.host}, port {self.port}'
         try:
             context = ssl.create_default_context()
             if self.tls == 'ssl':
@@ -275,14 +288,14 @@ class Imap:
                 if self.tls == 'starttls':
                     self.server.starttls(ssl_context=context)
         except ssl.SSLError as e:
-            raise UserError(f'No secure connection could be made to {where} ({e.reason or e}). Check --port and --tls.') from None
+            raise self.not_secure(e) from None
         except (OSError, imaplib.IMAP4.error) as e:
             self.server = None
-            raise NotSent(f'{where} could not be reached ({e})') from None
+            raise self.not_reached(e) from None
         try:
             self.server.login(self.user, self.password)
         except imaplib.IMAP4.error as e:
-            raise UserError(f'{self.host} did not accept the user name and password ({_reason(e.args[0])}). Many providers want an app password for this.') from None
+            raise self.wrong_password(e.args[0]) from None
         self.folder = self.folder or self._find_drafts()
 
     def _find_drafts(self):

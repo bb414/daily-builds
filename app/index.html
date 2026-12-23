@@ -181,7 +181,7 @@ input::placeholder { color: #8fa9cd; }
 .inspector { margin-top: 18px; padding: 14px; border: 1.5px solid var(--pencil); border-radius: 3px; }
 .inspector h4 { margin: 0 0 10px; font-size: 15px; font-stretch: 110%; }
 .inspector label { display: block; font-size: 13.5px; color: var(--ink-2); margin: 10px 0 4px; }
-.inspector input[type=text], .inspector input[type=number], .inspector select, .email-edit input, .email-edit textarea, .tools-row select, .tools-row input[type=text] { width: 100%; min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--line-soft); background: var(--sheet-deep); border-radius: 3px; }
+.inspector input[type=text], .inspector input[type=number], .inspector select, .email-edit input[type=text], .email-edit textarea, .tools-row select, .tools-row input[type=text] { width: 100%; min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--line-soft); background: var(--sheet-deep); border-radius: 3px; }
 .inspector .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .chips-insert { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .chips-insert button { min-height: 32px; padding: 2px 9px; border: 1px solid var(--line-soft); border-radius: 3px; background: transparent; font-size: 13px; cursor: pointer; }
@@ -222,7 +222,7 @@ input::placeholder { color: #8fa9cd; }
 .schedule-wrap { position: relative; overflow-x: auto; border: 1.5px solid var(--line); -webkit-overflow-scrolling: touch; }
 .schedule { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 14.5px; }
 .schedule caption { text-align: left; padding: 10px 12px; color: var(--ink-2); font-size: 14px; border-bottom: 1.5px solid var(--line); }
-.schedule th { position: sticky; top: 0; background: var(--sheet-deep); text-align: left; font-weight: 650; font-stretch: 88%; padding: 9px 10px; border-bottom: 1.5px solid var(--line); border-right: 1px solid var(--line-soft); white-space: nowrap; }
+.schedule th { position: sticky; top: 0; background: var(--sheet-deep); text-align: left; font-weight: 650; font-stretch: 88%; padding: 9px 10px; border-bottom: 1.5px solid var(--line); border-right: 1px solid var(--line-soft); max-width: 12em; vertical-align: bottom; line-height: 1.25; }
 .schedule td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); vertical-align: top; max-width: 260px; overflow-wrap: anywhere; }
 .schedule td.num { color: var(--ink-2); font-variant-numeric: tabular-nums; width: 3.4em; }
 .schedule td.inc { width: 52px; text-align: center; }
@@ -363,6 +363,14 @@ body { padding-bottom: 60px; }
 .pp-shape { position: absolute; display: flex; flex-direction: column; padding: .7cqw 1cqw; font-family: Arial, Helvetica, sans-serif; line-height: 1.15; }
 .pp-shape p { margin: 0; min-height: 0; }
 .pp-shape img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+
+.schedule tr.joined td { color: var(--ink-2); }
+.schedule td:nth-child(4) { min-width: 13.5em; }
+.more { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--line-soft); }
+.more summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--ink-2); font-size: 14.5px; }
+.more summary::before { content: '+'; width: 1.2em; font-weight: 700; font-size: 18px; }
+.more[open] summary::before { content: '−'; }
+.more summary:hover { color: var(--ink); }
 
 </style>
 </head>
@@ -1437,9 +1445,9 @@ function titleCaseName(s) {
   return words.map((w, wi) => {
     if (wi > 0 && PARTICLES.includes(w)) return w;
     if (/^(ii|iii|iv|vi|vii|viii)$/.test(w)) return w.toUpperCase();
-    return w.split(/([-'’])/).map((part, pi, arr) => {
-      if (!part || /^[-'’]$/.test(part)) return part;
-      if (pi > 0 && arr[pi - 1] !== '-' && part.length === 1 && arr[pi - 2] && arr[pi - 2].length > 1) return part; // the s in Ada's
+    return w.split(/([-'’./&])/).map((part, pi, arr) => {
+      if (!part || /^[-'’./&]$/.test(part)) return part;
+      if (pi > 0 && /['’]/.test(arr[pi - 1]) && part.length === 1 && arr[pi - 2] && arr[pi - 2].length > 1) return part; // the s in Ada's
       let p = part[0].toUpperCase() + part.slice(1);
       if (/^Mc[a-z]{2,}/.test(p)) p = 'Mc' + p[2].toUpperCase() + p.slice(3);
       return p;
@@ -1591,7 +1599,7 @@ function tidyPeople(list, settings) {
     for (const p of people) {
       if (p.held) continue;
       const email = roles.email ? p.values[roles.email] : '';
-      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}]/gu, '') : '');
+      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '') : '');
       if (!key) continue;
       (groups[key] = groups[key] || []).push(p);
     }
@@ -1808,6 +1816,8 @@ const VIRTUAL = {
   initials: ['initials'],
 };
 const COUNT_KEYS = ['count', 'how many', 'number of rows', 'number of items', 'rows', 'items'];
+// Player name, Name on certificate: the person's name under a longer heading
+const PERSON_NAME = /^(player|member|student|pupil|child|guest|customer|client|volunteer|speaker|judge|delegate|employee|candidate|applicant|winner|recipient|certificate|badge|attendee|participant|preferred|display) name$|^name (for|on|as)\b/;
 const STOP = ['your', 'the', 'a', 'an', 'of', 'for', 'if', 'different', 'please', 'optional', 'on', 'to', 'be', 'used', 'as'];
 
 function synonymGroup(key) {
@@ -1878,7 +1888,7 @@ function matchFields(fieldNames, list, overrides) {
     if (group === 0 && roles.full) mapping[key] = { field: name, derive: 'first-word', from: roles.full, how: `first word of ${roles.full}` };
     else if (group === 1 && roles.full) mapping[key] = { field: name, derive: 'last-word', from: roles.full, how: `last word of ${roles.full}` };
     else if (group === 2 && roles.first) mapping[key] = { field: name, derive: 'join-name', how: [roles.first, roles.last].filter(Boolean).join(' and ') };
-    else if (group === 2 && roles.full) mapping[key] = { field: name, column: roles.full, how: 'the column with people’s names', score: 0.8 };
+    else if ((group === 2 || PERSON_NAME.test(key)) && roles.full) mapping[key] = { field: name, column: roles.full, how: 'the column with people’s names', score: 0.8 };
     else if (vk === 'today') mapping[key] = { field: name, derive: 'today', how: 'the date of the run' };
     else if (vk === 'number') mapping[key] = { field: name, derive: 'number', how: 'a running number, 1, 2, 3' };
     else if (vk === 'initials') mapping[key] = { field: name, derive: 'initials', from: roles.full, how: 'initials of the name' };
@@ -2607,7 +2617,8 @@ function fieldCollector(tpl) {
     if (snippet && f.snippets.length < 3) f.snippets.push(snippet);
     if (!f.parts.includes(part)) f.parts.push(part);
     if (extra) Object.assign(f, extra);
-    if (!extra || !extra.conditional) f.plain = true;
+    // used in the wording itself, not only in an address block or an IF test
+    if (!extra) f.plain = true;
   };
   add.list = [];
   return add;
@@ -3503,7 +3514,7 @@ function fieldsOf(tpl, columns) {
       if (ff.type !== 'text' && ff.type !== 'checkbox' && ff.type !== 'dropdown' && ff.type !== 'radio') continue;
       const k = fieldKey(ff.name);
       if (fromBoxes.some((f) => f.key === k)) continue;
-      fromBoxes.push({ name: ff.name, key: k, count: 1, syntaxes: ['form'], snippets: [], parts: ['form'], formats: [], bare: true, formField: true });
+      fromBoxes.push({ name: ff.name, key: k, count: 1, syntaxes: ['form'], snippets: [], parts: ['form'], formats: [], bare: true });
     }
     tpl.fields = fromBoxes;
   }
@@ -3524,7 +3535,7 @@ function collectFields(templates, columns) {
       for (const s of f.syntaxes) if (!g.syntaxes.includes(s)) g.syntaxes.push(s);
       for (const s of f.formats) if (!g.formats.includes(s)) g.formats.push(s);
       for (const s of f.snippets) if (g.snippets.length < 3) g.snippets.push(Object.assign({ template: t.id }, s));
-      if (!f.group && !f.formField && !(f.conditional && !f.plain)) g.optional = false;
+      if (f.plain) g.optional = false;
       if (f.group) g.group = f.group;
     }
   }
@@ -4433,7 +4444,7 @@ function boardFields() {
   const tpl = currentTemplate();
   if (!tpl) return S.plan.fields;
   const keys = (tpl.fields || []).map((f) => f.key);
-  return S.plan.fields.filter((f) => keys.includes(f.key));
+  return S.plan.fields.filter((f) => keys.includes(f.key)).sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
 }
 function fieldNumber(key) { return boardFields().findIndex((f) => f.key === key) + 1; }
 
@@ -4963,6 +4974,7 @@ function renderJoins() {
       h('optgroup', { label: 'Worked out' },
         S.run.tidy.roles.full ? [h('option', { value: 'derive:first-word', selected: joinValue(m) === 'derive:first-word' }, `First word of ${S.run.tidy.roles.full}`), h('option', { value: 'derive:last-word', selected: joinValue(m) === 'derive:last-word' }, `Last word of ${S.run.tidy.roles.full}`), h('option', { value: 'derive:initials', selected: joinValue(m) === 'derive:initials' }, 'Initials')] : null,
         S.run.tidy.roles.first ? h('option', { value: 'derive:join-name', selected: joinValue(m) === 'derive:join-name' }, 'First and last name together') : null,
+        m && ['sum', 'count'].includes(m.derive) ? h('option', { value: 'derive:' + m.derive, selected: true }, m.derive === 'sum' ? `${m.from} added up` : 'How many rows they have') : null,
         h('option', { value: 'derive:today', selected: joinValue(m) === 'derive:today' }, 'The date of the run'),
         h('option', { value: 'derive:number', selected: joinValue(m) === 'derive:number' }, 'A running number: 1, 2, 3')),
       h('optgroup', { label: 'Other' }, h('option', { value: 'fixed:', selected: joinValue(m) === 'fixed:' }, 'The same words for everyone'), h('option', { value: 'none:', selected: joinValue(m) === 'none:' }, 'Leave it blank')));
@@ -5053,7 +5065,8 @@ function drawCallouts() {
       seen.add(key);
       const cr = chip.getBoundingClientRect(), jr = join.getBoundingClientRect();
       if (cr.bottom < br.top || cr.top > br.bottom || !cr.width) continue;
-      const x1 = cr.right - br.left + 2, y1 = cr.top + cr.height / 2 - br.top;
+      // along the bottom of the line, so the words above stay readable
+      const x1 = cr.right - br.left, y1 = cr.bottom - br.top + 2 + (chip.classList.contains('box') ? -cr.height / 2 : (k % 3) * 2);
       const xm = pr.right - br.left + 10 + (k % 4) * 3;
       const x2 = jr.left - br.left - 2, y2 = jr.top + jr.height / 2 - br.top;
       const edge = pr.right - br.left;
@@ -5126,13 +5139,7 @@ function renderA2(opts) {
     row1.append(h('label', { for: 'sheet-pick' }, 'Sheet'), h('select#sheet-pick', { onchange: (e) => { S.list = M.loadList(S.listFile.name, S.listFile.bytes, { sheet: e.target.value }); S.include = {}; recompute({ fresh: true }); } },
       list.sheets.map((s) => h('option', { value: s, selected: s === list.sheet }, s))));
   }
-  row1.append(h('label', { for: 'header-pick' }, 'Headings are in row'), h('select#header-pick', { style: { minWidth: '70px' }, onchange: (e) => { S.headerRow = +e.target.value; S.list = M.loadList(S.listFile.name, S.listFile.bytes, { sheet: list.sheet, headerRow: S.headerRow }); S.include = {}; S.overrides = {}; recompute({ fresh: true }); } },
-    Array.from({ length: Math.min(12, list.headerRow + 8) }, (x, i) => h('option', { value: i + 1, selected: i + 1 === list.headerRow }, String(i + 1)))));
   left.append(row1);
-  const toggles = h('div.tools-row');
-  const tog = (key, label) => h('label.toggle', h('input', { type: 'checkbox', checked: S.settings[key] !== false, onchange: (e) => { S.settings[key] = e.target.checked; recompute(); } }), label);
-  toggles.append(tog('tidyNames', 'Fix names typed in capitals'), tog('dropTests', 'Hold back test entries'), tog('dropDuplicates', 'Hold back double sign-ups'));
-  left.append(toggles);
   const groups = M.groupChoices(list);
   if (groups.length) {
     left.append(h('div.tools-row', h('label', { for: 'group-by' }, 'One letter for each'),
@@ -5140,8 +5147,18 @@ function renderA2(opts) {
         h('option', { value: '' }, 'row'), groups.map((g) => h('option', { value: g.column, selected: S.settings.groupBy === g.column }, `${g.column} (${g.groups})`))),
       S.settings.groupBy ? h('span.place-hint', 'Put {{each}} in a table row or line to repeat it for each of their rows. {{Total Amount}} adds a column up.') : null));
   }
+  const changed = S.settings.filter || S.settings.skip || ['tidyNames', 'dropTests', 'dropDuplicates'].some((k) => S.settings[k] === false);
+  const more = h('details.more', { open: !!(S.moreOpen || changed), ontoggle: (e) => { S.moreOpen = e.target.open; } }, h('summary', 'More about who is in and how names are tidied'));
+  left.append(more);
+  const headerRow = h('div.tools-row', h('label', { for: 'header-pick' }, 'Headings are in row'), h('select#header-pick', { style: { minWidth: '70px' }, onchange: (e) => { S.headerRow = +e.target.value; S.list = M.loadList(S.listFile.name, S.listFile.bytes, { sheet: list.sheet, headerRow: S.headerRow }); S.include = {}; S.overrides = {}; recompute({ fresh: true }); } },
+    Array.from({ length: Math.min(12, list.headerRow + 8) }, (x, i) => h('option', { value: i + 1, selected: i + 1 === list.headerRow }, String(i + 1)))));
+  more.append(headerRow);
+  const toggles = h('div.tools-row');
+  const tog = (key, label) => h('label.toggle', h('input', { type: 'checkbox', checked: S.settings[key] !== false, onchange: (e) => { S.settings[key] = e.target.checked; recompute(); } }), label);
+  toggles.append(tog('tidyNames', 'Fix names typed in capitals'), tog('dropTests', 'Hold back test entries'), tog('dropDuplicates', 'Hold back double sign-ups'));
+  more.append(toggles);
   const last = S.settings.skip;
-  left.append(h('div.tools-row', h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, 'Only people new since a merge log',
+  more.append(h('div.tools-row', h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, 'Only people new since a merge log',
     h('input', { type: 'file', accept: '.csv', onchange: async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try { S.settings.skip = M.readLog(f.name, new Uint8Array(await f.arrayBuffer())); recompute(); say(`${S.plan.counts.skipped} already done, ${S.plan.counts.included} new.`); } catch (err) { showProblems([err.message]); }
@@ -5153,7 +5170,7 @@ function renderA2(opts) {
   if (groupCols.length) {
     const fcol = list.columns.find((c) => c.name === filter.column);
     const values = fcol ? Array.from(new Set(list.records.map((r) => (r.values[fcol.name] || '').trim()))).sort() : [];
-    left.append(h('div.tools-row', h('label', { for: 'group-col' }, 'Only people whose'),
+    more.append(h('div.tools-row', h('label', { for: 'group-col' }, 'Only people whose'),
       h('select#group-col', { onchange: (e) => { S.settings.filter = e.target.value ? { column: e.target.value, values: [] } : null; recompute(); } },
         h('option', { value: '' }, '(everyone)'), groupCols.map((c) => h('option', { value: c.name, selected: c.name === filter.column }, c.name))),
       fcol ? [h('label', { for: 'group-val' }, 'is'), h('select#group-val', { onchange: (e) => { S.settings.filter = { column: fcol.name, values: e.target.value === '\u0000' ? [] : [e.target.value] }; recompute(); } },
@@ -5167,7 +5184,7 @@ function renderA2(opts) {
   const roles = run.tidy.roles;
   const extra = usedColumns();
   const table = h('table.schedule');
-  table.append(h('caption', `${plural(plan.counts.included, 'person', 'people')} in this run, ${plural(plan.counts.held, 'row')} left out. Untick anyone to leave them out, or click a value to change it.`));
+  table.append(h('caption', `${plural(plan.counts.included, 'person', 'people')} in this run${plan.counts.grouped ? `, ${plural(plan.counts.grouped, 'row')} joined to them` : ''}${plan.counts.held > plan.counts.grouped ? `, ${plural(plan.counts.held - plan.counts.grouped, 'row')} left out` : ''}. Untick anyone to leave them out, or click a value to change it.`));
   table.append(h('thead', h('tr', h('th', { scope: 'col' }, 'In'), h('th', { scope: 'col' }, 'Row'), h('th', { scope: 'col' }, 'Name'), roles.email ? h('th', { scope: 'col' }, roles.email) : null,
     extra.map((c) => h('th', { scope: 'col' }, c)), h('th', { scope: 'col' }, 'Status'))));
   const tbody = h('tbody');
@@ -5176,10 +5193,10 @@ function renderA2(opts) {
     const p = e.person;
     const warn = e.issues.filter((i) => i.level === 'warn');
     const tidied = e.issues.filter((i) => i.code === 'tidied');
-    const status = !e.included ? h('span.status.warn', e.reason) : warn.length ? h('span.status.warn', warn.map((w) => w.text).join(' ')) : h('span.status.ok', tidied.length ? 'ready, name tidied' : 'ready');
+    const status = e.held === 'grouped' && !e.included ? h('span.status', e.reason) : !e.included ? h('span.status.warn', e.reason) : warn.length ? h('span.status.warn', warn.map((w) => w.text).join(' ')) : h('span.status.ok', tidied.length ? 'ready, name tidied' : 'ready');
     const nameCol = roles.full || roles.first;
     const was = nameCol && p.original[nameCol] && p.original[nameCol].trim() !== p.values[nameCol] && p.original[nameCol].replace(/\s+/g, ' ').trim() !== p.values[nameCol] ? h('span.was', p.original[nameCol].trim()) : null;
-    const tr = h('tr', { class: `${e.included ? '' : 'out'}${e.held && e.held !== 'grouped' ? ' held' : ''}${S.proofId === e.id ? ' focus' : ''}`, 'data-id': e.id, 'data-held': e.held || '' },
+    const tr = h('tr', { class: `${e.included ? '' : e.held === 'grouped' ? 'joined' : 'out'}${e.held && e.held !== 'grouped' ? ' held' : ''}${S.proofId === e.id ? ' focus' : ''}`, 'data-id': e.id, 'data-held': e.held || '' },
       h('td.inc', h('input', { type: 'checkbox', checked: e.included, 'aria-label': `Include ${p.label}`, onchange: (ev) => { S.include[e.id] = ev.target.checked; recompute({ keepRows: true }); } })),
       h('td.num', String(p.n)),
       h('td.who', nameCol && p.label === p.values[nameCol] ? editable(p, nameCol) : p.label, was),
@@ -5209,7 +5226,7 @@ function editable(p, col) {
       const again = $(`tr[data-id="${p.id}"] .cell`);
       if (again) again.focus();
     };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } if (e.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(true));
     btn.replaceWith(input);
     input.focus(); input.select();
@@ -5263,9 +5280,15 @@ function markHeldRows() {
     if (!noted && tr.dataset.held === 'test') {
       noted = true;
       const note = h('div.pencil-note', { 'aria-hidden': 'true' }, 'nobody is called Test Test');
-      // written across the first empty cells of the row
-      const gap = Array.from(tr.children).slice(3, -1).find((td) => !td.textContent.trim());
-      const gl = gap ? gap.getBoundingClientRect().left - wr.left + wrap.scrollLeft + 6 : x + 150;
+      // written across the widest stretch of empty cells in the row
+      let best = null, start = null;
+      for (const td of Array.from(tr.children).slice(3)) {
+        const r = td.getBoundingClientRect();
+        if (td.querySelector('.status') || td.textContent.trim()) { start = null; continue; }
+        if (start === null) start = r.left;
+        if (!best || r.right - start > best.width) best = { left: start, width: r.right - start };
+      }
+      const gl = best ? best.left - wr.left + wrap.scrollLeft + 8 : x + 150;
       note.style.left = `${gl}px`;
       note.style.top = `${y + hgt / 2 - 14}px`;
       const u = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -5698,7 +5721,7 @@ function renderTitleBlock() {
   if (!S.plan) { st.textContent = 'Bring in a list to start'; return; }
   const c = S.plan.counts;
   const left = S.plan.proof.filter((p) => !S.checked.has(p.id)).length;
-  st.append(h('b', String(c.included)), ' ready', c.held ? `, ${c.held} held back` : '',
+  st.append(h('b', String(c.included)), ' ready', c.held > c.grouped ? `, ${c.held - c.grouped} held back` : '',
     c.errors ? h('span.warn', `, ${plural(c.errors, 'field')} to join`) : left ? `, ${words(left)} to proofread` : ', proofs checked');
 }
 
@@ -5712,7 +5735,7 @@ function renderLede() {
   if (S.sample) {
     p.replaceChildren('On the invented sample, a case competition’s sign-up sheet, it made ', h('b', what), ` and held back the ${c.held === 2 ? 'two' : c.held} rows that would have gone wrong: a test entry and a double sign-up.`);
   } else {
-    p.replaceChildren(`From ${S.listFile ? S.listFile.name : 'your list'}: `, h('b', `${plural(c.included, 'person', 'people')} ready`), c.held ? `, ${words(c.held)} held back on sheet A2.` : '.', c.errors ? ` ${plural(c.errors, 'field')} still need a column on sheet A1.` : '');
+    p.replaceChildren(`From ${S.listFile ? S.listFile.name : 'your list'}: `, h('b', `${plural(c.included, 'person', 'people')} ready`), c.held > c.grouped ? `, ${words(c.held - c.grouped)} held back on sheet A2.` : '.', c.errors ? ` ${plural(c.errors, 'field')} still need a column on sheet A1.` : '');
   }
 }
 

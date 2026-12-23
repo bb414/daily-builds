@@ -26,8 +26,8 @@ def trim(s):
 @lru_cache(maxsize=None)
 def _category_classes():
     """Character ranges for the \\p{...} classes the app uses."""
-    ranges = {'L': [], 'Lu': [], 'Ll': [], 'N': []}
-    for cp in range(0x32400):
+    ranges = {'L': [], 'Lu': [], 'Ll': [], 'M': [], 'N': []}
+    for cp in (*range(0x32400), *range(0xE0100, 0xE01F0)):     # there is nothing in between
         cat = unicodedata.category(chr(cp))
         for want in (cat, cat[0]):
             if want in ranges:
@@ -106,16 +106,6 @@ def sub(source, repl, s, flags=''):
 def sub1(source, repl, s, flags=''):
     """Replace the first match only, like replace() without the g flag."""
     return rx(source, flags).sub(repl, s, count=1)
-
-
-def replace_text(s, find, value):
-    """replace() with a plain string: only the first, and $ signs in the new text are special."""
-    at = s.find(find)
-    if at < 0:
-        return s
-    before, after = s[:at], s[at + len(find):]
-    parts = {'$$': '$', '$&': find, '$`': before, "$'": after}
-    return before + re.sub(r"\$[$&`']", lambda m: parts[m.group()], value) + after
 
 
 # Strings are measured in UTF-16 units, so an emoji counts as two.

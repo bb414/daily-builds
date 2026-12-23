@@ -19,7 +19,7 @@ function fieldsOf(tpl, columns) {
       if (ff.type !== 'text' && ff.type !== 'checkbox' && ff.type !== 'dropdown' && ff.type !== 'radio') continue;
       const k = fieldKey(ff.name);
       if (fromBoxes.some((f) => f.key === k)) continue;
-      fromBoxes.push({ name: ff.name, key: k, count: 1, syntaxes: ['form'], snippets: [], parts: ['form'], formats: [], bare: true, formField: true });
+      fromBoxes.push({ name: ff.name, key: k, count: 1, syntaxes: ['form'], snippets: [], parts: ['form'], formats: [], bare: true });
     }
     tpl.fields = fromBoxes;
   }
@@ -40,7 +40,7 @@ function collectFields(templates, columns) {
       for (const s of f.syntaxes) if (!g.syntaxes.includes(s)) g.syntaxes.push(s);
       for (const s of f.formats) if (!g.formats.includes(s)) g.formats.push(s);
       for (const s of f.snippets) if (g.snippets.length < 3) g.snippets.push(Object.assign({ template: t.id }, s));
-      if (!f.group && !f.formField && !(f.conditional && !f.plain)) g.optional = false;
+      if (f.plain) g.optional = false;
       if (f.group) g.group = f.group;
     }
   }

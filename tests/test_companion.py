@@ -29,6 +29,7 @@ from yournamehere.word import docx_paragraphs  # noqa: E402
 
 try:
     from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import NameObject, NumberObject, RectangleObject, TextStringObject
 except ImportError:
     PdfReader = None
 
@@ -242,6 +243,37 @@ class Forms(CompanionTest):
         a, b, c, d, x, y = found['Jo Harcastle']
         self.assertEqual((round(a), round(b), round(c), round(d), round(y)), (0, 1, -1, 0, 50))
         self.assertLess(x, 841.89 - 700)
+
+    def test_page_that_shows_part_of_a_sheet(self):
+        """Boxes are placed on what the page shows, which can start away from the corner of the sheet."""
+        writer = PdfWriter(clone_from=SAMPLES / 'certificate.pdf')
+        writer.pages[0].cropbox = RectangleObject((40, 30, 800, 560))
+        writer.write('cropped.pdf')
+        self.write('boxes.json', json.dumps([{'x': 50, 'y': 100, 'w': 300, 'h': 40, 'text': '{{Name}}\u2009\ufffd!', 'font': 'helvetica', 'size': 20}]))
+        self.run_cli('make', '--list', SUBS, '--group-by', 'Player', '--template', 'cropped.pdf', '--box', 'boxes.json', '--out', 'out')
+        found = {}
+        PdfReader('out/croppeds/Jo Harcastle - cropped.pdf').pages[0].extract_text(visitor_text=lambda text, cm, tm, font, size: found.update({text.strip(): tm}))
+        self.assertEqual(round(found['Jo Harcastle !'][4]), 90)
+
+    def test_fields_too_short_or_joined_to_nothing(self):
+        """Text over a field's limit is warned about; a field no column fills keeps what the form says."""
+        writer = PdfWriter(clone_from=self.FORM)
+        for a in writer.pages[0]['/Annots']:
+            field = a.get_object()
+            if field['/T'] == 'Team name':
+                field[NameObject('/MaxLen')] = NumberObject(6)
+            if field['/T'] == 'Round reached':
+                field[NameObject('/V')] = TextStringObject('Already here')
+        writer.write('form.pdf')
+        self.write('people.csv', 'Full name,Team name,Email\nAda Low,Wailers,a@x.org\n???,Band,b@x.org\n')
+        self.write('run.json', json.dumps({'app': 'your-name-here', 'kind': 'run', 'list': 'people.csv', 'templates': [{'file': 'form.pdf', 'label': 'award'}], 'settings': {'layout': 'by-person'}}))
+        self.assertIn('“Wailers” is longer than the 6 letters the form allows for Team name', self.run_cli('check', 'run.json'))
+        self.run_cli('make', 'run.json', '--out', 'out')
+        text = PdfReader('out/Ada Low/Ada Low - award.pdf').pages[0].extract_text()
+        self.assertIn('Ada Low', text)
+        self.assertIn('Already here', text)
+        self.assertNotIn('Wailers', text)
+        self.assertTrue([f for f in self.files('out') if f.startswith('Person 2/')])
 
     def test_locked_pdf(self):
         writer = PdfWriter(clone_from=SAMPLES / 'certificate.pdf')

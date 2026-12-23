@@ -93,8 +93,10 @@ _DATE_PARTS = {
 def format_date(date, picture):
     """Format a date with a Word-style picture such as d MMMM yyyy, dd/MM/yyyy or dddd d MMMM.
 
-    When a picture has no hours, a lower-case m means month too.
+    When a picture has no hours, a lower-case m means month too. DD/MM/YYYY in
+    capitals means the same as dd/MM/yyyy.
     """
+    picture = sub(r"""'[^']*'|"[^"]*"|[DY]""", lambda m: m.group().lower() if len(m.group()) == 1 else m.group(), picture)
     has_hours = test(r'[hH]', sub(r"""'[^']*'|"[^"]*\"""", '', picture))
     out = []
     for m in rx(r"""'[^']*'|"[^"]*"|dddd|ddd|dd|d|MMMM|MMM|MM|M|mmmm|mmm|yyyy|yy|HH|H|hh|h|mm|m|ss|s|AM\/PM|am\/pm|[\s\S]""").finditer(picture):

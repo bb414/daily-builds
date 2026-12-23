@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 import zipfile
 import zlib
@@ -21,7 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'companion'))
 
 from yournamehere import fields, layout, lists, mail, run as model, slides, textio, values, word, xmltree  # noqa: E402
-from yournamehere.job import read_template  # noqa: E402
+from yournamehere.job import open_source, plan_job, read_template  # noqa: E402
+from yournamehere.output import make_files  # noqa: E402
 
 SAMPLES = ROOT / 'samples'
 
@@ -33,17 +35,17 @@ DATES = ['2026-12-23', '23/12/2026', '3/4/26', '12/25/2026', '2026/1/5', '1.2.20
          '23/12/2026 14:05', '2026-12-23T09:30:15Z', '2026-12-23 09:30:15.250 +01:00', '23/12/2026 12:15 am', '23/12/2026, 1:07 PM GMT',
          '', '   ', '12', '0999-01-01', 'yesterday', '\u00a05/6/2027\ufeff', '13/13/2026', '1/2/2026 25:61', '3 Foo 2026',
          '2026-12-23 ' + '0' * 40, '٣/٤/٢٠٢٦']
-PICTURES = ['d MMMM yyyy', 'dd/MM/yy', 'dddd d MMM', 'ddd', 'yyyy-mm-dd', 'HH:mm', 'h:mm am/pm', 'hh:mm:ss AM/PM', "d 'of' MMMM", '"on" d.M.yyyy', "d ' M", 'mmmm d', 'H.m.s']
+PICTURES = ['d MMMM yyyy', 'dd/MM/yy', 'dddd d MMM', 'ddd', 'yyyy-mm-dd', 'HH:mm', 'h:mm am/pm', 'hh:mm:ss AM/PM', "d 'of' MMMM", '"on" d.M.yyyy', "d ' M", 'mmmm d', 'H.m.s', 'DD MMMM YYYY', 'DD/MM/YY', 'D MMM', 'DDDD', "D 'Day' YYYY"]
 NUMBERS = ['1250.5', '£1,250.50', '1.234,56', '12,5', '1,234', '(30)', '-£4.005', '£-4', '1 234 567', '0', '007', '.5', '5.', '1e3', '12%', 'Kč 1 200', '1200 KČ',
            'GBP 12', '€3,50', '--1', '1,2,3', '99999999999999999999999', '2.675', '1.005', '0.045', '-0.4', '', 'n/a', '１２', '123456789.987654321']
 NUMBER_PICTURES = ['£#,##0.00', '#,##0', '0.0%', '000', '0.00', '#.##', '#', "0 'pts'", '"£"0.00', '#,##0.0# kg', '$0,000', '#.0', '0.000000']
 FORMATS = ['upper', 'LOWER', 'caps', 'title', 'firstcap', 'first', 'last', 'initials', 'ordinal', 'nonsense', 'd MMM', '0.0']
 NAMES = ['MARCUS ADEYEMI', 'callum mcallister', "siobhán o'neill", 'RHYS AP GWILYM', 'jean-luc de la tour', "ADA'S MUM", 'henry viii', 'Ian MacLeod', 'li wu', 'LI', 'łukasz wiśniewski',
-         'ŽLUŤOUČKÝ KŮŇ', 'STRASSE ß', 'İSTANBUL', 'ΟΔΥΣΣΕΥΣ', 'dr. Priya Raman', 'Mr John Smith Jr.', 'Prof Dr Ada', 'Mei Lin Tan', '王小明', '', '  Hannah   Price ', "D’ARCY O’BRIEN", 'a\tb\nc', 'mcdonald', 'Ægir Þórsson', 'x']
+         'ŽLUŤOUČKÝ KŮŇ', 'STRASSE ß', 'İSTANBUL', 'ΟΔΥΣΣΕΥΣ', 'dr. Priya Raman', 'Mr John Smith Jr.', 'Prof Dr Ada', 'Mei Lin Tan', '王小明', '', '  Hannah   Price ', "D’ARCY O’BRIEN", 'a\tb\nc', 'mcdonald', 'Ægir Þórsson', 'ægir þórsson', 'Đorđe Đukić', 'Иван Петров', 'हिन्दी नाम', '%', ' # ', 'x']
 EMAILS = ['A@B.co', ' "Jo" <Jo.H@x.org> ', 'mailto:me@x.org', 'me@x', 'a b@x.org', 'a@x..org', 'a@x.org;', '<a@b>', 'é@x.org', 'a@x.org, b@x.org', 'x@y.c0m']
 TYPED = ['Name', 'Name:upper', 'Name|friend', 'Date: d MMMM |soon', 'each row', 'A|b|c', 'A:b:c', ' Judges\' comment ', 'Team_name', 'Ünïcode  field', '|', ':']
 HEADERS = ['Name', 'First name', 'first_name', 'Surname', 'E-mail address', 'Team', 'Team name', 'Name for your certificate (if different)', 'Date', 'Total Amount', 'Amount',
-           'Post code', 'ZIP', 'Ref', 'Organisation', 'Company', 'Judges’ comment', 'Comment', 'Číslo', 'Имя', '', 'Year of study', 'Study', 'the', 'No.', 'Count']
+           'Post code', 'ZIP', 'Ref', 'Organisation', 'Company', 'Judges’ comment', 'Comment', 'Číslo', 'Имя', '', 'Year of study', 'Study', 'the', 'No.', 'Count', 'Last name', 'Full name', 'Player name', 'Player', 'Phone number', 'Фамилия', '%', '£', 'Constructor']
 XML = ['<a b="1" c=\'x "y" &amp; z\' d=e f>t &lt; &#233;&#x1F600;<b/><!-- c --><![CDATA[<x>]]></a>', '\ufeff<?xml version="1.0"?><!DOCTYPE x><a><b>open<c></a>after',
        '<a x="1&#10;2&#9;">tail', '<a', '<a b', '<a b="unclosed', 'no tags &amp; &bogus;', '</stray><p/ >x<', '<a =x></a>', '<a:b c:d = "e"\n/>\n']
 ADDRESSES = ['a@x.com; Name <b@y.com>, c@z.com', '"Last, First" <a@b.co>; d@e.co', ' ; ,', 'No Address', 'Žofie <z@x.cz>']
@@ -74,6 +76,7 @@ def function_calls():
     calls += [['colLetter', n] for n in (0, 25, 26, 51, 701, 702)]
     calls += [['toCsv', [['a', 'b,c', 'd"e', ' f', 'g\nh', '', '1']]]]
     calls += [['escHtml', '<a href="x">&</a>']]
+    calls += [['charset', cs] for cs in ('iso-8859-1', 'ISO-8859-15', 'iso-8859-10', 'windows-1252', 'latin1', 'latin-1', 'windows-1250', 'iso-8859-2', 'us-ascii', 'nonsense')]
     calls += [['sumColumn', [{'A': a} for a in row], 'A'] for row in (['£1.10', '£2.20'], ['1', '2'], ['1.5', 'x', '2'], ['no'], ['€5', '(2)'], ['0.1', '0.2'])]
     return calls
 
@@ -131,6 +134,7 @@ def list_cases():
         'questions.csv': 'Name,Town\n?ukasz W,Lod?\nJos? P,"caf\u00e9"\n', 'dates.csv': 'Date,Fee,Postcode,Score\n1/2/2026,£3,AB1,5\n2/2/2026,£4,AB2,6\n',
     }
     out += [(n, t.encode('cp1252' if n == 'questions.csv' else 'utf-8'), {}) for n, t in text.items()]
+    out += [('fix.csv', t.encode(), {}) for t in FIXED_LISTS]
     out += [('titles.csv', text['titles.csv'].encode(), {'headerRow': 5}), ('book.xlsx', xlsx(), {}), ('book.xlsx', xlsx(True), {'sheet': 'More'}),
             ('people.ods', packed({'content.xml': ODS}), {}), ('old.xls', b'\xd0\xcf\x11\xe0' + bytes(20), {}), ('a.pdf', b'%PDF-1.4', {}),
             ('letter.docx', (SAMPLES / 'results-letter.docx').read_bytes(), {}), ('empty.zip', packed({'a.txt': 'x'}), {}),
@@ -144,6 +148,11 @@ W = '<w:document><w:body>%s<w:sectPr/></w:body></w:document>'
 def field_code(code, result='?'):
     return ('<w:r><w:rPr><w:b/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>%s</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
             '<w:r><w:rPr><w:i/></w:rPr><w:t>%s</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>') % (code, result)
+
+
+def plain_letter(text, *codes):
+    return packed({'[Content_Types].xml': '<Types/>', '_rels/.rels': '<Relationships/>',
+                   'word/document.xml': W % (f'<w:p><w:r><w:t>{text}</w:t></w:r></w:p>' + ''.join(f'<w:p>{field_code(c)}</w:p>' for c in codes))})
 
 
 def awkward_letter():
@@ -182,11 +191,21 @@ def awkward_letter():
 AWKWARD_LIST = ('Name,Email,Address,Town,Amount,Country\nada lovelace,ADA@X.ORG,"1 High St\nFlat 2",Town $& co,1250.5,UK\nBob $1 Marley,bob@x.org,,,3,France\n'
                 'ada lovelace,ada@x.org,,,£2,\nTest,test@x.org,,,,\n王小明,,A & B <c>,,,UK\n李雷,,,,,\n"Zoë\nLong",zoe at x,,X,7,\n').encode()
 
+# lists that once went wrong: headings that collide, a heading JavaScript objects already
+# have, names outside a to z, and names typed over two lines
+FIXED_LISTS = ['Email,Email,Email (2),email\na@x.org,b@x.org,c@x.org,d@x.org\ne@x.org,f@x.org,g@x.org,h@x.org\n',
+               'Constructor,Name,Number,toString\nFerrari,Ada Low,1,x\nMcLaren,Bob Marley,2,y\n',
+               'Имя,Город\nИван Петров,Омск\nМария Ли,Уфа\nИван Петров,Пермь\n', 'Name,Order\n王小明,7\n李雷,7\n王小明,8\n',
+               'Name,Email\n"Jo\nHarcastle",jo@x.org\n"Ada \n  Low",\n', 'Æon,%,Name\n1,2,Æsa Þórsdóttir\n3,4,ægir jónsson\n']
+FIXED_LETTER = ('{{First name}} {{Last name}} / {{Constructor}} / {{Имя}} / {{Email}} {{Email (2)}} {{Email (3)}} / {{%}} / {{Æon}} / {{toString}} / {{When:DD MMMM YYYY}}')
+FIXED_HTML = ('<!DOCTYPE html><title>For {{First name}}</title><body><table class="a"><tr><th>Item</th></tr><TR class="b"><td><p>{{each}} {{Item}}</p></td><td>{{Amount:£0.00}}</td></TR></table>'
+              '<ul>\n<li>{{ each row }}{{Item}}</li><li>{{Name}}</li></ul><pre>{{each}}</pre><div>«each» <b>{{Item}}</b></div><p>{{each}}<br>{{Amount}}<p>{{Item}} open</body>')
+
 BOXES = [{'id': 'a', 'x': 100, 'y': 200, 'w': 180, 'h': 30, 'text': '{{Name}}', 'font': 'archivo-bold', 'size': 28, 'minSize': 9, 'align': 'centre', 'colour': '#123456'},
          {'id': 'b', 'x': 10.5, 'y': 20.25, 'w': 90, 'h': 60, 'text': '{{Name}} of [Town], ref {{Number:000}} and more words', 'font': 'helvetica', 'size': 11, 'align': 'right', 'wrap': True},
          {'id': 'c', 'x': 0, 'y': 0, 'w': 60, 'h': 24, 'text': '{{each}} {{Amount}}\n{{Total Amount}}', 'font': 'archivo', 'multiline': True, 'lineHeight': 1.4, 'size': 10},
-         {'id': 'd', 'x': 5, 'y': 5, 'w': 50, 'h': 10, 'text': '{{Address}} Łódź 王', 'font': 'helvetica-bold', 'size': 12}, {'id': 'e', 'x': 5, 'y': 5, 'w': 5, 'h': 10, 'text': '{{Nothing}}'}]
-FORM = [{'name': n, 'type': t} for n, t in (('Full_name', 'text'), ('Town', 'checkbox'), ('Paid?', 'checkbox'), ('Sign', 'button'), ('Amount', 'dropdown'))]
+         {'id': 'd', 'x': 5, 'y': 5, 'w': 50, 'h': 10, 'text': '{{Address}} Łódź 王 \ufffd', 'font': 'helvetica-bold'}, {'id': 'e', 'x': 5, 'y': 5, 'w': 5, 'h': 10, 'text': '{{Nothing}}'}]
+FORM = [{'name': n, 'type': t, 'maxLength': most} for n, t, most in (('Full_name', 'text', 9), ('Town', 'checkbox', None), ('Paid?', 'checkbox', None), ('Sign', 'other', None), ('Amount', 'dropdown', None), ('Address', 'text', 3), ('Nobody knows', 'text', 1))]
 
 HTML_EMAIL = '<html><head><title>Hi &amp; bye {{First name}}</title><style>p{}</style></head><body><p>Dear {{Name}},<br>you owe {{Amount}}</p><ul><li>{{Address}}</li></ul></body></html>'
 EML = ('From: "Club, The" <club@x.org>\r\nTo: =?utf-8?Q?{{Name}}?= <{{Email}}>\r\nCc: b@x.org;\r\n c@x.org\r\nBcc: hidden@x.org\r\nReply-To: Jo <jo@x.org>\r\nSubject: =?UTF-8?B?xb1sdcWl?= =?iso-8859-1?q?_caf=E9?= {{Name}}\r\n'
@@ -212,7 +231,18 @@ def run_cases():
     subs = {'list': SAMPLES / 'more/rugby-subs-owed.csv', 'templates': [template(SAMPLES / 'more/subs-reminder.docx'), made('email', 'bill.txt', TEXT_EMAIL)]}
     awkward = {'list': ('awkward.csv', AWKWARD_LIST), 'attachments': attachments[1:], 'files': ['bob $1 marley.pdf', 'ada.pdf']}
     letter = made('docx', 'awkward.dotx', awkward_letter())
+    fixed = []
+    for text in FIXED_LISTS:
+        rows = text.splitlines()
+        if '"' not in text:     # a date column, so that capitals in its picture are tried as well
+            text = '\n'.join([rows[0] + ',When'] + [f'{r},{n}/12/2026' for n, r in enumerate(rows[1:], 1)])
+        mail_text = 'Subject: {{Name}}\n\n' + FIXED_LETTER
+        fixed.append({'list': ('fix.csv', text.encode()), 'settings': date, 'files': ['Иван Петров.pdf', '王小明 王小明.pdf', 'ada low.pdf'], 'log': 'Name,Email,Result\n李雷,,made\nМария Ли,,sent\n',
+                      'templates': [made('email', 'fix.txt', mail_text), made('docx', 'fix.docx', plain_letter(FIXED_LETTER, 'MERGEFIELD When \\@ "DD MMMM YYYY"', 'ADDRESSBLOCK'))]})
+    fixed.append({**subs, 'settings': {**date, 'groupBy': 'Player', 'layout': 'by-person'}, 'templates': [made('email', 'bill.html', FIXED_HTML)]})
+    fixed.append({'list': ('fix.csv', FIXED_LISTS[3].encode()), 'settings': {**date, 'groupBy': 'Name'}, 'templates': [made('email', 'bill.txt', 'Subject: x\n\n{{each}} {{Order}}')]})
     return [
+        *fixed,
         cup,
         {**cup, 'most': 2, 'log': '\ufeffTime,Name,Email,Subject,Result,Detail\r\nx,Priya Raman,PRIYA.RAMAN@students.fernhill.example,Hi,sent,\r\nx,Amara Okafor,,Hi,draft,\r\nx,Kit Lam,kit.lam@students.fernhill.example,Hi,failed,no\r\n',
          'settings': {'date': '2026-12-07', 'dropTests': False, 'dropDuplicates': False, 'tidyNames': False, 'pattern': '{{Number:00}} {{Team name:upper}}', 'emailFrom': 'Žofie <z@x.org>',
@@ -275,7 +305,16 @@ def decoded(data):
     return {'text': text, 'encoding': encoding}
 
 
+def project_case():
+    """A run saved by the app with an email that carries the second document only."""
+    def template(path, kind, **more):
+        return {'kind': kind, 'name': Path(path).name, 'data': (SAMPLES / path).read_bytes(), **more}
+    return {'list': {'name': 'winter-case-cup-signups.csv', 'data': (SAMPLES / 'winter-case-cup-signups.csv').read_bytes()}, 'settings': {'date': '2026-12-07'}, 'overrides': {'score': {'fixed': '100'}},
+            'templates': [template('results-letter.docx', 'docx', label='letter'), template('certificate-email.txt', 'email', attach=['t3', 'gone']), template('more/name-badge.pptx', 'pptx', label='badge')]}
+
+
 FUNCTIONS = {
+    'charset': lambda cs: textio.decode_charset(b'\xa4\xe8\xe9 5', cs),
     'parseDate': parsed_date, 'formatValue': fields.format_value, 'parseNumber': values.parse_number, 'formatNumber': values.format_number, 'ordinal': values.ordinal,
     'titleCaseName': lists.title_case_name, 'firstWord': fields.first_word, 'lastWord': fields.last_word, 'initials': fields.initials, 'isTestName': lists.is_test_name,
     'fieldKey': fields.field_key, 'fileSafe': model.file_safe, 'encodeWord': mail.encode_word, 'cleanEmail': lists.clean_email, 'validEmail': lists.valid_email, 'applyCase': fields.apply_case,
@@ -312,8 +351,8 @@ def person_dict(p):
 
 
 class Form:
-    def __init__(self, name, type):
-        self.name, self.type = name, type
+    def __init__(self, name, type, maxLength):
+        self.name, self.type, self.max_length = name, type, maxLength
 
 
 def box_dicts(run, plan, t, e, fonts):
@@ -406,7 +445,7 @@ class Parity(unittest.TestCase):
     def setUpClass(cls):
         cls.calls, cls.lists, cls.zips, cls.runs = function_calls(), list_cases(), damaged_zips(), run_cases()
         cases = {'calls': cls.calls, 'lists': [{'name': n, 'data': d, **more} for n, d, more in cls.lists], 'zips': cls.zips,
-                 'runs': [{**c, 'list': {'name': c['list'][0], 'data': c['list'][1]} if isinstance(c['list'], tuple) else {'name': c['list'].name, 'data': c['list'].read_bytes()}} for c in cls.runs]}
+                 'project': project_case(), 'runs': [{**c, 'list': {'name': c['list'][0], 'data': c['list'][1]} if isinstance(c['list'], tuple) else {'name': c['list'].name, 'data': c['list'].read_bytes()}} for c in cls.runs]}
         done = subprocess.run(['node', str(ROOT / 'tests' / 'parity_dump.js')], input=json.dumps(cases, default=as_json), capture_output=True, text=True, encoding='utf-8')
         if done.returncode:
             raise AssertionError(done.stderr[-2000:])
@@ -453,6 +492,20 @@ class Parity(unittest.TestCase):
             for part in theirs:
                 with self.subTest(run=i, templates=[t['name'] for t in c['templates']], part=part):
                     self.same(plain(theirs[part]), plain(ours[part]), part)
+
+
+    def test_a_project_saved_by_the_app(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'saved.json'
+            path.write_text(self.app['project'], encoding='utf-8')
+            job = plan_job(open_source(str(path)))
+        letter, email, badge = job.run.templates
+        self.assertEqual((letter.label, badge.label, email.attach), ('letter', 'badge', [badge.id]))
+        self.assertEqual((job.plan.counts['included'], job.plan.mapping['score']['fixed']), (40, '100'))
+        first = make_files(job).files
+        draft = next(data for name, data in first if name == 'Email drafts/Priya Raman.eml')
+        self.assertIn(b'filename="Priya Raman - badge.pptx"', draft)
+        self.assertNotIn(b'letter.docx', draft)
 
 
 if __name__ == '__main__':

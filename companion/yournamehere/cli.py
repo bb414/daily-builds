@@ -265,14 +265,14 @@ def _post(args, make_carrier, really, noun, done_words):
 
 
 def send(args):
-    return _post(args, lambda sender, password: Smtp(args.host, args.port, args.tls, args.user, password, sender),
+    return _post(args, lambda sender, password: Smtp(args.host, args.port, args.tls, args.user, password, sender=sender),
                  args.really_send, 'email', ('sent', '--really-send'))
 
 
 def drafts(args):
     if args.really_save and not args.user:
         raise UserError('Say whose mailbox the drafts go in with --user.')
-    return _post(args, lambda sender, password: Imap(args.host, args.port, args.tls, args.user, password, args.folder),
+    return _post(args, lambda sender, password: Imap(args.host, args.port, args.tls, args.user, password, folder=args.folder),
                  args.really_save, 'draft', ('saved', '--really-save'))
 
 

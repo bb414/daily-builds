@@ -626,7 +626,8 @@ function fieldCollector(tpl) {
     if (snippet && f.snippets.length < 3) f.snippets.push(snippet);
     if (!f.parts.includes(part)) f.parts.push(part);
     if (extra) Object.assign(f, extra);
-    if (!extra || !extra.conditional) f.plain = true;
+    // used in the wording itself, not only in an address block or an IF test
+    if (!extra) f.plain = true;
   };
   add.list = [];
   return add;

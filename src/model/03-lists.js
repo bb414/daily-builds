@@ -391,9 +391,9 @@ function titleCaseName(s) {
   return words.map((w, wi) => {
     if (wi > 0 && PARTICLES.includes(w)) return w;
     if (/^(ii|iii|iv|vi|vii|viii)$/.test(w)) return w.toUpperCase();
-    return w.split(/([-'’])/).map((part, pi, arr) => {
-      if (!part || /^[-'’]$/.test(part)) return part;
-      if (pi > 0 && arr[pi - 1] !== '-' && part.length === 1 && arr[pi - 2] && arr[pi - 2].length > 1) return part; // the s in Ada's
+    return w.split(/([-'’./&])/).map((part, pi, arr) => {
+      if (!part || /^[-'’./&]$/.test(part)) return part;
+      if (pi > 0 && /['’]/.test(arr[pi - 1]) && part.length === 1 && arr[pi - 2] && arr[pi - 2].length > 1) return part; // the s in Ada's
       let p = part[0].toUpperCase() + part.slice(1);
       if (/^Mc[a-z]{2,}/.test(p)) p = 'Mc' + p[2].toUpperCase() + p.slice(3);
       return p;
@@ -545,7 +545,7 @@ function tidyPeople(list, settings) {
     for (const p of people) {
       if (p.held) continue;
       const email = roles.email ? p.values[roles.email] : '';
-      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}]/gu, '') : '');
+      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '') : '');
       if (!key) continue;
       (groups[key] = groups[key] || []).push(p);
     }

@@ -41,7 +41,8 @@ class Value(NamedTuple):
 
 @lru_cache(maxsize=4096)
 def field_key(name):
-    return norm_header(name.replace('_', ' '))
+    # a name made only of symbols, such as % or #, is its own key
+    return norm_header(name.replace('_', ' ')) or trim(name).lower()
 
 
 def make_ref(name, syntax='', fmt=''):
@@ -91,6 +92,10 @@ VIRTUAL = {
     'initials': ['initials'],
 }
 COUNT_KEYS = ['count', 'how many', 'number of rows', 'number of items', 'rows', 'items']
+# Player name, Name on certificate: the person's name under a longer heading
+PERSON_NAME = re.compile(r'(player|member|student|pupil|child|guest|customer|client|volunteer|speaker|judge|delegate|employee|'
+                         r'candidate|applicant|winner|recipient|certificate|badge|attendee|participant|preferred|display) name$'
+                         r'|name (for|on|as)\b')
 STOP = {'your', 'the', 'a', 'an', 'of', 'for', 'if', 'different', 'please', 'optional', 'on', 'to', 'be', 'used', 'as'}
 
 
@@ -110,15 +115,18 @@ def match_score(field_name, column_name):
         return 0
     if a == b:
         return 1
-    group = synonym_group(a)
-    if group >= 0 and group == synonym_group(b):
-        return 0.9
+    ga, gb = synonym_group(a), synonym_group(b)
+    if ga >= 0 and gb >= 0:
+        return 0.9 if ga == gb else 0       # First name and Name share a word, not a meaning
     if b.startswith(a + ' ') or a.startswith(b + ' '):
         return 0.85
     ta, tb = ([w for w in key.split(' ') if w and w not in STOP] for key in (a, b))
     if not ta or not tb:
         return 0
-    j = sum(1 for w in ta if w in tb) / len(set(ta + tb))
+    shared = [w for w in ta if w in tb]
+    if shared == ['name']:
+        return 0
+    j = len(shared) / len(set(ta + tb))
     return 0.6 + 0.3 * j if j >= 0.5 else 0
 
 
@@ -139,8 +147,8 @@ def match_fields(field_names, people_list, overrides):
         key = field_key(name)
         if key in mapping:
             continue
-        if overrides.get(key):
-            mapping[key] = {'field': name, 'how': 'chosen', **overrides[key]}
+        if key in overrides:
+            mapping[key] = {'field': name, 'how': 'chosen', **(overrides[key] or {})}
         else:
             mapping[key] = {'field': name, **_best_match(name, key, people_list, roles)}
     return mapping
@@ -178,7 +186,7 @@ def _best_match(name, key, people_list, roles):
         return {'derive': 'last-word', 'from': roles.full, 'how': f'last word of {roles.full}'}
     if group == FULL_NAME and roles.first:
         return {'derive': 'join-name', 'how': ' and '.join(filter(None, [roles.first, roles.last]))}
-    if group == FULL_NAME and roles.full:
+    if (group == FULL_NAME or PERSON_NAME.match(key)) and roles.full:
         return {'column': roles.full, 'how': 'the column with people’s names', 'score': 0.8}
     if kind == 'today':
         return {'derive': 'today', 'how': 'the date of the run'}
@@ -240,7 +248,7 @@ def format_value(raw, fmt, date_order=None):
     if test('[#0]', f):
         n = parse_number(raw)
         return raw if n is None else format_number(n, f)
-    if test('[dyMH]|mmm', sub("'[^']*'", '', f)):
+    if test('[dyDYMH]|mmm', sub("'[^']*'", '', f)):
         d = parse_date(raw, date_order)
         return format_date(d, f) if d else raw
     return raw

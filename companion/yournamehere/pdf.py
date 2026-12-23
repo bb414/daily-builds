@@ -11,7 +11,7 @@ from .jslike import test, trim, units
 from .layout import FontMetrics, box_text, layout_text, place_lines, text_width
 from .run import PersonValue, form_values
 from .templates import Template
-from .textio import CP1252_HIGH, UserError
+from .textio import UserError
 
 try:
     from pypdf import PageObject, PdfReader, PdfWriter
@@ -66,16 +66,7 @@ class HelveticaFont:
                                             BaseFont='Helvetica-Bold' if metrics.bold else 'Helvetica'))
 
     def encode(self, text):
-        out = bytearray()
-        for ch in text:
-            cp = ord(ch)
-            if cp in CP1252_HIGH and cp != 0xFFFD:
-                out.append(0x80 + CP1252_HIGH.index(cp))
-            elif 32 <= cp < 127 or 160 <= cp <= 255:
-                out.append(cp)
-            elif test(r'\s', ch):
-                out.append(32)
-        return out.hex()
+        return text.encode('cp1252').hex()
 
     def finish(self):
         pass
@@ -99,7 +90,7 @@ class EmbeddedFont:
     def encode(self, text):
         out = ''
         for ch in text:
-            glyph = self.metrics.glyphs.get(ord(ch)) or self.metrics.glyphs.get(32, 0)
+            glyph = self.metrics.glyphs.get(ord(ch), 0)
             self.used.setdefault(glyph, ch)
             out += f'{glyph:04x}'
         return out
@@ -179,7 +170,7 @@ class PdfTemplate:
         flags = int(known.get('/Ff') or 0)
         kind = {'/Tx': 'text', '/Btn': 'button' if flags & 0x10000 else 'radio' if flags & 0x8000 else 'checkbox',
                 '/Ch': 'dropdown' if flags & 0x20000 else 'optionlist'}.get(known.get('/FT'), 'other')
-        f = FormField(name, kind, str(known.get('/V') or ''), flags, int(known.get('/Q') or 0), int(known.get('/MaxLen') or 0),
+        f = FormField(name, kind, str(known.get('/V') or ''), flags, int(known.get('/Q') or 0), int(known.get('/MaxLen') or 0) if kind == 'text' else 0,
                       str(known.get('/DA') or ''))
         for option in known.get('/Opt') or []:
             option = option.get_object()
@@ -249,6 +240,11 @@ class _Sheet:
                 resources[NameObject(kind)] = DictionaryObject({**(resources[kind].get_object() if kind in resources else {}),
                                                                 **{NameObject(k): ref for k, ref in extra.items()}})
         page[_name('Resources')] = resources
+
+
+def printable(text, metrics):
+    """Every kind of space as a plain one, without the letters the font does not have: those would break the file."""
+    return ''.join(' ' if test(r'\s', ch) else ch if metrics.has(ch) else '' for ch in text)
 
 
 class PdfMaker:
@@ -347,13 +343,13 @@ class PdfMaker:
             sheet, font = sheets[at], self.font(b.get('font'))
             sheet.fonts[font.key] = font.ref
             rot = (_at(sheet.page, '/Rotate') or 0) % 360
-            W, H = float(sheet.page.mediabox.width), float(sheet.page.mediabox.height)
+            # what the page shows can start away from the corner of the sheet
+            crop = sheet.page.cropbox
+            W, H = float(crop.width), float(crop.height)
             for line in place_lines(layout_text(text, b, font.metrics), b, font.metrics):
-                # letters the font does not have are left out rather than breaking the file
-                safe = ''.join(ch for ch in line.text if test(r'\s', ch) or font.metrics.has(ch))
                 x, y = {90: (W - line.y, line.x), 180: (W - line.x, H - line.y), 270: (line.y, H - line.x)}.get(rot, (line.x, line.y))
                 sheet.ops.append(f"q BT {_rgb(b.get('colour'))} {font.key} {_num(line.size)} Tf "
-                                 f'{TURNS.get(rot, TURNS[0])} {_num(x)} {_num(y)} Tm <{font.encode(safe)}> Tj ET Q')
+                                 f'{TURNS.get(rot, TURNS[0])} {_num(x + float(crop.left))} {_num(y + float(crop.bottom))} Tm <{font.encode(printable(line.text, font.metrics))}> Tj ET Q')
 
     # ------------------------------------------------------------ the PDF's own form
 
@@ -361,8 +357,7 @@ class PdfMaker:
         text = f.value
         if value is not None and f.type == 'text':
             if f.max_length and units(value) > f.max_length:
-                self.problems.append(f"{entry.person.label}: “{value}” is longer than the {f.max_length} letters the {f.name} field takes, so the field was left as it was.")
-                value = None
+                value = None        # the plan has already said so
             else:
                 text = value
         elif f.type == 'dropdown' and value in f.options:
@@ -470,7 +465,7 @@ class _TextField:
         self.w, self.h, self.pad = w - pad * 2, h - pad * 2, pad
         self.size = float(size[1]) if size else 0
         self.align = int(_at(widget, '/Q', f.align))
-        text = ''.join(ch if self.metrics.has(ch) or ch == '\n' else ' ' if test(r'\s', ch) else '' for ch in re.sub('\r\n|\r', '\n', text))
+        text = '\n'.join(printable(line, self.metrics) for line in re.split('\r\n|\r|\n', text))
         if f.flags & MULTILINE:
             lines = self._multiline(text)
         elif f.flags & COMB and f.max_length:

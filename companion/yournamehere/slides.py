@@ -3,11 +3,9 @@
 Certificates and name badges are often designed as slides. Placeholders are
 typed into the text; each person gets their own filled copy of the slides.
 """
-import re
-
-from .fields import has_each, names_a_column, typed_fields
+from .fields import names_a_column, typed_fields
 from .jslike import test, to_number
-from .templates import Context, FieldCollector, Segment, Template, context_snippet, replace_across, set_text
+from .templates import Context, FieldCollector, Segment, Template, context_snippet, repeat_rows, replace_across, set_text, tidy_gaps
 from .textio import UserError, from_utf8, read_zip
 from .word import CONTENT_TYPES, DOC_REL, first, open_package, pack_office, part_rels, rels_path
 from .xmltree import El, attr, child, children, clone, find_all, is_el, keep, parse_xml, serialize_xml, text_of
@@ -28,29 +26,15 @@ def _segments(p):
     return segs, text
 
 
-def _expand_each(root, ctx, rows):
-    def filled(x, row):
-        holder = El('#document', [], [clone(x)])
-        process_slide(holder, ctx.but(rows=None, value=lambda ref: ctx.value(ref, row)))
-        return holder.c[0]
-
-    def walk(node):
-        out = []
-        for x in node.c:
-            if is_el(x) and x.n in ('a:tr', 'a:p') and has_each(''.join(map(text_of, find_all(x, 'a:t')))):
-                out += [filled(x, row) for row in rows]
-                continue
-            if is_el(x):
-                walk(x)
-            out.append(x)
-        node.c = out
-    walk(root)
+def _fill_row(x, row, ctx):
+    process_slide(El('#document', [], [x]), ctx.but(rows=None, value=lambda ref: ctx.value(ref, row)))
+    return x
 
 
 def process_slide(root, ctx):
     """Fill (or, with ctx.scan, just find) the placeholders on one slide."""
     if ctx.rows and not ctx.scan:
-        _expand_each(root, ctx, ctx.rows())
+        repeat_rows(root, 'a:t', lambda x: x.n in ('a:tr', 'a:p'), ctx.rows(), lambda x, row: _fill_row(x, row, ctx))
     for p in find_all(root, 'a:p'):
         segs, text = _segments(p)
         matches = [(m, ref) for m, ref in typed_fields(text) if ref.syntax != 'square' or ctx.is_known(ref.name)]
@@ -64,22 +48,10 @@ def process_slide(root, ctx):
             blanks += r.empty
             replace_across(segs, m.start(), m.end(), r.text, set_text)
         if blanks:
-            _tidy_gaps(segs)
+            tidy_gaps(segs, set_text)
         for s in segs:
             if '\n' in s.text:
                 _split_run(p, s)
-
-
-def _tidy_gaps(segs):
-    after_space = True
-    for s in segs:
-        t = re.sub(' {2,}', ' ', s.text)
-        if after_space:
-            t = t.lstrip(' ')
-        if t != s.text:
-            set_text(s, t)
-        if t:
-            after_space = t.endswith(' ')
 
 
 def _split_run(p, seg):

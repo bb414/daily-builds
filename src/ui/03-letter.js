@@ -8,7 +8,7 @@ function boardFields() {
   const tpl = currentTemplate();
   if (!tpl) return S.plan.fields;
   const keys = (tpl.fields || []).map((f) => f.key);
-  return S.plan.fields.filter((f) => keys.includes(f.key));
+  return S.plan.fields.filter((f) => keys.includes(f.key)).sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
 }
 function fieldNumber(key) { return boardFields().findIndex((f) => f.key === key) + 1; }
 
@@ -538,6 +538,7 @@ function renderJoins() {
       h('optgroup', { label: 'Worked out' },
         S.run.tidy.roles.full ? [h('option', { value: 'derive:first-word', selected: joinValue(m) === 'derive:first-word' }, `First word of ${S.run.tidy.roles.full}`), h('option', { value: 'derive:last-word', selected: joinValue(m) === 'derive:last-word' }, `Last word of ${S.run.tidy.roles.full}`), h('option', { value: 'derive:initials', selected: joinValue(m) === 'derive:initials' }, 'Initials')] : null,
         S.run.tidy.roles.first ? h('option', { value: 'derive:join-name', selected: joinValue(m) === 'derive:join-name' }, 'First and last name together') : null,
+        m && ['sum', 'count'].includes(m.derive) ? h('option', { value: 'derive:' + m.derive, selected: true }, m.derive === 'sum' ? `${m.from} added up` : 'How many rows they have') : null,
         h('option', { value: 'derive:today', selected: joinValue(m) === 'derive:today' }, 'The date of the run'),
         h('option', { value: 'derive:number', selected: joinValue(m) === 'derive:number' }, 'A running number: 1, 2, 3')),
       h('optgroup', { label: 'Other' }, h('option', { value: 'fixed:', selected: joinValue(m) === 'fixed:' }, 'The same words for everyone'), h('option', { value: 'none:', selected: joinValue(m) === 'none:' }, 'Leave it blank')));
@@ -628,7 +629,8 @@ function drawCallouts() {
       seen.add(key);
       const cr = chip.getBoundingClientRect(), jr = join.getBoundingClientRect();
       if (cr.bottom < br.top || cr.top > br.bottom || !cr.width) continue;
-      const x1 = cr.right - br.left + 2, y1 = cr.top + cr.height / 2 - br.top;
+      // along the bottom of the line, so the words above stay readable
+      const x1 = cr.right - br.left, y1 = cr.bottom - br.top + 2 + (chip.classList.contains('box') ? -cr.height / 2 : (k % 3) * 2);
       const xm = pr.right - br.left + 10 + (k % 4) * 3;
       const x2 = jr.left - br.left - 2, y2 = jr.top + jr.height / 2 - br.top;
       const edge = pr.right - br.left;
