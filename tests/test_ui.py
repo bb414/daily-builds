@@ -243,6 +243,69 @@ class UiTest(unittest.TestCase):
         self.assertEqual(self.errors, [])
         page.close()
 
+    def test_own_picks_survive_a_scenario_change_and_a_clear(self):
+        page = self.open()
+        page.fill("#picks", "1, 41, 81")
+        page.dispatch_event("#picks", "change")
+        self.settle(page)
+        page.click("#picks-clear")
+        self.settle(page)
+        self.assertEqual(page.input_value("#picks"), "")
+        page.click("#picks-clear")
+        self.settle(page)
+        self.assertEqual(page.input_value("#picks"), "1, 41, 81")
+        page.select_option("#preset", "silos")
+        self.settle(page)
+        self.assertEqual(page.input_value("#picks"), "")
+        self.assertIn("Choose Custom to go back", page.inner_text("#preset-help"))
+        page.select_option("#preset", "custom")
+        self.settle(page)
+        self.assertEqual(page.input_value("#picks"), "1, 41, 81")
+        self.assertTrue(page.is_checked("input[name=strategy][value=custom]"))
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_headline_figures_are_for_the_strategies_it_names(self):
+        page = self.open()
+        head = page.inner_text("#headline").lower()
+        self.assertIn("one per team beats best connected", head)
+        self.assertIn("with one per team, against 33% with best connected", head)
+        page.fill("#picks", "1, 41, 81")
+        page.dispatch_event("#picks", "change")
+        self.settle(page)
+        self.assertIn("Pick 5 more champions", page.inner_text("#headline h2"))
+        self.assertIn("So far your 3 reach", page.inner_text("#headline p"))
+        page.close()
+
+    def test_running_button_stays_readable_under_the_pointer(self):
+        page = self.open(APP + "#people=300&runs=100")
+        page.click("#sweep-run")
+        page.wait_for_timeout(400)
+        self.assertEqual(page.get_attribute("#sweep-run", "aria-disabled"), "true")
+        self.assertTrue(page.evaluate("document.querySelector('#sweep-run').matches(':hover')"))
+        self.assertIn("gradient", page.evaluate("getComputedStyle(document.querySelector('#sweep-run')).backgroundImage"))
+        page.close()
+
+    def test_phone_keeps_the_result_beside_the_sliders_and_tabs_in_order(self):
+        page = self.open(width=390, height=844)
+        page.click("summary:has-text('The tool')")
+        page.locator("#p-lapse").scroll_into_view_if_needed()
+        before = page.inner_text("#now")
+        page.fill("#p-lapse", "0.02")
+        page.dispatch_event("#p-lapse", "input")
+        self.settle(page)
+        self.assertNotEqual(page.inner_text("#now"), before)
+        box = page.locator("#now").bounding_box()
+        self.assertTrue(0 <= box["y"] < 844 - box["height"], "the result is on the screen while the slider moves")
+        self.assertTrue(page.evaluate("""() => !!(document.getElementById('picks').compareDocumentPosition(
+            document.getElementById('preset')) & Node.DOCUMENT_POSITION_FOLLOWING)"""), "tab order follows the layout")
+        page.close()
+        page = self.open(width=320, height=700)
+        self.assertTrue(page.evaluate("""() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('legend'));
+            const a = r.getBoundingClientRect(), b = document.getElementById('scale').getBoundingClientRect();
+            return a.right <= b.left || a.bottom <= b.top + 1; }"""), "the two headings above the strategies do not overlap")
+        page.close()
+
     def test_every_control_has_an_accessible_name(self):
         page = self.open()
         unnamed = page.evaluate("""() => Array.from(document.querySelectorAll('input, select, button'))

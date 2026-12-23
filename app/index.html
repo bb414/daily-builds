@@ -39,6 +39,7 @@
   button, input, select { font: inherit; color: inherit; }
   :focus-visible { outline: 3px solid var(--bloom-deep); outline-offset: 3px; border-radius: 6px; }
   .bed :focus-visible, .conditions :focus-visible { outline-color: #fff; }
+  input[type=range]:focus-visible { outline-offset: -3px; }
   h1, h2, h3, p, ul, fieldset { margin: 0; }
   h1, h2, h3, summary, .btn { font-family: var(--display); font-weight: 400; }
   strong, b, th { font-weight: 600; }
@@ -138,9 +139,9 @@
   .legend .key { display: inline-flex; align-items: center; gap: 6px; }
   .legend svg { width: 26px; height: 18px; flex: none; }
   .note { padding: 4px 20px 0; font-size: 14px; color: #c5d3ba; }
-  .picker { margin: 12px 20px 0; padding: 8px 0 18px; border-top: 1px solid rgba(238, 247, 230, .22); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 22px; align-items: center; }
-  .picker .help { grid-column: 1 / -1; color: #c5d3ba; }
-  .picker .status { grid-column: 1 / -1; color: var(--sprout); }
+  .picker { margin: 10px 20px 0; padding: 4px 0 14px; border-top: 1px solid rgba(238, 247, 230, .22); display: grid; }
+  .picker .help { margin-top: 5px; color: #c5d3ba; }
+  .picker .status { color: var(--sprout); }
   .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; font-size: 15px; cursor: pointer; }
   .check input { -webkit-appearance: none; appearance: none; flex: none; width: 22px; height: 22px; margin: 0; border: 2px solid #eef7e6; border-radius: 5px; cursor: inherit; }
   .check input:checked { background: var(--sprout) var(--tick) center / 16px no-repeat; border-color: var(--sprout); }
@@ -157,6 +158,7 @@
   .btn.primary:hover { background: #c4ff91; border-color: #c4ff91; }
   .btn[aria-disabled=true] { cursor: progress; background: repeating-linear-gradient(-45deg, #cfe3c3 0 10px, #b9d3aa 10px 20px); border-color: #b9d3aa; color: #23473a; }
   .typed .btn { padding-inline: 14px; font-size: 15px; }
+  .typed .btn:disabled { opacity: .55; cursor: not-allowed; }
   .btn-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   input[type=range] { --track: rgba(238, 247, 230, .38); -webkit-appearance: none; appearance: none; width: 100%; height: 36px; margin: 0; background: transparent; cursor: pointer; }
   input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
@@ -193,6 +195,7 @@
   .results h3 { font-size: 18px; line-height: 1.25; }
   .growth .chart { height: 380px; margin-top: 10px; }
   .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
+  .now { display: none; }
   details.group { border-top: 2px solid rgba(238, 247, 230, .3); padding-bottom: 14px; }
   summary { display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: 18px; list-style: none; cursor: pointer; }
   summary::-webkit-details-marker { display: none; }
@@ -204,6 +207,7 @@
   .control .help { margin-top: -5px; }
   .save { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 18px; padding-top: 22px; border-top: 2px solid rgba(238, 247, 230, .3); }
   .save .status { margin: 0; color: var(--sprout); }
+  .save .status.bad { color: #ffb8d6; }
 
   /* ---- Charts ---- */
   .chart { display: block; width: 100%; height: 320px; overflow: visible; }
@@ -234,7 +238,7 @@
   .trial .btn-row { margin-top: 16px; }
   .trial .btn.primary { background: var(--leaf-deep); border-color: var(--leaf-deep); color: #fff; }
   .trial .btn.primary:hover { background: var(--leaf); border-color: var(--leaf); }
-  .trial .btn[aria-disabled=true] { background: repeating-linear-gradient(-45deg, #b9d3aa 0 10px, #a5c594 10px 20px); border-color: #a5c594; color: var(--ink); }
+  .trial .btn[aria-disabled=true], .trial .btn[aria-disabled=true]:hover { background: repeating-linear-gradient(-45deg, #b9d3aa 0 10px, #a5c594 10px 20px); border-color: #a5c594; color: var(--ink); }
   .measure { display: flex; align-items: center; gap: 10px; font-weight: 600; min-width: 0; }
   .measure select { width: auto; max-width: 100%; }
   .outcome { margin-top: 16px; font-size: 17px; font-weight: 600; max-width: 60ch; }
@@ -252,12 +256,11 @@
   footer p { max-width: 74ch; font-size: 15px; }
 
   /* Working: the results breathe rather than vanish. */
-  .busy .headline, .busy .kpis, .busy .why, .busy .share, .busy .net, .busy .growth, .busy #compare { opacity: .5; }
+  .busy .headline, .busy .kpis, .busy .why, .busy .share, .busy .net, .busy .growth, .busy .now, .busy #compare { opacity: .5; }
   .headline, .kpis, .why, .share, .net, .growth, #compare { transition: opacity .15s; }
 
   @media (min-width: 1001px) and (max-width: 1180px) {
     .stage { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); column-gap: 28px; }
-    .picker { grid-template-columns: 1fr; }
     .cond-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: 32px; }
   }
   @media (max-width: 1000px) {
@@ -270,6 +273,10 @@
     .reasons, .cond-grid, .trial-grid { grid-template-columns: minmax(0, 1fr); gap: 36px; }
     .growth { position: static; }
     .growth .chart { height: 300px; }
+    /* The chart scrolls away on a narrow screen, so the result stays in view while a slider moves. */
+    .tune:has(details[open]) .now { display: flex; flex-wrap: wrap; gap: 0 18px; position: sticky; top: 0; z-index: 3; margin: 0 calc(-1 * var(--gutter)); padding: 9px var(--gutter); background: #0a2c1b; box-shadow: 0 8px 14px -6px rgba(0, 0, 0, .5); font-size: 14px; }
+    .now b { font-family: var(--display); font-weight: 400; font-size: 17px; color: var(--sprout); }
+    .control { scroll-margin-top: 64px; }
     .strategies label { min-height: 46px; }
     input[type=range] { height: 44px; }
     .control .help { margin-top: -9px; }
@@ -290,7 +297,7 @@
     .play-row .btn { min-width: 0; padding-inline: 16px; }
     .week { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .week label { font-size: 18px; margin-bottom: -8px; }
-    .picker { margin-inline: 12px; grid-template-columns: 1fr; }
+    .picker { margin-inline: 12px; }
     .typed { flex-wrap: wrap; gap: 6px 10px; }
     .typed label { width: 100%; }
     .controls { grid-template-columns: minmax(0, 1fr); }
@@ -315,6 +322,7 @@
     th, td { padding-inline: 3px; }
   }
   @media (max-width: 370px) {
+    .scale { position: static; display: block; text-align: right; }
     td, tbody th { font-size: 14px; }
     #compare thead th { font-size: 12px; }
     #compare tbody td:nth-child(2) { font-size: 15px; }
@@ -371,13 +379,13 @@
       <div class="legend" id="net-legend"></div>
       <p class="note" id="net-note"></p>
       <div class="picker">
-        <label class="check" for="pick-mode"><input type="checkbox" id="pick-mode"> Pick champions by clicking people</label>
+        <label class="check" for="pick-mode"><input type="checkbox" id="pick-mode"> <span>Pick champions by <span id="pick-verb">clicking</span> people</span></label>
         <div class="typed">
           <label for="picks">Your picks</label>
           <input type="text" id="picks" autocomplete="off" inputmode="text" placeholder="7, 19, 37" aria-describedby="picks-help">
           <button type="button" class="btn" id="picks-clear">Clear picks</button>
         </div>
-        <p class="help" id="picks-help">Or type person numbers, separated by commas. Point at anyone in the network to see their number and contacts.</p>
+        <p class="help" id="picks-help">Or type their numbers, with commas. <span id="point-verb">Point at</span> anyone to see theirs.</p>
         <p class="status" id="picks-status" role="status"></p>
       </div>
     </section>
@@ -407,6 +415,8 @@
           <svg class="chart" id="curve" role="img"></svg>
           <p class="help" id="curve-note"></p>
         </div>
+        <div class="tune">
+        <p class="now" id="now" aria-hidden="true"></p>
         <div class="controls">
           <div>
             <details class="group" open><summary>Champions</summary><div id="group-champions"></div></details>
@@ -416,6 +426,7 @@
             <details class="group" open><summary>The organisation</summary><div id="group-org"></div></details>
             <details class="group"><summary>Simulation</summary><div id="group-run"></div></details>
           </div>
+        </div>
         </div>
       </div>
       <div class="save">
@@ -1124,6 +1135,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
   var state = { preset: 'assistant', params: M.presetParams('assistant') };
   var timer = null, token = 0, current = null, playing = null;
 
+  // A finger taps, a mouse clicks and points.
+  var touch = !!window.matchMedia && window.matchMedia('(hover: none)').matches, press = touch ? 'Tap' : 'Click';
+
   function pct(x, dp) { return x === null || x === undefined ? 'n/a' : (x * 100).toFixed(dp || 0) + '%'; }
   function fmtValue(spec, v) {
     if (spec.fmt === 'pct') return Math.round(v * 100) + '%';
@@ -1149,7 +1163,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
     Object.keys(M.PRESETS).forEach(function (k) { sel.appendChild(el('option', { value: k }, M.PRESETS[k].label)); });
     sel.appendChild(el('option', { value: 'custom' }, 'Custom'));
     sel.addEventListener('change', function () {
-      if (sel.value === 'custom') { markCustom(); return; }
+      if (sel.value === 'custom') {
+        if (kept) { state.params = kept; kept = null; state.preset = 'custom'; syncControls(); schedule(); }
+        else markCustom();
+        return;
+      }
+      keepCustom();
       state.preset = sel.value;
       state.params = M.presetParams(sel.value);
       syncControls();
@@ -1205,9 +1224,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
     document.getElementById('sweep-run').addEventListener('click', runSweep);
     document.getElementById('play').addEventListener('click', togglePlay);
     document.getElementById('picks').addEventListener('change', readTypedPicks);
-    document.getElementById('picks-clear').addEventListener('click', function () { setPicks([]); });
+    document.getElementById('picks-clear').addEventListener('click', function () {
+      if (clearedPicks) { setPicks(clearedPicks); return; }
+      var had = M.readPicks(state.params.custom, 1e9, 1e9);
+      setPicks([]);
+      clearedPicks = had;
+      syncPicks();
+    });
     document.getElementById('pick-mode').addEventListener('change', function (e) {
       document.getElementById('net').classList.toggle('picking', e.target.checked);
+      showPerson(null, true);
     });
     var netEl = document.getElementById('net');
     // A tap counts for the nearest person, so the dots are easy to hit with a finger.
@@ -1221,8 +1247,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
     netEl.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') showPerson(null); });
   }
 
+  // Your own settings and picks are set aside when a scenario replaces them; choosing Custom brings them back.
+  var kept = null, clearedPicks = null;
+  function keepCustom() {
+    if (state.preset === 'custom' && matchPreset(state.params) === 'custom') kept = state.params;
+    clearedPicks = null;
+  }
+
+  function presetHelp() {
+    if (state.preset === 'custom') return 'Your own settings.';
+    return M.PRESETS[state.preset].help + (kept ? ' Choose Custom to go back to your own settings.' : '');
+  }
+
   function markCustom() {
     state.preset = 'custom';
+    kept = null;
     document.getElementById('preset').value = 'custom';
     document.getElementById('preset-help').textContent = 'Your own settings.';
   }
@@ -1248,7 +1287,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
 
   function syncControls() {
     document.getElementById('preset').value = state.preset;
-    document.getElementById('preset-help').textContent = state.preset === 'custom' ? 'Your own settings.' : M.PRESETS[state.preset].help;
+    document.getElementById('preset-help').textContent = presetHelp();
     M.PARAMS.forEach(function (spec) { document.getElementById('p-' + spec.key).value = state.params[spec.key]; });
     refreshOutputs();
     syncStrategies();
@@ -1269,10 +1308,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
     else if (e.custom.length < raw.length) status = raw.length + ' picked, but only ' + e.custom.length + ' can be used with ' + e.champions + ' champions and ' + e.people + ' people.';
     else status = e.custom.length + ' of ' + e.champions + ' champions picked.';
     document.getElementById('picks-status').textContent = status;
+    var clear = document.getElementById('picks-clear');
+    clear.textContent = clearedPicks ? 'Put picks back' : 'Clear picks';
+    clear.disabled = !raw.length && !clearedPicks;
+    showPerson(null, true);
   }
 
   function setPicks(list, message) {
     var before = effective().custom.length;
+    clearedPicks = null;
     state.params.custom = list;
     var after = effective().custom.length;
     if (after && !before) state.params.strategy = 'custom';
@@ -1288,6 +1332,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
     if (at >= 0) { picks.splice(at, 1); setPicks(picks); return; }
     if (e.custom.length >= e.champions) {
       document.getElementById('picks-status').textContent = 'You have ' + e.champions + ' champions. Remove one, or raise the number of champions, to pick more.';
+      showPerson(null);
+      document.getElementById('person').textContent = 'All ' + e.champions + ' are placed. ' + press + ' one to remove it.';
       return;
     }
     picks.push(i);
@@ -1366,6 +1412,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
     current.sample = M.simulateRollout(current.net, current.p, r.champions, M.makeRng(M.mixSeed(current.p.seed, 1000)), true);
     renderHeadline(r);
     renderKpis(r);
+    renderNow(r);
     renderNetwork();
     renderCurve(r);
     renderShares();
@@ -1383,12 +1430,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
     if (best === r.strategy) title = isCustom ? 'Your picks are the best choice here' : mine + ' is the best strategy here';
     else if (bestR.finalMean - r.finalMean < 0.005) title = mine + (isCustom ? ' match' : ' matches') + ' the best strategy here';
     else title = M.STRATEGIES[best].label + (best === 'custom' ? ' beat ' : ' beats ') + mine.toLowerCase() + ' here';
-    box.appendChild(el('h2', null, title));
     // The first reason belongs with the answer; the rest wait below the network.
-    var reasons = M.explain(cmp), ul = document.getElementById('why');
-    box.appendChild(el('p', null, reasons[0]));
+    var reasons = M.explain(cmp), ul = document.getElementById('why'), answer = reasons[0], rest = reasons.slice(1);
+    var missing = isCustom ? current.p.champions - r.champions.length : 0;
+    if (best !== r.strategy && bestR.finalMean - r.finalMean >= 0.03) {
+      // The headline names two strategies, so the sentence under it gives the figures for the same two.
+      answer = pct(bestR.finalMean) + ' of people are using the tool after ' + current.p.weeks + ' weeks with ' + M.STRATEGIES[best].label.toLowerCase() +
+        ', against ' + pct(r.finalMean) + ' with ' + mine.toLowerCase() + '.';
+      if (missing) {
+        title = 'Pick ' + missing + ' more ' + (missing === 1 ? 'champion' : 'champions');
+        answer = 'So far your ' + r.champions.length + ' reach ' + pct(r.finalMean) + ' of people. ' + M.STRATEGIES[best].label + ' reaches ' + pct(bestR.finalMean) + ' with ' + current.p.champions + '.';
+      }
+      if (/^It is close/.test(reasons[0])) rest = reasons;
+    }
+    box.appendChild(el('h2', null, title));
+    box.appendChild(el('p', null, answer));
     ul.innerHTML = '';
-    reasons.slice(1).forEach(function (t) { ul.appendChild(el('li', null, t)); });
+    rest.forEach(function (t) { ul.appendChild(el('li', null, t)); });
+  }
+
+  // The same result in one line, kept in view beside the sliders on a narrow screen.
+  function renderNow(r) {
+    var box = document.getElementById('now'), best = current.cmp.ranking[0];
+    box.innerHTML = '';
+    (best === r.strategy ? [[best, ' (best)']] : [[best, ' (best)'], [r.strategy, '']]).forEach(function (q) {
+      var item = el('span');
+      item.appendChild(el('b', null, pct(resultFor(q[0]).finalMean)));
+      item.appendChild(document.createTextNode(' ' + M.STRATEGIES[q[0]].label + q[1]));
+      box.appendChild(item);
+    });
   }
 
   // The share still using the tool, beside each way of choosing champions.
@@ -1574,14 +1644,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
     return best;
   }
 
+  // While picking, the network itself says how many are placed: the written status can be off the screen.
+  function pickCount() {
+    if (!document.getElementById('pick-mode').checked) return '';
+    var e = effective();
+    return e.custom.length ? e.custom.length + ' of ' + e.champions + ' picked' : press + ' a person to pick them';
+  }
+
   // Lights up one person's contacts and says who they are.
   var shown = null;
-  function showPerson(i) {
-    if (i === shown) return;
+  function showPerson(i, refresh) {
+    if (i === shown && !refresh) return;
     shown = i;
     var svg = document.getElementById('net'), old = document.getElementById('contacts');
     if (old) old.parentNode.removeChild(old);
-    document.getElementById('person').textContent = i === null ? '' : describePerson(i);
+    document.getElementById('person').textContent = i === null ? pickCount() : describePerson(i);
     if (i === null) return;
     var g = svgEl('g', { id: 'contacts', 'pointer-events': 'none' }), pos = current.layout, d = '';
     current.net.adj[i].forEach(function (j) {
@@ -1841,7 +1918,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
   // ---- Save and share ----
   var lastCode = '';
 
-  function setStatus(text) { document.getElementById('save-status').textContent = text; }
+  function setStatus(text, bad) {
+    var box = document.getElementById('save-status');
+    box.textContent = text;
+    box.classList.toggle('bad', !!bad);
+  }
 
   function matchPreset(params) {
     var code = M.encodeParams(params);
@@ -1850,8 +1931,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
   }
 
   function applyParams(params) {
+    keepCustom();
     state.params = params;
     state.preset = matchPreset(params);
+    if (state.preset === 'custom') kept = null;
     syncControls();
     run();
   }
@@ -1891,11 +1974,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
           applyParams(M.readSettingsFile(JSON.parse(reader.result)));
           setStatus('Loaded ' + file.name + '.');
         } catch (e) {
-          setStatus('Could not load ' + file.name + ': ' + (e instanceof SyntaxError ? 'it is not valid JSON.' : e.message));
+          setStatus('Could not load ' + file.name + ': ' + (e instanceof SyntaxError ? 'it is not valid JSON.' : e.message), true);
         }
         upload.value = '';
       };
-      reader.onerror = function () { setStatus('Could not read ' + file.name + '.'); };
+      reader.onerror = function () { setStatus('Could not read ' + file.name + '.', true); };
       reader.readAsText(file);
     });
     document.getElementById('robust-run').addEventListener('click', runRobustness);
@@ -1927,8 +2010,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SeedingMod
     table.appendChild(body);
   }
 
+  document.getElementById('pick-verb').textContent = touch ? 'tapping' : 'clicking';
+  document.getElementById('point-verb').textContent = touch ? 'With the box unticked, tap' : 'Point at';
   buildControls();
   buildSaveControls();
+  // On a narrow screen the network comes before the choices, so the Tab key follows the same order.
+  if (window.matchMedia) {
+    var narrow = window.matchMedia('(max-width: 1000px)'), bedEl = document.querySelector('.bed'), chooseEl = document.querySelector('.choose');
+    var order = function () { chooseEl.parentNode.insertBefore(narrow.matches ? bedEl : chooseEl, narrow.matches ? chooseEl : bedEl); };
+    order();
+    narrow.addEventListener('change', order);
+  }
   if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
     document.querySelectorAll('details.group').forEach(function (d) { d.open = false; });
   }

@@ -42,7 +42,7 @@ What you can do in it:
   - *One team first*: like a pilot team.
   - *One per team*: the best-connected member of each team.
 - **Watch one rollout week by week** in the network, with play and pause, and see who tried it and then dropped it.
-- **Pick your own champions** by clicking people in the network, or by typing their numbers, and see how your choice compares.
+- **Pick your own champions** by clicking people in the network, or by typing their numbers, and see how your choice compares. Trying a scenario or clearing your picks does not lose them: both can be put back.
 - **Ask "what if?"**: re-run every strategy across a range of values for social proof, number of champions, peer pull, cross-department contacts or dropping off, and see where the best choice changes.
 - **Test whether it holds** in 10 other organisations of exactly the same shape.
 - **Save and share**: copy a link that holds every setting, including your picks, or download the settings as a file that the Python version can read.
@@ -107,12 +107,12 @@ The `examples/` folder holds the default synthetic organisation in that format (
 
 | Part | Language | Lines (approx.) | What it does |
 |---|---|---|---|
-| `app/index.html` | HTML and CSS | 490 | Layout, styling, the illustrations, embedded fonts, phone layout |
+| `app/index.html` | HTML and CSS | 500 | Layout, styling, the illustrations, embedded fonts, phone layout |
 | `app/index.html` (model block) | JavaScript | 630 | The organisation, the five strategies, the rollouts, the what-if sweep, the robustness test, explanations, settings links and files |
-| `app/index.html` (interface) | JavaScript | 850 | Controls, the network view, charts, tables, picking champions, running heavy work in small chunks |
+| `app/index.html` (interface) | JavaScript | 930 | Controls, the network view, charts, tables, picking champions, running heavy work in small chunks |
 | `champion_seeding/model.py` | Python | 680 | A line-for-line port of the model block |
 | `champion_seeding/network_io.py`, `cli.py` | Python | 350 | Loading and exporting CSV networks, the command-line tool, text, JSON and CSV output |
-| `tests/` | JavaScript and Python | 880 | Model tests in Node.js, Python tests, a parity test and browser tests |
+| `tests/` | JavaScript and Python | 970 | Model tests in Node.js, Python tests, a parity test and browser tests |
 
 The two typefaces, Paytone One and Work Sans, are embedded in the file under the SIL Open Font License (see `app/FONT-LICENCE.txt`).
 
@@ -154,7 +154,9 @@ The browser tests load the app in headless Chromium and check that:
 - every control is labelled
 - it fits a phone screen
 - the network drawing never overlaps itself
-- picking champions by clicking and by typing works
+- picking champions by clicking and by typing works, and your picks can be brought back
+- the headline gives the figures for the two strategies it names
+- on a phone, the result stays in view beside the sliders
 - links and files restore settings
 - the long-running checks clear themselves when the settings change
 - the page keeps responding at the largest settings
