@@ -50,7 +50,7 @@ function parseMime(raw) {
   const body = split < 0 ? '' : text.slice(split + 2);
   const headers = parseHeaders(head);
   const type = (headers['content-type'] || 'text/plain').toLowerCase();
-  const result = { headers, text: '', html: '' };
+  const result = { headers, text: '', html: '', files: [] };
   if (type.startsWith('multipart/')) {
     const boundary = headerParam(headers['content-type'], 'boundary');
     if (boundary) {
@@ -60,13 +60,15 @@ function parseMime(raw) {
         const sub = parseMime(piece.replace(/^\n/, ''));
         if (!result.text && sub.text) result.text = sub.text;
         if (!result.html && sub.html) result.html = sub.html;
+        result.files.push(...sub.files);
       }
     }
     return result;
   }
   const cte = (headers['content-transfer-encoding'] || '').toLowerCase();
   const charset = headerParam(headers['content-type'], 'charset') || 'utf-8';
-  if (/attachment/i.test(headers['content-disposition'] || '')) return result;
+  const fileName = decodeWords(headerParam(headers['content-disposition'], 'filename') || headerParam(headers['content-type'], 'name'));
+  if (/attachment/i.test(headers['content-disposition'] || '') || (fileName && !type.startsWith('text/'))) { result.files.push(fileName || 'a file'); return result; }
   let bytes;
   if (cte === 'base64') bytes = b64decode(body);
   else if (cte === 'quoted-printable') bytes = qpDecodeBytes(body);
@@ -96,7 +98,12 @@ function readEmailTemplate(name, data) {
     tpl.cc = decodeWords(msg.headers.cc || '');
     tpl.bcc = decodeWords(msg.headers.bcc || '');
     tpl.replyTo = decodeWords(msg.headers['reply-to'] || '');
-    tpl.from = decodeWords(msg.headers.from || '');
+    tpl.fromOverride = decodeWords(msg.headers.from || '');
+    if (tpl.to && !new RegExp(TYPED_FIELD.source).test(tpl.to)) {
+      tpl.notes.push(`This draft was addressed to ${tpl.to}. Each email goes to the person's own address from the list instead.`);
+      tpl.to = '';
+    }
+    if (msg.files.length) tpl.notes.push(`${msg.files.join(' and ')} was attached to this draft. Attachments are not carried over: add the file again under “The same file for everyone”.`);
     tpl.html = msg.html ? msg.html.replace(/%7B%7B/gi, '{{').replace(/%7D%7D/gi, '}}') : '';
     tpl.text = msg.text || (msg.html ? htmlToText(msg.html) : '');
   } else if (ext === 'html' || ext === 'htm' || /^\s*<(!doctype|html)/i.test(text)) {
@@ -168,7 +175,8 @@ function fillText(str, value, escape, knownColumns) {
   TYPED_FIELD.lastIndex = 0;
   const out = String(str || '').replace(TYPED_FIELD, (all, a, b, c, d) => {
     const syntax = a !== undefined ? 'braces' : b !== undefined ? 'guillemets' : c !== undefined ? 'angle' : 'square';
-    const ref = parseTypedField(a || b || c || d, syntax);
+    const inner = a || b || c || d;
+    const ref = parseTypedField(escape ? decodeEntities(inner) : inner, syntax);
     if (syntax === 'square' && !(knownColumns && knownColumns.some((k) => matchScore(ref.name, k) >= 0.6))) return all;
     const r = value(ref);
     used.push({ ref, empty: r.empty, usedFallback: r.usedFallback });
@@ -213,6 +221,7 @@ function encodeWord(s) {
 }
 
 function formatAddress(name, address) {
+  name = name.slice(0, 200);
   if (!name) return address;
   if (!isAscii(name)) return `${encodeWord(name)} <${address}>`;
   if (/[()<>@,;:\\".[\]]/.test(name)) return `"${name.replace(/(["\\])/g, '\\$1')}" <${address}>`;
@@ -308,12 +317,4 @@ function buildEml(msg, attachments, opts) {
     out = headers.join('\r\n') + '\r\n' + bodyPart + '\r\n';
   }
   return out;
-}
-
-function mailtoLink(msg) {
-  const q = [];
-  if (msg.cc) q.push('cc=' + encodeURIComponent(msg.cc));
-  if (msg.subject) q.push('subject=' + encodeURIComponent(msg.subject));
-  if (msg.text) q.push('body=' + encodeURIComponent(msg.text.replace(/\n/g, '\r\n')));
-  return 'mailto:' + encodeURIComponent(msg.to || '').replace(/%40/g, '@') + (q.length ? '?' + q.join('&') : '');
 }

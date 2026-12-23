@@ -73,7 +73,7 @@ function lib(name) {
 
 // ---------------------------------------------------------------- state
 const S = {
-  listFile: null, list: null, sheet: null, headerRow: null,
+  listFile: null, list: null, headerRow: null,
   templates: [], fonts: [], metrics: {},
   overrides: {}, settings: M.defaultSettings(), include: {}, edits: {},
   own: [], ownMatch: null, shared: [],
@@ -81,7 +81,7 @@ const S = {
   current: 0, selBox: null, placing: false,
   proofId: null, checked: new Set(), showAll: false,
   outputs: { perPerson: true, combined: true, emails: true, log: true, tidied: false, project: false },
-  made: null, sample: true, sampleName: 'Winter Case Cup run', errors: [],
+  made: null, making: false, sample: true, sampleName: 'Winter Case Cup run', later: null,
 };
 let nextId = 1;
 
@@ -92,9 +92,30 @@ function metricsFor(font) {
   return font === 'archivo-bold' ? S.metrics['archivo-bold'] : S.metrics.archivo;
 }
 
+// Something typed but not yet taken in (a cell still open, a menu being
+// searched by typing) waits here, and is settled before files are made.
+function settleLater(fn, ms) { settleNow(); S.later = { fn, timer: setTimeout(settleNow, ms) }; }
+function settleNow() { if (!S.later) return; const { fn, timer } = S.later; clearTimeout(timer); S.later = null; fn(); }
+
+// Redrawing replaces the control in use, so find its twin and stay on it.
+function keepFocus(draw) {
+  const a = document.activeElement;
+  const home = a && a.closest && a.closest('section, nav');
+  const name = (n) => n.id || n.getAttribute('aria-label') || n.textContent.trim().slice(0, 60);
+  const was = home && home.id && a !== home ? { home: home.id, tag: a.tagName, name: name(a), id: a.dataset.id } : null;
+  draw();
+  if (!was || document.contains(a)) return;
+  const twins = $$(`#${was.home} ${was.tag}`);
+  const twin = twins.find((n) => (was.id && n.dataset.id === was.id) || name(n) === was.name);
+  if (twin) twin.focus({ preventScroll: true });
+}
+
 // Rebuild the run and its plan from the state, then redraw what depends on it.
 function recompute(opts) {
   opts = opts || {};
+  // anything made or checked before this change is out of date
+  if (S.made) S.made.stale = true;
+  if (!opts.sameOutput) S.checked = new Set();
   if (!S.list) { S.run = null; S.plan = null; renderAll(opts); return; }
   S.run = M.makeRun(S.list, S.templates, S.settings, S.overrides, S.include, S.edits);
   S.plan = M.planRun(S.run);
@@ -105,8 +126,8 @@ function recompute(opts) {
   renderAll(opts);
 }
 
-function renderAll(opts) {
-  opts = opts || {};
+function renderAll(opts) { keepFocus(() => drawAll(opts || {})); }
+function drawAll(opts) {
   const skip = opts.skip || [];
   if (!skip.includes('a1')) renderA1();
   if (!skip.includes('a2')) renderA2(opts);

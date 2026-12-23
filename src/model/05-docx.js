@@ -378,21 +378,25 @@ function processPart(root, ctx) {
     const r = ctx.value(ref);
     const content = child(sdt, 'w:sdtContent');
     if (!content) continue;
-    pr.c = pr.c.filter((x) => !isEl(x, 'w:showingPlcHdr'));
-    const paras = children(content, 'w:p');
+    // linked to a document property, it would change back when the file opens;
+    // and the grey of "click to enter text" is not for the finished letter
+    const wasPrompt = children(pr, 'w:showingPlcHdr').length > 0;
+    pr.c = pr.c.filter((x) => !isEl(x, 'w:showingPlcHdr') && !isEl(x, 'w:dataBinding') && !isEl(x, 'w15:dataBinding'));
+    const paras = findAll(content, 'w:p');
     const holder = paras.length ? paras[0] : content;
     const runs = findAll(holder, 'w:r');
-    const rPr = runProps(runs[0]);
+    let rPr = runProps(runs[0]);
+    if (rPr && wasPrompt) rPr.c = rPr.c.filter((x) => !isEl(x, 'w:rStyle') && !isEl(x, 'w:color'));
     for (const run of runs) for (const parent of [holder].concat(findAll(holder, 'w:hyperlink'))) removeNode(parent, run);
     holder.c.push(wordRun(rPr, r.text));
-    for (const extra of paras.slice(1)) removeNode(content, extra);
+    dropParagraphs(content, paras.slice(1));
   }
   const paragraphs = findAll(root, 'w:p');
   for (const p of paragraphs) {
     let tokens = inlineTokens(p);
     let fieldCount = 0, emptyCount = 0;
     const { fields, open } = paragraphFields(tokens);
-    if (open) ctx.note('A Word field carries on over more than one paragraph; it was left as it is.');
+    if (open) ctx.note('a Word field (such as IF) runs over more than one paragraph, which this page cannot follow. Everyone gets the wording that was showing when the letter was saved. Put the field on one paragraph, or use line breaks inside it.');
     // Word fields, last first so earlier positions stay valid
     let display = null;
     if (ctx.scan && fields.length) display = displayText(tokens, fields);
@@ -522,6 +526,18 @@ function resolvePath(dir, target) {
   return out.join('/');
 }
 
+// Read a file with tracked changes the way it would be with all of them accepted.
+function acceptChanges(node) {
+  if (!node.c) return;
+  const out = [];
+  for (const x of node.c) {
+    if (isEl(x) && /^w:(del|moveFrom|moveFromRangeStart|moveFromRangeEnd|moveToRangeStart|moveToRangeEnd|[a-zA-Z]+Change)$/.test(x.n)) continue;
+    acceptChanges(x);
+    if (isEl(x) && (x.n === 'w:ins' || x.n === 'w:moveTo')) out.push(...x.c); else out.push(x);
+  }
+  node.c = out;
+}
+
 // After a cut-short download: drop links to parts that did not survive and
 // rebuild the package files Word cannot open without.
 function repairPackage(parts, binary, mainPath) {
@@ -604,6 +620,15 @@ function readDocxTemplate(name, bytes) {
     const ds = /Data Source=([^;"]+)/.exec(parts[tpl.settingsPath]);
     notes.push(`Word had this letter linked to ${ds ? ds[1].replace(/&amp;/g, '&') : 'a data source'}; that link is taken out of the letters so Word does not ask for it when they open.`);
   }
+  let tracked = false;
+  for (const path of [mainPath].concat(related)) {
+    if (!/<w:(ins|del|moveFrom|moveTo|rPrChange|pPrChange)[ >]/.test(parts[path])) continue;
+    tracked = true;
+    const root = parseXml(parts[path]);
+    acceptChanges(root);
+    parts[path] = serializeXml(root);
+  }
+  if (tracked) notes.push('The tracked changes in this file are accepted in the letters, so deleted words and reviewers’ names do not go out with them.');
   if (findAll(parseXml(parts[mainPath]), 'w:commentReference').length) notes.push('The comments in this file are taken out of the letters.');
   tpl.fields = scanFields(tpl);
   return tpl;
@@ -637,6 +662,7 @@ function fieldCollector(tpl) {
 function scanFields(tpl) {
   let hasNext = false, hasIf = false;
   const add = fieldCollector(tpl);
+  tpl.warnings = [];
   for (const path of [tpl.mainPath].concat(tpl.related)) {
     const root = parseXml(tpl.parts[path]);
     const label = /header/.test(path) ? 'header' : /footer/.test(path) ? 'footer' : /footnotes|endnotes/.test(path) ? 'notes' : 'body';
@@ -644,7 +670,7 @@ function scanFields(tpl) {
       scan: true,
       isKnown: (n) => (tpl.knownColumns ? tpl.knownColumns.some((c) => matchScore(n, c) >= 0.6) || !!virtualKind(fieldKey(n)) : false),
       found: (ref, snippet) => add(ref, snippet, label),
-      note: () => {},
+      note: (m) => { if (!tpl.warnings.includes(m)) tpl.warnings.push(m); },
       dropParagraph: () => {},
       scanField: function walk(f, d, snippet) {
         if (d.type === 'MERGEFIELD') {
@@ -745,6 +771,44 @@ function packDocx(tpl, parts) {
 
 function mergeDocx(tpl, ctx) { return packDocx(tpl, mergeDocxParts(tpl, ctx)); }
 
+function startOnNewPage(sect) {
+  sect.c = sect.c.filter((x) => !isEl(x, 'w:type'));
+  let at = 0;
+  sect.c.forEach((x, i) => { if (isEl(x) && ['w:headerReference', 'w:footerReference', 'w:footnotePr', 'w:endnotePr'].includes(x.n)) at = i + 1; });
+  sect.c.splice(at, 0, el('w:type', [['w:val', 'nextPage']]));
+}
+
+// Numbered lists start again at 1 in every letter: each letter after the
+// first uses its own copy of the list.
+function listNumbering(root) {
+  const holder = findAll(root, 'w:numbering')[0];
+  const nums = children(holder, 'w:num');
+  let next = Math.max(0, ...nums.map((n) => +attr(n, 'w:numId'))) + 1;
+  return {
+    root,
+    restart(blocks) {
+      const map = Object.create(null);
+      for (const ref of findAll({ c: blocks }, 'w:numId')) {
+        const id = attr(ref, 'w:val');
+        const num = nums.find((n) => attr(n, 'w:numId') === id);
+        if (!num) continue;
+        if (!map[id]) {
+          map[id] = String(next++);
+          const levels = Array.from({ length: 9 }, (x, i) => el('w:lvlOverride', [['w:ilvl', String(i)]], [el('w:startOverride', [['w:val', startOf(holder, num, i)]])]));
+          const after = holder.c.lastIndexOf(children(holder, 'w:num').pop());
+          holder.c.splice(after + 1, 0, el('w:num', [['w:numId', map[id]]], [clone(child(num, 'w:abstractNumId'))].concat(levels)));
+        }
+        setAttr(ref, 'w:val', map[id]);
+      }
+    },
+  };
+}
+function startOf(holder, num, level) {
+  const abs = children(holder, 'w:abstractNum').find((a) => attr(a, 'w:abstractNumId') === attr(child(num, 'w:abstractNumId'), 'w:val'));
+  const lvl = abs && children(abs, 'w:lvl').find((l) => attr(l, 'w:ilvl') === String(level));
+  return attr(child(lvl, 'w:start'), 'w:val') || '1';
+}
+
 // One Word file with everyone's letters, each starting on a new page. If the
 // header or footer has fields, each letter gets its own copy of them.
 function combineDocx(tpl, contexts, opts) {
@@ -769,6 +833,8 @@ function combineDocx(tpl, contexts, opts) {
     const holder = findAll(np.root, type === 'footnotes' ? 'w:footnotes' : 'w:endnotes')[0];
     if (holder) holder.c = holder.c.filter((n) => !(isEl(n, noteTag) && !/separator|continuation/i.test(attr(n, 'w:type') || '')));
   }
+  const numRel = rels.list.find((r) => r.type === 'numbering' && parts[r.full]);
+  const numbering = numRel ? listNumbering(parseXml(parts[numRel.full])) : null;
   const newBody = [];
   let docPrId = 1, bookmarkBase = 0;
   const drops = [];
@@ -830,9 +896,11 @@ function combineDocx(tpl, contexts, opts) {
     newBody.push(...blocks);
     const sect = clone(finalSect || el('w:sectPr'));
     remapSect(sect);
+    // a section's type says how it starts, so it is each letter's first
+    // section that has to begin on a new page
+    if (idx) startOnNewPage(findAll({ c: blocks }, 'w:sectPr')[0] || sect);
+    if (numbering && idx) numbering.restart(blocks);
     if (idx < contexts.length - 1) {
-      sect.c = sect.c.filter((x) => !isEl(x, 'w:type'));
-      sect.c.unshift(el('w:type', [['w:val', 'nextPage']]));
       newBody.push(el('w:p', [], [el('w:pPr', [], [sect])]));
     } else newBody.push(sect);
   });
@@ -842,6 +910,7 @@ function combineDocx(tpl, contexts, opts) {
   parts[tpl.mainPath] = serializeXml(mainRoot);
   if (tpl.parts[rels.path]) parts[rels.path] = serializeXml(relRoot);
   parts['[Content_Types].xml'] = serializeXml(ctRoot);
+  if (numbering) parts[numRel.full] = serializeXml(numbering.root);
   for (const type of Object.keys(notesParts)) parts[notesParts[type].path] = serializeXml(notesParts[type].root);
   finishPackage(parts, tpl);
   return packDocx(tpl, parts);
@@ -849,20 +918,16 @@ function combineDocx(tpl, contexts, opts) {
 
 // ---------------------------------------------------------------- reading text back
 
-// The paragraphs of a Word file as plain text, for checks and previews.
+// The paragraphs of a Word file as plain text, body first, then headers,
+// footers and notes, then any link address still holding a placeholder.
 function docxParagraphs(bytes) {
   const zip = readZip(bytes);
   const out = [];
-  const mainXml = zipGet(zip, 'word/document.xml');
-  if (!mainXml) return out;
-  const doc = parseXml(fromUtf8(mainXml));
-  for (const p of findAll(doc, 'w:p')) {
-    let s = '';
-    for (const r of findAll(p, 'w:r')) {
-      if (findAll(p, 'w:del').some((d) => findAll(d, 'w:r').includes(r))) continue;
-      s += runText(r);
-    }
-    out.push(s);
+  const read = (re) => { for (const e of zip.entries) if (re.test(e.name)) out.push(...partText(fromUtf8(e.data))); };
+  read(/^word\/document\.xml$/);
+  read(/^word\/(header|footer|footnotes|endnotes)[^/]*\.xml$/);
+  for (const e of zip.entries) if (/^word\/_rels\/.*\.rels$/.test(e.name)) {
+    for (const r of findAll(parseXml(fromUtf8(e.data)), 'Relationship')) if (/%7B%7B|\{\{/i.test(attr(r, 'Target') || '')) out.push(attr(r, 'Target').replace(/%7B/gi, '{').replace(/%7D/gi, '}').replace(/%20/g, ' '));
   }
   return out;
 }

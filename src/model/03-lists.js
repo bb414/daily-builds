@@ -41,13 +41,20 @@ function sniffDelimiter(text) {
 // ---------------------------------------------------------------- lists: Excel (.xlsx)
 
 function excelDate(serial, date1904) {
+  const clock = Math.round((serial % 1) * 86400);
+  const two = (n) => String(n).padStart(2, '0');
+  if (serial >= 0 && serial < 1) return `${two(Math.floor(clock / 3600) % 24)}:${two(Math.floor(clock / 60) % 60)}`; // a time on its own
   const ms = Math.round(((date1904 ? serial + 1462 : serial) - 25569) * 86400000);
   const d = new Date(ms);
-  const pad = (n) => String(n).padStart(2, '0');
-  const day = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-  const secs = Math.round((serial % 1) * 86400);
-  if (secs === 0 || secs === 86400) return day;
-  return `${day} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  const day = `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}`;
+  if (clock === 0 || clock === 86400) return day;
+  return `${day} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+}
+function styledNumber(raw, style) {
+  const n = Number(raw);
+  if (!style || raw === '' || !isFinite(n)) return plainNumber(raw);
+  if (style.percent) return plainNumber(String(Number((n * 100).toPrecision(12)))) + '%';
+  return formatNumber(n, `${style.sign}#,##0${style.places ? '.' + '0'.repeat(style.places) : ''}`);
 }
 function plainNumber(v) {
   const n = Number(v);
@@ -90,7 +97,7 @@ function readXlsx(zip) {
       strings.push(s);
     }
   }
-  const dateStyles = [];
+  const dateStyles = [], moneyStyles = [];
   const stylesXml = zipGet(zip, 'xl/styles.xml');
   if (stylesXml) {
     const st = parseXml(fromUtf8(stylesXml));
@@ -101,6 +108,11 @@ function readXlsx(zip) {
       const id = +(attr(xf, 'numFmtId') || 0);
       const code = custom[id] || '';
       const stripped = code.replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '');
+      // £#,##0.00 and 0% are part of what the cell says, so they are kept
+      const sign = /[£$€]/.exec(code.replace(/\[\$([^\]-]*)[^\]]*\]/g, '$1'));
+      const places = (/0\.(0+)/.exec(code) || ['', ''])[1].length;
+      if (id === 9 || id === 10 || /%/.test(stripped)) moneyStyles[i] = { percent: true };
+      else if (sign || (id >= 5 && id <= 8)) moneyStyles[i] = { sign: sign ? sign[0] : '£', places: sign ? places : id >= 7 ? 2 : 0 };
       dateStyles[i] = (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || (id >= 27 && id <= 36) || /[dmyhs]/i.test(stripped) && !/^[#0.,%\s]*$/.test(stripped);
     });
   }
@@ -132,7 +144,7 @@ function readXlsx(zip) {
         else if (v) {
           const raw = textOf(v);
           const style = +(attr(c, 's') || 0);
-          value = dateStyles[style] && raw !== '' && isFinite(+raw) ? excelDate(+raw, date1904) : plainNumber(raw);
+          value = dateStyles[style] && raw !== '' && isFinite(+raw) ? excelDate(+raw, date1904) : styledNumber(raw, moneyStyles[style]);
         }
         cells[ci] = value;
       }
@@ -312,7 +324,7 @@ function buildList(rows, opts) {
     .filter((r) => r.cells.some((c) => c.trim() !== ''));
   if (!indexed.length) throw userError('There are no rows in this list.');
   const width = Math.max(...indexed.slice(0, 50).map((r) => r.cells.filter((c) => c.trim()).length));
-  let h = 0;
+  let h = 0, bare = opts.headerRow === 0;
   if (opts.headerRow) h = Math.max(0, indexed.findIndex((r) => r.n === opts.headerRow));
   else {
     for (let k = 0; k < Math.min(indexed.length, 15); k++) {
@@ -321,7 +333,22 @@ function buildList(rows, opts) {
       if (filled.length >= Math.max(width === 1 ? 1 : 2, Math.ceil(width * 0.5)) && texty.length >= filled.length * 0.6) { h = k; break; }
     }
   }
-  if (h > 0) notes.push(`Started at row ${indexed[h].n}: the ${h === 1 ? 'row' : h + ' rows'} above ${h === 1 ? 'is a title' : 'are titles'}, not people.`);
+  // a first row that is already somebody: name the columns from what they hold
+  if (opts.headerRow === undefined || opts.headerRow === null) bare = indexed[h].cells.some((c) => validEmail(c.trim()));
+  if (bare) {
+    if (opts.headerRow === 0) h = 0;
+    const cells = [];
+    const body = indexed.slice(h);
+    let named = false;
+    for (let c = 0; c < Math.max(...body.map((r) => r.cells.length)); c++) {
+      const values = body.map((r) => (r.cells[c] || '').trim());
+      const filled = values.filter(Boolean);
+      if (filled.length && filled.filter(validEmail).length > filled.length / 2) cells[c] = 'Email';
+      else if (!named && readsLikeNames(values)) { cells[c] = 'Name'; named = true; } else cells[c] = '';
+    }
+    indexed.splice(h, 0, { n: 0, cells });
+    notes.push(`There is no row of headings, so the columns were named from what is in them: ${cells.map((c, i) => c || `Column ${colLetter(i)}`).join(', ')}.`);
+  } else if (h > 0) notes.push(`Started at row ${indexed[h].n}: the ${h === 1 ? 'row' : h + ' rows'} above ${h === 1 ? 'is a title' : 'are titles'}, not people.`);
   const head = indexed[h].cells;
   let lastCol = 0;
   for (const r of indexed.slice(h)) for (let c = 0; c < r.cells.length; c++) if (r.cells[c].trim()) lastCol = Math.max(lastCol, c);
@@ -356,18 +383,30 @@ function buildList(rows, opts) {
     if (inside) notes.push(`Skipped ${inside} blank ${inside === 1 ? 'row' : 'rows'}.`);
   }
   const cols = columns.map((c) => ({ name: c.name, kind: columnKind(c.name, records.map((r) => r.values[c.name])) }));
+  for (const c of cols) {
+    // 12/25/2026 can only be month first, so the rest of its column is too
+    let dayFirst = 0, monthFirst = 0;
+    for (const r of records) {
+      const m = /^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})\b/.exec(r.values[c.name]);
+      if (m && +m[1] > 12 && +m[2] <= 12) dayFirst++;
+      if (m && +m[2] > 12 && +m[1] <= 12) monthFirst++;
+    }
+    if (monthFirst && !dayFirst) { c.dateOrder = 'mdy'; notes.push(`The dates in ${c.name} are written month first, so 12/05/2026 is read as 5 December.`); }
+    else if (monthFirst) notes.push(`${c.name} mixes dates written day first and month first. Dates that could be either are read as day first; check them.`);
+  }
   return { headerRow: indexed[h].n, columns: cols, records, notes };
 }
 
-const NAME_HEADERS = /^(full name|name|your name|first name|firstname|forename|given name|last name|lastname|surname|family name|participant|attendee|attendee name|contact name|display name|preferred name|name for .*certificate.*|certificate name|name on certificate|contact)$/i;
+const NAME_HEADERS = /^(full name|name|your name|first name|firstname|forename|given name|last name|lastname|surname|family name|participant|attendee|attendee name|contact name|display name|preferred name|name for .*certificate.*|certificate name|name on certificate|contact|.* (surname|forename))$/i;
 function normHeader(s) { return foldAccents(String(s)).toLowerCase().replace(/[_\-.:'’()]+/g, ' ').replace(/[^\p{L}\p{M}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim(); }
 
 function columnKind(name, values) {
   const h = normHeader(name);
   const filled = values.map((v) => String(v || '').trim()).filter(Boolean);
   const share = (fn) => (filled.length ? filled.filter(fn).length / filled.length : 0);
-  if (/e ?mail/.test(h) || share((v) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v)) > 0.6) return 'email';
-  if (NAME_HEADERS.test(h) || /\bname\b/.test(h) && !/team|company|organi[sz]ation|business|file|user ?name|event/.test(h)) return 'name';
+  const emails = share((v) => /@[^\s@]+\.[^\s@]/.test(v));
+  if (/e ?mail/.test(h) ? !filled.length || emails > 0.5 : emails > 0.6) return 'email'; // not "OK to email you?"
+  if (NAME_HEADERS.test(h) || /\bname\b/.test(h) && !/team|company|organi[sz]ation|business|file|user ?name|event|school|college|university|course|module|society|club|department|venue|city|town|product|item|project|ticket name|pet|dog|cat|house|street|bank|brand|room|table/.test(h)) return 'name';
   if (/\b(date|time|timestamp|submitted|created|dob|birthday|born|pledged on|joined)\b/.test(h) && share((v) => !!parseDate(v, 'dmy')) > 0.6) return 'date';
   if (/\b(amount|price|fee|cost|total|paid|owed|balance|donation|gift|subs)\b/.test(h) || share((v) => /^[-\s]*[£$€]/.test(v)) > 0.6) return 'money';
   if (filled.length && share(looksNumeric) > 0.8) return 'number';
@@ -382,7 +421,7 @@ function foldAccents(s) {
     .normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 }
 function tidySpaces(s) {
-  return String(s).split(/\r\n|\r|\n/).map((line) => line.replace(/[\t \u00A0]+/g, ' ').trim()).filter((l, i, a) => l || (i > 0 && i < a.length - 1)).join('\n').trim();
+  return String(s).replace(/\u000B/g, '\n').split(/\r\n|\r|\n/).map((line) => line.replace(/[\t \u00A0]+/g, ' ').trim()).filter((l, i, a) => l || (i > 0 && i < a.length - 1)).join('\n').trim();
 }
 
 const PARTICLES = ['van', 'von', 'der', 'den', 'de', 'du', 'da', 'di', 'dos', 'das', 'la', 'le', 'ap', 'ter', 'ten', 'bin', 'binti', 'y'];
@@ -429,13 +468,22 @@ function readsLikeNames(values) {
   return ok.length >= v.length * 0.8 && new Set(v).size >= v.length * 0.6;
 }
 
+const BUYER = /\b(buyer|purchaser|payer|billing|booker|booked by|emergency|next of kin|referrer)\b/;
+// A heading without the words that only say whose it is.
+function personHeader(name) {
+  const h = normHeader(name);
+  return h.replace(/^(attendees?|ticket ?holders?|participants?|guests?|delegates?|contact|customers?|players?|students?|members?|child|childs|recipients?|applicants?|buyers?|purchasers?|billing) (?=(e ?mail|(first|last|full|given|family|sur|fore) ?name|surname|forename)\b)/, '');
+}
+
 // Find the columns that hold people's names and emails, by header and contents.
 function roleColumns(list) {
-  const byName = (re) => list.columns.find((c) => re.test(normHeader(c.name)));
+  // "Attendee surname" is a surname; the buyer's only counts when there is no other
+  const own = list.columns.filter((c) => !BUYER.test(normHeader(c.name)));
+  const byName = (re) => { const hit = (c) => re.test(personHeader(c.name)); return own.find(hit) || list.columns.find(hit); };
   const first = byName(/^(first name|firstname|forename|given name|first)$/);
   const last = byName(/^(last name|lastname|surname|family name|last)$/);
   const full = byName(/^(full name|name|your name|participant|attendee|attendee name|contact name|display name|contact)$/) ||
-    list.columns.find((c) => c.kind === 'name' && c !== first && c !== last && !/certificate|preferred|nick/.test(normHeader(c.name)));
+    (first && last ? null : own.concat(list.columns).find((c) => c.kind === 'name' && c !== first && c !== last && !/certificate|preferred|nick/.test(normHeader(c.name))));
   let who = full;
   if (!who && !first) {
     // "Player", "Member", "Guest": a heading for a person, or a column that
@@ -443,7 +491,8 @@ function roleColumns(list) {
     who = byName(PERSON_HEADERS) || list.columns.find((c) => c.kind === 'text' && readsLikeNames(list.records.map((r) => r.values[c.name])));
     if (who) who.kind = 'name';
   }
-  const email = list.columns.find((c) => c.kind === 'email');
+  const valid = (c) => list.records.filter((r) => validEmail(cleanEmail(r.values[c.name] || ''))).length;
+  const email = list.columns.filter((c) => c.kind === 'email').map((c) => ({ c, n: valid(c) * (own.includes(c) ? 1 : 0.5) })).sort((a, b) => b.n - a.n).map((x) => x.c)[0];
   const stamp = byName(/^(timestamp|submitted|submitted at|submission date|created|created at|completion time|start time|date submitted|order date)$/);
   return { first: first && first.name, last: last && last.name, full: who && who.name, email: email && email.name, stamp: stamp && stamp.name };
 }
@@ -487,7 +536,7 @@ function stampValue(s) {
 // Values typed over by the user, kept apart from the file: { row: { column: value } }.
 function applyEdits(list, edits) {
   if (!edits || !Object.keys(edits).length) return list;
-  return Object.assign({}, list, { records: list.records.map((r) => (edits[r.n] ? { n: r.n, values: Object.assign({}, r.values, edits[r.n]) } : r)) });
+  return Object.assign({}, list, { records: list.records.map((r) => (edits[r.n] ? { n: r.n, values: Object.assign({}, r.values, edits[r.n]), edited: Object.keys(edits[r.n]) } : r)) });
 }
 
 function tidyPeople(list, settings) {
@@ -502,7 +551,8 @@ function tidyPeople(list, settings) {
       original[col.name] = raw;
       let v = tidySpaces(raw);
       if (v !== raw && raw.trim() !== v) changes.push({ row: r.n, column: col.name, from: raw, to: v, why: 'spaces' });
-      if (settings.tidyNames && col.kind === 'name' && needsCaseFix(v)) {
+      const typed = r.edited && r.edited.includes(col.name); // the user's own wording is final
+      if (!typed && settings.tidyNames && col.kind === 'name' && needsCaseFix(v)) {
         const t = titleCaseName(v);
         if (t !== v) { changes.push({ row: r.n, column: col.name, from: v, to: t, why: v === v.toUpperCase() ? 'capitals' : 'lower case' }); v = t; }
       }
@@ -525,19 +575,25 @@ function tidyPeople(list, settings) {
       }
     }
   }
+  if (settings.filter && settings.filter.column && settings.filter.values) {
+    // before rows are put together, so "unpaid only" means unpaid rows
+    for (const p of people) {
+      const v = (p.values[settings.filter.column] || '').trim();
+      if (!p.held && !settings.filter.values.includes(v)) { p.held = 'filtered'; p.heldNote = `not in the chosen group (${settings.filter.column} is ${v || 'blank'})`; }
+    }
+  }
   if (settings.groupBy && list.columns.some((c) => c.name === settings.groupBy)) {
     // one letter per person (or invoice, or team): later rows join the first
     const heads = Object.create(null);
     for (const p of people) {
       if (p.held) continue;
-      const key = foldAccents(p.values[settings.groupBy] || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}@.]/gu, '');
+      const key = (p.values[settings.groupBy] || '').toLowerCase();
       if (!key) { p.rows = [p.values]; continue; }
       const head = heads[key];
       if (!head) { heads[key] = p; p.rows = [Object.assign({}, p.values)]; continue; }
       head.rows.push(Object.assign({}, p.values));
       for (const col of list.columns) if (!head.values[col.name]) head.values[col.name] = p.values[col.name];
       p.held = 'grouped';
-      p.keptRow = head.n;
       p.heldNote = `goes in the same letter as row ${head.n}`;
     }
   } else if (settings.dropDuplicates) {
@@ -545,8 +601,11 @@ function tidyPeople(list, settings) {
     for (const p of people) {
       if (p.held) continue;
       const email = roles.email ? p.values[roles.email] : '';
-      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '') : '');
-      if (!key) continue;
+      // the same name, and the same address where there is one: two children
+      // with one parent's email are two people
+      const label = /^Row \d+$/.test(p.label) ? '' : foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+      if (!label) continue;
+      const key = label + ' ' + (validEmail(email) ? email : '');
       (groups[key] = groups[key] || []).push(p);
     }
     for (const key of Object.keys(groups)) {
@@ -564,10 +623,13 @@ function tidyPeople(list, settings) {
         const diffs = list.columns.filter((c) => c.name !== roles.stamp && p.values[c.name] !== keep.values[c.name])
           .map((c) => `${c.name}: ${p.values[c.name] || '(blank)'} then ${keep.values[c.name] || '(blank)'}`);
         p.held = 'duplicate';
-        p.keptRow = keep.n;
         p.heldNote = `signed up twice; row ${keep.n} is the ${roles.stamp ? 'later' : 'last'} answer` + (diffs.length ? ` (${diffs.slice(0, 2).join('; ')})` : '');
       }
     }
   }
-  return { people, roles, changes };
+  // people who share an address are kept, and said so
+  const shared = Object.create(null);
+  if (roles.email) for (const p of people) if (!p.held && validEmail(p.values[roles.email])) (shared[p.values[roles.email]] = shared[p.values[roles.email]] || []).push(p);
+  const notes = Object.keys(shared).filter((k) => shared[k].length > 1).map((k) => `${shared[k].map((p) => `${p.label} (row ${p.n})`).join(' and ')} share the address ${k}. Their names differ, so each gets their own; untick one if it is the same person.`);
+  return { people, roles, changes, notes };
 }

@@ -4,24 +4,25 @@ function renderTitleBlock() {
   $('#tb-project').textContent = S.sampleName + (S.sample ? ' (sample)' : '');
   const st = $('#tb-status');
   st.replaceChildren();
-  if (!S.plan) { st.textContent = 'Bring in a list to start'; return; }
+  if (!S.plan || !S.plan.templates.length) { st.textContent = S.list ? 'Next: your letter' : 'Next: your list'; return; }
   const c = S.plan.counts;
   const left = S.plan.proof.filter((p) => !S.checked.has(p.id)).length;
   st.append(h('b', String(c.included)), ' ready', c.held > c.grouped ? `, ${c.held - c.grouped} held back` : '',
-    c.errors ? h('span.warn', `, ${plural(c.errors, 'field')} to join`) : left ? `, ${words(left)} to proofread` : ', proofs checked');
+    c.errors ? h('span.warn', `, ${plural(c.errors, 'gap')} to fill`) : left ? `, ${words(left)} to proofread` : ', proofs checked');
 }
 
 function renderLede() {
   const p = $('#lede-result');
-  if (!S.plan) return;
+  $('.start-btn[for=pick-any]').textContent = S.sample ? 'Start with your own letter and list' : 'Bring in another file';
+  if (!S.plan || !S.plan.templates.length) { p.textContent = S.list ? `${S.listFile.name} is in. Now it needs a letter.` : 'Your letter is in. Now it needs a list of people.'; return; }
   const c = S.plan.counts;
   const docs = S.plan.templates.filter((t) => t.kind !== 'email' && !(t.kind === 'docx' && t.hasNext));
   const first = docs[0];
   const what = first ? `${c.included} ${pluralLabel(first, c.included)}` : `${plural(c.emails, 'email draft')}`;
   if (S.sample) {
-    p.replaceChildren('On the invented sample, a case competition’s sign-up sheet, it made ', h('b', what), ` and held back the ${c.held === 2 ? 'two' : c.held} rows that would have gone wrong: a test entry and a double sign-up.`);
+    p.replaceChildren('On the invented sample, a case competition’s sign-up sheet, it made ', h('b', what), c.held === 2 && c.heldTests && c.heldDuplicates ? ' and held back the two rows that would have gone wrong: a test entry and a double sign-up.' : ` and left out ${plural(c.held, 'row')}.`);
   } else {
-    p.replaceChildren(`From ${S.listFile ? S.listFile.name : 'your list'}: `, h('b', `${plural(c.included, 'person', 'people')} ready`), c.held > c.grouped ? `, ${words(c.held - c.grouped)} held back on sheet A2.` : '.', c.errors ? ` ${plural(c.errors, 'field')} still need a column on sheet A1.` : '');
+    p.replaceChildren(`From ${S.listFile ? S.listFile.name : 'your list'}: `, h('b', `${plural(c.included, 'person', 'people')} ready`), c.held > c.grouped ? `, ${words(c.held - c.grouped)} held back on sheet A2.` : '.', c.errors ? ` ${plural(c.errors, 'gap')} still to fill on sheet A1.` : '');
   }
 }
 

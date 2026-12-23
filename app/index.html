@@ -2,6 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your name here: letters, certificates and emails from your own list</title>
 <meta name="description" content="Mail merge on your own device: one letter, certificate or email and your list in; one personal copy for everyone out, with anything that would go wrong stopped first.">
@@ -34,16 +35,16 @@
   --chip-ink: #173e74;
   --pencil: #ff5c7f;
   --pencil-deep: #d8204c;
+  --alarm: #ffc6d3;
   --ready: #9ff0c9;
   --shadow: 0 10px 0 -2px rgba(7, 24, 54, .38);
-  --shadow-soft: 0 6px 18px rgba(7, 24, 54, .35);
   --ease-out: cubic-bezier(.16, 1, .3, 1);
-  --ease-in: cubic-bezier(.55, 0, 1, .45);
   --wide: 'Archivo', system-ui, sans-serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+html { scroll-padding: 24px 0 76px; }
+section:focus { outline: none; }
 body {
   margin: 0; color: var(--ink); background: var(--sheet);
   font: 400 17px/1.55 var(--wide); font-stretch: 100%;
@@ -104,8 +105,6 @@ input::placeholder { color: #8fa9cd; }
 .sheet-lead { margin: 0; color: var(--ink-2); font-size: 16.5px; }
 @media (max-width: 760px) { .masthead-note { display: none; } .start-btn { padding: 8px 18px; font-size: 17px; line-height: 1.2; } .sheet-head { grid-template-columns: 1fr; } .sheet-no { display: none; } .sheet { padding-left: 14px; } }
 
-.anim .sheet .sheet-rule { transform-origin: left; }
-
 /* ------------------------------------------------ A1: drawings and the board */
 .drawings { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; }
 .drawing { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px 6px 10px; border: 1.5px solid var(--line-soft); border-radius: 3px; background: transparent; cursor: pointer; text-align: left; transition: border-color .15s var(--ease-out), background .15s var(--ease-out); }
@@ -159,7 +158,6 @@ input::placeholder { color: #8fa9cd; }
 .callouts path { fill: none; stroke: var(--line); stroke-width: 1.3; }
 .callouts path.on-paper { stroke: var(--sheet-hi); }
 .callouts circle { fill: var(--sheet-hi); }
-.callouts text { fill: var(--ink); font: 700 11px var(--wide); text-anchor: middle; dominant-baseline: central; }
 
 /* the joins panel */
 .joins h3 { margin: 0 0 4px; font-stretch: 112%; font-weight: 750; font-size: 19px; }
@@ -168,19 +166,26 @@ input::placeholder { color: #8fa9cd; }
 .join:last-of-type { border-bottom: 1px solid var(--line-soft); }
 .join .bubble { grid-row: span 3; width: 24px; height: 24px; border: 1.3px solid var(--line); border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; margin-top: 2px; }
 .join .j-field { font-weight: 700; font-size: 15.5px; }
-.join .j-field .syntax { font-weight: 400; color: var(--ink-2); font-size: 13px; font-stretch: 85%; }
 .join select { width: 100%; min-height: 40px; padding: 6px 30px 6px 10px; border: 1.5px solid var(--line-soft); border-radius: 3px; background: var(--sheet-deep) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23eaf2ff' stroke-width='1.6'/%3E%3C/svg%3E") right 10px center no-repeat; appearance: none; font-size: 15px; }
 .join select:hover { border-color: var(--line); }
 .join .j-how { color: var(--ink-2); font-size: 13.5px; font-stretch: 88%; }
 .join .j-how b { color: var(--ink); font-weight: 600; }
-.join.bad .bubble { border-color: var(--pencil); color: var(--pencil); }
-.join.bad .j-how { color: var(--pencil); }
-.joins .fixed-input { margin-top: 6px; width: 100%; min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--line-soft); background: var(--sheet-deep); border-radius: 3px; }
+.join.bad .bubble { border-color: var(--pencil); background: var(--pencil-deep); }
+.join.bad .j-how, .alarm { color: var(--alarm); }
+.join.bad select { border-color: var(--pencil); }
+.join details, .join .fixed-input { grid-column: 2; }
+.join details select { margin-top: 6px; }
+.join summary { display: flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--ink-2); font-size: 13.5px; }
+.join summary::before { content: '+'; width: 1.1em; font-weight: 700; }
+.join details[open] summary::before { content: '−'; }
+.joins input.fixed-input { margin-top: 6px; width: 100%; min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--line-soft); background: var(--sheet-deep); border-radius: 3px; }
 
 /* box inspector */
+#inspector { max-width: 560px; }
+.own-font { margin-top: 8px; }
 .inspector { margin-top: 18px; padding: 14px; border: 1.5px solid var(--pencil); border-radius: 3px; }
 .inspector h4 { margin: 0 0 10px; font-size: 15px; font-stretch: 110%; }
-.inspector label { display: block; font-size: 13.5px; color: var(--ink-2); margin: 10px 0 4px; }
+.inspector label:not(.toggle):not(.btn) { display: block; font-size: 13.5px; color: var(--ink-2); margin: 10px 0 4px; }
 .inspector input[type=text], .inspector input[type=number], .inspector select, .email-edit input[type=text], .email-edit textarea, .tools-row select, .tools-row input[type=text] { width: 100%; min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--line-soft); background: var(--sheet-deep); border-radius: 3px; }
 .inspector .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .chips-insert { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -232,7 +237,8 @@ input::placeholder { color: #8fa9cd; }
 .schedule tr.focus { background: rgba(159, 240, 201, .08); }
 .schedule .was { display: block; color: var(--ink-2); font-size: 12.5px; text-decoration: line-through; }
 .schedule .status { font-size: 13.5px; font-stretch: 90%; }
-.schedule .status.warn { color: var(--pencil); }
+.schedule .status.warn { color: var(--alarm); }
+.status-here { display: none; }
 .schedule .status.ok { color: var(--ready); }
 .schedule tr.held td { position: relative; }
 .cloud { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }
@@ -252,6 +258,7 @@ input::placeholder { color: #8fa9cd; }
 .pick.checked .tick { background: var(--ready); border-color: var(--ready); }
 .pick.checked .tick::after { content: ''; position: absolute; left: 6px; top: 2px; width: 6px; height: 11px; border: solid #0d2a4f; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 .pick b { display: block; font-size: 16.5px; }
+.pick[aria-pressed="true"] span, .drawing[aria-current="true"] .d-meta { color: #d5e4f8; }
 .pick span { color: var(--ink-2); font-size: 14px; }
 .proof-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 16px; }
 .proof-bar .who { font-size: 22px; font-weight: 750; font-stretch: 110%; margin-right: auto; }
@@ -262,7 +269,7 @@ input::placeholder { color: #8fa9cd; }
 .proof-issues { margin: 0 0 18px; padding: 0; list-style: none; }
 .proof-issues li { padding: 6px 0 6px 22px; position: relative; font-size: 15px; }
 .proof-issues li::before { content: ''; position: absolute; left: 2px; top: 12px; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--line); }
-.proof-issues li.warn { color: #ffd2dc; }
+.proof-issues li.warn { color: var(--alarm); }
 .proof-issues li.warn::before { border-color: var(--pencil); background: var(--pencil); }
 
 /* ------------------------------------------------ A4: dispatch */
@@ -274,7 +281,7 @@ input::placeholder { color: #8fa9cd; }
 .out-opt input { margin-top: 3px; }
 .out-opt b { font-weight: 650; }
 .out-opt span { grid-column: 2; color: var(--ink-2); font-size: 14px; }
-.out-opt.disabled { opacity: .5; cursor: not-allowed; }
+.out-opt.disabled { opacity: .72; cursor: not-allowed; }
 .out-sub { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; font-size: 14px; }
 .make { position: sticky; top: 20px; padding: 22px; border: 1.5px solid var(--line); background: var(--sheet-deep); }
 .make h3 { margin: 0 0 6px; font-size: 22px; font-stretch: 115%; font-weight: 800; line-height: 1.15; }
@@ -282,6 +289,8 @@ input::placeholder { color: #8fa9cd; }
 .make-btn { width: 100%; min-height: 58px; border: 0; border-radius: 4px; background: var(--paper); color: var(--paper-ink); font-weight: 750; font-size: 18px; font-stretch: 108%; cursor: pointer; box-shadow: var(--shadow); transition: transform .18s var(--ease-out); }
 .make-btn:hover { transform: translateY(-2px); }
 .make-btn:active { transform: translateY(2px); }
+.make .btn { width: 100%; margin-top: 10px; }
+.done .btn { width: auto; }
 .make-btn[disabled] { opacity: .6; cursor: progress; transform: none; }
 .progress { height: 6px; margin: 14px 0 0; background: var(--line-soft); overflow: hidden; border-radius: 3px; }
 .progress i { display: block; height: 100%; width: 0; background: var(--ready); transition: width .2s linear; }
@@ -290,10 +299,21 @@ input::placeholder { color: #8fa9cd; }
 .done .stamp { display: inline-block; padding: 4px 12px; border: 2.5px solid var(--ready); color: var(--ready); font-weight: 800; font-stretch: 120%; font-size: 20px; transform: rotate(-3deg); border-radius: 3px; }
 .done ul { margin: 12px 0; padding-left: 18px; font-size: 15px; }
 .done li { margin: 4px 0; }
+.done h4 { margin: 18px 0 4px; font-size: 17px; font-stretch: 110%; }
+.steps { margin: 0 0 12px; font-size: 14.5px; }
+.steps dt { margin-top: 10px; font-weight: 650; }
+.steps dd { margin: 0; color: var(--ink-2); }
+.run-date { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 16px; font-size: 14.5px; }
+.run-date label { color: var(--ink-2); }
+.run-date input { min-height: 42px; padding: 4px 10px; border: 1.5px solid var(--line-soft); border-radius: 3px; background: var(--sheet-deep); }
+.next-step { padding: 26px; border: 1.5px dashed var(--line); }
+.next-step h3 { margin: 0 0 8px; font-size: 30px; font-stretch: 122%; font-weight: 800; line-height: 1.05; }
+.next-step p { margin: 0 0 18px; color: var(--ink-2); max-width: 30em; }
+.next-step input { display: none; }
 .done .next { color: var(--ink-2); font-size: 14.5px; }
 .done a.btn { margin: 4px 6px 4px 0; }
 .error-box { padding: 14px 16px; border: 1.5px solid var(--pencil); color: #ffe0e7; border-radius: 3px; margin: 0 0 16px; font-size: 15px; }
-.error-box b { color: var(--pencil); }
+.error-box b { color: var(--alarm); }
 
 /* ------------------------------------------------ title block */
 body { padding-bottom: 60px; }
@@ -308,7 +328,7 @@ body { padding-bottom: 60px; }
 .tb-sheets a[aria-current="true"] b { color: var(--paper-ink); }
 .tb-status { margin: 0; padding: 0 clamp(18px, 3vw, 40px); align-self: center; color: var(--ink-2); min-width: 21em; }
 .tb-status b { color: var(--ink); }
-.tb-status .warn { color: var(--pencil); }
+.tb-status .warn { color: var(--alarm); font-weight: 650; }
 @media (max-width: 760px) {
   .titleblock { grid-template-columns: 1fr; }
   .tb-project { display: none; }
@@ -325,7 +345,9 @@ body { padding-bottom: 60px; }
 .dropveil p { font-size: clamp(26px, 4vw, 44px); font-weight: 800; font-stretch: 120%; }
 
 /* ------------------------------------------------ motion (only when allowed) */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 @media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
   .anim .sheet.pre .sheet-head h2 { clip-path: inset(0 100% 0 0); }
   .anim .sheet.pre::before { transform: scaleX(.96); opacity: 0; }
   .anim .sheet .sheet-head h2 { transition: clip-path .5s var(--ease-out); clip-path: inset(0 0 0 0); }
@@ -372,10 +394,29 @@ body { padding-bottom: 60px; }
 .more[open] summary::before { content: '−'; }
 .more summary:hover { color: var(--ink); }
 
+/* a phone: the reason sits under the name, and everything is a thumb wide */
+@media (max-width: 760px) {
+  .schedule { min-width: 0; }
+  .schedule caption { white-space: normal; }
+  .schedule .status-here { display: block; margin-top: 2px; }
+  .schedule .status-cell, .schedule thead th:last-child, .schedule td:nth-child(n+5), .schedule th:nth-child(n+5), .schedule td.num, .schedule th:nth-child(2) { display: none; }
+  .schedule td:nth-child(4) { min-width: 0; font-size: 13px; }
+  .cell, .join select, .tools-row select, .proof-bar select, .chips-insert button, .toggle, .join summary, .btn, .inspector select, .inspector input, .email-edit input[type=text], .run-date input, .more summary { min-height: 44px; }
+  .cell { display: flex; align-items: center; flex-wrap: wrap; }
+  .box.selected .grip { width: 26px; height: 26px; right: -13px; bottom: -13px; }
+  .proof-bar .who { flex: 1 0 100%; }
+  .proof-bar select { flex: 1 0 100%; }
+  .proof-bar .btn { flex: 1; }
+  .pencil-note { display: none; }
+}
+
 </style>
 </head>
 <body>
 <a class="skip" href="#a1">Skip to the letter</a>
+<a class="skip" href="#a2">Skip to the people</a>
+<a class="skip" href="#a3">Skip to the proofs</a>
+<a class="skip" href="#a4">Skip to making the files</a>
 
 <header class="masthead">
   <a class="wordmark" href="#top" aria-label="Your name here, back to the top"><span class="wm-chip">«Your name here»</span></a>
@@ -396,21 +437,21 @@ body { padding-bottom: 60px; }
     </div>
   </section>
 
-  <section id="a1" class="sheet" aria-labelledby="a1-title">
-    <div class="sheet-no" aria-hidden="true"><span>1</span><span>A</span></div>
+  <section id="a1" tabindex="-1" class="sheet" aria-labelledby="a1-title">
+    <div class="sheet-no" aria-hidden="true"><span>A</span><span>1</span></div>
     <div class="sheet-head">
       <h2 id="a1-title">The letter</h2>
-      <p class="sheet-lead">Each template is a drawing: the words stay put and the marked places are filled from the list. Every field is joined to a column; change any join that is wrong.</p>
+      <p class="sheet-lead">The words stay put and the marked gaps are filled from your list. Follow a line to see what goes in each one, and change any that are wrong.</p>
     </div>
     <div class="drawings" id="drawings" role="list" aria-label="Templates in this run"></div>
     <div class="board" id="board">
       <div class="board-sheet" id="board-sheet"><p class="noscript-note">This page needs JavaScript to read your files. Nothing is sent anywhere when it runs.</p></div>
-      <aside class="joins" id="joins" aria-label="Fields and the columns that fill them"></aside>
+      <aside class="joins" id="joins" aria-label="What fills each gap"></aside>
     </div>
   </section>
 
-  <section id="a2" class="sheet" aria-labelledby="a2-title">
-    <div class="sheet-no" aria-hidden="true"><span>2</span><span>A</span></div>
+  <section id="a2" tabindex="-1" class="sheet" aria-labelledby="a2-title">
+    <div class="sheet-no" aria-hidden="true"><span>A</span><span>2</span></div>
     <div class="sheet-head">
       <h2 id="a2-title">The people</h2>
       <p class="sheet-lead">The list, tidied the way you would tidy it by hand. Anything changed or held back is ringed, with the reason beside it.</p>
@@ -419,8 +460,8 @@ body { padding-bottom: 60px; }
     <div class="schedule-wrap" id="schedule-wrap"></div>
   </section>
 
-  <section id="a3" class="sheet" aria-labelledby="a3-title">
-    <div class="sheet-no" aria-hidden="true"><span>3</span><span>A</span></div>
+  <section id="a3" tabindex="-1" class="sheet" aria-labelledby="a3-title">
+    <div class="sheet-no" aria-hidden="true"><span>A</span><span>3</span></div>
     <div class="sheet-head">
       <h2 id="a3-title">The proofs</h2>
       <p class="sheet-lead">Most runs go wrong on the same few people: the longest name, the one with a gap, the one with accents. Look at them first.</p>
@@ -429,8 +470,8 @@ body { padding-bottom: 60px; }
     <div class="proof" id="proof"></div>
   </section>
 
-  <section id="a4" class="sheet" aria-labelledby="a4-title">
-    <div class="sheet-no" aria-hidden="true"><span>4</span><span>A</span></div>
+  <section id="a4" tabindex="-1" class="sheet" aria-labelledby="a4-title">
+    <div class="sheet-no" aria-hidden="true"><span>A</span><span>4</span></div>
     <div class="sheet-head">
       <h2 id="a4-title">Take them away</h2>
       <p class="sheet-lead">Choose what to make. It is all built here, on this device, and saved where your browser saves downloads.</p>
@@ -994,8 +1035,10 @@ function parseXml(text) {
   return root;
 }
 
-function escText(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-function escAttr(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;').replace(/\t/g, '&#9;'); }
+// XML 1.0 has no way to write most control characters
+const NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+function escText(s) { return s.replace(NOT_XML, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function escAttr(s) { return s.replace(NOT_XML, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;').replace(/\t/g, '&#9;'); }
 
 function serializeXml(node) {
   const out = [];
@@ -1039,7 +1082,6 @@ function findAll(n, name, out) {
   }
   return out;
 }
-function localName(name) { const i = name.indexOf(':'); return i < 0 ? name : name.slice(i + 1); }
 function textOf(n) {
   if (typeof n === 'string') return n;
   if (!n || !n.c) return '';
@@ -1095,13 +1137,20 @@ function sniffDelimiter(text) {
 // ---------------------------------------------------------------- lists: Excel (.xlsx)
 
 function excelDate(serial, date1904) {
+  const clock = Math.round((serial % 1) * 86400);
+  const two = (n) => String(n).padStart(2, '0');
+  if (serial >= 0 && serial < 1) return `${two(Math.floor(clock / 3600) % 24)}:${two(Math.floor(clock / 60) % 60)}`; // a time on its own
   const ms = Math.round(((date1904 ? serial + 1462 : serial) - 25569) * 86400000);
   const d = new Date(ms);
-  const pad = (n) => String(n).padStart(2, '0');
-  const day = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-  const secs = Math.round((serial % 1) * 86400);
-  if (secs === 0 || secs === 86400) return day;
-  return `${day} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  const day = `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}`;
+  if (clock === 0 || clock === 86400) return day;
+  return `${day} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+}
+function styledNumber(raw, style) {
+  const n = Number(raw);
+  if (!style || raw === '' || !isFinite(n)) return plainNumber(raw);
+  if (style.percent) return plainNumber(String(Number((n * 100).toPrecision(12)))) + '%';
+  return formatNumber(n, `${style.sign}#,##0${style.places ? '.' + '0'.repeat(style.places) : ''}`);
 }
 function plainNumber(v) {
   const n = Number(v);
@@ -1144,7 +1193,7 @@ function readXlsx(zip) {
       strings.push(s);
     }
   }
-  const dateStyles = [];
+  const dateStyles = [], moneyStyles = [];
   const stylesXml = zipGet(zip, 'xl/styles.xml');
   if (stylesXml) {
     const st = parseXml(fromUtf8(stylesXml));
@@ -1155,6 +1204,11 @@ function readXlsx(zip) {
       const id = +(attr(xf, 'numFmtId') || 0);
       const code = custom[id] || '';
       const stripped = code.replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '');
+      // £#,##0.00 and 0% are part of what the cell says, so they are kept
+      const sign = /[£$€]/.exec(code.replace(/\[\$([^\]-]*)[^\]]*\]/g, '$1'));
+      const places = (/0\.(0+)/.exec(code) || ['', ''])[1].length;
+      if (id === 9 || id === 10 || /%/.test(stripped)) moneyStyles[i] = { percent: true };
+      else if (sign || (id >= 5 && id <= 8)) moneyStyles[i] = { sign: sign ? sign[0] : '£', places: sign ? places : id >= 7 ? 2 : 0 };
       dateStyles[i] = (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || (id >= 27 && id <= 36) || /[dmyhs]/i.test(stripped) && !/^[#0.,%\s]*$/.test(stripped);
     });
   }
@@ -1186,7 +1240,7 @@ function readXlsx(zip) {
         else if (v) {
           const raw = textOf(v);
           const style = +(attr(c, 's') || 0);
-          value = dateStyles[style] && raw !== '' && isFinite(+raw) ? excelDate(+raw, date1904) : plainNumber(raw);
+          value = dateStyles[style] && raw !== '' && isFinite(+raw) ? excelDate(+raw, date1904) : styledNumber(raw, moneyStyles[style]);
         }
         cells[ci] = value;
       }
@@ -1366,7 +1420,7 @@ function buildList(rows, opts) {
     .filter((r) => r.cells.some((c) => c.trim() !== ''));
   if (!indexed.length) throw userError('There are no rows in this list.');
   const width = Math.max(...indexed.slice(0, 50).map((r) => r.cells.filter((c) => c.trim()).length));
-  let h = 0;
+  let h = 0, bare = opts.headerRow === 0;
   if (opts.headerRow) h = Math.max(0, indexed.findIndex((r) => r.n === opts.headerRow));
   else {
     for (let k = 0; k < Math.min(indexed.length, 15); k++) {
@@ -1375,7 +1429,22 @@ function buildList(rows, opts) {
       if (filled.length >= Math.max(width === 1 ? 1 : 2, Math.ceil(width * 0.5)) && texty.length >= filled.length * 0.6) { h = k; break; }
     }
   }
-  if (h > 0) notes.push(`Started at row ${indexed[h].n}: the ${h === 1 ? 'row' : h + ' rows'} above ${h === 1 ? 'is a title' : 'are titles'}, not people.`);
+  // a first row that is already somebody: name the columns from what they hold
+  if (opts.headerRow === undefined || opts.headerRow === null) bare = indexed[h].cells.some((c) => validEmail(c.trim()));
+  if (bare) {
+    if (opts.headerRow === 0) h = 0;
+    const cells = [];
+    const body = indexed.slice(h);
+    let named = false;
+    for (let c = 0; c < Math.max(...body.map((r) => r.cells.length)); c++) {
+      const values = body.map((r) => (r.cells[c] || '').trim());
+      const filled = values.filter(Boolean);
+      if (filled.length && filled.filter(validEmail).length > filled.length / 2) cells[c] = 'Email';
+      else if (!named && readsLikeNames(values)) { cells[c] = 'Name'; named = true; } else cells[c] = '';
+    }
+    indexed.splice(h, 0, { n: 0, cells });
+    notes.push(`There is no row of headings, so the columns were named from what is in them: ${cells.map((c, i) => c || `Column ${colLetter(i)}`).join(', ')}.`);
+  } else if (h > 0) notes.push(`Started at row ${indexed[h].n}: the ${h === 1 ? 'row' : h + ' rows'} above ${h === 1 ? 'is a title' : 'are titles'}, not people.`);
   const head = indexed[h].cells;
   let lastCol = 0;
   for (const r of indexed.slice(h)) for (let c = 0; c < r.cells.length; c++) if (r.cells[c].trim()) lastCol = Math.max(lastCol, c);
@@ -1410,18 +1479,30 @@ function buildList(rows, opts) {
     if (inside) notes.push(`Skipped ${inside} blank ${inside === 1 ? 'row' : 'rows'}.`);
   }
   const cols = columns.map((c) => ({ name: c.name, kind: columnKind(c.name, records.map((r) => r.values[c.name])) }));
+  for (const c of cols) {
+    // 12/25/2026 can only be month first, so the rest of its column is too
+    let dayFirst = 0, monthFirst = 0;
+    for (const r of records) {
+      const m = /^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})\b/.exec(r.values[c.name]);
+      if (m && +m[1] > 12 && +m[2] <= 12) dayFirst++;
+      if (m && +m[2] > 12 && +m[1] <= 12) monthFirst++;
+    }
+    if (monthFirst && !dayFirst) { c.dateOrder = 'mdy'; notes.push(`The dates in ${c.name} are written month first, so 12/05/2026 is read as 5 December.`); }
+    else if (monthFirst) notes.push(`${c.name} mixes dates written day first and month first. Dates that could be either are read as day first; check them.`);
+  }
   return { headerRow: indexed[h].n, columns: cols, records, notes };
 }
 
-const NAME_HEADERS = /^(full name|name|your name|first name|firstname|forename|given name|last name|lastname|surname|family name|participant|attendee|attendee name|contact name|display name|preferred name|name for .*certificate.*|certificate name|name on certificate|contact)$/i;
+const NAME_HEADERS = /^(full name|name|your name|first name|firstname|forename|given name|last name|lastname|surname|family name|participant|attendee|attendee name|contact name|display name|preferred name|name for .*certificate.*|certificate name|name on certificate|contact|.* (surname|forename))$/i;
 function normHeader(s) { return foldAccents(String(s)).toLowerCase().replace(/[_\-.:'’()]+/g, ' ').replace(/[^\p{L}\p{M}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim(); }
 
 function columnKind(name, values) {
   const h = normHeader(name);
   const filled = values.map((v) => String(v || '').trim()).filter(Boolean);
   const share = (fn) => (filled.length ? filled.filter(fn).length / filled.length : 0);
-  if (/e ?mail/.test(h) || share((v) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v)) > 0.6) return 'email';
-  if (NAME_HEADERS.test(h) || /\bname\b/.test(h) && !/team|company|organi[sz]ation|business|file|user ?name|event/.test(h)) return 'name';
+  const emails = share((v) => /@[^\s@]+\.[^\s@]/.test(v));
+  if (/e ?mail/.test(h) ? !filled.length || emails > 0.5 : emails > 0.6) return 'email'; // not "OK to email you?"
+  if (NAME_HEADERS.test(h) || /\bname\b/.test(h) && !/team|company|organi[sz]ation|business|file|user ?name|event|school|college|university|course|module|society|club|department|venue|city|town|product|item|project|ticket name|pet|dog|cat|house|street|bank|brand|room|table/.test(h)) return 'name';
   if (/\b(date|time|timestamp|submitted|created|dob|birthday|born|pledged on|joined)\b/.test(h) && share((v) => !!parseDate(v, 'dmy')) > 0.6) return 'date';
   if (/\b(amount|price|fee|cost|total|paid|owed|balance|donation|gift|subs)\b/.test(h) || share((v) => /^[-\s]*[£$€]/.test(v)) > 0.6) return 'money';
   if (filled.length && share(looksNumeric) > 0.8) return 'number';
@@ -1436,7 +1517,7 @@ function foldAccents(s) {
     .normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 }
 function tidySpaces(s) {
-  return String(s).split(/\r\n|\r|\n/).map((line) => line.replace(/[\t \u00A0]+/g, ' ').trim()).filter((l, i, a) => l || (i > 0 && i < a.length - 1)).join('\n').trim();
+  return String(s).replace(/\u000B/g, '\n').split(/\r\n|\r|\n/).map((line) => line.replace(/[\t \u00A0]+/g, ' ').trim()).filter((l, i, a) => l || (i > 0 && i < a.length - 1)).join('\n').trim();
 }
 
 const PARTICLES = ['van', 'von', 'der', 'den', 'de', 'du', 'da', 'di', 'dos', 'das', 'la', 'le', 'ap', 'ter', 'ten', 'bin', 'binti', 'y'];
@@ -1483,13 +1564,22 @@ function readsLikeNames(values) {
   return ok.length >= v.length * 0.8 && new Set(v).size >= v.length * 0.6;
 }
 
+const BUYER = /\b(buyer|purchaser|payer|billing|booker|booked by|emergency|next of kin|referrer)\b/;
+// A heading without the words that only say whose it is.
+function personHeader(name) {
+  const h = normHeader(name);
+  return h.replace(/^(attendees?|ticket ?holders?|participants?|guests?|delegates?|contact|customers?|players?|students?|members?|child|childs|recipients?|applicants?|buyers?|purchasers?|billing) (?=(e ?mail|(first|last|full|given|family|sur|fore) ?name|surname|forename)\b)/, '');
+}
+
 // Find the columns that hold people's names and emails, by header and contents.
 function roleColumns(list) {
-  const byName = (re) => list.columns.find((c) => re.test(normHeader(c.name)));
+  // "Attendee surname" is a surname; the buyer's only counts when there is no other
+  const own = list.columns.filter((c) => !BUYER.test(normHeader(c.name)));
+  const byName = (re) => { const hit = (c) => re.test(personHeader(c.name)); return own.find(hit) || list.columns.find(hit); };
   const first = byName(/^(first name|firstname|forename|given name|first)$/);
   const last = byName(/^(last name|lastname|surname|family name|last)$/);
   const full = byName(/^(full name|name|your name|participant|attendee|attendee name|contact name|display name|contact)$/) ||
-    list.columns.find((c) => c.kind === 'name' && c !== first && c !== last && !/certificate|preferred|nick/.test(normHeader(c.name)));
+    (first && last ? null : own.concat(list.columns).find((c) => c.kind === 'name' && c !== first && c !== last && !/certificate|preferred|nick/.test(normHeader(c.name))));
   let who = full;
   if (!who && !first) {
     // "Player", "Member", "Guest": a heading for a person, or a column that
@@ -1497,7 +1587,8 @@ function roleColumns(list) {
     who = byName(PERSON_HEADERS) || list.columns.find((c) => c.kind === 'text' && readsLikeNames(list.records.map((r) => r.values[c.name])));
     if (who) who.kind = 'name';
   }
-  const email = list.columns.find((c) => c.kind === 'email');
+  const valid = (c) => list.records.filter((r) => validEmail(cleanEmail(r.values[c.name] || ''))).length;
+  const email = list.columns.filter((c) => c.kind === 'email').map((c) => ({ c, n: valid(c) * (own.includes(c) ? 1 : 0.5) })).sort((a, b) => b.n - a.n).map((x) => x.c)[0];
   const stamp = byName(/^(timestamp|submitted|submitted at|submission date|created|created at|completion time|start time|date submitted|order date)$/);
   return { first: first && first.name, last: last && last.name, full: who && who.name, email: email && email.name, stamp: stamp && stamp.name };
 }
@@ -1541,7 +1632,7 @@ function stampValue(s) {
 // Values typed over by the user, kept apart from the file: { row: { column: value } }.
 function applyEdits(list, edits) {
   if (!edits || !Object.keys(edits).length) return list;
-  return Object.assign({}, list, { records: list.records.map((r) => (edits[r.n] ? { n: r.n, values: Object.assign({}, r.values, edits[r.n]) } : r)) });
+  return Object.assign({}, list, { records: list.records.map((r) => (edits[r.n] ? { n: r.n, values: Object.assign({}, r.values, edits[r.n]), edited: Object.keys(edits[r.n]) } : r)) });
 }
 
 function tidyPeople(list, settings) {
@@ -1556,7 +1647,8 @@ function tidyPeople(list, settings) {
       original[col.name] = raw;
       let v = tidySpaces(raw);
       if (v !== raw && raw.trim() !== v) changes.push({ row: r.n, column: col.name, from: raw, to: v, why: 'spaces' });
-      if (settings.tidyNames && col.kind === 'name' && needsCaseFix(v)) {
+      const typed = r.edited && r.edited.includes(col.name); // the user's own wording is final
+      if (!typed && settings.tidyNames && col.kind === 'name' && needsCaseFix(v)) {
         const t = titleCaseName(v);
         if (t !== v) { changes.push({ row: r.n, column: col.name, from: v, to: t, why: v === v.toUpperCase() ? 'capitals' : 'lower case' }); v = t; }
       }
@@ -1579,19 +1671,25 @@ function tidyPeople(list, settings) {
       }
     }
   }
+  if (settings.filter && settings.filter.column && settings.filter.values) {
+    // before rows are put together, so "unpaid only" means unpaid rows
+    for (const p of people) {
+      const v = (p.values[settings.filter.column] || '').trim();
+      if (!p.held && !settings.filter.values.includes(v)) { p.held = 'filtered'; p.heldNote = `not in the chosen group (${settings.filter.column} is ${v || 'blank'})`; }
+    }
+  }
   if (settings.groupBy && list.columns.some((c) => c.name === settings.groupBy)) {
     // one letter per person (or invoice, or team): later rows join the first
     const heads = Object.create(null);
     for (const p of people) {
       if (p.held) continue;
-      const key = foldAccents(p.values[settings.groupBy] || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}@.]/gu, '');
+      const key = (p.values[settings.groupBy] || '').toLowerCase();
       if (!key) { p.rows = [p.values]; continue; }
       const head = heads[key];
       if (!head) { heads[key] = p; p.rows = [Object.assign({}, p.values)]; continue; }
       head.rows.push(Object.assign({}, p.values));
       for (const col of list.columns) if (!head.values[col.name]) head.values[col.name] = p.values[col.name];
       p.held = 'grouped';
-      p.keptRow = head.n;
       p.heldNote = `goes in the same letter as row ${head.n}`;
     }
   } else if (settings.dropDuplicates) {
@@ -1599,8 +1697,11 @@ function tidyPeople(list, settings) {
     for (const p of people) {
       if (p.held) continue;
       const email = roles.email ? p.values[roles.email] : '';
-      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '') : '');
-      if (!key) continue;
+      // the same name, and the same address where there is one: two children
+      // with one parent's email are two people
+      const label = /^Row \d+$/.test(p.label) ? '' : foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+      if (!label) continue;
+      const key = label + ' ' + (validEmail(email) ? email : '');
       (groups[key] = groups[key] || []).push(p);
     }
     for (const key of Object.keys(groups)) {
@@ -1618,12 +1719,15 @@ function tidyPeople(list, settings) {
         const diffs = list.columns.filter((c) => c.name !== roles.stamp && p.values[c.name] !== keep.values[c.name])
           .map((c) => `${c.name}: ${p.values[c.name] || '(blank)'} then ${keep.values[c.name] || '(blank)'}`);
         p.held = 'duplicate';
-        p.keptRow = keep.n;
         p.heldNote = `signed up twice; row ${keep.n} is the ${roles.stamp ? 'later' : 'last'} answer` + (diffs.length ? ` (${diffs.slice(0, 2).join('; ')})` : '');
       }
     }
   }
-  return { people, roles, changes };
+  // people who share an address are kept, and said so
+  const shared = Object.create(null);
+  if (roles.email) for (const p of people) if (!p.held && validEmail(p.values[roles.email])) (shared[p.values[roles.email]] = shared[p.values[roles.email]] || []).push(p);
+  const notes = Object.keys(shared).filter((k) => shared[k].length > 1).map((k) => `${shared[k].map((p) => `${p.label} (row ${p.n})`).join(' and ')} share the address ${k}. Their names differ, so each gets their own; untick one if it is the same person.`);
+  return { people, roles, changes, notes };
 }
 
 // ==== 04-fields.js
@@ -1722,10 +1826,11 @@ function formatDate(dt, picture) {
 function parseNumber(s) {
   let v = String(s || '').trim().replace(/[£$€¥\u00A0]|GBP|EUR|USD|CZK|Kč/gi, '').replace(/\s+/g, '');
   if (!v) return null;
+  if (/%$/.test(v)) { const n = parseNumber(v.slice(0, -1)); return n === null ? null : n / 100; }
   let neg = false;
   if (/^\(.*\)$/.test(v)) { neg = true; v = v.slice(1, -1); }
   if (/^-/.test(v)) { neg = true; v = v.slice(1); }
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(v) || /^\d+,\d{1,2}$/.test(v)) v = v.replace(/\./g, '').replace(',', '.');
+  if (/^\d{1,3}(\.\d{3}){2,}$/.test(v) || /^\d{1,3}(\.\d{3})+,\d+$/.test(v) || /^\d+,\d{1,2}$/.test(v)) v = v.replace(/\./g, '').replace(',', '.');
   else v = v.replace(/,/g, '');
   if (!/^\d*\.?\d+$/.test(v)) return null;
   const n = parseFloat(v);
@@ -1807,6 +1912,9 @@ const SYNONYMS = [
   ['country', 'country region', 'nation'],
   ['title', 'salutation', 'prefix', 'courtesy title'],
   ['team', 'team name', 'group', 'group name'],
+  ['amount paid', 'total paid', 'paid', 'amount', 'price paid', 'order total'],
+  ['dietary requirements', 'dietary', 'dietary needs', 'any dietary needs', 'any dietary requirements', 'diet', 'dietary notes'],
+  ['meal choice', 'main course', 'meal', 'menu choice', 'main'],
   ['job title', 'role', 'position', 'job'],
   ['phone', 'mobile', 'phone number', 'telephone', 'mobile number', 'tel'],
 ];
@@ -1831,8 +1939,11 @@ function matchScore(fieldName, columnName) {
   if (!a || !b) return 0;
   if (a === b) return 1;
   const ga = synonymGroup(a);
-  const gb = synonymGroup(b);
-  if (ga >= 0 && ga === gb) return 0.9;
+  // the buyer's details are second best to the person's own
+  const less = BUYER.test(b) && !BUYER.test(a) ? 0.7 : 1;
+  const gb = synonymGroup(personHeader(b)), whole = synonymGroup(b);
+  if (ga >= 0 && ga === whole) return 0.9;
+  if (ga >= 0 && ga === gb) return 0.88 * less;
   if (ga >= 0 && gb >= 0) return 0; // First name and Name share a word, not a meaning
   if (b.startsWith(a + ' ') || a.startsWith(b + ' ')) return 0.85;
   const ta = tokens(a), tb = tokens(b);
@@ -1841,7 +1952,7 @@ function matchScore(fieldName, columnName) {
   if (shared.length === 1 && shared[0] === 'name') return 0;
   const inter = shared.length;
   const j = inter / (new Set(ta.concat(tb))).size;
-  return j >= 0.5 ? 0.6 + 0.3 * j : 0;
+  return j >= 0.5 ? (0.6 + 0.3 * j) * less : 0;
 }
 
 function virtualKind(key) {
@@ -1981,9 +2092,11 @@ function resolveValue(ref, person, ctx, row) {
   if (person && m.derive === 'count') raw = String((person.rows || [person.values]).length);
   if (m.derive === 'today') raw = ctx.date;
   if (m.derive === 'number') raw = String(ctx.number || 1);
-  let text = formatValue(raw, ref.format, ctx);
+  const order = ctx.dateOrders && ctx.dateOrders[m.column];
+  let text = formatValue(raw, ref.format, order ? { dateOrder: order } : ctx);
   if (ref.caseFmt) text = applyCase(text, ref.caseFmt);
   let usedFallback = false;
+  if (!text && m.blank) { text = m.blank; usedFallback = true; }
   if (!text && ref.fallback) { text = ref.fallback; usedFallback = true; }
   return { text, empty: !text, usedFallback };
 }
@@ -2369,21 +2482,25 @@ function processPart(root, ctx) {
     const r = ctx.value(ref);
     const content = child(sdt, 'w:sdtContent');
     if (!content) continue;
-    pr.c = pr.c.filter((x) => !isEl(x, 'w:showingPlcHdr'));
-    const paras = children(content, 'w:p');
+    // linked to a document property, it would change back when the file opens;
+    // and the grey of "click to enter text" is not for the finished letter
+    const wasPrompt = children(pr, 'w:showingPlcHdr').length > 0;
+    pr.c = pr.c.filter((x) => !isEl(x, 'w:showingPlcHdr') && !isEl(x, 'w:dataBinding') && !isEl(x, 'w15:dataBinding'));
+    const paras = findAll(content, 'w:p');
     const holder = paras.length ? paras[0] : content;
     const runs = findAll(holder, 'w:r');
-    const rPr = runProps(runs[0]);
+    let rPr = runProps(runs[0]);
+    if (rPr && wasPrompt) rPr.c = rPr.c.filter((x) => !isEl(x, 'w:rStyle') && !isEl(x, 'w:color'));
     for (const run of runs) for (const parent of [holder].concat(findAll(holder, 'w:hyperlink'))) removeNode(parent, run);
     holder.c.push(wordRun(rPr, r.text));
-    for (const extra of paras.slice(1)) removeNode(content, extra);
+    dropParagraphs(content, paras.slice(1));
   }
   const paragraphs = findAll(root, 'w:p');
   for (const p of paragraphs) {
     let tokens = inlineTokens(p);
     let fieldCount = 0, emptyCount = 0;
     const { fields, open } = paragraphFields(tokens);
-    if (open) ctx.note('A Word field carries on over more than one paragraph; it was left as it is.');
+    if (open) ctx.note('a Word field (such as IF) runs over more than one paragraph, which this page cannot follow. Everyone gets the wording that was showing when the letter was saved. Put the field on one paragraph, or use line breaks inside it.');
     // Word fields, last first so earlier positions stay valid
     let display = null;
     if (ctx.scan && fields.length) display = displayText(tokens, fields);
@@ -2513,6 +2630,18 @@ function resolvePath(dir, target) {
   return out.join('/');
 }
 
+// Read a file with tracked changes the way it would be with all of them accepted.
+function acceptChanges(node) {
+  if (!node.c) return;
+  const out = [];
+  for (const x of node.c) {
+    if (isEl(x) && /^w:(del|moveFrom|moveFromRangeStart|moveFromRangeEnd|moveToRangeStart|moveToRangeEnd|[a-zA-Z]+Change)$/.test(x.n)) continue;
+    acceptChanges(x);
+    if (isEl(x) && (x.n === 'w:ins' || x.n === 'w:moveTo')) out.push(...x.c); else out.push(x);
+  }
+  node.c = out;
+}
+
 // After a cut-short download: drop links to parts that did not survive and
 // rebuild the package files Word cannot open without.
 function repairPackage(parts, binary, mainPath) {
@@ -2595,6 +2724,15 @@ function readDocxTemplate(name, bytes) {
     const ds = /Data Source=([^;"]+)/.exec(parts[tpl.settingsPath]);
     notes.push(`Word had this letter linked to ${ds ? ds[1].replace(/&amp;/g, '&') : 'a data source'}; that link is taken out of the letters so Word does not ask for it when they open.`);
   }
+  let tracked = false;
+  for (const path of [mainPath].concat(related)) {
+    if (!/<w:(ins|del|moveFrom|moveTo|rPrChange|pPrChange)[ >]/.test(parts[path])) continue;
+    tracked = true;
+    const root = parseXml(parts[path]);
+    acceptChanges(root);
+    parts[path] = serializeXml(root);
+  }
+  if (tracked) notes.push('The tracked changes in this file are accepted in the letters, so deleted words and reviewers’ names do not go out with them.');
   if (findAll(parseXml(parts[mainPath]), 'w:commentReference').length) notes.push('The comments in this file are taken out of the letters.');
   tpl.fields = scanFields(tpl);
   return tpl;
@@ -2628,6 +2766,7 @@ function fieldCollector(tpl) {
 function scanFields(tpl) {
   let hasNext = false, hasIf = false;
   const add = fieldCollector(tpl);
+  tpl.warnings = [];
   for (const path of [tpl.mainPath].concat(tpl.related)) {
     const root = parseXml(tpl.parts[path]);
     const label = /header/.test(path) ? 'header' : /footer/.test(path) ? 'footer' : /footnotes|endnotes/.test(path) ? 'notes' : 'body';
@@ -2635,7 +2774,7 @@ function scanFields(tpl) {
       scan: true,
       isKnown: (n) => (tpl.knownColumns ? tpl.knownColumns.some((c) => matchScore(n, c) >= 0.6) || !!virtualKind(fieldKey(n)) : false),
       found: (ref, snippet) => add(ref, snippet, label),
-      note: () => {},
+      note: (m) => { if (!tpl.warnings.includes(m)) tpl.warnings.push(m); },
       dropParagraph: () => {},
       scanField: function walk(f, d, snippet) {
         if (d.type === 'MERGEFIELD') {
@@ -2736,6 +2875,44 @@ function packDocx(tpl, parts) {
 
 function mergeDocx(tpl, ctx) { return packDocx(tpl, mergeDocxParts(tpl, ctx)); }
 
+function startOnNewPage(sect) {
+  sect.c = sect.c.filter((x) => !isEl(x, 'w:type'));
+  let at = 0;
+  sect.c.forEach((x, i) => { if (isEl(x) && ['w:headerReference', 'w:footerReference', 'w:footnotePr', 'w:endnotePr'].includes(x.n)) at = i + 1; });
+  sect.c.splice(at, 0, el('w:type', [['w:val', 'nextPage']]));
+}
+
+// Numbered lists start again at 1 in every letter: each letter after the
+// first uses its own copy of the list.
+function listNumbering(root) {
+  const holder = findAll(root, 'w:numbering')[0];
+  const nums = children(holder, 'w:num');
+  let next = Math.max(0, ...nums.map((n) => +attr(n, 'w:numId'))) + 1;
+  return {
+    root,
+    restart(blocks) {
+      const map = Object.create(null);
+      for (const ref of findAll({ c: blocks }, 'w:numId')) {
+        const id = attr(ref, 'w:val');
+        const num = nums.find((n) => attr(n, 'w:numId') === id);
+        if (!num) continue;
+        if (!map[id]) {
+          map[id] = String(next++);
+          const levels = Array.from({ length: 9 }, (x, i) => el('w:lvlOverride', [['w:ilvl', String(i)]], [el('w:startOverride', [['w:val', startOf(holder, num, i)]])]));
+          const after = holder.c.lastIndexOf(children(holder, 'w:num').pop());
+          holder.c.splice(after + 1, 0, el('w:num', [['w:numId', map[id]]], [clone(child(num, 'w:abstractNumId'))].concat(levels)));
+        }
+        setAttr(ref, 'w:val', map[id]);
+      }
+    },
+  };
+}
+function startOf(holder, num, level) {
+  const abs = children(holder, 'w:abstractNum').find((a) => attr(a, 'w:abstractNumId') === attr(child(num, 'w:abstractNumId'), 'w:val'));
+  const lvl = abs && children(abs, 'w:lvl').find((l) => attr(l, 'w:ilvl') === String(level));
+  return attr(child(lvl, 'w:start'), 'w:val') || '1';
+}
+
 // One Word file with everyone's letters, each starting on a new page. If the
 // header or footer has fields, each letter gets its own copy of them.
 function combineDocx(tpl, contexts, opts) {
@@ -2760,6 +2937,8 @@ function combineDocx(tpl, contexts, opts) {
     const holder = findAll(np.root, type === 'footnotes' ? 'w:footnotes' : 'w:endnotes')[0];
     if (holder) holder.c = holder.c.filter((n) => !(isEl(n, noteTag) && !/separator|continuation/i.test(attr(n, 'w:type') || '')));
   }
+  const numRel = rels.list.find((r) => r.type === 'numbering' && parts[r.full]);
+  const numbering = numRel ? listNumbering(parseXml(parts[numRel.full])) : null;
   const newBody = [];
   let docPrId = 1, bookmarkBase = 0;
   const drops = [];
@@ -2821,9 +3000,11 @@ function combineDocx(tpl, contexts, opts) {
     newBody.push(...blocks);
     const sect = clone(finalSect || el('w:sectPr'));
     remapSect(sect);
+    // a section's type says how it starts, so it is each letter's first
+    // section that has to begin on a new page
+    if (idx) startOnNewPage(findAll({ c: blocks }, 'w:sectPr')[0] || sect);
+    if (numbering && idx) numbering.restart(blocks);
     if (idx < contexts.length - 1) {
-      sect.c = sect.c.filter((x) => !isEl(x, 'w:type'));
-      sect.c.unshift(el('w:type', [['w:val', 'nextPage']]));
       newBody.push(el('w:p', [], [el('w:pPr', [], [sect])]));
     } else newBody.push(sect);
   });
@@ -2833,6 +3014,7 @@ function combineDocx(tpl, contexts, opts) {
   parts[tpl.mainPath] = serializeXml(mainRoot);
   if (tpl.parts[rels.path]) parts[rels.path] = serializeXml(relRoot);
   parts['[Content_Types].xml'] = serializeXml(ctRoot);
+  if (numbering) parts[numRel.full] = serializeXml(numbering.root);
   for (const type of Object.keys(notesParts)) parts[notesParts[type].path] = serializeXml(notesParts[type].root);
   finishPackage(parts, tpl);
   return packDocx(tpl, parts);
@@ -2840,20 +3022,16 @@ function combineDocx(tpl, contexts, opts) {
 
 // ---------------------------------------------------------------- reading text back
 
-// The paragraphs of a Word file as plain text, for checks and previews.
+// The paragraphs of a Word file as plain text, body first, then headers,
+// footers and notes, then any link address still holding a placeholder.
 function docxParagraphs(bytes) {
   const zip = readZip(bytes);
   const out = [];
-  const mainXml = zipGet(zip, 'word/document.xml');
-  if (!mainXml) return out;
-  const doc = parseXml(fromUtf8(mainXml));
-  for (const p of findAll(doc, 'w:p')) {
-    let s = '';
-    for (const r of findAll(p, 'w:r')) {
-      if (findAll(p, 'w:del').some((d) => findAll(d, 'w:r').includes(r))) continue;
-      s += runText(r);
-    }
-    out.push(s);
+  const read = (re) => { for (const e of zip.entries) if (re.test(e.name)) out.push(...partText(fromUtf8(e.data))); };
+  read(/^word\/document\.xml$/);
+  read(/^word\/(header|footer|footnotes|endnotes)[^/]*\.xml$/);
+  for (const e of zip.entries) if (/^word\/_rels\/.*\.rels$/.test(e.name)) {
+    for (const r of findAll(parseXml(fromUtf8(e.data)), 'Relationship')) if (/%7B%7B|\{\{/i.test(attr(r, 'Target') || '')) out.push(attr(r, 'Target').replace(/%7B/gi, '{').replace(/%7D/gi, '}').replace(/%20/g, ' '));
   }
   return out;
 }
@@ -3084,7 +3262,7 @@ function parseMime(raw) {
   const body = split < 0 ? '' : text.slice(split + 2);
   const headers = parseHeaders(head);
   const type = (headers['content-type'] || 'text/plain').toLowerCase();
-  const result = { headers, text: '', html: '' };
+  const result = { headers, text: '', html: '', files: [] };
   if (type.startsWith('multipart/')) {
     const boundary = headerParam(headers['content-type'], 'boundary');
     if (boundary) {
@@ -3094,13 +3272,15 @@ function parseMime(raw) {
         const sub = parseMime(piece.replace(/^\n/, ''));
         if (!result.text && sub.text) result.text = sub.text;
         if (!result.html && sub.html) result.html = sub.html;
+        result.files.push(...sub.files);
       }
     }
     return result;
   }
   const cte = (headers['content-transfer-encoding'] || '').toLowerCase();
   const charset = headerParam(headers['content-type'], 'charset') || 'utf-8';
-  if (/attachment/i.test(headers['content-disposition'] || '')) return result;
+  const fileName = decodeWords(headerParam(headers['content-disposition'], 'filename') || headerParam(headers['content-type'], 'name'));
+  if (/attachment/i.test(headers['content-disposition'] || '') || (fileName && !type.startsWith('text/'))) { result.files.push(fileName || 'a file'); return result; }
   let bytes;
   if (cte === 'base64') bytes = b64decode(body);
   else if (cte === 'quoted-printable') bytes = qpDecodeBytes(body);
@@ -3130,7 +3310,12 @@ function readEmailTemplate(name, data) {
     tpl.cc = decodeWords(msg.headers.cc || '');
     tpl.bcc = decodeWords(msg.headers.bcc || '');
     tpl.replyTo = decodeWords(msg.headers['reply-to'] || '');
-    tpl.from = decodeWords(msg.headers.from || '');
+    tpl.fromOverride = decodeWords(msg.headers.from || '');
+    if (tpl.to && !new RegExp(TYPED_FIELD.source).test(tpl.to)) {
+      tpl.notes.push(`This draft was addressed to ${tpl.to}. Each email goes to the person's own address from the list instead.`);
+      tpl.to = '';
+    }
+    if (msg.files.length) tpl.notes.push(`${msg.files.join(' and ')} was attached to this draft. Attachments are not carried over: add the file again under “The same file for everyone”.`);
     tpl.html = msg.html ? msg.html.replace(/%7B%7B/gi, '{{').replace(/%7D%7D/gi, '}}') : '';
     tpl.text = msg.text || (msg.html ? htmlToText(msg.html) : '');
   } else if (ext === 'html' || ext === 'htm' || /^\s*<(!doctype|html)/i.test(text)) {
@@ -3202,7 +3387,8 @@ function fillText(str, value, escape, knownColumns) {
   TYPED_FIELD.lastIndex = 0;
   const out = String(str || '').replace(TYPED_FIELD, (all, a, b, c, d) => {
     const syntax = a !== undefined ? 'braces' : b !== undefined ? 'guillemets' : c !== undefined ? 'angle' : 'square';
-    const ref = parseTypedField(a || b || c || d, syntax);
+    const inner = a || b || c || d;
+    const ref = parseTypedField(escape ? decodeEntities(inner) : inner, syntax);
     if (syntax === 'square' && !(knownColumns && knownColumns.some((k) => matchScore(ref.name, k) >= 0.6))) return all;
     const r = value(ref);
     used.push({ ref, empty: r.empty, usedFallback: r.usedFallback });
@@ -3247,6 +3433,7 @@ function encodeWord(s) {
 }
 
 function formatAddress(name, address) {
+  name = name.slice(0, 200);
   if (!name) return address;
   if (!isAscii(name)) return `${encodeWord(name)} <${address}>`;
   if (/[()<>@,;:\\".[\]]/.test(name)) return `"${name.replace(/(["\\])/g, '\\$1')}" <${address}>`;
@@ -3344,14 +3531,6 @@ function buildEml(msg, attachments, opts) {
   return out;
 }
 
-function mailtoLink(msg) {
-  const q = [];
-  if (msg.cc) q.push('cc=' + encodeURIComponent(msg.cc));
-  if (msg.subject) q.push('subject=' + encodeURIComponent(msg.subject));
-  if (msg.text) q.push('body=' + encodeURIComponent(msg.text.replace(/\n/g, '\r\n')));
-  return 'mailto:' + encodeURIComponent(msg.to || '').replace(/%40/g, '@') + (q.length ? '?' + q.join('&') : '');
-}
-
 // ==== 07-layout.js
 // ---------------------------------------------------------------- fonts and fitting text in a box
 
@@ -3416,6 +3595,8 @@ function fontMetrics(bytes) {
     }
   }
   return {
+    // a variable font prints at its lightest or default setting in a PDF
+    variable: tables.fvar !== undefined,
     unitsPerEm, ascent: ascent / unitsPerEm, descent: descent / unitsPerEm,
     has: (cp) => map.has(cp),
     width: (cp) => { const g = map.get(cp) || 0; return advances[Math.min(g, numH - 1)] / unitsPerEm; },
@@ -3503,7 +3684,8 @@ function templateLabel(name) {
 // brackets and content controls only count when they name a column).
 function fieldsOf(tpl, columns) {
   const key = columns.join('\u0001');
-  if (tpl._scannedFor === key && tpl.fields) return tpl.fields;
+  // only the file formats are worth remembering; boxes and emails are edited
+  if (tpl._scannedFor === key && tpl.fields && (tpl.kind === 'docx' || tpl.kind === 'pptx')) return tpl.fields;
   if (tpl.kind === 'docx') { tpl.knownColumns = columns; tpl.fields = scanFields(tpl); }
   else if (tpl.kind === 'pptx') { tpl.knownColumns = columns; tpl.fields = scanPptx(tpl); }
   else if (tpl.kind === 'email') tpl.fields = scanTextFields([tpl.subject, tpl.to, tpl.cc, tpl.text, tpl.html], columns);
@@ -3511,7 +3693,6 @@ function fieldsOf(tpl, columns) {
     const fromBoxes = scanTextFields((tpl.boxes || []).map((b) => b.text), columns);
     for (const f of fromBoxes) f.parts = ['box'];
     for (const ff of tpl.form || []) {
-      if (ff.type !== 'text' && ff.type !== 'checkbox' && ff.type !== 'dropdown' && ff.type !== 'radio') continue;
       const k = fieldKey(ff.name);
       if (fromBoxes.some((f) => f.key === k)) continue;
       fromBoxes.push({ name: ff.name, key: k, count: 1, syntaxes: ['form'], snippets: [], parts: ['form'], formats: [], bare: true });
@@ -3543,7 +3724,7 @@ function collectFields(templates, columns) {
 }
 
 function fileSafe(s) {
-  return String(s).replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 90).trim();
+  return String(s).replace(/[^\p{L}\p{M}\p{N} ._'’-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 90).trim();
 }
 
 function fileNameFor(pattern, person, valueOf, docLabel, number, ext, used) {
@@ -3562,11 +3743,17 @@ function fileNameFor(pattern, person, valueOf, docLabel, number, ext, used) {
   return name;
 }
 
+// Today on this computer's own calendar.
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function defaultSettings() {
   return {
     tidyNames: true, tidyEmails: true, dropTests: true, dropDuplicates: true,
-    dateOrder: 'dmy', date: new Date().toISOString().slice(0, 10),
-    pattern: '{{Name}} - {{Document}}', layout: 'by-document', attach: {}, emailFrom: '',
+    dateOrder: 'dmy', date: today(),
+    pattern: '{{Name}} - {{Document}}', layout: 'by-document', emailFrom: '',
     filter: null, groupBy: null,
   };
 }
@@ -3582,28 +3769,43 @@ function personValue(run, plan, person, number) {
 }
 
 function valueContext(run, plan, number) {
-  return { mapping: plan.mapping, roles: run.tidy.roles, date: run.settings.date, number, dateOrder: run.settings.dateOrder };
+  return { mapping: plan.mapping, roles: run.tidy.roles, date: run.settings.date, number, dateOrder: run.settings.dateOrder, dateOrders: plan.dateOrders };
 }
 
 // Work out the whole run before anything is made: who is in and why, what
 // every field becomes for every person, and what would go wrong.
-function planRun(run, opts) {
-  opts = opts || {};
+function hasSource(m) { return !!m && !!(m.column || m.orColumn || m.derive || m.blank || (m.fixed !== undefined && m.fixed !== null)); }
+
+// Folder names inside the zip or output folder.
+function folderFor(settings, tpl, person, number) {
+  if (settings.layout === 'by-person') return fileSafe(person.label) || `Person ${number}`;
+  return fileSafe(/s$/i.test(tpl.label) ? tpl.label : tpl.label + 's') || 'Files';
+}
+
+function planRun(run) {
   const settings = run.settings = Object.assign(defaultSettings(), run.settings || {});
   const columns = run.list ? run.list.columns.map((c) => c.name) : [];
   const templates = (run.templates || []).filter((t) => t.use !== false);
+  // two templates with one name would write over each other
+  const names = new Set();
+  for (const t of templates) {
+    const base = t.label = t.label || templateLabel(t.name);
+    for (let k = 2; names.has(t.label.toLowerCase()); k++) t.label = `${base} ${k}`;
+    names.add(t.label.toLowerCase());
+  }
   const fields = collectFields(templates, columns);
   const mapping = run.list ? matchFields(fields.map((f) => f.name), run.list, run.overrides) : {};
-  const plan = { mapping, fields, people: [], issues: [], counts: {}, templates, roles: run.tidy ? run.tidy.roles : {} };
+  const plan = { mapping, fields, people: [], issues: [], counts: {}, templates, roles: run.tidy ? run.tidy.roles : {}, dateOrders: Object.create(null) };
   if (!run.list) return plan;
+  for (const c of run.list.columns) if (c.dateOrder) plan.dateOrders[c.name] = c.dateOrder;
   const roles = run.tidy.roles;
   const emailTpl = templates.find((t) => t.kind === 'email');
   const docTemplates = templates.filter((t) => t.kind !== 'email');
   // global problems
   for (const f of fields) {
     const m = mapping[f.key];
-    if (m && !m.column && !m.derive && (m.fixed === undefined || m.fixed === null) && !m.orColumn) {
-      const where = f.templates.map((id) => templateLabel((templates.find((t) => t.id === id) || {}).name)).join(' and ');
+    if (!hasSource(m)) {
+      const where = f.templates.map((id) => templates.find((t) => t.id === id).label).join(' and ');
       plan.issues.push({ level: f.optional ? 'info' : 'error', code: 'unmatched', field: f.name,
         text: f.optional ? `${f.name} has no column, so that part of the ${f.group ? f.group.toLowerCase() : 'form'} stays blank.` : `«${f.name}» is in the ${where} but no column in the list matches it, so it would be blank for everyone. Pick a column for it.` });
     }
@@ -3612,22 +3814,18 @@ function planRun(run, opts) {
     plan.issues.push({ level: 'error', code: 'no-email-column', text: 'The list has no email address column, so there is nobody to send the emails to.' });
   }
   for (const t of templates) for (const n of t.notes || []) plan.issues.push({ level: 'info', code: 'template-note', text: n, template: t.id });
+  for (const t of templates) for (const n of t.warnings || []) plan.issues.push({ level: 'warn', code: 'template-warning', text: `${t.label}: ${n}`, template: t.id });
   for (const n of run.list.notes || []) plan.issues.push({ level: 'info', code: 'list-note', text: n });
+  for (const n of run.tidy.notes || []) plan.issues.push({ level: 'info', code: 'shared-email', text: n });
   const eachUsed = templates.some((t) => t.hasEach || (t.kind === 'email' && EACH.test(t.text)) || (t.boxes || []).some((b) => EACH.test(b.text || '')));
   if (eachUsed && !settings.groupBy) plan.issues.push({ level: 'warn', code: 'each-ungrouped', text: 'A template repeats a line for {{each}} row, but everyone is getting one letter per row. Choose “One letter for each” on sheet A2 to put a person’s rows together.' });
   plan.usesEach = eachUsed;
   // who is in
-  const filter = settings.filter;
   let number = 0;
-  const used = {};
-  for (const t of docTemplates) used[t.id] = new Set();
+  const used = Object.create(null); // file names already taken, folder by folder
   for (const p of run.tidy.people) {
     let included = !p.held;
     let reason = p.held ? p.heldNote : '';
-    if (included && filter && filter.column && Array.isArray(filter.values)) {
-      const v = (p.values[filter.column] || '').trim();
-      if (!filter.values.includes(v)) { included = false; reason = `not in the chosen group (${filter.column} is ${v || 'blank'})`; }
-    }
     if (included && settings.skip && alreadyDone(settings.skip, p, roles)) { included = false; reason = `already in ${settings.skip.name || 'the last run'}`; }
     const choice = run.include && run.include[p.id];
     if (choice === true) { included = true; reason = ''; }
@@ -3636,24 +3834,31 @@ function planRun(run, opts) {
     if (included) {
       entry.number = ++number;
       const vctx = valueContext(run, plan, entry.number);
+      const valueOf = personValue(run, plan, p, entry.number);
+      // the words around a gap, with this person's other details in place
+      const read = (text) => fillText(text, valueOf, null, columns).text;
       for (const f of fields) {
+        const m = mapping[f.key];
+        if (m && m.derive === 'sum') {
+          const odd = (p.rows || [p.values]).map((r) => r[m.from] || '').filter((v) => v && parseNumber(v) === null);
+          if (odd.length) entry.issues.push({ level: 'warn', code: 'not-added', field: f.name, text: `“${odd.join('” and “')}” in ${m.from} is not a number, so it is not in the total.` });
+        }
         const r = resolveValue({ name: f.name, key: f.key, format: '', fallback: '' }, p, vctx);
         entry.values[f.key] = r.text;
         if (r.empty) {
-          const m = mapping[f.key];
-          if (m && !m.column && !m.derive && !m.orColumn && (m.fixed === undefined || m.fixed === null)) continue;
-          if (f.optional) continue;
+          if (!hasSource(mapping[f.key]) || f.optional) continue;
           if (!f.bare) entry.issues.push({ level: 'info', code: 'fallback', field: f.name, text: `No ${f.name}, so the fallback wording is used.` });
           else {
             const sn = f.snippets[0];
-            entry.issues.push({ level: 'warn', code: 'blank', field: f.name, text: sn ? `No ${f.name}: “${sn.before}___${sn.after}”` : `No ${f.name}.`, snippet: sn });
+            entry.issues.push({ level: 'warn', code: 'blank', field: f.name, text: sn ? `No ${f.name}: “${read(sn.before)}___${read(sn.after)}”` : `No ${f.name}.` });
           }
         }
       }
-      const valueOf = personValue(run, plan, p, entry.number);
       for (const t of docTemplates) {
         if (t.kind === 'docx' && t.hasNext) continue;
-        entry.files.push({ template: t.id, name: fileNameFor(settings.pattern, p, valueOf, t.label || templateLabel(t.name), entry.number, t.kind, used[t.id]) });
+        const folder = folderFor(settings, t, p, entry.number);
+        const taken = used[folder.toLowerCase()] = used[folder.toLowerCase()] || new Set();
+        entry.files.push({ template: t.id, folder, name: fileNameFor(settings.pattern, p, valueOf, t.label, entry.number, t.kind, taken) });
       }
       if (emailTpl) {
         const msg = renderEmail(emailTpl, valueOf, columns);
@@ -3798,9 +4003,10 @@ function emailFor(run, plan, entry) {
 function readLog(name, data) {
   const list = buildList(readListFile(name, data).sheets[0].rows);
   const col = (n) => (list.columns.find((c) => c.name.toLowerCase() === n) || {}).name;
-  const result = col('result'), who = col('name'), email = col('email');
+  const result = col('result'), who = col('name'), email = col('email'), why = col('why');
   if (!result || !who) throw userError(`${name} is not a merge log from this page (it needs Name and Result columns).`);
-  const done = list.records.filter((r) => /^(made|sent|draft)/i.test(r.values[result].trim()));
+  // people left out last time because an even earlier run covered them still count
+  const done = list.records.filter((r) => /^(made|sent|draft)/i.test(r.values[result].trim()) || (why && /^already in /.test(r.values[why])));
   return {
     name, count: done.length,
     emails: Array.from(new Set(done.map((r) => (email ? r.values[email].trim().toLowerCase() : '')).filter(Boolean))),
@@ -3817,43 +4023,40 @@ function alreadyDone(skip, p, roles) {
 // ---------------------------------------------------------------- files that already exist
 
 // Match files (invoices, photos, tickets) to people by what the file is
-// called: a cell that names the file, the person's full name, their email, or
-// a value only they have, such as an invoice number.
+// called: a cell that names the file, a value only they have such as an
+// invoice number, their email, or their whole name. Everybody in the list is
+// considered, so a file for someone left out is not handed to a namesake.
 function matchFiles(names, plan, run) {
-  const inc = plan.people.filter((e) => e.included);
+  const everyone = plan.people.filter((e) => e.held !== 'grouped' && e.held !== 'duplicate' && e.held !== 'test');
   const cols = run.list.columns.map((c) => c.name);
-  const unique = {};
-  for (const c of cols) {
-    const counts = Object.create(null);
-    for (const e of inc) { const v = plainName(e.person.values[c] || ''); if (v) counts[v] = (counts[v] || 0) + 1; }
-    unique[c] = (v) => counts[v] === 1;
-  }
+  const plain = everyone.map((e) => { const o = Object.create(null); for (const c of cols) o[c] = plainName(e.person.values[c] || ''); return o; });
+  const counts = Object.create(null);
+  for (const c of cols) { counts[c] = Object.create(null); for (const o of plain) if (o[c]) counts[c][o[c]] = (counts[c][o[c]] || 0) + 1; }
   const byPerson = Object.create(null);
   const unmatched = [];
   for (const file of names) {
-    const stem = plainName(String(file).replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{1,5}$/i, ''));
+    const base = String(file).replace(/^.*[\\/]/, '');
+    const stem = plainName(base.replace(/\.[a-z0-9]{1,5}$/i, ''));
     const words = ' ' + stem + ' ';
     const hits = [];
-    for (const e of inc) {
+    everyone.forEach((e, i) => {
       const v = e.person.values;
-      let why = '';
-      for (const c of cols) if (!why && v[c] && (v[c].trim().toLowerCase() === file.toLowerCase() || plainName(v[c].replace(/\.[a-z0-9]{1,5}$/i, '')) === stem && stem.length > 2)) why = `the ${c} column`;
-      const name = plainName(e.person.label);
-      const parts = name.split(' ').filter((w) => w.length > 1);
-      if (!why && parts.length > 1 && parts.every((w) => words.includes(' ' + w + ' '))) why = 'their name';
-      if (!why && parts.length > 1 && stem.replace(/ /g, '').includes(name.replace(/ /g, ''))) why = 'their name';
       const email = plan.roles.email && v[plan.roles.email];
-      if (!why && email && words.includes(' ' + plainName(email.split('@')[0]) + ' ') && email.split('@')[0].length > 3) why = 'their email address';
-      if (!why) for (const c of cols) {
-        const t = plainName(v[c] || '');
-        if (t.length >= 4 && /\d/.test(t) && unique[c](t) && words.includes(' ' + t + ' ')) { why = `the ${c} column`; break; }
-      }
-      if (why) hits.push({ id: e.id, why });
-    }
-    if (hits.length === 1) (byPerson[hits[0].id] = byPerson[hits[0].id] || []).push({ file, why: hits[0].why });
-    else unmatched.push({ file, why: hits.length ? `fits ${hits.length} people` : 'fits nobody in this run' });
+      const name = plainName(e.person.label);
+      // rank 3 names the file or a reference, 2 the address, 1 the whole name (longer is better)
+      for (const c of cols) if (v[c] && v[c].trim().toLowerCase() === base.toLowerCase()) { hits.push({ e, rank: 3, why: `the ${c} column` }); return; }
+      for (const c of cols) if (plain[i][c].length >= 4 && /\d/.test(plain[i][c]) && counts[c][plain[i][c]] === 1 && words.includes(' ' + plain[i][c] + ' ')) { hits.push({ e, rank: 3, why: `the ${c} column` }); return; }
+      const local = email ? email.split('@')[0] : '';
+      if (/[\d._-]/.test(local) && base.toLowerCase().includes(local.toLowerCase()) && plainName(local).length > 3 && words.includes(' ' + plainName(local) + ' ') && !name.startsWith(plainName(local) + ' ')) { hits.push({ e, rank: 2, why: 'their email address' }); return; }
+      if (name.includes(' ') && words.includes(' ' + name + ' ')) hits.push({ e, rank: 1 + Math.min(name.length, 99) / 100, why: 'their name' });
+      else if (name.includes(' ') && words.includes(' ' + name.split(' ').reverse().join(' ') + ' ')) hits.push({ e, rank: 1 + Math.min(name.length, 99) / 100, why: 'their name' });
+    });
+    const top = Math.max(0, ...hits.map((h) => h.rank));
+    const best = hits.filter((h) => h.rank === top);
+    if (best.length === 1 && best[0].e.included) (byPerson[best[0].e.id] = byPerson[best[0].e.id] || []).push({ file, why: best[0].why });
+    else unmatched.push({ file, why: best.length === 1 ? `is for ${best[0].e.person.label}, who is not in this run` : best.length ? `fits ${best.length} people` : 'fits nobody in this list' });
   }
-  return { byPerson, unmatched, without: inc.filter((e) => !byPerson[e.id]).map((e) => e.id) };
+  return { byPerson, unmatched, without: plan.people.filter((e) => e.included && !byPerson[e.id]).map((e) => e.id) };
 }
 
 // ---------------------------------------------------------------- CSV out
@@ -3888,12 +4091,12 @@ function projectJson(state) {
   const pack = (f) => (f ? { name: f.name, data: b64encode(f.bytes) } : null);
   return JSON.stringify({
     app: 'your-name-here', version: 1, saved: state.saved || new Date().toISOString(),
-    list: pack(state.listFile), sheet: state.sheet || null, headerRow: state.headerRow || null,
+    list: pack(state.listFile), sheet: state.sheet || null, headerRow: state.headerRow === undefined ? null : state.headerRow,
     templates: state.templates.map((t) => ({ name: t.name, kind: t.kind, label: t.label || '', use: t.use !== false, data: t.bytes ? b64encode(t.bytes) : null,
       boxes: t.boxes || null, fontChoice: t.fontChoice || null, flatten: t.flatten !== false, email: t.kind === 'email' ? { subject: t.subject, to: t.to, cc: t.cc, bcc: t.bcc, replyTo: t.replyTo, text: t.text, html: t.html,
         // which documents go with it, by their place in this file
         attach: t.attach ? t.attach.map((id) => state.templates.findIndex((x) => x.id === id)).filter((i) => i >= 0) : null } : null })),
-    fonts: (state.fonts || []).map(pack),
+    fonts: (state.fonts || []).map(pack), own: (state.own || []).map(pack), shared: (state.shared || []).map(pack),
     overrides: state.overrides || {}, settings: state.settings || {}, include: state.include || {}, edits: state.edits || {},
   }, null, 1);
 }
@@ -3907,6 +4110,7 @@ function readProject(text) {
     listFile: unpack(j.list), sheet: j.sheet, headerRow: j.headerRow,
     templates: (j.templates || []).map((t) => ({ name: t.name, kind: t.kind, label: t.label, use: t.use, bytes: t.data ? b64decode(t.data) : null, boxes: t.boxes, fontChoice: t.fontChoice, flatten: t.flatten, email: t.email })),
     fonts: (j.fonts || []).map(unpack).filter(Boolean),
+    own: (j.own || []).map(unpack).filter(Boolean), shared: (j.shared || []).map(unpack).filter(Boolean),
     overrides: j.overrides || {}, settings: j.settings || {}, include: j.include || {}, edits: j.edits || {}, saved: j.saved,
   };
 }
@@ -3971,7 +4175,7 @@ function placeLines(lay, box, metrics) {
 function checkPdfFits(run, plan, metricsFor, fonts) {
   const columns = run.list.columns.map((c) => c.name);
   for (const t of plan.templates.filter((x) => x.kind === 'pdf')) {
-    const label = t.label || templateLabel(t.name);
+    const label = t.label;
     for (const e of plan.people.filter((x) => x.included)) {
       const valueOf = personValue(run, plan, e.person, e.number);
       for (const b of t.boxes || []) {
@@ -3986,11 +4190,21 @@ function checkPdfFits(run, plan, metricsFor, fonts) {
       }
     }
   }
-  for (const t of plan.templates.filter((x) => x.kind === 'pdf' && (x.form || []).some((f) => f.maxLength))) {
+  // the form's own fields: letters Archivo lacks, length limits, choices
+  for (const t of plan.templates.filter((x) => x.kind === 'pdf' && (x.form || []).length)) {
+    const metrics = metricsFor('archivo', t);
     for (const e of plan.people.filter((x) => x.included)) {
-      const values = formValues(run, plan, t, e);
-      for (const f of t.form) if (f.maxLength && String(values[f.name] || '').length > f.maxLength) {
-        e.issues.push({ level: 'warn', code: 'too-long', template: t.id, text: `“${values[f.name]}” is longer than the ${f.maxLength} letters the form allows for ${f.name}, so that field stays empty.` });
+      const vctx = valueContext(run, plan, e.number);
+      for (const f of t.form) {
+        const key = fieldKey(f.name);
+        if (!hasSource(plan.mapping[key])) continue;
+        const text = resolveValue({ name: f.name, key, format: '', fallback: '' }, e.person, vctx).text;
+        if (!text) continue;
+        const warn = (code, words) => e.issues.push({ level: 'warn', code, template: t.id, text: words });
+        if (f.type === 'text' && f.maxLength && text.length > f.maxLength) warn('too-long', `“${text}” is longer than the ${f.maxLength} letters the form allows for ${f.name}, so that field stays empty.`);
+        else if (f.type === 'text' && metrics && missingChars(metrics, text).length) warn('missing-letters', `The form's font has no ${missingChars(metrics, text).join(' ')}, so “${text}” would print with gaps in ${f.name}. Use a text box with your own font there instead.`);
+        else if ((f.type === 'dropdown' || f.type === 'radio') && formOption(f, text) === null) warn('no-option', `“${text}” is not one of the choices for ${f.name} on the ${t.label}, so it is left as the form has it.`);
+        else if (f.type === 'other') warn('unsupported', `${f.name} on the ${t.label} is a kind of form field this page cannot fill.`);
       }
     }
   }
@@ -4001,20 +4215,30 @@ function checkPdfFits(run, plan, metricsFor, fonts) {
   return plan;
 }
 
-// Values for a PDF form's own fields, by the field's name.
+// Values for a PDF form's own fields, by the field's name. A choice is
+// matched to the form's own options; one that fits none is left alone.
 function formValues(run, plan, tpl, entry) {
   const vctx = valueContext(run, plan, entry.number);
   const out = {};
   for (const ff of tpl.form || []) {
     const key = fieldKey(ff.name);
-    const m = plan.mapping[key];
     // a field nothing is joined to keeps whatever the form already says
-    if (!m || !(m.column || m.orColumn || m.derive || (m.fixed !== undefined && m.fixed !== null))) continue;
+    if (!hasSource(plan.mapping[key])) continue;
     const r = resolveValue({ name: ff.name, key, format: '', fallback: '' }, entry.person, vctx);
     if (ff.type === 'checkbox') out[ff.name] = /^(yes|y|true|1|x|✓|ticked|checked|on)$/i.test(r.text.trim());
-    else out[ff.name] = r.text;
+    else if (ff.type === 'dropdown' || ff.type === 'radio') {
+      const option = formOption(ff, r.text);
+      if (option !== null) out[ff.name] = option;
+    } else if (ff.type === 'text' && !(ff.maxLength && r.text.length > ff.maxLength)) out[ff.name] = r.text;
   }
   return out;
+}
+function formOption(ff, text) {
+  const want = plainName(text);
+  if (!want) return null;
+  const opts = ff.options || [];
+  const hit = opts.find((o) => o === text) || opts.find((o) => plainName(o) === want);
+  return hit === undefined ? null : hit;
 }
 
 // ==== 99-exports.js
@@ -4026,13 +4250,13 @@ return {
   parseXml, serializeXml, findAll, attr, textOf,
   // lists
   csvRows, sniffDelimiter, readListFile, buildList, pickSheet, tidyPeople, roleColumns, titleCaseName, cleanEmail, validEmail,
-  isTestName, columnKind, colLetter, loadList, makeRun, applyEdits, readLog, matchFiles, userError,
+  isTestName, columnKind, colLetter, loadList, makeRun, applyEdits, readLog, matchFiles, today, hasSource, userError,
   // values and fields
   parseDate, formatDate, parseNumber, formatNumber, formatValue, parseTypedField, fieldKey, matchScore, matchFields,
   resolveValue, personValue, sumColumn, groupChoices, firstWord, lastWord, initials, applyCase, ordinal,
   // templates
   readDocxTemplate, scanFields, mergeDocx, mergeDocxParts, combineDocx, docxParagraphs, partText, labelsPerSheet, readPptxTemplate, mergePptx, mergeSlide, combinePptx, pptxParagraphs, partRels,
-  readEmailTemplate, renderEmail, fillText, buildEml, parseMime, mailtoLink, parseAddressList, qpEncode, encodeWord, escHtml,
+  readEmailTemplate, renderEmail, fillText, buildEml, parseMime, parseAddressList, qpEncode, encodeWord, escHtml,
   fontMetrics, helveticaMetrics, layoutText, textWidth, missingChars,
   // the run
   templateLabel, fieldsOf, planRun, mergeContext, entryContext, docxForEntry, combinedDocx, emailFor, leftovers,
@@ -4123,7 +4347,7 @@ function lib(name) {
 
 // ---------------------------------------------------------------- state
 const S = {
-  listFile: null, list: null, sheet: null, headerRow: null,
+  listFile: null, list: null, headerRow: null,
   templates: [], fonts: [], metrics: {},
   overrides: {}, settings: M.defaultSettings(), include: {}, edits: {},
   own: [], ownMatch: null, shared: [],
@@ -4131,7 +4355,7 @@ const S = {
   current: 0, selBox: null, placing: false,
   proofId: null, checked: new Set(), showAll: false,
   outputs: { perPerson: true, combined: true, emails: true, log: true, tidied: false, project: false },
-  made: null, sample: true, sampleName: 'Winter Case Cup run', errors: [],
+  made: null, making: false, sample: true, sampleName: 'Winter Case Cup run', later: null,
 };
 let nextId = 1;
 
@@ -4142,9 +4366,30 @@ function metricsFor(font) {
   return font === 'archivo-bold' ? S.metrics['archivo-bold'] : S.metrics.archivo;
 }
 
+// Something typed but not yet taken in (a cell still open, a menu being
+// searched by typing) waits here, and is settled before files are made.
+function settleLater(fn, ms) { settleNow(); S.later = { fn, timer: setTimeout(settleNow, ms) }; }
+function settleNow() { if (!S.later) return; const { fn, timer } = S.later; clearTimeout(timer); S.later = null; fn(); }
+
+// Redrawing replaces the control in use, so find its twin and stay on it.
+function keepFocus(draw) {
+  const a = document.activeElement;
+  const home = a && a.closest && a.closest('section, nav');
+  const name = (n) => n.id || n.getAttribute('aria-label') || n.textContent.trim().slice(0, 60);
+  const was = home && home.id && a !== home ? { home: home.id, tag: a.tagName, name: name(a), id: a.dataset.id } : null;
+  draw();
+  if (!was || document.contains(a)) return;
+  const twins = $$(`#${was.home} ${was.tag}`);
+  const twin = twins.find((n) => (was.id && n.dataset.id === was.id) || name(n) === was.name);
+  if (twin) twin.focus({ preventScroll: true });
+}
+
 // Rebuild the run and its plan from the state, then redraw what depends on it.
 function recompute(opts) {
   opts = opts || {};
+  // anything made or checked before this change is out of date
+  if (S.made) S.made.stale = true;
+  if (!opts.sameOutput) S.checked = new Set();
   if (!S.list) { S.run = null; S.plan = null; renderAll(opts); return; }
   S.run = M.makeRun(S.list, S.templates, S.settings, S.overrides, S.include, S.edits);
   S.plan = M.planRun(S.run);
@@ -4155,8 +4400,8 @@ function recompute(opts) {
   renderAll(opts);
 }
 
-function renderAll(opts) {
-  opts = opts || {};
+function renderAll(opts) { keepFocus(() => drawAll(opts || {})); }
+function drawAll(opts) {
   const skip = opts.skip || [];
   if (!skip.includes('a1')) renderA1();
   if (!skip.includes('a2')) renderA2(opts);
@@ -4240,7 +4485,8 @@ async function readPdfTemplate(name, bytes, saved) {
         const crop = pd.getPages()[page].getCropBox();
         rect = [r.x - crop.x, r.y - crop.y, r.width, r.height];
       }
-      form.push({ name: field.getName(), type, maxLength, page, rect });
+      const options = type === 'dropdown' || type === 'radio' ? field.getOptions() : null;
+      form.push({ name: field.getName(), type, options, maxLength, page, rect });
     }
   } catch (e) {
     if (/encrypt/i.test(e.message || '')) throw M.userError(`${name} is locked against changes, so names cannot be written onto it. Print it to a new PDF (Save as PDF) and use that copy.`);
@@ -4255,11 +4501,15 @@ async function readPdfTemplate(name, bytes, saved) {
   return tpl;
 }
 
+// A run sends one email, so choosing one sets the others aside.
+function useOneEmail(tpl) { for (const t of S.templates) if (t.kind === 'email') t.use = t === tpl; }
+
 function addTemplate(tpl, meta) {
   tpl.id = 't' + nextId++;
   tpl.use = meta && meta.use === false ? false : true;
   tpl.label = (meta && meta.label) || M.templateLabel(tpl.name);
   if (tpl.kind === 'email') tpl.attach = (meta && meta.attach) || null;
+  for (const b of tpl.boxes || []) if (/^b\d+$/.test(b.id)) nextId = Math.max(nextId, +b.id.slice(1) + 1);
   S.templates.push(tpl);
   return tpl;
 }
@@ -4274,6 +4524,8 @@ function emailFromSaved(e, name) {
 // Take in any mix of files. Lists replace the list; templates join the run
 // (replacing the sample's own on first use); fonts and project files load.
 async function intake(files) {
+  if (S.making) return;
+  settleNow();
   const problems = [];
   const got = { list: false, templates: 0 };
   const sorted = [];
@@ -4291,9 +4543,13 @@ async function intake(files) {
   for (const f of sorted) {
     try {
       if (f.kind === 'list') {
-        S.list = M.loadList(f.name, f.bytes);
+        const list = M.loadList(f.name, f.bytes);
+        if (got.list) { problems.push(`${f.name} is a second list. ${S.listFile.name} is being used; bring this one in on its own to use it instead.`); continue; }
+        S.list = list;
         S.listFile = { name: f.name, bytes: f.bytes };
-        S.include = {}; S.overrides = {}; S.edits = {}; S.settings.filter = null; S.settings.groupBy = null; S.settings.skip = null; S.showAll = false;
+        S.headerRow = null;
+        S.own = []; S.shared = [];
+        forgetChoices();
         got.list = true;
       } else if (f.kind === 'docx') newTemplates.push(Object.assign(M.readDocxTemplate(f.name, f.bytes), { bytes: f.bytes }));
       else if (f.kind === 'pptx') newTemplates.push(Object.assign(M.readPptxTemplate(f.name, f.bytes), { bytes: f.bytes }));
@@ -4303,6 +4559,7 @@ async function intake(files) {
         const metrics = M.fontMetrics(f.bytes);
         S.fonts = S.fonts.filter((x) => x.name !== f.name).concat([{ name: f.name, bytes: f.bytes, metrics }]);
         registerCanvasFont(S.fonts[S.fonts.length - 1]);
+        if (metrics.variable) problems.push(`${f.name} is a variable font: PDFs will use only its default weight, which can be very thin. The static version of the font (Regular or Bold) is safer.`);
         say(`${f.name} is ready to choose for PDF boxes.`);
       } else if (f.kind === 'old-doc') problems.push(`${f.name} is an older Word document (.doc). Open it in Word or LibreOffice, save it as .docx, and bring that in.`);
       else problems.push(`${f.name} is not a list, a letter, a PDF, an email or a font, so it was left out.`);
@@ -4313,11 +4570,15 @@ async function intake(files) {
   if (newTemplates.length) {
     if (S.sample) S.templates = [];
     for (const t of newTemplates) addTemplate(t);
+    if (newTemplates.some((t) => t.kind === 'email')) useOneEmail(newTemplates.filter((t) => t.kind === 'email').pop());
     S.current = S.templates.length - newTemplates.length;
     got.templates = newTemplates.length;
   }
   if (got.list || got.templates) {
     if (S.sample) {
+      // the invented half of the sample never mixes with your own files
+      if (!got.templates) S.templates = [];
+      if (!got.list) { S.list = null; S.listFile = null; forgetChoices(); }
       // the sample's own date and choices do not carry over to your run
       const keep = { pattern: S.settings.pattern, layout: S.settings.layout, emailFrom: S.settings.emailFrom };
       S.settings = Object.assign(M.defaultSettings(), keep);
@@ -4326,7 +4587,7 @@ async function intake(files) {
     S.made = null;
     S.checked = new Set();
     S.proofId = null;
-    if (got.list) S.sampleName = M.templateLabel(S.listFile.name);
+    S.sampleName = S.listFile ? M.templateLabel(S.listFile.name) : 'Your run';
   }
   recompute({ fresh: got.list });
   if (S.plan && S.plan.usesEach && !S.settings.groupBy) {
@@ -4337,12 +4598,11 @@ async function intake(files) {
   showProblems(problems);
   if (got.list && !got.templates) say(`Read ${plural(S.list.records.length, 'row')} from ${S.listFile.name}.`);
   else if (got.templates) say(`Added ${plural(got.templates, 'template')}.`);
-  const target = got.templates ? '#a1' : got.list ? '#a2' : null;
+  const target = got.templates || !S.templates.length ? '#a1' : got.list ? '#a2' : null;
   if (target && !problems.length) document.querySelector(target).scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
 }
 
 function showProblems(problems) {
-  S.errors = problems;
   const host = $('#a1 .sheet-head');
   $$('.intake-errors').forEach((n) => n.remove());
   if (!problems.length) return;
@@ -4380,6 +4640,22 @@ async function loadSample() {
   S.sampleName = data.name;
 }
 
+// Choices made about one list mean nothing for the next.
+function forgetChoices() {
+  S.include = {}; S.overrides = {}; S.edits = {}; S.showAll = false;
+  S.settings.filter = null; S.settings.groupBy = null; S.settings.skip = null;
+}
+
+// Read the list again from another sheet or heading row.
+function rereadList(opts) {
+  try {
+    S.list = M.loadList(S.listFile.name, S.listFile.bytes, opts);
+    S.headerRow = opts.headerRow === undefined ? null : opts.headerRow;
+    forgetChoices();
+    recompute({ fresh: true });
+  } catch (e) { showProblems([e.message]); renderA2({}); }
+}
+
 async function openProject(p) {
   S.templates = [];
   S.fonts = [];
@@ -4387,7 +4663,7 @@ async function openProject(p) {
   if (p.listFile) {
     S.list = M.loadList(p.listFile.name, p.listFile.bytes, { sheet: p.sheet, headerRow: p.headerRow });
     S.listFile = p.listFile;
-    S.sheet = p.sheet; S.headerRow = p.headerRow;
+    S.headerRow = p.headerRow;
   }
   for (const t of p.templates) {
     let tpl;
@@ -4398,7 +4674,7 @@ async function openProject(p) {
     addTemplate(tpl, t);
   }
   p.templates.forEach((t, i) => { if (t.email && t.email.attach) S.templates[i].attach = t.email.attach.map((k) => S.templates[k] && S.templates[k].id).filter(Boolean); });
-  S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings); S.include = p.include; S.edits = p.edits;
+  S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings, { date: M.today() }); S.own = p.own; S.shared = p.shared; S.include = p.include; S.edits = p.edits;
   S.sample = false; S.made = null; S.checked = new Set(); S.current = 0; S.proofId = null;
   S.sampleName = p.listFile ? M.templateLabel(p.listFile.name) : 'Saved run';
   recompute({ fresh: true });
@@ -4408,7 +4684,7 @@ function projectBytes() {
   return M.utf8(M.projectJson({
     listFile: S.listFile, sheet: S.list && S.list.sheet, headerRow: S.headerRow,
     templates: S.templates.map((t) => Object.assign({}, t, { bytes: t.kind === 'email' ? null : t.bytes, email: t.kind === 'email' ? t : null })),
-    fonts: S.fonts, overrides: S.overrides, settings: S.settings, include: S.include, edits: S.edits,
+    fonts: S.fonts, own: S.own, shared: S.shared, overrides: S.overrides, settings: S.settings, include: S.include, edits: S.edits,
   }));
 }
 
@@ -4420,7 +4696,7 @@ function setupDrop() {
   window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) veil.classList.remove('on'); });
   window.addEventListener('drop', (e) => {
     depth = 0; veil.classList.remove('on');
-    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    if (!e.dataTransfer || !e.dataTransfer.files.length || S.making) return;
     e.preventDefault();
     intake(Array.from(e.dataTransfer.files));
   });
@@ -4451,9 +4727,9 @@ function fieldNumber(key) { return boardFields().findIndex((f) => f.key === key)
 // Turn the private markers left in merged text into highlighted spans.
 function markersToHtml(s) {
   return s.replace(/\uE010([^\uE011]*)\uE011/g, (m, name) => {
-    const key = M.fieldKey(name);
+    const key = M.fieldKey(name.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
     const n = fieldNumber(key);
-    const bad = S.plan && S.plan.mapping[key] && !S.plan.mapping[key].column && !S.plan.mapping[key].derive && !S.plan.mapping[key].orColumn && S.plan.mapping[key].fixed == null;
+    const bad = S.plan && S.plan.mapping[key] && !M.hasSource(S.plan.mapping[key]);
     return `<span class="f-chip${bad ? ' missing' : ''}" data-key="${M.escHtml(key)}" data-n="${n}">«${name}»</span>`;
   }).replace(/\uE013/g, '<span class="f-val">').replace(/\uE014/g, '<span class="f-val fallback" title="fallback wording">')
     .replace(/\uE015/g, '<span class="f-cond">').replace(/\uE011/g, '</span>');
@@ -4578,7 +4854,7 @@ function blocksHtml(node, info) {
         out += '<tr>';
         for (const tc of tr.c.filter((x) => x.n === 'w:tc')) {
           const span = M.findAll(tc, 'w:gridSpan')[0];
-          out += `<td${span ? ` colspan="${M.attr(span, 'w:val')}"` : ''}>${blocksHtml(tc, info)}</td>`;
+          out += `<td${span ? ` colspan="${parseInt(M.attr(span, 'w:val'), 10) || 1}"` : ''}>${blocksHtml(tc, info)}</td>`;
         }
         out += '</tr>';
       }
@@ -4749,6 +5025,8 @@ function boxStyle(b, size) {
   return { left: `${(b.x / size.w) * 100}%`, top: `${((size.h - b.y - b.h) / size.h) * 100}%`, width: `${(b.w / size.w) * 100}%`, height: `${(b.h / size.h) * 100}%` };
 }
 
+function boxKey(b) { const m = /\{\{\s*([^{}|:]+)/.exec(b.text || ''); return m ? M.fieldKey(m[1]) : null; }
+function boxHtml(b) { return markersToHtml(M.escHtml(boxLabel(b)).replace(/«([^»]+)»/g, `${MK.chip}$1${MK.end}`)); }
 function boxLabel(b) { return (b.text || '').replace(/\{\{\s*([^{}|:]+?)\s*(?:[:|][^{}]*)?\}\}/g, '«$1»') || 'empty box'; }
 
 function pdfTemplateView(tpl) {
@@ -4757,32 +5035,41 @@ function pdfTemplateView(tpl) {
   const wrap = h('div', { class: S.placing ? 'placing' : '' });
   const paper = pdfPaper(tpl, page, { label: `${tpl.name}, page ${page + 1}, with its text boxes` });
   for (const b of (tpl.boxes || []).filter((x) => (x.page || 0) === page)) {
-    const key = (/\{\{\s*([^{}|:]+)/.exec(b.text || '') || [])[1];
+    const key = boxKey(b);
     const node = h('div.box', { tabindex: '0', role: 'button', 'aria-label': `Text box: ${boxLabel(b)}. Arrow keys move it; Delete removes it.`, class: `box al-${b.align || 'left'}${S.selBox === b.id ? ' selected' : ''}`, style: boxStyle(b, size), 'data-id': b.id },
-      h('span', { style: { fontSize: `min(13px, ${((b.h / size.w) * 72).toFixed(2)}cqw)` }, html: markersToHtml(boxLabel(b).replace(/«([^»]+)»/g, `${MK.chip}$1${MK.end}`)) }), h('i.grip', { 'aria-hidden': 'true' }));
-    if (key) node.dataset.key = M.fieldKey(key);
+      h('span', { style: { fontSize: `min(13px, ${((b.h / size.w) * 72).toFixed(2)}cqw)` }, html: boxHtml(b) }), h('i.grip', { 'aria-hidden': 'true' }));
+    if (key) node.dataset.key = key;
     attachBoxEvents(node, tpl, b, size);
     paper.append(node);
   }
   for (const f of (tpl.form || []).filter((x) => x.page === page && x.rect)) {
     paper.append(h('div.box.form', { style: boxStyle({ x: f.rect[0], y: f.rect[1], w: f.rect[2], h: f.rect[3] }, size), 'data-key': M.fieldKey(f.name), title: `Form field: ${f.name}` },
-      h('span', { html: markersToHtml(MK.chip + f.name + MK.end) })));
+      h('span', { html: markersToHtml(MK.chip + M.escHtml(f.name) + MK.end) })));
   }
   paper.addEventListener('click', (e) => {
     if (!S.placing) return;
     const r = paper.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * size.w, y = size.h - ((e.clientY - r.top) / r.height) * size.h;
-    const field = S.plan && S.plan.fields.find((f) => !tpl.boxes.some((b) => (b.text || '').includes(f.name)));
-    const b = { id: 'b' + nextId++, page, w: Math.min(260, size.w * 0.4), h: 30, text: `{{${field ? field.name : 'Name'}}}`, font: 'archivo', size: 16, minSize: 8, align: 'left', colour: '#14253d' };
+    addBox(x, y);
+  });
+  function addBox(x, y) {
+    const like = tpl.boxes[tpl.boxes.length - 1] || {};
+    const b = { id: 'b' + nextId++, page, w: Math.min(260, size.w * 0.4), h: 30, text: '', font: like.font || 'archivo', size: Math.min(like.size || 16, 24), minSize: 8, align: 'left', colour: like.colour || '#14253d' };
     b.x = Math.max(0, Math.min(size.w - b.w, x - b.w / 2)); b.y = Math.max(0, Math.min(size.h - b.h, y - b.h / 2));
     tpl.boxes.push(b);
     S.placing = false; S.selBox = b.id;
     recompute({ skip: ['a2'] });
-    say('Text box added. Drag it into place and choose what it says.');
-  });
+    const input = $('#box-text');
+    if (input) input.focus();
+    say('Text box added. Choose what goes in it.');
+  }
   wrap.append(paper);
   const tools = h('div.page-tools',
-    h('button.btn', { type: 'button', onclick: () => { S.placing = !S.placing; renderA1(); }, 'aria-pressed': S.placing ? 'true' : 'false' }, S.placing ? 'Click on the page where it goes' : 'Add a text box'),
+    h('button.btn', { type: 'button', onclick: (e) => {
+      // from the keyboard there is no pointer to place it with: start in the middle
+      if (e.detail === 0) { addBox(size.w / 2, size.h / 2); return; }
+      S.placing = !S.placing; renderA1();
+    }, 'aria-pressed': S.placing ? 'true' : 'false' }, S.placing ? 'Click on the page where it goes' : 'Add a text box'),
     tpl.pages.length > 1 ? h('label.toggle', 'Page ', h('select', { onchange: (e) => { tpl._page = +e.target.value; renderA1(); } }, tpl.pages.map((p, i) => h('option', { value: i, selected: i === page }, `${i + 1} of ${tpl.pages.length}`)))) : null,
     tpl.form && tpl.form.length ? h('label.toggle', h('input', { type: 'checkbox', checked: tpl.flatten === false, onchange: (e) => { tpl.flatten = !e.target.checked; } }), 'Keep the form fillable') : null,
     h('span.place-hint', tpl.form && tpl.form.length ? `${plural(tpl.form.length, 'form field')} filled by name, plus your text boxes.` : 'Drag a box to move it, or its corner to resize it.'));
@@ -4816,7 +5103,7 @@ function attachBoxEvents(node, tpl, b, size) {
     }
     Object.assign(node.style, boxStyle(b, size));
   });
-  const end = () => { if (drag && drag.moved) recompute({ skip: ['a1', 'a2'] }); drag = null; };
+  const end = () => { if (drag && drag.moved) { recompute({ skip: ['a1', 'a2'] }); drawCallouts(); } drag = null; };
   node.addEventListener('pointerup', end);
   node.addEventListener('pointercancel', end);
   node.addEventListener('keydown', (e) => {
@@ -4827,7 +5114,7 @@ function attachBoxEvents(node, tpl, b, size) {
       b.x = Math.max(0, Math.min(size.w - b.w, b.x + moves[e.key][0]));
       b.y = Math.max(0, Math.min(size.h - b.h, b.y + moves[e.key][1]));
       Object.assign(node.style, boxStyle(b, size));
-      clearTimeout(node._t); node._t = setTimeout(() => recompute({ skip: ['a1', 'a2'] }), 300);
+      clearTimeout(node._t); node._t = setTimeout(() => { recompute({ skip: ['a1', 'a2'] }); drawCallouts(); }, 300);
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       tpl.boxes = tpl.boxes.filter((x) => x !== b);
@@ -4845,7 +5132,7 @@ function emailCard(msg, opts) {
   const attach = opts.attachments || [];
   const card = h('div.paper.page-email', { role: 'document', 'aria-label': opts.label });
   card.append(h('dl.em-head', h('dt', 'To'), h('dd', { html: markersToHtml(M.escHtml(msg.to || '(the email column)')) }),
-    msg.cc ? [h('dt', 'Cc'), h('dd', msg.cc)] : null,
+    msg.cc ? [h('dt', 'Cc'), h('dd', { html: markersToHtml(M.escHtml(msg.cc)) })] : null,
     h('dt', 'Subject'), h('dd', { html: markersToHtml(M.escHtml(msg.subject || '(no subject yet)')) })));
   card.append(h('div.em-body', { html: markersToHtml(M.escHtml(msg.text || '')) }));
   if (attach.length) card.append(h('div.em-attach', attach.map((a) => h('span', a))));
@@ -4862,7 +5149,7 @@ function attachList(tpl) {
 // same one for everybody.
 function ownFilesPanel() {
   const pick = (label, handler) => h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, label,
-    h('input', { type: 'file', multiple: true, onchange: async (e) => { const out = []; for (const f of e.target.files) out.push({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) }); e.target.value = ''; handler(out); } }));
+    h('input', { type: 'file', multiple: true, onchange: async (e) => { const out = []; for (const f of e.target.files) out.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); e.target.value = ''; handler(out); } }));
   const m = S.ownMatch;
   const got = m ? Object.keys(m.byPerson).length : 0;
   return h('div.own-files',
@@ -4872,11 +5159,12 @@ function ownFilesPanel() {
       S.own.length || S.shared.length ? h('button.btn.quiet', { type: 'button', onclick: () => { S.own = []; S.shared = []; recompute(); } }, 'Take them off') : null),
     S.shared.length ? h('p', `With every email: ${S.shared.map((f) => f.name).join(', ')}.`) : null,
     m ? h('p', `${plural(got, 'person has', 'people have')} a file of their own, matched by its name.${m.without.length ? ` ${plural(m.without.length, 'person has', 'people have')} none: ${m.without.slice(0, 5).map((id) => entryById(id).person.label).join(', ')}${m.without.length > 5 ? ' and more' : ''}.` : ''}`) : null,
+    got ? h('ul', Object.keys(m.byPerson).slice(0, 12).map((id) => h('li', `${m.byPerson[id].map((x) => x.file).join(', ')} goes to ${entryById(+id).person.label}, matched by ${m.byPerson[id][0].why}.`)), got > 12 ? h('li', `and ${got - 12} more; each is shown with that person’s proof`) : null) : null,
     m && m.unmatched.length ? h('ul', m.unmatched.slice(0, 12).map((u) => h('li', `${u.file} ${u.why}, so it is not sent to anyone.`))) : null);
 }
 function ownFilesFor(entry) {
   const names = S.ownMatch && S.ownMatch.byPerson[entry.id] ? S.ownMatch.byPerson[entry.id].map((x) => x.file) : [];
-  return S.own.filter((f) => names.includes(f.name)).concat(S.shared);
+  return S.own.filter((f) => names.includes(f.name)).concat(S.shared).map((f) => ({ name: f.name, data: f.bytes }));
 }
 
 function emailTemplateView(tpl) {
@@ -4885,7 +5173,14 @@ function emailTemplateView(tpl) {
   wrap.append(emailCard({ to: chip(tpl.to) || '', cc: chip(tpl.cc), subject: chip(tpl.subject), text: chip(tpl.text) },
     { label: `${tpl.name}, with its fields marked`, attachments: attachList(tpl).map((d) => `${d.label} (their own)`) }));
   let t;
-  const update = (k) => (e) => { tpl[k] = e.target.value; clearTimeout(t); t = setTimeout(() => { tpl._scannedFor = null; recompute({ skip: ['a1'] }); renderJoins(); refreshEmailCard(tpl); }, 260); };
+  const update = (k) => (e) => {
+    tpl[k] = e.target.value;
+    if (k === 'text' && tpl.html) {
+      // what is typed here has to be what people read
+      tpl.html = '';
+      tpl.notes.push('The email came with its own formatting. Changing the words here sends it as plain text.');
+    }
+    clearTimeout(t); t = setTimeout(() => { recompute({ skip: ['a1'] }); renderJoins(); refreshEmailCard(tpl); }, 260); };
   const docs = S.templates.filter((x) => x.kind !== 'email' && !(x.kind === 'docx' && x.hasNext));
   wrap.append(h('div.email-edit',
     h('label', { for: 'em-subject' }, 'Subject'), h('input#em-subject', { type: 'text', value: tpl.subject, oninput: update('subject') }),
@@ -4923,11 +5218,24 @@ function renderA1() {
     h('span.d-icon', { 'aria-hidden': 'true' }, '+'), h('span', h('span.d-name', 'Add a template'), h('span.d-meta', 'Word, PDF, slides or email')),
     h('input', { type: 'file', multiple: true, accept: '.docx,.dotx,.docm,.pptx,.potx,.pdf,.eml,.html,.htm,.md,.txt', onchange: (e) => { intake(Array.from(e.target.files)); e.target.value = ''; } })));
 
+  strip.append(h('button.drawing.add-drawing', { type: 'button', onclick: () => {
+    const first = S.list && S.run && S.run.tidy.roles;
+    const tpl = M.readEmailTemplate('email.txt', `Subject: \n\n${!S.list || first.full || first.first ? 'Hi {{First name}},' : 'Hello,'}\n\n`);
+    tpl.notes = [];
+    if (S.sample) { S.templates = []; S.list = null; S.listFile = null; S.sample = false; S.sampleName = 'Your run'; S.settings = M.defaultSettings(); }
+    addTemplate(tpl);
+    useOneEmail(tpl);
+    S.current = S.templates.length - 1;
+    recompute();
+    const box = $('#em-subject');
+    if (box) box.focus();
+  } }, h('span.d-icon', { 'aria-hidden': 'true' }, 'EML'), h('span', h('span.d-name', 'Write an email'), h('span.d-meta', 'here in the page'))));
+
   const board = $('#board-sheet');
   board.replaceChildren();
   const tpl = currentTemplate();
   if (!tpl) {
-    board.append(h('div.paper.page-docx', h('p', 'No template yet. Add a Word letter, a PDF certificate or an email above, or drop one anywhere on the page.')));
+    board.append(nextStep('Now your letter', 'Choose the Word letter, PDF, slides or email that everyone should get. Your list is ready and waiting.', 'Choose the letter', '.docx,.dotx,.docm,.pptx,.potx,.pdf,.eml,.html,.htm,.md,.txt'));
   } else {
     try {
       if (tpl.kind === 'docx') board.append(docxTemplateView(tpl));
@@ -4937,14 +5245,24 @@ function renderA1() {
     } catch (e) {
       board.append(h('div.error-box', h('b', 'This template could not be shown. '), e.message));
     }
+    board.append(h('div#inspector'));
     board.append(h('div.page-tools',
-      h('label.toggle', h('input', { type: 'checkbox', checked: tpl.use !== false, onchange: (e) => { tpl.use = e.target.checked; recompute(); } }), 'Use in this run'),
+      h('label.toggle', h('input', { type: 'checkbox', checked: tpl.use !== false, onchange: (e) => { if (tpl.kind === 'email' && e.target.checked) useOneEmail(tpl); else tpl.use = e.target.checked; recompute(); } }), 'Use in this run'),
       h('label.toggle', 'Called ', h('input', { type: 'text', value: tpl.label, 'aria-label': 'What this document is called in file names', style: { width: '13em', minHeight: '36px', padding: '4px 8px', border: '1.5px solid var(--line-soft)', background: 'var(--sheet-deep)', borderRadius: '3px' },
         onchange: (e) => { tpl.label = e.target.value.trim() || M.templateLabel(tpl.name); recompute(); } })),
       h('button.btn.quiet', { type: 'button', onclick: () => { S.templates.splice(S.templates.indexOf(tpl), 1); S.current = 0; S.selBox = null; recompute(); say(`${tpl.label} removed from the run.`); } }, 'Remove')));
+    for (const n of tpl.warnings || []) board.append(h('p.place-hint.alarm', `Check this: ${n}`));
     for (const n of tpl.notes || []) board.append(h('p.place-hint', n));
   }
   renderJoins();
+  renderInspector();
+}
+
+// One large next action, for when half of what a run needs is still missing.
+function nextStep(title, text, label, accept) {
+  return h('div.next-step', h('h3', title), h('p', text),
+    h('label.start-btn', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, label,
+      h('input', { type: 'file', multiple: true, accept, onchange: (e) => { intake(Array.from(e.target.files)); e.target.value = ''; } })));
 }
 
 function joinValue(m) {
@@ -4958,18 +5276,24 @@ function joinValue(m) {
 function renderJoins() {
   const panel = $('#joins');
   panel.replaceChildren();
-  if (!S.plan) return;
+  if (!S.plan) {
+    if (S.templates.length) panel.append(nextStep('Now your list', 'Choose the spreadsheet or contacts file with everyone in it. You can also paste a table straight onto the page.', 'Choose the list', '.csv,.tsv,.txt,.xlsx,.xlsm,.ods,.vcf'));
+    drawCallouts();
+    return;
+  }
+  if (!currentTemplate()) return;
   const fields = boardFields();
   const bad = fields.filter((f) => S.plan.issues.some((i) => i.code === 'unmatched' && i.field === f.name && i.level === 'error'));
-  panel.append(h('h3', 'Joins'), h('p.j-sub', fields.length ? (bad.length ? `${plural(bad.length, 'field')} not joined to anything yet` : `${plural(fields.length, 'field')} here, ${fields.length === 1 ? '' : 'all '}joined to the list`) : 'This template has no fields yet. Put {{Column name}} where each person’s details go.'));
+  panel.append(h('h3', 'What fills each gap'), h('p.j-sub', fields.length ? (bad.length ? `${plural(bad.length, 'gap has', 'gaps have')} nothing to fill ${bad.length === 1 ? 'it' : 'them'} yet` : `${plural(fields.length, 'gap')} here, ${fields.length === 1 ? '' : 'all '}filled from the list`) : 'This template has no fields yet. Put {{Column name}} where each person’s details go.'));
   const cols = S.list.columns;
   const sample = includedEntries()[0];
   fields.forEach((f, i) => {
     const m = S.plan.mapping[f.key];
     const isBad = bad.includes(f);
     const blank = includedEntries().filter((e) => !e.values[f.key]).length;
-    const syntax = f.syntaxes.map((s) => ({ braces: '{{ }}', guillemets: '« »', angle: '<< >>', square: '[ ]', mergefield: 'Word field', control: 'content control', address: 'address block', greeting: 'greeting line', form: 'form field' }[s] || s)).join(', ');
-    const sel = h('select', { id: `join-${i}`, 'aria-label': `Column for ${f.name}`, onchange: (e) => setJoin(f, e.target.value) },
+    const sel = h('select', { id: `join-${i}`, 'aria-label': `Column for ${f.name}`, onkeydown: () => { S.keyed = Date.now(); },
+      // typing to find a column passes through others on the way
+      onchange: (e) => { const v = e.target.value; if (Date.now() - (S.keyed || 0) < 500) settleLater(() => setJoin(f, v), 700); else setJoin(f, v); } },
       h('optgroup', { label: 'Columns in the list' }, cols.map((c) => h('option', { value: 'col:' + c.name, selected: joinValue(m) === 'col:' + c.name }, c.name + (sample && sample.person.values[c.name] ? `  (${String(sample.person.values[c.name]).slice(0, 24)})` : '')))),
       h('optgroup', { label: 'Worked out' },
         S.run.tidy.roles.full ? [h('option', { value: 'derive:first-word', selected: joinValue(m) === 'derive:first-word' }, `First word of ${S.run.tidy.roles.full}`), h('option', { value: 'derive:last-word', selected: joinValue(m) === 'derive:last-word' }, `Last word of ${S.run.tidy.roles.full}`), h('option', { value: 'derive:initials', selected: joinValue(m) === 'derive:initials' }, 'Initials')] : null,
@@ -4978,22 +5302,25 @@ function renderJoins() {
         h('option', { value: 'derive:today', selected: joinValue(m) === 'derive:today' }, 'The date of the run'),
         h('option', { value: 'derive:number', selected: joinValue(m) === 'derive:number' }, 'A running number: 1, 2, 3')),
       h('optgroup', { label: 'Other' }, h('option', { value: 'fixed:', selected: joinValue(m) === 'fixed:' }, 'The same words for everyone'), h('option', { value: 'none:', selected: joinValue(m) === 'none:' }, 'Leave it blank')));
-    const how = m ? (m.fixed != null ? 'typed below, the same for everyone' : m.how) : '';
+    const how = m ? (m.fixed != null ? 'the same for everyone' : ({ 'same name': 'the names match', 'same meaning': 'means the same', 'similar name': 'a near match, so check it', chosen: 'chosen by you' }[m.how] || m.how)) : '';
     const row = h('div.join', { class: `join${isBad ? ' bad' : ''}`, 'data-key': f.key },
       h('span.bubble', { 'aria-hidden': 'true' }, String(i + 1)),
-      h('label.j-field', { for: `join-${i}` }, f.name, ' ', h('span.syntax', syntax)),
+      h('label.j-field', { for: `join-${i}` }, f.name),
       sel,
-      h('span.j-how', isBad ? 'No column matches: pick one, or it stays blank.' : [how, blank && !f.optional ? h('b', ` · blank for ${plural(blank, 'person', 'people')}`) : '']));
-    if (m && m.fixed != null) row.append(h('input.fixed-input', { type: 'text', value: m.fixed, 'aria-label': `Words for ${f.name}`, onchange: (e) => { S.overrides[f.key] = { fixed: e.target.value }; recompute({ skip: ['a1'] }); renderJoins(); } }));
+      h('span.j-how', isBad ? 'Nothing in the list matches. Pick a column.' : [how, blank && !f.optional ? h('b', ` · blank for ${plural(blank, 'person', 'people')}`) : '']));
+    if (m && m.fixed != null) row.append(h('input.fixed-input', { type: 'text', value: m.fixed, 'aria-label': `Words for ${f.name}`, placeholder: 'Type the words', onchange: (e) => { S.overrides[f.key] = { fixed: e.target.value }; recompute({ skip: ['a1'] }); renderJoins(); } }));
     if (m && m.column) {
-      const det = h('details', { open: !!m.orColumn }, h('summary', { style: { cursor: 'pointer', color: 'var(--ink-2)', fontSize: '13.5px', marginTop: '4px' } }, 'When it is blank'),
-        h('select', { 'aria-label': `When ${f.name} is blank, use`, style: { marginTop: '6px' }, onchange: (e) => { S.overrides[f.key] = { column: m.column, orColumn: e.target.value || null }; recompute({ skip: ['a1'] }); renderJoins(); } },
-          h('option', { value: '' }, 'leave it blank'), cols.filter((c) => c.name !== m.column).map((c) => h('option', { value: c.name, selected: m.orColumn === c.name }, `use ${c.name}`))));
-      row.append(h('span', { style: { gridColumn: 2 } }, det));
+      const now = m.blank !== undefined && m.blank !== null ? 'words:' : m.orColumn ? 'col:' + m.orColumn : '';
+      const set = (extra) => { S.overrides[f.key] = Object.assign({ column: m.column }, extra); recompute({ skip: ['a1'] }); keepFocus(renderJoins); };
+      const det = h('details', { open: !!now || (S.openBlank === f.key), ontoggle: (e) => { if (e.target.open) S.openBlank = f.key; } }, h('summary', 'When it is blank'),
+        h('select', { 'aria-label': `When ${f.name} is blank`, onchange: (e) => { const v = e.target.value; set(v === 'words:' ? { blank: '' } : v ? { orColumn: v.slice(4) } : {}); if (v === 'words:') { const t = $(`#joins [data-key="${CSS.escape(f.key)}"] .blank-words`); if (t) t.focus(); } } },
+          h('option', { value: '' }, 'leave it blank'), h('option', { value: 'words:', selected: now === 'words:' }, 'say these words instead'),
+          cols.filter((c) => c.name !== m.column).map((c) => h('option', { value: 'col:' + c.name, selected: m.orColumn === c.name }, `use ${c.name}`))),
+        now === 'words:' ? h('input.fixed-input.blank-words', { type: 'text', value: m.blank, placeholder: 'none', 'aria-label': `Words when ${f.name} is blank`, onchange: (e) => set({ blank: e.target.value }) }) : null);
+      row.append(det);
     }
     panel.append(row);
   });
-  renderInspector();
   drawCallouts();
 }
 
@@ -5004,38 +5331,53 @@ function setJoin(f, value) {
   else if (kind === 'fixed') S.overrides[f.key] = { fixed: '' };
   else S.overrides[f.key] = { column: null };
   recompute();
-  const again = $(`#joins [data-key="${CSS.escape(f.key)}"] select`);
-  if (again) again.focus();
+  const again = $(`#joins [data-key="${CSS.escape(f.key)}"] ${kind === 'fixed' ? '.fixed-input' : 'select'}`);
+  if (again) again.focus({ preventScroll: true });
   say(`${f.name} now comes from ${value.replace(/^[a-z]+:/, '') || 'nowhere'}.`);
 }
 
 // ---------------------------------------------------------------- the box inspector
 
 function renderInspector() {
-  $$('.inspector').forEach((n) => n.remove());
+  const host = $('#inspector');
+  if (!host) return;
+  host.replaceChildren();
   const tpl = currentTemplate();
   if (!tpl || tpl.kind !== 'pdf' || !S.selBox) return;
   const b = tpl.boxes.find((x) => x.id === S.selBox);
   if (!b) return;
-  const change = (k, conv) => (e) => { b[k] = conv ? conv(e.target.value, e.target) : e.target.value; clearTimeout(change.t); change.t = setTimeout(() => { tpl._scannedFor = null; recompute(); }, 250); };
+  // the panel itself is not redrawn while it is in use, so typing is never cut off
+  let t = null;
+  const take = () => { recompute({ skip: ['a1'] }); keepFocus(renderJoins); const label = $(`.box[data-id="${b.id}"] span`); if (label) label.innerHTML = boxHtml(b); const box = $(`.box[data-id="${b.id}"]`); if (box) { box.className = `box selected al-${b.align || 'left'}`; const key = boxKey(b); if (key) box.dataset.key = key; else delete box.dataset.key; } drawCallouts(); };
+  const change = (k, conv) => (e) => {
+    const v = conv ? conv(e.target.value) : e.target.value;
+    if (v === undefined) return; // half typed, such as the 2 of 24
+    b[k] = v; clearTimeout(t); t = setTimeout(take, 250);
+  };
+  const points = (v) => (+v >= 4 && +v <= 200 ? +v : undefined);
   const fonts = [['archivo-bold', 'Archivo Bold'], ['archivo', 'Archivo'], ['helvetica-bold', 'Helvetica Bold'], ['helvetica', 'Helvetica']].concat(S.fonts.map((f) => ['custom:' + f.name, f.name.replace(/\.(ttf|otf)$/i, '')]));
   const panel = h('div.inspector', h('h4', 'This text box'),
     h('label', { for: 'box-text' }, 'What it says'),
-    h('input#box-text', { type: 'text', value: b.text, oninput: change('text') }),
-    h('div.chips-insert', h('span', { style: { fontSize: '13px', color: 'var(--ink-2)', alignSelf: 'center' } }, 'Insert'),
-      columnsList().slice(0, 14).map((c) => h('button', { type: 'button', onclick: () => { const inp = $('#box-text'); inp.value = (inp.value + ' {{' + c + '}}').trim(); b.text = inp.value; tpl._scannedFor = null; recompute(); } }, c))),
+    h('input#box-text', { type: 'text', value: b.text, placeholder: 'Choose what goes here, or type', oninput: change('text') }),
+    h('div.chips-insert', h('span', { style: { fontSize: '13px', color: 'var(--ink-2)', alignSelf: 'center' } }, 'Put in'),
+      columnsList().slice(0, 14).map((c) => h('button', { type: 'button', onclick: () => {
+        // a box holding a single field takes the new one instead; other words are added to
+        const inp = $('#box-text');
+        inp.value = /^\s*(\{\{[^{}]*\}\})?\s*$/.test(inp.value) ? `{{${c}}}` : `${inp.value.trimEnd()} {{${c}}}`;
+        b.text = inp.value; take();
+      } }, c))),
     h('label', { for: 'box-font' }, 'Font'),
     h('select#box-font', { onchange: change('font') }, fonts.map(([v, l]) => h('option', { value: v, selected: b.font === v }, l))),
-    h('label.btn.quiet', { style: { marginTop: '8px', minHeight: '36px', fontSize: '14px' } }, 'Use your own font (.ttf or .otf)', h('input', { type: 'file', accept: '.ttf,.otf', onchange: async (e) => { await intake(Array.from(e.target.files)); const f = S.fonts[S.fonts.length - 1]; if (f) { b.font = 'custom:' + f.name; recompute(); } } })),
+    h('label.btn.quiet.own-font', 'Use your own font (.ttf or .otf)', h('input', { type: 'file', accept: '.ttf,.otf', onchange: async (e) => { await intake(Array.from(e.target.files)); const f = S.fonts[S.fonts.length - 1]; if (f) { b.font = 'custom:' + f.name; recompute(); } } })),
     h('div.row',
-      h('div', h('label', { for: 'box-size' }, 'Size (pt)'), h('input#box-size', { type: 'number', min: 4, max: 200, step: 0.5, value: b.size, oninput: change('size', (v) => Math.max(4, +v || 12)) })),
-      h('div', h('label', { for: 'box-min' }, 'Smallest'), h('input#box-min', { type: 'number', min: 4, max: 200, step: 0.5, value: b.minSize || '', oninput: change('minSize', (v) => +v || null) })),
+      h('div', h('label', { for: 'box-size' }, 'Size (pt)'), h('input#box-size', { type: 'number', min: 4, max: 200, step: 0.5, value: b.size, oninput: change('size', points) })),
+      h('div', h('label', { for: 'box-min' }, 'Smallest'), h('input#box-min', { type: 'number', min: 4, max: 200, step: 0.5, value: b.minSize || '', oninput: change('minSize', points) })),
       h('div', h('label', { for: 'box-colour' }, 'Colour'), h('input#box-colour', { type: 'color', value: b.colour || '#14253d', oninput: change('colour'), style: { width: '100%', minHeight: '40px', background: 'none', border: 0 } }))),
     h('label', { for: 'box-align' }, 'Line up'),
     h('select#box-align', { onchange: change('align') }, [['left', 'Left'], ['centre', 'Centre'], ['right', 'Right']].map(([v, l]) => h('option', { value: v, selected: (b.align || 'left') === v }, l))),
-    h('label.toggle', h('input', { type: 'checkbox', checked: !!b.wrap, onchange: (e) => { b.wrap = e.target.checked; recompute(); } }), 'Wrap onto more lines (addresses, comments)'),
+    h('label.toggle', h('input', { type: 'checkbox', checked: !!b.wrap, onchange: (e) => { b.wrap = e.target.checked; take(); } }), 'Wrap onto more lines (addresses, comments)'),
     h('div', { style: { marginTop: '10px' } }, h('button.btn.quiet', { type: 'button', onclick: () => { tpl.boxes = tpl.boxes.filter((x) => x !== b); S.selBox = null; recompute(); } }, 'Remove this box')));
-  $('#joins').append(panel);
+  host.append(panel);
 }
 
 // ---------------------------------------------------------------- leader lines
@@ -5118,6 +5460,7 @@ function tidyNotes() {
   for (const e of plan.people.filter((x) => x.included && x.issues.some((i) => i.code === 'no-email' || i.code === 'bad-email'))) {
     notes.push({ cls: 'held', text: `Row ${e.person.n}, ${e.person.label}: ${e.issues.find((i) => i.code === 'no-email' || i.code === 'bad-email').text}` });
   }
+  for (const n of run.tidy.notes || []) notes.push({ cls: 'info', text: n });
   for (const n of S.list.notes) notes.push({ cls: 'info', text: n });
   return notes;
 }
@@ -5128,15 +5471,15 @@ function renderA2(opts) {
   const wrap = $('#schedule-wrap');
   tools.replaceChildren();
   wrap.replaceChildren();
-  if (!S.list) { wrap.append(h('p', { style: { padding: '14px' } }, 'No list yet. Bring in a CSV, an Excel sheet or a contacts file.')); return; }
+  if (!S.list) { wrap.append(nextStep('No list yet', 'Choose the spreadsheet or contacts file with everyone in it, or paste a table onto the page.', 'Choose the list', '.csv,.tsv,.txt,.xlsx,.xlsm,.ods,.vcf')); return; }
   const list = S.list, plan = S.plan, run = S.run;
   const left = h('div');
-  left.append(h('p.list-source', h('b', S.listFile.name), ` · ${list.format}${list.encoding && list.encoding !== 'text' ? ', ' + list.encoding : ''} · ${plural(list.records.length, 'row')}, headings in row ${list.headerRow}`));
+  left.append(h('p.list-source', h('b', S.listFile.name), `: ${plural(list.records.length, 'row')}${list.headerRow > 1 ? `, with headings in row ${list.headerRow}` : ''}`));
   const replace = h('label.btn', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, 'Use a different list',
     h('input', { type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm,.ods,.vcf', onchange: (e) => { intake(Array.from(e.target.files)); e.target.value = ''; } }));
   const row1 = h('div.tools-row', replace);
   if (list.sheets && list.sheets.length > 1) {
-    row1.append(h('label', { for: 'sheet-pick' }, 'Sheet'), h('select#sheet-pick', { onchange: (e) => { S.list = M.loadList(S.listFile.name, S.listFile.bytes, { sheet: e.target.value }); S.include = {}; recompute({ fresh: true }); } },
+    row1.append(h('label', { for: 'sheet-pick' }, 'Sheet'), h('select#sheet-pick', { onchange: (e) => rereadList({ sheet: e.target.value }) },
       list.sheets.map((s) => h('option', { value: s, selected: s === list.sheet }, s))));
   }
   left.append(row1);
@@ -5150,15 +5493,15 @@ function renderA2(opts) {
   const changed = S.settings.filter || S.settings.skip || ['tidyNames', 'dropTests', 'dropDuplicates'].some((k) => S.settings[k] === false);
   const more = h('details.more', { open: !!(S.moreOpen || changed), ontoggle: (e) => { S.moreOpen = e.target.open; } }, h('summary', 'More about who is in and how names are tidied'));
   left.append(more);
-  const headerRow = h('div.tools-row', h('label', { for: 'header-pick' }, 'Headings are in row'), h('select#header-pick', { style: { minWidth: '70px' }, onchange: (e) => { S.headerRow = +e.target.value; S.list = M.loadList(S.listFile.name, S.listFile.bytes, { sheet: list.sheet, headerRow: S.headerRow }); S.include = {}; S.overrides = {}; recompute({ fresh: true }); } },
-    Array.from({ length: Math.min(12, list.headerRow + 8) }, (x, i) => h('option', { value: i + 1, selected: i + 1 === list.headerRow }, String(i + 1)))));
+  const headerRow = h('div.tools-row', h('label', { for: 'header-pick' }, 'Headings are in row'), h('select#header-pick', { style: { minWidth: '70px' }, onchange: (e) => rereadList({ sheet: list.sheet, headerRow: +e.target.value }) },
+    h('option', { value: 0, selected: !list.headerRow }, 'none'), Array.from({ length: Math.min(12, list.headerRow + 8) }, (x, i) => h('option', { value: i + 1, selected: i + 1 === list.headerRow }, String(i + 1)))));
   more.append(headerRow);
   const toggles = h('div.tools-row');
   const tog = (key, label) => h('label.toggle', h('input', { type: 'checkbox', checked: S.settings[key] !== false, onchange: (e) => { S.settings[key] = e.target.checked; recompute(); } }), label);
   toggles.append(tog('tidyNames', 'Fix names typed in capitals'), tog('dropTests', 'Hold back test entries'), tog('dropDuplicates', 'Hold back double sign-ups'));
   more.append(toggles);
   const last = S.settings.skip;
-  more.append(h('div.tools-row', h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, 'Only people new since a merge log',
+  more.append(h('div.tools-row', h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, 'Leave out people already in an earlier merge log',
     h('input', { type: 'file', accept: '.csv', onchange: async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try { S.settings.skip = M.readLog(f.name, new Uint8Array(await f.arrayBuffer())); recompute(); say(`${S.plan.counts.skipped} already done, ${S.plan.counts.included} new.`); } catch (err) { showProblems([err.message]); }
@@ -5166,10 +5509,10 @@ function renderA2(opts) {
     last ? [h('span', `${plural(plan.counts.skipped, 'person', 'people')} already in ${last.name}`), h('button.btn.quiet', { type: 'button', onclick: () => { S.settings.skip = null; recompute(); } }, 'Include them again')] : null));
   // a group: only people where a column has a value
   const filter = S.settings.filter || {};
-  const groupCols = list.columns.filter((c) => { const vals = new Set(list.records.map((r) => (r.values[c.name] || '').trim())); return vals.size > 1 && vals.size <= 12; });
+  const groupCols = list.columns.filter((c) => { const vals = new Set(run.tidy.people.map((p) => p.values[c.name] || '')); return vals.size > 1 && vals.size <= 12; });
   if (groupCols.length) {
     const fcol = list.columns.find((c) => c.name === filter.column);
-    const values = fcol ? Array.from(new Set(list.records.map((r) => (r.values[fcol.name] || '').trim()))).sort() : [];
+    const values = fcol ? Array.from(new Set(run.tidy.people.map((p) => p.values[fcol.name] || ''))).sort() : [];
     more.append(h('div.tools-row', h('label', { for: 'group-col' }, 'Only people whose'),
       h('select#group-col', { onchange: (e) => { S.settings.filter = e.target.value ? { column: e.target.value, values: [] } : null; recompute(); } },
         h('option', { value: '' }, '(everyone)'), groupCols.map((c) => h('option', { value: c.name, selected: c.name === filter.column }, c.name))),
@@ -5187,22 +5530,23 @@ function renderA2(opts) {
   table.append(h('caption', `${plural(plan.counts.included, 'person', 'people')} in this run${plan.counts.grouped ? `, ${plural(plan.counts.grouped, 'row')} joined to them` : ''}${plan.counts.held > plan.counts.grouped ? `, ${plural(plan.counts.held - plan.counts.grouped, 'row')} left out` : ''}. Untick anyone to leave them out, or click a value to change it.`));
   table.append(h('thead', h('tr', h('th', { scope: 'col' }, 'In'), h('th', { scope: 'col' }, 'Row'), h('th', { scope: 'col' }, 'Name'), roles.email ? h('th', { scope: 'col' }, roles.email) : null,
     extra.map((c) => h('th', { scope: 'col' }, c)), h('th', { scope: 'col' }, 'Status'))));
+  const gaps = plan.issues.filter((i) => i.code === 'unmatched' && i.level === 'error').length;
   const tbody = h('tbody');
   const rows = S.showAll || plan.people.length <= 30 ? plan.people : plan.people.slice(0, 24);
   rows.forEach((e, idx) => {
     const p = e.person;
     const warn = e.issues.filter((i) => i.level === 'warn');
     const tidied = e.issues.filter((i) => i.code === 'tidied');
-    const status = e.held === 'grouped' && !e.included ? h('span.status', e.reason) : !e.included ? h('span.status.warn', e.reason) : warn.length ? h('span.status.warn', warn.map((w) => w.text).join(' ')) : h('span.status.ok', tidied.length ? 'ready, name tidied' : 'ready');
+    const status = e.held === 'grouped' && !e.included ? h('span.status', e.reason) : !e.included ? h('span.status.warn', e.reason) : warn.length ? h('span.status.warn', warn.map((w) => w.text).join(' ')) : gaps ? h('span.status.warn', `${plural(gaps, 'gap')} on sheet A1`) : h('span.status.ok', tidied.length ? 'ready, name tidied' : 'ready');
     const nameCol = roles.full || roles.first;
     const was = nameCol && p.original[nameCol] && p.original[nameCol].trim() !== p.values[nameCol] && p.original[nameCol].replace(/\s+/g, ' ').trim() !== p.values[nameCol] ? h('span.was', p.original[nameCol].trim()) : null;
     const tr = h('tr', { class: `${e.included ? '' : e.held === 'grouped' ? 'joined' : 'out'}${e.held && e.held !== 'grouped' ? ' held' : ''}${S.proofId === e.id ? ' focus' : ''}`, 'data-id': e.id, 'data-held': e.held || '' },
       h('td.inc', h('input', { type: 'checkbox', checked: e.included, 'aria-label': `Include ${p.label}`, onchange: (ev) => { S.include[e.id] = ev.target.checked; recompute({ keepRows: true }); } })),
       h('td.num', String(p.n)),
-      h('td.who', nameCol && p.label === p.values[nameCol] ? editable(p, nameCol) : p.label, was),
+      h('td.who', nameCol && p.label === p.values[nameCol] ? editable(p, nameCol) : p.label, was, h('span.status-here', status.cloneNode(true))),
       roles.email ? h('td', editable(p, roles.email)) : null,
       extra.map((c) => h('td', editable(p, c))),
-      h('td', status));
+      h('td.status-cell', status));
     if (opts.fresh && !REDUCED && idx < 18) { tr.classList.add('row-in'); tr.style.setProperty('--delay', `${idx * 22}ms`); }
     tbody.append(tr);
   });
@@ -5223,11 +5567,11 @@ function editable(p, col) {
       if (done) return;
       done = true;
       if (keep && input.value !== v) { (S.edits[p.n] = S.edits[p.n] || {})[col] = input.value; recompute(); say(`${col} changed for row ${p.n}.`); } else input.replaceWith(btn);
-      const again = $(`tr[data-id="${p.id}"] .cell`);
-      if (again) again.focus();
+      if (document.activeElement === document.body) { const again = $(`tr[data-id="${p.id}"] .cell`); if (again) again.focus({ preventScroll: true }); }
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } if (e.key === 'Escape') finish(false); });
-    input.addEventListener('blur', () => finish(true));
+    // give a click on another button the chance to land before the redraw
+    input.addEventListener('blur', () => { if (!done) settleLater(() => finish(true), 180); });
     btn.replaceWith(input);
     input.focus(); input.select();
   } }, v ? v.split(/(?=@)/).flatMap((x, i) => (i ? [h('wbr'), x] : [x])) : '');
@@ -5278,17 +5622,19 @@ function markHeldRows() {
     svg.append(path);
     wrap.append(svg);
     if (!noted && tr.dataset.held === 'test') {
-      noted = true;
-      const note = h('div.pencil-note', { 'aria-hidden': 'true' }, 'nobody is called', h('br'), 'Test Test');
       // written across the widest stretch of empty cells in the row
       let best = null, start = null;
       for (const td of Array.from(tr.children).slice(3)) {
+        if (!td.offsetWidth) continue;
         const r = td.getBoundingClientRect();
         if (td.querySelector('.status') || td.textContent.trim()) { start = null; continue; }
         if (start === null) start = r.left;
         if (!best || r.right - start > best.width) best = { left: start, width: r.right - start };
       }
-      const gl = best ? best.left - wr.left + wrap.scrollLeft + 8 : x + 150;
+      if (!best || best.width < 118) continue; // no room to write
+      noted = true;
+      const note = h('div.pencil-note', { 'aria-hidden': 'true' }, 'nobody is called', h('br'), entryById(+tr.dataset.id).person.label.slice(0, 14));
+      const gl = best.left - wr.left + wrap.scrollLeft + 8;
       note.style.left = `${gl}px`;
       note.style.top = `${y + hgt / 2 - 24}px`;
       const u = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -5341,7 +5687,7 @@ function drawPdfPerson(tpl, entry, page) {
         const fs = Math.min(hh * 0.62, 18);
         ctx.fillStyle = '#14253d';
         ctx.font = canvasFont('archivo', fs * scale);
-        const text = v === true ? '✓' : String(v);
+        const text = v === true ? '✓' : f.type === 'radio' ? `(${v})` : String(v);
         const tw = ctx.measureText(text).width / scale;
         ctx.fillText(text, (x + Math.max(2, (w - tw) / 2)) * scale, (size.h - y - hh / 2 + fs * 0.35) * scale);
       }
@@ -5368,8 +5714,8 @@ function proofDocx(tpl, entry) {
     return { node: renderDocx(tpl, M.mergeDocxParts(tpl, ctx), { label: `${tpl.label}: the label sheet with ${entry.person.label}` }), problems: [] };
   }
   const parts = M.mergeDocxParts(tpl, displayCtx(entry));
-  const text = M.partText(parts[tpl.mainPath]).map((t) => t.replace(/[\uE010-\uE015]/g, ''));
-  const left = M.leftovers(text);
+  const text = [tpl.mainPath].concat(tpl.related).flatMap((path) => M.partText(parts[path]));
+  const left = M.leftovers(text.map((t) => t.replace(/[\uE010-\uE015]/g, '')));
   return { node: renderDocx(tpl, parts, { label: `${tpl.label} for ${entry.person.label}` }), problems: left.length ? [`Still says ${left.join(', ')}: a placeholder that is not filled.`] : [] };
 }
 
@@ -5379,12 +5725,13 @@ function renderA3(opts) {
   const host = $('#proof');
   picks.replaceChildren();
   host.replaceChildren();
-  if (!S.plan || !includedEntries().length) { host.append(h('p', 'Nobody is in the run yet.')); return; }
+  if (!S.plan || !includedEntries().length) { host.append(h('p', !S.list ? 'The proofs appear here once there is a list.' : 'Nobody is in the run yet.')); return; }
+  if (!S.plan.templates.length) { host.append(h('p', 'The proofs appear here once there is a letter.')); return; }
   const done = S.plan.proof.filter((p) => S.checked.has(p.id)).length;
   S.plan.proof.forEach((p, i) => {
     const e = entryById(p.id);
     const card = h('button.pick', { type: 'button', class: `pick${S.checked.has(p.id) ? ' checked' : ''}`, 'aria-pressed': S.proofId === p.id ? 'true' : 'false',
-      onclick: () => { S.proofId = p.id; renderA3({}); renderA2({}); } },
+      onclick: () => { S.proofId = p.id; keepFocus(() => { renderA3({}); renderA2({}); }); } },
     h('i.tick', { 'aria-hidden': 'true' }), h('b', e.person.label), h('span', p.why + (S.checked.has(p.id) ? ', checked' : '')));
     if (opts.fan && !REDUCED) { card.classList.add('enter'); card.style.setProperty('--delay', `${i * 60}ms`); }
     picks.append(card);
@@ -5392,11 +5739,11 @@ function renderA3(opts) {
   const entry = entryById(S.proofId) || includedEntries()[0];
   const inc = includedEntries();
   const idx = inc.findIndex((e) => e.id === entry.id);
-  const go = (d) => { const n = inc[(idx + d + inc.length) % inc.length]; S.proofId = n.id; renderA3({}); };
+  const go = (d) => { const n = inc[(idx + d + inc.length) % inc.length]; S.proofId = n.id; keepFocus(() => renderA3({})); };
   host.append(h('div.proof-bar',
     h('span.who', entry.person.label),
     h('label.visually-hidden', { for: 'proof-person' }, 'Show the proofs for'),
-    h('select#proof-person', { onchange: (e) => { S.proofId = +e.target.value; renderA3({}); } }, inc.map((e) => h('option', { value: e.id, selected: e.id === entry.id }, `${e.number}. ${e.person.label}${e.issues.some((i) => i.level === 'warn') ? '  (check)' : ''}`))),
+    h('select#proof-person', { onchange: (e) => { S.proofId = +e.target.value; keepFocus(() => renderA3({})); } }, inc.map((e) => h('option', { value: e.id, selected: e.id === entry.id }, `${e.number}. ${e.person.label}${e.issues.some((i) => i.level === 'warn') ? '  (check)' : ''}`))),
     h('button.btn.quiet', { type: 'button', onclick: () => go(-1), 'aria-label': 'Previous person' }, 'Previous'),
     h('button.btn.quiet', { type: 'button', onclick: () => go(1), 'aria-label': 'Next person' }, 'Next')));
   const issues = entry.issues;
@@ -5409,8 +5756,11 @@ function renderA3(opts) {
     else if (t.kind === 'docx') {
       try { const r = proofDocx(t, entry); problems.push(...r.problems); cell.append(h('span.label', t.hasNext ? `${t.label}, the sheet this person is on` : t.label), r.node); } catch (err) { cell.append(h('div.error-box', `${t.label}: ${err.message}`)); }
     } else {
-      const page = (t.boxes && t.boxes.length ? t.boxes[0].page || 0 : (t.form && t.form[0] ? t.form[0].page : 0));
-      cell.append(h('span.label', `${t.label}${t.pages.length > 1 ? `, page ${page + 1}` : ''}`), pdfPaper(t, page, { label: `${t.label} for ${entry.person.label}`, draw: drawPdfPerson(t, entry, page) }));
+      // every page that has something of this person's on it
+      const used = new Set((t.boxes || []).map((b) => b.page || 0).concat((t.form || []).map((f) => f.page)));
+      for (const page of used.size ? Array.from(used).sort((a, b) => a - b) : [0]) {
+        cell.append(h('span.label', `${t.label}${t.pages.length > 1 ? `, page ${page + 1} of ${t.pages.length}` : ''}`), pdfPaper(t, page, { label: `${t.label} for ${entry.person.label}`, draw: drawPdfPerson(t, entry, page) }));
+      }
     }
     grid.append(cell);
   }
@@ -5425,7 +5775,9 @@ function renderA3(opts) {
     }
     grid.append(cell);
   }
-  const all = issues.concat(problems.map((t) => ({ level: 'warn', text: t })));
+  const gaps = S.plan.issues.filter((i) => i.level === 'error' || i.code === 'template-warning').map((i) => ({ level: 'warn', text: i.text }));
+  if (emailTpl) { const msg = M.emailFor(S.run, S.plan, entry); const left = msg ? M.leftovers([msg.subject, msg.text]) : []; if (left.length) problems.push(`The email still says ${left.join(', ')}: a placeholder that is not filled.`); }
+  const all = gaps.concat(issues,problems.map((t) => ({ level: 'warn', text: t })));
   host.append(h('ul.proof-issues', { 'aria-label': `Things to check for ${entry.person.label}` }, all.length ? all.map((i) => h('li', { class: i.level }, i.text)) : h('li', 'Nothing to flag. Read it through once anyway.')));
   const isPick = S.plan.proof.some((p) => p.id === entry.id);
   if (isPick) {
@@ -5433,10 +5785,10 @@ function renderA3(opts) {
       S.checked.add(entry.id);
       const next = S.plan.proof.find((p) => !S.checked.has(p.id));
       if (next) S.proofId = next.id;
-      renderA3({});
+      keepFocus(() => renderA3({}));
       renderTitleBlock();
       say(next ? `Checked. Next: ${entryById(next.id).person.label}.` : 'All three checked.');
-    } }, S.checked.has(entry.id) ? 'Checked' : 'This one looks right'),
+    } }, S.checked.has(entry.id) ? 'Checked' : `${entry.person.label.split(' ')[0]}’s look right`),
     h('span.place-hint', { style: { marginLeft: '12px' } }, done === S.plan.proof.length ? 'All checked.' : done ? `${words(S.plan.proof.length - done)} still to look at` : 'none checked yet')));
   }
   host.append(grid);
@@ -5453,7 +5805,7 @@ function pluralLabel(t, n) { const l = t.label; return n === 1 ? l : /s$/i.test(
 function renderA4() {
   const host = $('#dispatch');
   host.replaceChildren();
-  if (!S.plan || !S.list) { host.append(h('p', 'Bring in a list and a template first.')); return; }
+  if (!S.plan || !S.list || !S.plan.templates.length) { host.append(h('p', `There is nothing to make yet. ${S.list ? 'Add your letter' : 'Add your list'} on sheet A1 first.`)); return; }
   const inc = includedEntries();
   const n = inc.length;
   const docs = docTemplates();
@@ -5466,8 +5818,8 @@ function renderA4() {
     h('b', title), h('span', detail), extra || null);
   const fs = h('fieldset.outputs', h('legend', 'What to make'));
   fs.append(opt('perPerson', 'A file for each person', perPerson.length ? `${perPerson.map((t) => `${n} ${pluralLabel(t, n)}`).join(' and ')}, named after each person` : 'No Word, PDF or slide template in this run.', !perPerson.length,
-    perPerson.length ? h('div.out-sub', h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout !== 'by-person', onchange: () => { S.settings.layout = 'by-document'; store('layout', 'by-document'); } }), 'a folder for each document'),
-      h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout === 'by-person', onchange: () => { S.settings.layout = 'by-person'; store('layout', 'by-person'); } }), 'a folder for each person')) : null));
+    perPerson.length ? h('div.out-sub', h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout !== 'by-person', onchange: () => { S.settings.layout = 'by-document'; store('layout', 'by-document'); recompute({ sameOutput: true }); } }), 'a folder for each document'),
+      h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout === 'by-person', onchange: () => { S.settings.layout = 'by-person'; store('layout', 'by-person'); recompute({ sameOutput: true }); } }), 'a folder for each person')) : null));
   fs.append(opt('combined', 'Everyone in one file', docs.length ? docs.map((t) => t.hasNext ? `the ${t.label} sheets` : `one ${KIND[t.kind]} with all ${n} ${pluralLabel(t, n)}`).join(', ') + ', ready to print' : 'No Word, PDF or slide template in this run.', !docs.length));
   const okEmails = inc.filter((e) => e.email && e.email.ok).length;
   const attachNames = em ? attachList(em).map((d) => d.label).concat(S.own.length ? ['own file'] : [], S.shared.length ? [S.shared.map((f) => f.name).join(' and ')] : []) : [];
@@ -5479,24 +5831,36 @@ function renderA4() {
   const patWrap = h('div', { style: { marginTop: '14px' } },
     h('label', { for: 'pattern', style: { fontSize: '14.5px', color: 'var(--ink-2)' } }, 'File names'),
     h('input#pattern', { type: 'text', value: S.settings.pattern, style: { width: '100%', minHeight: '42px', padding: '6px 10px', border: '1.5px solid var(--line-soft)', background: 'var(--sheet-deep)', borderRadius: '3px', marginTop: '4px' },
-      oninput: (e) => { S.settings.pattern = e.target.value || '{{Name}} - {{Document}}'; store('pattern', S.settings.pattern); clearTimeout(patWrap._t); patWrap._t = setTimeout(() => { recompute({ skip: ['a1', 'a2', 'a3', 'a4'] }); updatePatternPreview(); }, 250); } }),
+      oninput: (e) => { S.settings.pattern = e.target.value || '{{Name}} - {{Document}}'; store('pattern', S.settings.pattern); clearTimeout(patWrap._t); patWrap._t = setTimeout(() => { recompute({ skip: ['a1', 'a2', 'a3', 'a4'], sameOutput: true }); updatePatternPreview(); }, 250); } }),
     h('p.pattern-preview#pattern-preview'));
   fs.append(patWrap);
+  fs.append(h('div.run-date', h('label', { for: 'run-date' }, 'The date on the letters'), h('input#run-date', { type: 'date', value: S.settings.date, onchange: (e) => { if (e.target.value) { S.settings.date = e.target.value; recompute(); } } }), h('span.place-hint', 'used where a template asks for today’s date')));
   host.append(fs);
 
   const errors = S.plan.issues.filter((i) => i.level === 'error');
+  const kinds = docs.map((t) => pluralLabel(t, n)).concat(em ? ['emails'] : []);
+  const what = kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}` : kinds[0];
   const warnPeople = S.plan.counts.peopleWithWarnings;
   const make = h('div.make', { 'aria-labelledby': 'make-title' },
-    h('h3#make-title', n ? `Make ${n} ${n === 1 ? 'set' : 'sets'}` : 'Nobody to make anything for'),
-    h('p', [errors.length ? `${plural(errors.length, 'thing')} to fix on sheet A1 first: ${errors[0].text}` : warnPeople ? `${plural(warnPeople, 'person has', 'people have')} something to check on sheet A3; they are still made.` : 'Nothing flagged. ',
-      ` Everything is put in one zip.`]),
-    h('button.make-btn#make-btn', { type: 'button', disabled: !n || null, onclick: makeFiles }, 'Make the files'),
-    h('div.progress', { 'aria-hidden': 'true' }, h('i#progress-bar')),
+    h('h3#make-title', n ? `${what[0].toUpperCase()}${what.slice(1)} for ${plural(n, 'person', 'people')}` : 'Nobody to make anything for'),
+    h('p', errors.length ? errors.map((i) => h('span.alarm', i.text + ' ')) : warnPeople ? `${plural(warnPeople, 'person has', 'people have')} something to check on sheet A3; theirs are still made. Everything goes in one zip.` : 'Nothing flagged. Everything goes in one zip.'),
+    errors.length ? [h('button.make-btn', { type: 'button', onclick: goToGap }, errors.some((i) => i.code === 'unmatched') ? `Fill the ${errors.length === 1 ? 'gap' : errors.length + ' gaps'} first` : 'See what is missing'), h('button.btn.quiet#make-btn', { type: 'button', disabled: !n || null, onclick: makeFiles }, 'Make them with the gaps left in')]
+      : h('button.make-btn#make-btn', { type: 'button', disabled: !n || null, onclick: makeFiles }, 'Make the files'),
+    h('div.progress', { hidden: true, 'aria-hidden': 'true' }, h('i#progress-bar')),
     h('p.place-hint#make-status', { style: { marginTop: '8px' }, role: 'status' }, ''),
     h('div#done'));
   host.append(make);
   updatePatternPreview();
   if (S.made) showDone(S.made);
+}
+
+function goToGap() {
+  const f = S.plan.issues.find((i) => i.code === 'unmatched' && i.level === 'error');
+  const field = f && S.plan.fields.find((x) => x.name === f.field);
+  if (field) { S.current = Math.max(0, S.templates.findIndex((t) => field.templates.includes(t.id))); renderA1(); }
+  $('#a1').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
+  const sel = field && $(`#joins [data-key="${CSS.escape(field.key)}"] select`);
+  if (sel) sel.focus({ preventScroll: true });
 }
 
 function updatePatternPreview() {
@@ -5517,7 +5881,7 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes, flatten) {
     let f;
     if (name === 'helvetica') f = await doc.embedFont(StandardFonts.Helvetica);
     else if (name === 'helvetica-bold') f = await doc.embedFont(StandardFonts.HelveticaBold);
-    else if (name.startsWith('custom:')) { const cf = S.fonts.find((x) => 'custom:' + x.name === name); f = await doc.embedFont(cf ? cf.bytes : fontBytes.archivo, { subset: true }); }
+    else if (name.startsWith('custom:')) { const cf = S.fonts.find((x) => 'custom:' + x.name === name); f = await doc.embedFont(cf ? cf.bytes : fontBytes.archivo, { subset: false }); } // cutting down other people's fonts can lose letters
     else f = await doc.embedFont(fontBytes[name] || fontBytes.archivo, { subset: true });
     cache[name] = f;
     return f;
@@ -5567,11 +5931,18 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes, flatten) {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 async function makeFiles() {
+  settleNow();
+  if (S.making) return;
+  // nothing can change under the run while it is being made
+  S.making = true;
+  $$('#top > section, #titleblock').forEach((n) => { n.inert = true; });
   const btn = $('#make-btn');
   const bar = $('#progress-bar');
   const status = $('#make-status');
+  const label = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Making…';
+  $('.progress').hidden = false;
   $('#done').replaceChildren();
   const started = performance.now();
   try {
@@ -5587,9 +5958,9 @@ async function makeFiles() {
     let done = 0;
     const step = async (msg) => { done++; bar.style.width = `${Math.round((done / steps) * 100)}%`; if (msg) status.textContent = msg; if (done % 2 === 0) await tick(); };
     const files = [];
-    const made = { counts: {}, problems: [], people: {}, emails: 0, combined: [] };
+    const gaps = S.plan.issues.filter((i) => i.level === 'error' || i.code === 'template-warning').map((i) => i.text);
+    const made = { counts: {}, problems: gaps, people: {}, emails: 0, combined: [] };
     const personal = {};
-    const folder = (t, e) => (S.settings.layout === 'by-person' ? (M.fileSafe(e.person.label) || `Person ${e.number}`) + '/' : M.fileSafe(pluralLabel(t, 2)) + '/');
     for (const e of inc) {
       personal[e.id] = [];
       for (const t of perPerson) {
@@ -5605,9 +5976,12 @@ async function makeFiles() {
           data = await doc.save();
         }
         personal[e.id].push({ name: f.name, data, template: t.id });
-        if (o.perPerson) files.push({ name: folder(t, e) + f.name, data, stored: true });
-        made.counts[t.id] = (made.counts[t.id] || 0) + 1;
-        (made.people[e.id] = made.people[e.id] || { files: [] }).files.push(f.name);
+        if (o.perPerson) {
+          files.push({ name: `${f.folder}/${f.name}`, data, stored: true });
+          made.counts[t.id] = (made.counts[t.id] || 0) + 1;
+        }
+        const mine = made.people[e.id] = made.people[e.id] || { files: [] };
+        if (o.perPerson || (o.emails && em && attachList(em).includes(t))) mine.files.push(f.name);
         await step(`${t.label} for ${e.person.label}`);
       }
     }
@@ -5646,6 +6020,8 @@ async function makeFiles() {
         if (!e.email || !e.email.ok) continue;
         const msg = M.emailFor(S.run, S.plan, e);
         const attachments = (personal[e.id] || []).filter((x) => want.includes(x.template)).map((x) => ({ name: x.name, data: x.data })).concat(ownFilesFor(e));
+        const left = M.leftovers([msg.subject, msg.text, msg.html || '']);
+        if (left.length) made.problems.push(`${e.person.label}’s email still says ${left.join(', ')}.`);
         const eml = M.buildEml(msg, attachments);
         const base = M.fileSafe(e.person.label) || `Email ${e.number}`;
         let name = base + '.eml', k = 2;
@@ -5680,8 +6056,11 @@ async function makeFiles() {
     console.error(err);
     $('#done').replaceChildren(h('div.error-box', { role: 'alert' }, h('b', 'Making the files stopped. '), err.message || String(err), ' Nothing was saved; the files you brought in are unchanged.'));
   } finally {
+    S.making = false;
+    $$('#top > section, #titleblock').forEach((n) => { n.inert = false; });
     btn.disabled = false;
-    btn.textContent = 'Make the files again';
+    btn.textContent = S.made ? 'Make the files again' : label;
+    btn.focus({ preventScroll: true });
   }
 }
 
@@ -5696,19 +6075,31 @@ function showDone(made) {
   const host = $('#done');
   if (!host) return;
   host.replaceChildren();
+  if (made.stale) {
+    host.append(h('div.done', h('p.alarm', 'Something has changed since these files were made. Make them again to bring them up to date.')));
+    return;
+  }
   const docs = docTemplates();
   const lines = [];
   for (const t of docs) if (made.counts[t.id]) lines.push(`${made.counts[t.id]} ${pluralLabel(t, made.counts[t.id])} (${KIND[t.kind].replace(' file', '')}), one per person`);
   for (const c of made.combined) lines.push(c);
   if (made.emails) lines.push(`${plural(made.emails, 'email draft')}, attachments included`);
-  const box = h('div.done',
+  const steps = made.emails ? [
+    ['Outlook on Windows (classic)', 'Double-click a draft. It opens as a new message, attachments and all. Press Send.'],
+    ['Apple Mail', 'Open a draft and choose Message, then Send Again.'],
+    ['Thunderbird', 'Open a draft and choose Message, then Edit as New Message.'],
+    ['Gmail or Outlook on the web', 'These cannot open drafts from files. The Python companion can put them in your Drafts folder.'],
+  ] : null;
+  host.append(h('div.done',
     h('span.stamp', 'Made'),
     h('ul', lines.map((l) => h('li', l))),
-    made.problems.length ? h('div.error-box', h('b', 'Check these before sending: '), made.problems.map((p) => h('div', p))) : null,
-    h('p', h('a.btn', { href: made.url, download: made.zipName }, `Save ${made.zipName} again`), h('span.place-hint', ` ${sizeText(made.size)}, made in ${made.seconds.toFixed(1)} seconds`)),
-    made.emails ? h('p.next', 'To send the drafts: in classic Outlook on Windows, double-click one and it opens as a new message with its attachment, ready to send. In Apple Mail, open it and choose Message, then Send Again. In Thunderbird, open it and choose Edit as New Message. Gmail and Outlook on the web cannot open drafts from files; the Python companion can put them straight into your Drafts folder instead.') : null,
-    h('p.next', 'Unzip it, look through one or two files, and keep the merge log with the event’s papers.'));
-  host.append(box);
+    made.problems.length ? h('div.error-box', h('b', 'Check these before sending: '), made.problems.slice(0, 12).map((p) => h('div', p)), made.problems.length > 12 ? h('div', `and ${made.problems.length - 12} more like these`) : null) : null,
+    h('p', `The zip is in your downloads: ${made.zipName}, ${sizeText(made.size)}, made in ${made.seconds.toFixed(1)} seconds.`),
+    h('p', h('a.btn', { href: made.url, download: made.zipName }, 'Save the zip again')),
+    h('h4', 'What next'),
+    steps ? [h('p.next', 'Unzip it, then send the drafts from your own mail program:'), h('dl.steps', steps.map(([a, b]) => [h('dt', a), h('dd', b)]))]
+      : h('p.next', `Unzip it and open one or two to be sure. ${made.combined.length ? 'The “Everyone” file is the one to print.' : ''}`),
+    h('p.next', 'Keep the merge log: bring it back next time and nobody gets the same thing twice.')));
 }
 
 // ==== 07-boot.js
@@ -5718,24 +6109,25 @@ function renderTitleBlock() {
   $('#tb-project').textContent = S.sampleName + (S.sample ? ' (sample)' : '');
   const st = $('#tb-status');
   st.replaceChildren();
-  if (!S.plan) { st.textContent = 'Bring in a list to start'; return; }
+  if (!S.plan || !S.plan.templates.length) { st.textContent = S.list ? 'Next: your letter' : 'Next: your list'; return; }
   const c = S.plan.counts;
   const left = S.plan.proof.filter((p) => !S.checked.has(p.id)).length;
   st.append(h('b', String(c.included)), ' ready', c.held > c.grouped ? `, ${c.held - c.grouped} held back` : '',
-    c.errors ? h('span.warn', `, ${plural(c.errors, 'field')} to join`) : left ? `, ${words(left)} to proofread` : ', proofs checked');
+    c.errors ? h('span.warn', `, ${plural(c.errors, 'gap')} to fill`) : left ? `, ${words(left)} to proofread` : ', proofs checked');
 }
 
 function renderLede() {
   const p = $('#lede-result');
-  if (!S.plan) return;
+  $('.start-btn[for=pick-any]').textContent = S.sample ? 'Start with your own letter and list' : 'Bring in another file';
+  if (!S.plan || !S.plan.templates.length) { p.textContent = S.list ? `${S.listFile.name} is in. Now it needs a letter.` : 'Your letter is in. Now it needs a list of people.'; return; }
   const c = S.plan.counts;
   const docs = S.plan.templates.filter((t) => t.kind !== 'email' && !(t.kind === 'docx' && t.hasNext));
   const first = docs[0];
   const what = first ? `${c.included} ${pluralLabel(first, c.included)}` : `${plural(c.emails, 'email draft')}`;
   if (S.sample) {
-    p.replaceChildren('On the invented sample, a case competition’s sign-up sheet, it made ', h('b', what), ` and held back the ${c.held === 2 ? 'two' : c.held} rows that would have gone wrong: a test entry and a double sign-up.`);
+    p.replaceChildren('On the invented sample, a case competition’s sign-up sheet, it made ', h('b', what), c.held === 2 && c.heldTests && c.heldDuplicates ? ' and held back the two rows that would have gone wrong: a test entry and a double sign-up.' : ` and left out ${plural(c.held, 'row')}.`);
   } else {
-    p.replaceChildren(`From ${S.listFile ? S.listFile.name : 'your list'}: `, h('b', `${plural(c.included, 'person', 'people')} ready`), c.held > c.grouped ? `, ${words(c.held - c.grouped)} held back on sheet A2.` : '.', c.errors ? ` ${plural(c.errors, 'field')} still need a column on sheet A1.` : '');
+    p.replaceChildren(`From ${S.listFile ? S.listFile.name : 'your list'}: `, h('b', `${plural(c.included, 'person', 'people')} ready`), c.held > c.grouped ? `, ${words(c.held - c.grouped)} held back on sheet A2.` : '.', c.errors ? ` ${plural(c.errors, 'gap')} still to fill on sheet A1.` : '');
   }
 }
 

@@ -15,9 +15,9 @@ function fieldNumber(key) { return boardFields().findIndex((f) => f.key === key)
 // Turn the private markers left in merged text into highlighted spans.
 function markersToHtml(s) {
   return s.replace(/\uE010([^\uE011]*)\uE011/g, (m, name) => {
-    const key = M.fieldKey(name);
+    const key = M.fieldKey(name.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
     const n = fieldNumber(key);
-    const bad = S.plan && S.plan.mapping[key] && !S.plan.mapping[key].column && !S.plan.mapping[key].derive && !S.plan.mapping[key].orColumn && S.plan.mapping[key].fixed == null;
+    const bad = S.plan && S.plan.mapping[key] && !M.hasSource(S.plan.mapping[key]);
     return `<span class="f-chip${bad ? ' missing' : ''}" data-key="${M.escHtml(key)}" data-n="${n}">«${name}»</span>`;
   }).replace(/\uE013/g, '<span class="f-val">').replace(/\uE014/g, '<span class="f-val fallback" title="fallback wording">')
     .replace(/\uE015/g, '<span class="f-cond">').replace(/\uE011/g, '</span>');
@@ -142,7 +142,7 @@ function blocksHtml(node, info) {
         out += '<tr>';
         for (const tc of tr.c.filter((x) => x.n === 'w:tc')) {
           const span = M.findAll(tc, 'w:gridSpan')[0];
-          out += `<td${span ? ` colspan="${M.attr(span, 'w:val')}"` : ''}>${blocksHtml(tc, info)}</td>`;
+          out += `<td${span ? ` colspan="${parseInt(M.attr(span, 'w:val'), 10) || 1}"` : ''}>${blocksHtml(tc, info)}</td>`;
         }
         out += '</tr>';
       }
@@ -313,6 +313,8 @@ function boxStyle(b, size) {
   return { left: `${(b.x / size.w) * 100}%`, top: `${((size.h - b.y - b.h) / size.h) * 100}%`, width: `${(b.w / size.w) * 100}%`, height: `${(b.h / size.h) * 100}%` };
 }
 
+function boxKey(b) { const m = /\{\{\s*([^{}|:]+)/.exec(b.text || ''); return m ? M.fieldKey(m[1]) : null; }
+function boxHtml(b) { return markersToHtml(M.escHtml(boxLabel(b)).replace(/«([^»]+)»/g, `${MK.chip}$1${MK.end}`)); }
 function boxLabel(b) { return (b.text || '').replace(/\{\{\s*([^{}|:]+?)\s*(?:[:|][^{}]*)?\}\}/g, '«$1»') || 'empty box'; }
 
 function pdfTemplateView(tpl) {
@@ -321,32 +323,41 @@ function pdfTemplateView(tpl) {
   const wrap = h('div', { class: S.placing ? 'placing' : '' });
   const paper = pdfPaper(tpl, page, { label: `${tpl.name}, page ${page + 1}, with its text boxes` });
   for (const b of (tpl.boxes || []).filter((x) => (x.page || 0) === page)) {
-    const key = (/\{\{\s*([^{}|:]+)/.exec(b.text || '') || [])[1];
+    const key = boxKey(b);
     const node = h('div.box', { tabindex: '0', role: 'button', 'aria-label': `Text box: ${boxLabel(b)}. Arrow keys move it; Delete removes it.`, class: `box al-${b.align || 'left'}${S.selBox === b.id ? ' selected' : ''}`, style: boxStyle(b, size), 'data-id': b.id },
-      h('span', { style: { fontSize: `min(13px, ${((b.h / size.w) * 72).toFixed(2)}cqw)` }, html: markersToHtml(boxLabel(b).replace(/«([^»]+)»/g, `${MK.chip}$1${MK.end}`)) }), h('i.grip', { 'aria-hidden': 'true' }));
-    if (key) node.dataset.key = M.fieldKey(key);
+      h('span', { style: { fontSize: `min(13px, ${((b.h / size.w) * 72).toFixed(2)}cqw)` }, html: boxHtml(b) }), h('i.grip', { 'aria-hidden': 'true' }));
+    if (key) node.dataset.key = key;
     attachBoxEvents(node, tpl, b, size);
     paper.append(node);
   }
   for (const f of (tpl.form || []).filter((x) => x.page === page && x.rect)) {
     paper.append(h('div.box.form', { style: boxStyle({ x: f.rect[0], y: f.rect[1], w: f.rect[2], h: f.rect[3] }, size), 'data-key': M.fieldKey(f.name), title: `Form field: ${f.name}` },
-      h('span', { html: markersToHtml(MK.chip + f.name + MK.end) })));
+      h('span', { html: markersToHtml(MK.chip + M.escHtml(f.name) + MK.end) })));
   }
   paper.addEventListener('click', (e) => {
     if (!S.placing) return;
     const r = paper.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * size.w, y = size.h - ((e.clientY - r.top) / r.height) * size.h;
-    const field = S.plan && S.plan.fields.find((f) => !tpl.boxes.some((b) => (b.text || '').includes(f.name)));
-    const b = { id: 'b' + nextId++, page, w: Math.min(260, size.w * 0.4), h: 30, text: `{{${field ? field.name : 'Name'}}}`, font: 'archivo', size: 16, minSize: 8, align: 'left', colour: '#14253d' };
+    addBox(x, y);
+  });
+  function addBox(x, y) {
+    const like = tpl.boxes[tpl.boxes.length - 1] || {};
+    const b = { id: 'b' + nextId++, page, w: Math.min(260, size.w * 0.4), h: 30, text: '', font: like.font || 'archivo', size: Math.min(like.size || 16, 24), minSize: 8, align: 'left', colour: like.colour || '#14253d' };
     b.x = Math.max(0, Math.min(size.w - b.w, x - b.w / 2)); b.y = Math.max(0, Math.min(size.h - b.h, y - b.h / 2));
     tpl.boxes.push(b);
     S.placing = false; S.selBox = b.id;
     recompute({ skip: ['a2'] });
-    say('Text box added. Drag it into place and choose what it says.');
-  });
+    const input = $('#box-text');
+    if (input) input.focus();
+    say('Text box added. Choose what goes in it.');
+  }
   wrap.append(paper);
   const tools = h('div.page-tools',
-    h('button.btn', { type: 'button', onclick: () => { S.placing = !S.placing; renderA1(); }, 'aria-pressed': S.placing ? 'true' : 'false' }, S.placing ? 'Click on the page where it goes' : 'Add a text box'),
+    h('button.btn', { type: 'button', onclick: (e) => {
+      // from the keyboard there is no pointer to place it with: start in the middle
+      if (e.detail === 0) { addBox(size.w / 2, size.h / 2); return; }
+      S.placing = !S.placing; renderA1();
+    }, 'aria-pressed': S.placing ? 'true' : 'false' }, S.placing ? 'Click on the page where it goes' : 'Add a text box'),
     tpl.pages.length > 1 ? h('label.toggle', 'Page ', h('select', { onchange: (e) => { tpl._page = +e.target.value; renderA1(); } }, tpl.pages.map((p, i) => h('option', { value: i, selected: i === page }, `${i + 1} of ${tpl.pages.length}`)))) : null,
     tpl.form && tpl.form.length ? h('label.toggle', h('input', { type: 'checkbox', checked: tpl.flatten === false, onchange: (e) => { tpl.flatten = !e.target.checked; } }), 'Keep the form fillable') : null,
     h('span.place-hint', tpl.form && tpl.form.length ? `${plural(tpl.form.length, 'form field')} filled by name, plus your text boxes.` : 'Drag a box to move it, or its corner to resize it.'));
@@ -380,7 +391,7 @@ function attachBoxEvents(node, tpl, b, size) {
     }
     Object.assign(node.style, boxStyle(b, size));
   });
-  const end = () => { if (drag && drag.moved) recompute({ skip: ['a1', 'a2'] }); drag = null; };
+  const end = () => { if (drag && drag.moved) { recompute({ skip: ['a1', 'a2'] }); drawCallouts(); } drag = null; };
   node.addEventListener('pointerup', end);
   node.addEventListener('pointercancel', end);
   node.addEventListener('keydown', (e) => {
@@ -391,7 +402,7 @@ function attachBoxEvents(node, tpl, b, size) {
       b.x = Math.max(0, Math.min(size.w - b.w, b.x + moves[e.key][0]));
       b.y = Math.max(0, Math.min(size.h - b.h, b.y + moves[e.key][1]));
       Object.assign(node.style, boxStyle(b, size));
-      clearTimeout(node._t); node._t = setTimeout(() => recompute({ skip: ['a1', 'a2'] }), 300);
+      clearTimeout(node._t); node._t = setTimeout(() => { recompute({ skip: ['a1', 'a2'] }); drawCallouts(); }, 300);
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       tpl.boxes = tpl.boxes.filter((x) => x !== b);
@@ -409,7 +420,7 @@ function emailCard(msg, opts) {
   const attach = opts.attachments || [];
   const card = h('div.paper.page-email', { role: 'document', 'aria-label': opts.label });
   card.append(h('dl.em-head', h('dt', 'To'), h('dd', { html: markersToHtml(M.escHtml(msg.to || '(the email column)')) }),
-    msg.cc ? [h('dt', 'Cc'), h('dd', msg.cc)] : null,
+    msg.cc ? [h('dt', 'Cc'), h('dd', { html: markersToHtml(M.escHtml(msg.cc)) })] : null,
     h('dt', 'Subject'), h('dd', { html: markersToHtml(M.escHtml(msg.subject || '(no subject yet)')) })));
   card.append(h('div.em-body', { html: markersToHtml(M.escHtml(msg.text || '')) }));
   if (attach.length) card.append(h('div.em-attach', attach.map((a) => h('span', a))));
@@ -426,7 +437,7 @@ function attachList(tpl) {
 // same one for everybody.
 function ownFilesPanel() {
   const pick = (label, handler) => h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, label,
-    h('input', { type: 'file', multiple: true, onchange: async (e) => { const out = []; for (const f of e.target.files) out.push({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) }); e.target.value = ''; handler(out); } }));
+    h('input', { type: 'file', multiple: true, onchange: async (e) => { const out = []; for (const f of e.target.files) out.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); e.target.value = ''; handler(out); } }));
   const m = S.ownMatch;
   const got = m ? Object.keys(m.byPerson).length : 0;
   return h('div.own-files',
@@ -436,11 +447,12 @@ function ownFilesPanel() {
       S.own.length || S.shared.length ? h('button.btn.quiet', { type: 'button', onclick: () => { S.own = []; S.shared = []; recompute(); } }, 'Take them off') : null),
     S.shared.length ? h('p', `With every email: ${S.shared.map((f) => f.name).join(', ')}.`) : null,
     m ? h('p', `${plural(got, 'person has', 'people have')} a file of their own, matched by its name.${m.without.length ? ` ${plural(m.without.length, 'person has', 'people have')} none: ${m.without.slice(0, 5).map((id) => entryById(id).person.label).join(', ')}${m.without.length > 5 ? ' and more' : ''}.` : ''}`) : null,
+    got ? h('ul', Object.keys(m.byPerson).slice(0, 12).map((id) => h('li', `${m.byPerson[id].map((x) => x.file).join(', ')} goes to ${entryById(+id).person.label}, matched by ${m.byPerson[id][0].why}.`)), got > 12 ? h('li', `and ${got - 12} more; each is shown with that person’s proof`) : null) : null,
     m && m.unmatched.length ? h('ul', m.unmatched.slice(0, 12).map((u) => h('li', `${u.file} ${u.why}, so it is not sent to anyone.`))) : null);
 }
 function ownFilesFor(entry) {
   const names = S.ownMatch && S.ownMatch.byPerson[entry.id] ? S.ownMatch.byPerson[entry.id].map((x) => x.file) : [];
-  return S.own.filter((f) => names.includes(f.name)).concat(S.shared);
+  return S.own.filter((f) => names.includes(f.name)).concat(S.shared).map((f) => ({ name: f.name, data: f.bytes }));
 }
 
 function emailTemplateView(tpl) {
@@ -449,7 +461,14 @@ function emailTemplateView(tpl) {
   wrap.append(emailCard({ to: chip(tpl.to) || '', cc: chip(tpl.cc), subject: chip(tpl.subject), text: chip(tpl.text) },
     { label: `${tpl.name}, with its fields marked`, attachments: attachList(tpl).map((d) => `${d.label} (their own)`) }));
   let t;
-  const update = (k) => (e) => { tpl[k] = e.target.value; clearTimeout(t); t = setTimeout(() => { tpl._scannedFor = null; recompute({ skip: ['a1'] }); renderJoins(); refreshEmailCard(tpl); }, 260); };
+  const update = (k) => (e) => {
+    tpl[k] = e.target.value;
+    if (k === 'text' && tpl.html) {
+      // what is typed here has to be what people read
+      tpl.html = '';
+      tpl.notes.push('The email came with its own formatting. Changing the words here sends it as plain text.');
+    }
+    clearTimeout(t); t = setTimeout(() => { recompute({ skip: ['a1'] }); renderJoins(); refreshEmailCard(tpl); }, 260); };
   const docs = S.templates.filter((x) => x.kind !== 'email' && !(x.kind === 'docx' && x.hasNext));
   wrap.append(h('div.email-edit',
     h('label', { for: 'em-subject' }, 'Subject'), h('input#em-subject', { type: 'text', value: tpl.subject, oninput: update('subject') }),
@@ -487,11 +506,24 @@ function renderA1() {
     h('span.d-icon', { 'aria-hidden': 'true' }, '+'), h('span', h('span.d-name', 'Add a template'), h('span.d-meta', 'Word, PDF, slides or email')),
     h('input', { type: 'file', multiple: true, accept: '.docx,.dotx,.docm,.pptx,.potx,.pdf,.eml,.html,.htm,.md,.txt', onchange: (e) => { intake(Array.from(e.target.files)); e.target.value = ''; } })));
 
+  strip.append(h('button.drawing.add-drawing', { type: 'button', onclick: () => {
+    const first = S.list && S.run && S.run.tidy.roles;
+    const tpl = M.readEmailTemplate('email.txt', `Subject: \n\n${!S.list || first.full || first.first ? 'Hi {{First name}},' : 'Hello,'}\n\n`);
+    tpl.notes = [];
+    if (S.sample) { S.templates = []; S.list = null; S.listFile = null; S.sample = false; S.sampleName = 'Your run'; S.settings = M.defaultSettings(); }
+    addTemplate(tpl);
+    useOneEmail(tpl);
+    S.current = S.templates.length - 1;
+    recompute();
+    const box = $('#em-subject');
+    if (box) box.focus();
+  } }, h('span.d-icon', { 'aria-hidden': 'true' }, 'EML'), h('span', h('span.d-name', 'Write an email'), h('span.d-meta', 'here in the page'))));
+
   const board = $('#board-sheet');
   board.replaceChildren();
   const tpl = currentTemplate();
   if (!tpl) {
-    board.append(h('div.paper.page-docx', h('p', 'No template yet. Add a Word letter, a PDF certificate or an email above, or drop one anywhere on the page.')));
+    board.append(nextStep('Now your letter', 'Choose the Word letter, PDF, slides or email that everyone should get. Your list is ready and waiting.', 'Choose the letter', '.docx,.dotx,.docm,.pptx,.potx,.pdf,.eml,.html,.htm,.md,.txt'));
   } else {
     try {
       if (tpl.kind === 'docx') board.append(docxTemplateView(tpl));
@@ -501,14 +533,24 @@ function renderA1() {
     } catch (e) {
       board.append(h('div.error-box', h('b', 'This template could not be shown. '), e.message));
     }
+    board.append(h('div#inspector'));
     board.append(h('div.page-tools',
-      h('label.toggle', h('input', { type: 'checkbox', checked: tpl.use !== false, onchange: (e) => { tpl.use = e.target.checked; recompute(); } }), 'Use in this run'),
+      h('label.toggle', h('input', { type: 'checkbox', checked: tpl.use !== false, onchange: (e) => { if (tpl.kind === 'email' && e.target.checked) useOneEmail(tpl); else tpl.use = e.target.checked; recompute(); } }), 'Use in this run'),
       h('label.toggle', 'Called ', h('input', { type: 'text', value: tpl.label, 'aria-label': 'What this document is called in file names', style: { width: '13em', minHeight: '36px', padding: '4px 8px', border: '1.5px solid var(--line-soft)', background: 'var(--sheet-deep)', borderRadius: '3px' },
         onchange: (e) => { tpl.label = e.target.value.trim() || M.templateLabel(tpl.name); recompute(); } })),
       h('button.btn.quiet', { type: 'button', onclick: () => { S.templates.splice(S.templates.indexOf(tpl), 1); S.current = 0; S.selBox = null; recompute(); say(`${tpl.label} removed from the run.`); } }, 'Remove')));
+    for (const n of tpl.warnings || []) board.append(h('p.place-hint.alarm', `Check this: ${n}`));
     for (const n of tpl.notes || []) board.append(h('p.place-hint', n));
   }
   renderJoins();
+  renderInspector();
+}
+
+// One large next action, for when half of what a run needs is still missing.
+function nextStep(title, text, label, accept) {
+  return h('div.next-step', h('h3', title), h('p', text),
+    h('label.start-btn', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, label,
+      h('input', { type: 'file', multiple: true, accept, onchange: (e) => { intake(Array.from(e.target.files)); e.target.value = ''; } })));
 }
 
 function joinValue(m) {
@@ -522,18 +564,24 @@ function joinValue(m) {
 function renderJoins() {
   const panel = $('#joins');
   panel.replaceChildren();
-  if (!S.plan) return;
+  if (!S.plan) {
+    if (S.templates.length) panel.append(nextStep('Now your list', 'Choose the spreadsheet or contacts file with everyone in it. You can also paste a table straight onto the page.', 'Choose the list', '.csv,.tsv,.txt,.xlsx,.xlsm,.ods,.vcf'));
+    drawCallouts();
+    return;
+  }
+  if (!currentTemplate()) return;
   const fields = boardFields();
   const bad = fields.filter((f) => S.plan.issues.some((i) => i.code === 'unmatched' && i.field === f.name && i.level === 'error'));
-  panel.append(h('h3', 'Joins'), h('p.j-sub', fields.length ? (bad.length ? `${plural(bad.length, 'field')} not joined to anything yet` : `${plural(fields.length, 'field')} here, ${fields.length === 1 ? '' : 'all '}joined to the list`) : 'This template has no fields yet. Put {{Column name}} where each person’s details go.'));
+  panel.append(h('h3', 'What fills each gap'), h('p.j-sub', fields.length ? (bad.length ? `${plural(bad.length, 'gap has', 'gaps have')} nothing to fill ${bad.length === 1 ? 'it' : 'them'} yet` : `${plural(fields.length, 'gap')} here, ${fields.length === 1 ? '' : 'all '}filled from the list`) : 'This template has no fields yet. Put {{Column name}} where each person’s details go.'));
   const cols = S.list.columns;
   const sample = includedEntries()[0];
   fields.forEach((f, i) => {
     const m = S.plan.mapping[f.key];
     const isBad = bad.includes(f);
     const blank = includedEntries().filter((e) => !e.values[f.key]).length;
-    const syntax = f.syntaxes.map((s) => ({ braces: '{{ }}', guillemets: '« »', angle: '<< >>', square: '[ ]', mergefield: 'Word field', control: 'content control', address: 'address block', greeting: 'greeting line', form: 'form field' }[s] || s)).join(', ');
-    const sel = h('select', { id: `join-${i}`, 'aria-label': `Column for ${f.name}`, onchange: (e) => setJoin(f, e.target.value) },
+    const sel = h('select', { id: `join-${i}`, 'aria-label': `Column for ${f.name}`, onkeydown: () => { S.keyed = Date.now(); },
+      // typing to find a column passes through others on the way
+      onchange: (e) => { const v = e.target.value; if (Date.now() - (S.keyed || 0) < 500) settleLater(() => setJoin(f, v), 700); else setJoin(f, v); } },
       h('optgroup', { label: 'Columns in the list' }, cols.map((c) => h('option', { value: 'col:' + c.name, selected: joinValue(m) === 'col:' + c.name }, c.name + (sample && sample.person.values[c.name] ? `  (${String(sample.person.values[c.name]).slice(0, 24)})` : '')))),
       h('optgroup', { label: 'Worked out' },
         S.run.tidy.roles.full ? [h('option', { value: 'derive:first-word', selected: joinValue(m) === 'derive:first-word' }, `First word of ${S.run.tidy.roles.full}`), h('option', { value: 'derive:last-word', selected: joinValue(m) === 'derive:last-word' }, `Last word of ${S.run.tidy.roles.full}`), h('option', { value: 'derive:initials', selected: joinValue(m) === 'derive:initials' }, 'Initials')] : null,
@@ -542,22 +590,25 @@ function renderJoins() {
         h('option', { value: 'derive:today', selected: joinValue(m) === 'derive:today' }, 'The date of the run'),
         h('option', { value: 'derive:number', selected: joinValue(m) === 'derive:number' }, 'A running number: 1, 2, 3')),
       h('optgroup', { label: 'Other' }, h('option', { value: 'fixed:', selected: joinValue(m) === 'fixed:' }, 'The same words for everyone'), h('option', { value: 'none:', selected: joinValue(m) === 'none:' }, 'Leave it blank')));
-    const how = m ? (m.fixed != null ? 'typed below, the same for everyone' : m.how) : '';
+    const how = m ? (m.fixed != null ? 'the same for everyone' : ({ 'same name': 'the names match', 'same meaning': 'means the same', 'similar name': 'a near match, so check it', chosen: 'chosen by you' }[m.how] || m.how)) : '';
     const row = h('div.join', { class: `join${isBad ? ' bad' : ''}`, 'data-key': f.key },
       h('span.bubble', { 'aria-hidden': 'true' }, String(i + 1)),
-      h('label.j-field', { for: `join-${i}` }, f.name, ' ', h('span.syntax', syntax)),
+      h('label.j-field', { for: `join-${i}` }, f.name),
       sel,
-      h('span.j-how', isBad ? 'No column matches: pick one, or it stays blank.' : [how, blank && !f.optional ? h('b', ` · blank for ${plural(blank, 'person', 'people')}`) : '']));
-    if (m && m.fixed != null) row.append(h('input.fixed-input', { type: 'text', value: m.fixed, 'aria-label': `Words for ${f.name}`, onchange: (e) => { S.overrides[f.key] = { fixed: e.target.value }; recompute({ skip: ['a1'] }); renderJoins(); } }));
+      h('span.j-how', isBad ? 'Nothing in the list matches. Pick a column.' : [how, blank && !f.optional ? h('b', ` · blank for ${plural(blank, 'person', 'people')}`) : '']));
+    if (m && m.fixed != null) row.append(h('input.fixed-input', { type: 'text', value: m.fixed, 'aria-label': `Words for ${f.name}`, placeholder: 'Type the words', onchange: (e) => { S.overrides[f.key] = { fixed: e.target.value }; recompute({ skip: ['a1'] }); renderJoins(); } }));
     if (m && m.column) {
-      const det = h('details', { open: !!m.orColumn }, h('summary', { style: { cursor: 'pointer', color: 'var(--ink-2)', fontSize: '13.5px', marginTop: '4px' } }, 'When it is blank'),
-        h('select', { 'aria-label': `When ${f.name} is blank, use`, style: { marginTop: '6px' }, onchange: (e) => { S.overrides[f.key] = { column: m.column, orColumn: e.target.value || null }; recompute({ skip: ['a1'] }); renderJoins(); } },
-          h('option', { value: '' }, 'leave it blank'), cols.filter((c) => c.name !== m.column).map((c) => h('option', { value: c.name, selected: m.orColumn === c.name }, `use ${c.name}`))));
-      row.append(h('span', { style: { gridColumn: 2 } }, det));
+      const now = m.blank !== undefined && m.blank !== null ? 'words:' : m.orColumn ? 'col:' + m.orColumn : '';
+      const set = (extra) => { S.overrides[f.key] = Object.assign({ column: m.column }, extra); recompute({ skip: ['a1'] }); keepFocus(renderJoins); };
+      const det = h('details', { open: !!now || (S.openBlank === f.key), ontoggle: (e) => { if (e.target.open) S.openBlank = f.key; } }, h('summary', 'When it is blank'),
+        h('select', { 'aria-label': `When ${f.name} is blank`, onchange: (e) => { const v = e.target.value; set(v === 'words:' ? { blank: '' } : v ? { orColumn: v.slice(4) } : {}); if (v === 'words:') { const t = $(`#joins [data-key="${CSS.escape(f.key)}"] .blank-words`); if (t) t.focus(); } } },
+          h('option', { value: '' }, 'leave it blank'), h('option', { value: 'words:', selected: now === 'words:' }, 'say these words instead'),
+          cols.filter((c) => c.name !== m.column).map((c) => h('option', { value: 'col:' + c.name, selected: m.orColumn === c.name }, `use ${c.name}`))),
+        now === 'words:' ? h('input.fixed-input.blank-words', { type: 'text', value: m.blank, placeholder: 'none', 'aria-label': `Words when ${f.name} is blank`, onchange: (e) => set({ blank: e.target.value }) }) : null);
+      row.append(det);
     }
     panel.append(row);
   });
-  renderInspector();
   drawCallouts();
 }
 
@@ -568,38 +619,53 @@ function setJoin(f, value) {
   else if (kind === 'fixed') S.overrides[f.key] = { fixed: '' };
   else S.overrides[f.key] = { column: null };
   recompute();
-  const again = $(`#joins [data-key="${CSS.escape(f.key)}"] select`);
-  if (again) again.focus();
+  const again = $(`#joins [data-key="${CSS.escape(f.key)}"] ${kind === 'fixed' ? '.fixed-input' : 'select'}`);
+  if (again) again.focus({ preventScroll: true });
   say(`${f.name} now comes from ${value.replace(/^[a-z]+:/, '') || 'nowhere'}.`);
 }
 
 // ---------------------------------------------------------------- the box inspector
 
 function renderInspector() {
-  $$('.inspector').forEach((n) => n.remove());
+  const host = $('#inspector');
+  if (!host) return;
+  host.replaceChildren();
   const tpl = currentTemplate();
   if (!tpl || tpl.kind !== 'pdf' || !S.selBox) return;
   const b = tpl.boxes.find((x) => x.id === S.selBox);
   if (!b) return;
-  const change = (k, conv) => (e) => { b[k] = conv ? conv(e.target.value, e.target) : e.target.value; clearTimeout(change.t); change.t = setTimeout(() => { tpl._scannedFor = null; recompute(); }, 250); };
+  // the panel itself is not redrawn while it is in use, so typing is never cut off
+  let t = null;
+  const take = () => { recompute({ skip: ['a1'] }); keepFocus(renderJoins); const label = $(`.box[data-id="${b.id}"] span`); if (label) label.innerHTML = boxHtml(b); const box = $(`.box[data-id="${b.id}"]`); if (box) { box.className = `box selected al-${b.align || 'left'}`; const key = boxKey(b); if (key) box.dataset.key = key; else delete box.dataset.key; } drawCallouts(); };
+  const change = (k, conv) => (e) => {
+    const v = conv ? conv(e.target.value) : e.target.value;
+    if (v === undefined) return; // half typed, such as the 2 of 24
+    b[k] = v; clearTimeout(t); t = setTimeout(take, 250);
+  };
+  const points = (v) => (+v >= 4 && +v <= 200 ? +v : undefined);
   const fonts = [['archivo-bold', 'Archivo Bold'], ['archivo', 'Archivo'], ['helvetica-bold', 'Helvetica Bold'], ['helvetica', 'Helvetica']].concat(S.fonts.map((f) => ['custom:' + f.name, f.name.replace(/\.(ttf|otf)$/i, '')]));
   const panel = h('div.inspector', h('h4', 'This text box'),
     h('label', { for: 'box-text' }, 'What it says'),
-    h('input#box-text', { type: 'text', value: b.text, oninput: change('text') }),
-    h('div.chips-insert', h('span', { style: { fontSize: '13px', color: 'var(--ink-2)', alignSelf: 'center' } }, 'Insert'),
-      columnsList().slice(0, 14).map((c) => h('button', { type: 'button', onclick: () => { const inp = $('#box-text'); inp.value = (inp.value + ' {{' + c + '}}').trim(); b.text = inp.value; tpl._scannedFor = null; recompute(); } }, c))),
+    h('input#box-text', { type: 'text', value: b.text, placeholder: 'Choose what goes here, or type', oninput: change('text') }),
+    h('div.chips-insert', h('span', { style: { fontSize: '13px', color: 'var(--ink-2)', alignSelf: 'center' } }, 'Put in'),
+      columnsList().slice(0, 14).map((c) => h('button', { type: 'button', onclick: () => {
+        // a box holding a single field takes the new one instead; other words are added to
+        const inp = $('#box-text');
+        inp.value = /^\s*(\{\{[^{}]*\}\})?\s*$/.test(inp.value) ? `{{${c}}}` : `${inp.value.trimEnd()} {{${c}}}`;
+        b.text = inp.value; take();
+      } }, c))),
     h('label', { for: 'box-font' }, 'Font'),
     h('select#box-font', { onchange: change('font') }, fonts.map(([v, l]) => h('option', { value: v, selected: b.font === v }, l))),
-    h('label.btn.quiet', { style: { marginTop: '8px', minHeight: '36px', fontSize: '14px' } }, 'Use your own font (.ttf or .otf)', h('input', { type: 'file', accept: '.ttf,.otf', onchange: async (e) => { await intake(Array.from(e.target.files)); const f = S.fonts[S.fonts.length - 1]; if (f) { b.font = 'custom:' + f.name; recompute(); } } })),
+    h('label.btn.quiet.own-font', 'Use your own font (.ttf or .otf)', h('input', { type: 'file', accept: '.ttf,.otf', onchange: async (e) => { await intake(Array.from(e.target.files)); const f = S.fonts[S.fonts.length - 1]; if (f) { b.font = 'custom:' + f.name; recompute(); } } })),
     h('div.row',
-      h('div', h('label', { for: 'box-size' }, 'Size (pt)'), h('input#box-size', { type: 'number', min: 4, max: 200, step: 0.5, value: b.size, oninput: change('size', (v) => Math.max(4, +v || 12)) })),
-      h('div', h('label', { for: 'box-min' }, 'Smallest'), h('input#box-min', { type: 'number', min: 4, max: 200, step: 0.5, value: b.minSize || '', oninput: change('minSize', (v) => +v || null) })),
+      h('div', h('label', { for: 'box-size' }, 'Size (pt)'), h('input#box-size', { type: 'number', min: 4, max: 200, step: 0.5, value: b.size, oninput: change('size', points) })),
+      h('div', h('label', { for: 'box-min' }, 'Smallest'), h('input#box-min', { type: 'number', min: 4, max: 200, step: 0.5, value: b.minSize || '', oninput: change('minSize', points) })),
       h('div', h('label', { for: 'box-colour' }, 'Colour'), h('input#box-colour', { type: 'color', value: b.colour || '#14253d', oninput: change('colour'), style: { width: '100%', minHeight: '40px', background: 'none', border: 0 } }))),
     h('label', { for: 'box-align' }, 'Line up'),
     h('select#box-align', { onchange: change('align') }, [['left', 'Left'], ['centre', 'Centre'], ['right', 'Right']].map(([v, l]) => h('option', { value: v, selected: (b.align || 'left') === v }, l))),
-    h('label.toggle', h('input', { type: 'checkbox', checked: !!b.wrap, onchange: (e) => { b.wrap = e.target.checked; recompute(); } }), 'Wrap onto more lines (addresses, comments)'),
+    h('label.toggle', h('input', { type: 'checkbox', checked: !!b.wrap, onchange: (e) => { b.wrap = e.target.checked; take(); } }), 'Wrap onto more lines (addresses, comments)'),
     h('div', { style: { marginTop: '10px' } }, h('button.btn.quiet', { type: 'button', onclick: () => { tpl.boxes = tpl.boxes.filter((x) => x !== b); S.selBox = null; recompute(); } }, 'Remove this box')));
-  $('#joins').append(panel);
+  host.append(panel);
 }
 
 // ---------------------------------------------------------------- leader lines

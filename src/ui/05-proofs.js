@@ -37,7 +37,7 @@ function drawPdfPerson(tpl, entry, page) {
         const fs = Math.min(hh * 0.62, 18);
         ctx.fillStyle = '#14253d';
         ctx.font = canvasFont('archivo', fs * scale);
-        const text = v === true ? '✓' : String(v);
+        const text = v === true ? '✓' : f.type === 'radio' ? `(${v})` : String(v);
         const tw = ctx.measureText(text).width / scale;
         ctx.fillText(text, (x + Math.max(2, (w - tw) / 2)) * scale, (size.h - y - hh / 2 + fs * 0.35) * scale);
       }
@@ -64,8 +64,8 @@ function proofDocx(tpl, entry) {
     return { node: renderDocx(tpl, M.mergeDocxParts(tpl, ctx), { label: `${tpl.label}: the label sheet with ${entry.person.label}` }), problems: [] };
   }
   const parts = M.mergeDocxParts(tpl, displayCtx(entry));
-  const text = M.partText(parts[tpl.mainPath]).map((t) => t.replace(/[\uE010-\uE015]/g, ''));
-  const left = M.leftovers(text);
+  const text = [tpl.mainPath].concat(tpl.related).flatMap((path) => M.partText(parts[path]));
+  const left = M.leftovers(text.map((t) => t.replace(/[\uE010-\uE015]/g, '')));
   return { node: renderDocx(tpl, parts, { label: `${tpl.label} for ${entry.person.label}` }), problems: left.length ? [`Still says ${left.join(', ')}: a placeholder that is not filled.`] : [] };
 }
 
@@ -75,12 +75,13 @@ function renderA3(opts) {
   const host = $('#proof');
   picks.replaceChildren();
   host.replaceChildren();
-  if (!S.plan || !includedEntries().length) { host.append(h('p', 'Nobody is in the run yet.')); return; }
+  if (!S.plan || !includedEntries().length) { host.append(h('p', !S.list ? 'The proofs appear here once there is a list.' : 'Nobody is in the run yet.')); return; }
+  if (!S.plan.templates.length) { host.append(h('p', 'The proofs appear here once there is a letter.')); return; }
   const done = S.plan.proof.filter((p) => S.checked.has(p.id)).length;
   S.plan.proof.forEach((p, i) => {
     const e = entryById(p.id);
     const card = h('button.pick', { type: 'button', class: `pick${S.checked.has(p.id) ? ' checked' : ''}`, 'aria-pressed': S.proofId === p.id ? 'true' : 'false',
-      onclick: () => { S.proofId = p.id; renderA3({}); renderA2({}); } },
+      onclick: () => { S.proofId = p.id; keepFocus(() => { renderA3({}); renderA2({}); }); } },
     h('i.tick', { 'aria-hidden': 'true' }), h('b', e.person.label), h('span', p.why + (S.checked.has(p.id) ? ', checked' : '')));
     if (opts.fan && !REDUCED) { card.classList.add('enter'); card.style.setProperty('--delay', `${i * 60}ms`); }
     picks.append(card);
@@ -88,11 +89,11 @@ function renderA3(opts) {
   const entry = entryById(S.proofId) || includedEntries()[0];
   const inc = includedEntries();
   const idx = inc.findIndex((e) => e.id === entry.id);
-  const go = (d) => { const n = inc[(idx + d + inc.length) % inc.length]; S.proofId = n.id; renderA3({}); };
+  const go = (d) => { const n = inc[(idx + d + inc.length) % inc.length]; S.proofId = n.id; keepFocus(() => renderA3({})); };
   host.append(h('div.proof-bar',
     h('span.who', entry.person.label),
     h('label.visually-hidden', { for: 'proof-person' }, 'Show the proofs for'),
-    h('select#proof-person', { onchange: (e) => { S.proofId = +e.target.value; renderA3({}); } }, inc.map((e) => h('option', { value: e.id, selected: e.id === entry.id }, `${e.number}. ${e.person.label}${e.issues.some((i) => i.level === 'warn') ? '  (check)' : ''}`))),
+    h('select#proof-person', { onchange: (e) => { S.proofId = +e.target.value; keepFocus(() => renderA3({})); } }, inc.map((e) => h('option', { value: e.id, selected: e.id === entry.id }, `${e.number}. ${e.person.label}${e.issues.some((i) => i.level === 'warn') ? '  (check)' : ''}`))),
     h('button.btn.quiet', { type: 'button', onclick: () => go(-1), 'aria-label': 'Previous person' }, 'Previous'),
     h('button.btn.quiet', { type: 'button', onclick: () => go(1), 'aria-label': 'Next person' }, 'Next')));
   const issues = entry.issues;
@@ -105,8 +106,11 @@ function renderA3(opts) {
     else if (t.kind === 'docx') {
       try { const r = proofDocx(t, entry); problems.push(...r.problems); cell.append(h('span.label', t.hasNext ? `${t.label}, the sheet this person is on` : t.label), r.node); } catch (err) { cell.append(h('div.error-box', `${t.label}: ${err.message}`)); }
     } else {
-      const page = (t.boxes && t.boxes.length ? t.boxes[0].page || 0 : (t.form && t.form[0] ? t.form[0].page : 0));
-      cell.append(h('span.label', `${t.label}${t.pages.length > 1 ? `, page ${page + 1}` : ''}`), pdfPaper(t, page, { label: `${t.label} for ${entry.person.label}`, draw: drawPdfPerson(t, entry, page) }));
+      // every page that has something of this person's on it
+      const used = new Set((t.boxes || []).map((b) => b.page || 0).concat((t.form || []).map((f) => f.page)));
+      for (const page of used.size ? Array.from(used).sort((a, b) => a - b) : [0]) {
+        cell.append(h('span.label', `${t.label}${t.pages.length > 1 ? `, page ${page + 1} of ${t.pages.length}` : ''}`), pdfPaper(t, page, { label: `${t.label} for ${entry.person.label}`, draw: drawPdfPerson(t, entry, page) }));
+      }
     }
     grid.append(cell);
   }
@@ -121,7 +125,9 @@ function renderA3(opts) {
     }
     grid.append(cell);
   }
-  const all = issues.concat(problems.map((t) => ({ level: 'warn', text: t })));
+  const gaps = S.plan.issues.filter((i) => i.level === 'error' || i.code === 'template-warning').map((i) => ({ level: 'warn', text: i.text }));
+  if (emailTpl) { const msg = M.emailFor(S.run, S.plan, entry); const left = msg ? M.leftovers([msg.subject, msg.text]) : []; if (left.length) problems.push(`The email still says ${left.join(', ')}: a placeholder that is not filled.`); }
+  const all = gaps.concat(issues,problems.map((t) => ({ level: 'warn', text: t })));
   host.append(h('ul.proof-issues', { 'aria-label': `Things to check for ${entry.person.label}` }, all.length ? all.map((i) => h('li', { class: i.level }, i.text)) : h('li', 'Nothing to flag. Read it through once anyway.')));
   const isPick = S.plan.proof.some((p) => p.id === entry.id);
   if (isPick) {
@@ -129,10 +135,10 @@ function renderA3(opts) {
       S.checked.add(entry.id);
       const next = S.plan.proof.find((p) => !S.checked.has(p.id));
       if (next) S.proofId = next.id;
-      renderA3({});
+      keepFocus(() => renderA3({}));
       renderTitleBlock();
       say(next ? `Checked. Next: ${entryById(next.id).person.label}.` : 'All three checked.');
-    } }, S.checked.has(entry.id) ? 'Checked' : 'This one looks right'),
+    } }, S.checked.has(entry.id) ? 'Checked' : `${entry.person.label.split(' ')[0]}’s look right`),
     h('span.place-hint', { style: { marginLeft: '12px' } }, done === S.plan.proof.length ? 'All checked.' : done ? `${words(S.plan.proof.length - done)} still to look at` : 'none checked yet')));
   }
   host.append(grid);

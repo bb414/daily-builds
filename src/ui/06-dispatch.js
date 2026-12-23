@@ -8,7 +8,7 @@ function pluralLabel(t, n) { const l = t.label; return n === 1 ? l : /s$/i.test(
 function renderA4() {
   const host = $('#dispatch');
   host.replaceChildren();
-  if (!S.plan || !S.list) { host.append(h('p', 'Bring in a list and a template first.')); return; }
+  if (!S.plan || !S.list || !S.plan.templates.length) { host.append(h('p', `There is nothing to make yet. ${S.list ? 'Add your letter' : 'Add your list'} on sheet A1 first.`)); return; }
   const inc = includedEntries();
   const n = inc.length;
   const docs = docTemplates();
@@ -21,8 +21,8 @@ function renderA4() {
     h('b', title), h('span', detail), extra || null);
   const fs = h('fieldset.outputs', h('legend', 'What to make'));
   fs.append(opt('perPerson', 'A file for each person', perPerson.length ? `${perPerson.map((t) => `${n} ${pluralLabel(t, n)}`).join(' and ')}, named after each person` : 'No Word, PDF or slide template in this run.', !perPerson.length,
-    perPerson.length ? h('div.out-sub', h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout !== 'by-person', onchange: () => { S.settings.layout = 'by-document'; store('layout', 'by-document'); } }), 'a folder for each document'),
-      h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout === 'by-person', onchange: () => { S.settings.layout = 'by-person'; store('layout', 'by-person'); } }), 'a folder for each person')) : null));
+    perPerson.length ? h('div.out-sub', h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout !== 'by-person', onchange: () => { S.settings.layout = 'by-document'; store('layout', 'by-document'); recompute({ sameOutput: true }); } }), 'a folder for each document'),
+      h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout === 'by-person', onchange: () => { S.settings.layout = 'by-person'; store('layout', 'by-person'); recompute({ sameOutput: true }); } }), 'a folder for each person')) : null));
   fs.append(opt('combined', 'Everyone in one file', docs.length ? docs.map((t) => t.hasNext ? `the ${t.label} sheets` : `one ${KIND[t.kind]} with all ${n} ${pluralLabel(t, n)}`).join(', ') + ', ready to print' : 'No Word, PDF or slide template in this run.', !docs.length));
   const okEmails = inc.filter((e) => e.email && e.email.ok).length;
   const attachNames = em ? attachList(em).map((d) => d.label).concat(S.own.length ? ['own file'] : [], S.shared.length ? [S.shared.map((f) => f.name).join(' and ')] : []) : [];
@@ -34,24 +34,36 @@ function renderA4() {
   const patWrap = h('div', { style: { marginTop: '14px' } },
     h('label', { for: 'pattern', style: { fontSize: '14.5px', color: 'var(--ink-2)' } }, 'File names'),
     h('input#pattern', { type: 'text', value: S.settings.pattern, style: { width: '100%', minHeight: '42px', padding: '6px 10px', border: '1.5px solid var(--line-soft)', background: 'var(--sheet-deep)', borderRadius: '3px', marginTop: '4px' },
-      oninput: (e) => { S.settings.pattern = e.target.value || '{{Name}} - {{Document}}'; store('pattern', S.settings.pattern); clearTimeout(patWrap._t); patWrap._t = setTimeout(() => { recompute({ skip: ['a1', 'a2', 'a3', 'a4'] }); updatePatternPreview(); }, 250); } }),
+      oninput: (e) => { S.settings.pattern = e.target.value || '{{Name}} - {{Document}}'; store('pattern', S.settings.pattern); clearTimeout(patWrap._t); patWrap._t = setTimeout(() => { recompute({ skip: ['a1', 'a2', 'a3', 'a4'], sameOutput: true }); updatePatternPreview(); }, 250); } }),
     h('p.pattern-preview#pattern-preview'));
   fs.append(patWrap);
+  fs.append(h('div.run-date', h('label', { for: 'run-date' }, 'The date on the letters'), h('input#run-date', { type: 'date', value: S.settings.date, onchange: (e) => { if (e.target.value) { S.settings.date = e.target.value; recompute(); } } }), h('span.place-hint', 'used where a template asks for today’s date')));
   host.append(fs);
 
   const errors = S.plan.issues.filter((i) => i.level === 'error');
+  const kinds = docs.map((t) => pluralLabel(t, n)).concat(em ? ['emails'] : []);
+  const what = kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}` : kinds[0];
   const warnPeople = S.plan.counts.peopleWithWarnings;
   const make = h('div.make', { 'aria-labelledby': 'make-title' },
-    h('h3#make-title', n ? `Make ${n} ${n === 1 ? 'set' : 'sets'}` : 'Nobody to make anything for'),
-    h('p', [errors.length ? `${plural(errors.length, 'thing')} to fix on sheet A1 first: ${errors[0].text}` : warnPeople ? `${plural(warnPeople, 'person has', 'people have')} something to check on sheet A3; they are still made.` : 'Nothing flagged. ',
-      ` Everything is put in one zip.`]),
-    h('button.make-btn#make-btn', { type: 'button', disabled: !n || null, onclick: makeFiles }, 'Make the files'),
-    h('div.progress', { 'aria-hidden': 'true' }, h('i#progress-bar')),
+    h('h3#make-title', n ? `${what[0].toUpperCase()}${what.slice(1)} for ${plural(n, 'person', 'people')}` : 'Nobody to make anything for'),
+    h('p', errors.length ? errors.map((i) => h('span.alarm', i.text + ' ')) : warnPeople ? `${plural(warnPeople, 'person has', 'people have')} something to check on sheet A3; theirs are still made. Everything goes in one zip.` : 'Nothing flagged. Everything goes in one zip.'),
+    errors.length ? [h('button.make-btn', { type: 'button', onclick: goToGap }, errors.some((i) => i.code === 'unmatched') ? `Fill the ${errors.length === 1 ? 'gap' : errors.length + ' gaps'} first` : 'See what is missing'), h('button.btn.quiet#make-btn', { type: 'button', disabled: !n || null, onclick: makeFiles }, 'Make them with the gaps left in')]
+      : h('button.make-btn#make-btn', { type: 'button', disabled: !n || null, onclick: makeFiles }, 'Make the files'),
+    h('div.progress', { hidden: true, 'aria-hidden': 'true' }, h('i#progress-bar')),
     h('p.place-hint#make-status', { style: { marginTop: '8px' }, role: 'status' }, ''),
     h('div#done'));
   host.append(make);
   updatePatternPreview();
   if (S.made) showDone(S.made);
+}
+
+function goToGap() {
+  const f = S.plan.issues.find((i) => i.code === 'unmatched' && i.level === 'error');
+  const field = f && S.plan.fields.find((x) => x.name === f.field);
+  if (field) { S.current = Math.max(0, S.templates.findIndex((t) => field.templates.includes(t.id))); renderA1(); }
+  $('#a1').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
+  const sel = field && $(`#joins [data-key="${CSS.escape(field.key)}"] select`);
+  if (sel) sel.focus({ preventScroll: true });
 }
 
 function updatePatternPreview() {
@@ -72,7 +84,7 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes, flatten) {
     let f;
     if (name === 'helvetica') f = await doc.embedFont(StandardFonts.Helvetica);
     else if (name === 'helvetica-bold') f = await doc.embedFont(StandardFonts.HelveticaBold);
-    else if (name.startsWith('custom:')) { const cf = S.fonts.find((x) => 'custom:' + x.name === name); f = await doc.embedFont(cf ? cf.bytes : fontBytes.archivo, { subset: true }); }
+    else if (name.startsWith('custom:')) { const cf = S.fonts.find((x) => 'custom:' + x.name === name); f = await doc.embedFont(cf ? cf.bytes : fontBytes.archivo, { subset: false }); } // cutting down other people's fonts can lose letters
     else f = await doc.embedFont(fontBytes[name] || fontBytes.archivo, { subset: true });
     cache[name] = f;
     return f;
@@ -122,11 +134,18 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes, flatten) {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 async function makeFiles() {
+  settleNow();
+  if (S.making) return;
+  // nothing can change under the run while it is being made
+  S.making = true;
+  $$('#top > section, #titleblock').forEach((n) => { n.inert = true; });
   const btn = $('#make-btn');
   const bar = $('#progress-bar');
   const status = $('#make-status');
+  const label = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Making…';
+  $('.progress').hidden = false;
   $('#done').replaceChildren();
   const started = performance.now();
   try {
@@ -142,9 +161,9 @@ async function makeFiles() {
     let done = 0;
     const step = async (msg) => { done++; bar.style.width = `${Math.round((done / steps) * 100)}%`; if (msg) status.textContent = msg; if (done % 2 === 0) await tick(); };
     const files = [];
-    const made = { counts: {}, problems: [], people: {}, emails: 0, combined: [] };
+    const gaps = S.plan.issues.filter((i) => i.level === 'error' || i.code === 'template-warning').map((i) => i.text);
+    const made = { counts: {}, problems: gaps, people: {}, emails: 0, combined: [] };
     const personal = {};
-    const folder = (t, e) => (S.settings.layout === 'by-person' ? (M.fileSafe(e.person.label) || `Person ${e.number}`) + '/' : M.fileSafe(pluralLabel(t, 2)) + '/');
     for (const e of inc) {
       personal[e.id] = [];
       for (const t of perPerson) {
@@ -160,9 +179,12 @@ async function makeFiles() {
           data = await doc.save();
         }
         personal[e.id].push({ name: f.name, data, template: t.id });
-        if (o.perPerson) files.push({ name: folder(t, e) + f.name, data, stored: true });
-        made.counts[t.id] = (made.counts[t.id] || 0) + 1;
-        (made.people[e.id] = made.people[e.id] || { files: [] }).files.push(f.name);
+        if (o.perPerson) {
+          files.push({ name: `${f.folder}/${f.name}`, data, stored: true });
+          made.counts[t.id] = (made.counts[t.id] || 0) + 1;
+        }
+        const mine = made.people[e.id] = made.people[e.id] || { files: [] };
+        if (o.perPerson || (o.emails && em && attachList(em).includes(t))) mine.files.push(f.name);
         await step(`${t.label} for ${e.person.label}`);
       }
     }
@@ -201,6 +223,8 @@ async function makeFiles() {
         if (!e.email || !e.email.ok) continue;
         const msg = M.emailFor(S.run, S.plan, e);
         const attachments = (personal[e.id] || []).filter((x) => want.includes(x.template)).map((x) => ({ name: x.name, data: x.data })).concat(ownFilesFor(e));
+        const left = M.leftovers([msg.subject, msg.text, msg.html || '']);
+        if (left.length) made.problems.push(`${e.person.label}’s email still says ${left.join(', ')}.`);
         const eml = M.buildEml(msg, attachments);
         const base = M.fileSafe(e.person.label) || `Email ${e.number}`;
         let name = base + '.eml', k = 2;
@@ -235,8 +259,11 @@ async function makeFiles() {
     console.error(err);
     $('#done').replaceChildren(h('div.error-box', { role: 'alert' }, h('b', 'Making the files stopped. '), err.message || String(err), ' Nothing was saved; the files you brought in are unchanged.'));
   } finally {
+    S.making = false;
+    $$('#top > section, #titleblock').forEach((n) => { n.inert = false; });
     btn.disabled = false;
-    btn.textContent = 'Make the files again';
+    btn.textContent = S.made ? 'Make the files again' : label;
+    btn.focus({ preventScroll: true });
   }
 }
 
@@ -251,17 +278,29 @@ function showDone(made) {
   const host = $('#done');
   if (!host) return;
   host.replaceChildren();
+  if (made.stale) {
+    host.append(h('div.done', h('p.alarm', 'Something has changed since these files were made. Make them again to bring them up to date.')));
+    return;
+  }
   const docs = docTemplates();
   const lines = [];
   for (const t of docs) if (made.counts[t.id]) lines.push(`${made.counts[t.id]} ${pluralLabel(t, made.counts[t.id])} (${KIND[t.kind].replace(' file', '')}), one per person`);
   for (const c of made.combined) lines.push(c);
   if (made.emails) lines.push(`${plural(made.emails, 'email draft')}, attachments included`);
-  const box = h('div.done',
+  const steps = made.emails ? [
+    ['Outlook on Windows (classic)', 'Double-click a draft. It opens as a new message, attachments and all. Press Send.'],
+    ['Apple Mail', 'Open a draft and choose Message, then Send Again.'],
+    ['Thunderbird', 'Open a draft and choose Message, then Edit as New Message.'],
+    ['Gmail or Outlook on the web', 'These cannot open drafts from files. The Python companion can put them in your Drafts folder.'],
+  ] : null;
+  host.append(h('div.done',
     h('span.stamp', 'Made'),
     h('ul', lines.map((l) => h('li', l))),
-    made.problems.length ? h('div.error-box', h('b', 'Check these before sending: '), made.problems.map((p) => h('div', p))) : null,
-    h('p', h('a.btn', { href: made.url, download: made.zipName }, `Save ${made.zipName} again`), h('span.place-hint', ` ${sizeText(made.size)}, made in ${made.seconds.toFixed(1)} seconds`)),
-    made.emails ? h('p.next', 'To send the drafts: in classic Outlook on Windows, double-click one and it opens as a new message with its attachment, ready to send. In Apple Mail, open it and choose Message, then Send Again. In Thunderbird, open it and choose Edit as New Message. Gmail and Outlook on the web cannot open drafts from files; the Python companion can put them straight into your Drafts folder instead.') : null,
-    h('p.next', 'Unzip it, look through one or two files, and keep the merge log with the event’s papers.'));
-  host.append(box);
+    made.problems.length ? h('div.error-box', h('b', 'Check these before sending: '), made.problems.slice(0, 12).map((p) => h('div', p)), made.problems.length > 12 ? h('div', `and ${made.problems.length - 12} more like these`) : null) : null,
+    h('p', `The zip is in your downloads: ${made.zipName}, ${sizeText(made.size)}, made in ${made.seconds.toFixed(1)} seconds.`),
+    h('p', h('a.btn', { href: made.url, download: made.zipName }, 'Save the zip again')),
+    h('h4', 'What next'),
+    steps ? [h('p.next', 'Unzip it, then send the drafts from your own mail program:'), h('dl.steps', steps.map(([a, b]) => [h('dt', a), h('dd', b)]))]
+      : h('p.next', `Unzip it and open one or two to be sure. ${made.combined.length ? 'The “Everyone” file is the one to print.' : ''}`),
+    h('p.next', 'Keep the merge log: bring it back next time and nobody gets the same thing twice.')));
 }

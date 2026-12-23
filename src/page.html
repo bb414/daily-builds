@@ -2,6 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your name here: letters, certificates and emails from your own list</title>
 <meta name="description" content="Mail merge on your own device: one letter, certificate or email and your list in; one personal copy for everyone out, with anything that would go wrong stopped first.">
@@ -12,6 +13,9 @@
 </head>
 <body>
 <a class="skip" href="#a1">Skip to the letter</a>
+<a class="skip" href="#a2">Skip to the people</a>
+<a class="skip" href="#a3">Skip to the proofs</a>
+<a class="skip" href="#a4">Skip to making the files</a>
 
 <header class="masthead">
   <a class="wordmark" href="#top" aria-label="Your name here, back to the top"><span class="wm-chip">«Your name here»</span></a>
@@ -32,21 +36,21 @@
     </div>
   </section>
 
-  <section id="a1" class="sheet" aria-labelledby="a1-title">
-    <div class="sheet-no" aria-hidden="true"><span>1</span><span>A</span></div>
+  <section id="a1" tabindex="-1" class="sheet" aria-labelledby="a1-title">
+    <div class="sheet-no" aria-hidden="true"><span>A</span><span>1</span></div>
     <div class="sheet-head">
       <h2 id="a1-title">The letter</h2>
-      <p class="sheet-lead">Each template is a drawing: the words stay put and the marked places are filled from the list. Every field is joined to a column; change any join that is wrong.</p>
+      <p class="sheet-lead">The words stay put and the marked gaps are filled from your list. Follow a line to see what goes in each one, and change any that are wrong.</p>
     </div>
     <div class="drawings" id="drawings" role="list" aria-label="Templates in this run"></div>
     <div class="board" id="board">
       <div class="board-sheet" id="board-sheet"><p class="noscript-note">This page needs JavaScript to read your files. Nothing is sent anywhere when it runs.</p></div>
-      <aside class="joins" id="joins" aria-label="Fields and the columns that fill them"></aside>
+      <aside class="joins" id="joins" aria-label="What fills each gap"></aside>
     </div>
   </section>
 
-  <section id="a2" class="sheet" aria-labelledby="a2-title">
-    <div class="sheet-no" aria-hidden="true"><span>2</span><span>A</span></div>
+  <section id="a2" tabindex="-1" class="sheet" aria-labelledby="a2-title">
+    <div class="sheet-no" aria-hidden="true"><span>A</span><span>2</span></div>
     <div class="sheet-head">
       <h2 id="a2-title">The people</h2>
       <p class="sheet-lead">The list, tidied the way you would tidy it by hand. Anything changed or held back is ringed, with the reason beside it.</p>
@@ -55,8 +59,8 @@
     <div class="schedule-wrap" id="schedule-wrap"></div>
   </section>
 
-  <section id="a3" class="sheet" aria-labelledby="a3-title">
-    <div class="sheet-no" aria-hidden="true"><span>3</span><span>A</span></div>
+  <section id="a3" tabindex="-1" class="sheet" aria-labelledby="a3-title">
+    <div class="sheet-no" aria-hidden="true"><span>A</span><span>3</span></div>
     <div class="sheet-head">
       <h2 id="a3-title">The proofs</h2>
       <p class="sheet-lead">Most runs go wrong on the same few people: the longest name, the one with a gap, the one with accents. Look at them first.</p>
@@ -65,8 +69,8 @@
     <div class="proof" id="proof"></div>
   </section>
 
-  <section id="a4" class="sheet" aria-labelledby="a4-title">
-    <div class="sheet-no" aria-hidden="true"><span>4</span><span>A</span></div>
+  <section id="a4" tabindex="-1" class="sheet" aria-labelledby="a4-title">
+    <div class="sheet-no" aria-hidden="true"><span>A</span><span>4</span></div>
     <div class="sheet-head">
       <h2 id="a4-title">Take them away</h2>
       <p class="sheet-lead">Choose what to make. It is all built here, on this device, and saved where your browser saves downloads.</p>

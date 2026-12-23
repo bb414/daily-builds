@@ -61,6 +61,8 @@ function fontMetrics(bytes) {
     }
   }
   return {
+    // a variable font prints at its lightest or default setting in a PDF
+    variable: tables.fvar !== undefined,
     unitsPerEm, ascent: ascent / unitsPerEm, descent: descent / unitsPerEm,
     has: (cp) => map.has(cp),
     width: (cp) => { const g = map.get(cp) || 0; return advances[Math.min(g, numH - 1)] / unitsPerEm; },

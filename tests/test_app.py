@@ -104,7 +104,7 @@ class AppTest(unittest.TestCase):
         for words in ("photo.png is not a list", "old.doc is an older Word document", "broken.pdf could not be read", "empty.csv is empty"):
             self.assertIn(words, said)
         self.assertIn("40 ready", page.inner_text("#tb-status"))
-        self.bring(page, SAMPLES / "awkward" / "results-letter-cut-short.docx")
+        self.bring(page, SAMPLES / "awkward" / "results-letter-cut-short.docx", SAMPLES / "winter-case-cup-signups.csv")
         self.assertIn("cut short or damaged", page.inner_text("#board-sheet"))
 
     def test_changing_a_join_a_cell_and_who_is_in(self):
@@ -133,9 +133,15 @@ class AppTest(unittest.TestCase):
         box = page.locator(".page-pdf").first.bounding_box()
         page.mouse.click(box["x"] + 200, box["y"] + 60)
         self.assertEqual(page.locator("#board-sheet .box").count(), 5)
-        page.fill("#box-text", "Hall {{Year of study}}")
+        page.locator("#box-text").press_sequentially("Hall {{Year", delay=20)
+        page.wait_for_timeout(500)          # a pause for thought must not lose the cursor
+        page.keyboard.type(" of study}}")
         page.wait_for_timeout(400)
         self.assertIn("Year of study", page.inner_text("#joins"))
+        page.locator("#box-size").fill("")
+        page.locator("#box-size").press_sequentially("24", delay=350)
+        page.wait_for_timeout(400)
+        self.assertEqual(page.input_value("#box-size"), "24")
         page.focus(".box.selected")
         page.keyboard.press("Delete")
         self.assertEqual(page.locator("#board-sheet .box").count(), 4)
@@ -152,7 +158,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(json.loads(z.read(name))["app"], "your-name-here")
         page = self.open()
         self.bring(page, {"name": "again.json", "mimeType": "application/json", "buffer": z.read(name)})
-        self.assertEqual(page.locator(".drawing").count(), 4)
+        self.assertEqual(page.locator(".drawing:not(.add-drawing)").count(), 3)
         self.assertIn("Everyone United", page.inner_text("#proof"))
         self.assert_quiet()
 
@@ -169,6 +175,46 @@ class AppTest(unittest.TestCase):
         other = email.message_from_bytes(z.read("Email drafts/Will Chen.eml"), policy=email.policy.default)
         self.assertEqual(len(list(other.iter_attachments())), 2)
 
+    def test_the_sample_never_mixes_with_your_own_files(self):
+        page = self.open()
+        self.bring(page, {"name": "club.csv", "mimeType": "text/csv", "buffer": b"Name,Email\nAnn Lee,ann@x.example\nBob Ray,bob@x.example"})
+        self.assertIn("Now your letter", page.inner_text("#a1"))
+        self.assertIn("Next: your letter", page.inner_text("#tb-status"))
+        self.bring(page, {"name": "welcome.txt", "mimeType": "text/plain", "buffer": b"Subject: Welcome, {{First name}}\n\nHi {{First name}}"})
+        z = self.make(page)
+        self.assertEqual(sorted(n for n in z.namelist() if n.endswith(".eml")), ["Email drafts/Ann Lee.eml", "Email drafts/Bob Ray.eml"])
+        self.assertIn("Subject: Welcome, Ann", z.read("Email drafts/Ann Lee.eml").decode())
+        self.assertNotIn("Case Cup", z.read("Email drafts/Ann Lee.eml").decode())
+        self.assert_quiet()
+
+    def test_gaps_stop_the_main_button_and_are_said_again_at_the_end(self):
+        page = self.open()
+        self.bring(page, {"name": "club.csv", "mimeType": "text/csv", "buffer": b"Name,Email\nAnn Lee,ann@x.example"},
+                   {"name": "t.txt", "mimeType": "text/plain", "buffer": b"Subject: Hi\n\nYour locker is {{Locker code}}."})
+        self.assertIn("1 gap to fill", page.inner_text("#tb-status"))
+        page.click("text=Fill the gap first")
+        self.assertEqual(page.evaluate("document.activeElement.getAttribute('aria-label')"), "Column for Locker code")
+        self.make(page)
+        self.assertIn("Locker code", page.inner_text(".done .error-box"))
+        page.select_option("#joins .join select >> nth=0", "fixed:")
+        page.keyboard.type("B12")
+        page.keyboard.press("Enter")
+        self.assertIn("Your locker is B12.", page.inner_text("#proof"))
+        self.assertIn("changed since", page.inner_text("#done"))
+        self.assert_quiet()
+
+    def test_words_in_a_file_cannot_run_as_code(self):
+        page = self.open()
+        evil = '<img src=x onerror="window.hit=1">'
+        z = json.dumps({"app": "your-name-here", "version": 1, "list": None, "templates": []})
+        self.bring(page, {"name": "p.json", "mimeType": "application/json", "buffer": z.encode()})
+        self.bring(page, SAMPLES / "certificate.pdf")
+        self.bring(page, {"name": "l.csv", "mimeType": "text/csv", "buffer": ('Name,"' + evil.replace('"', '""') + '"\n"' + evil.replace('"', '""') + ' Lee",x').encode()})
+        page.click(".box")
+        page.fill("#box-text", evil + "{{Name}}")
+        page.wait_for_timeout(600)
+        self.assertIsNone(page.evaluate("window.hit || null"))
+
     def test_works_inside_a_frame(self):
         page = self.browser.new_page(viewport={"width": 1000, "height": 700})
         self.addCleanup(page.close)
@@ -180,7 +226,7 @@ class AppTest(unittest.TestCase):
         page.goto(host.as_uri())
         frame = page.frame_locator("iframe")
         frame.locator("body[data-ready=true]").wait_for(timeout=15000)
-        frame.locator("#pick-any").set_input_files(str(SAMPLES / "more" / "name-badge.pptx"))
+        frame.locator("#pick-any").set_input_files([str(SAMPLES / "more" / "name-badge.pptx"), str(SAMPLES / "winter-case-cup-signups.csv")])
         with page.expect_download(timeout=60000) as d:
             frame.locator("#make-btn").click()
         self.assertTrue(d.value.suggested_filename.endswith(".zip"))
@@ -189,8 +235,8 @@ class AppTest(unittest.TestCase):
     def test_fits_a_phone_and_every_control_has_a_name(self):
         for width in (390, 1280):
             page = self.open(width, 844)
-            for i in range(page.locator(".drawings button").count()):
-                page.locator(".drawings button").nth(i).click()
+            for i in range(page.locator(".drawings [role=listitem]").count()):
+                page.locator(".drawings [role=listitem]").nth(i).click()
                 page.wait_for_timeout(200)
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
                 nameless = page.evaluate("""() => [...document.querySelectorAll('input:not([type=file]), select, textarea, button, a')]
@@ -211,7 +257,7 @@ class AppTest(unittest.TestCase):
         page = self.open()
         rows = "\n".join(f"Person{i} Surname{i},p{i}@x.example,Team {i % 9}" for i in range(3000))
         page.set_input_files("#pick-any", {"name": "big.csv", "mimeType": "text/csv", "buffer": ("Full name,Email,Team name\n" + rows).encode()})
-        page.wait_for_function("document.querySelector('#tb-status').textContent.startsWith('3000 ready')", timeout=8000)
+        page.locator("#tb-status", has_text="3000 ready").wait_for(timeout=8000)
         ms = page.evaluate("() => { const t = performance.now(); document.querySelector('.schedule td.inc input').click(); return performance.now() - t; }")
         self.assertLess(ms, 900)
 

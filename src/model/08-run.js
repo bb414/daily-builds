@@ -8,7 +8,8 @@ function templateLabel(name) {
 // brackets and content controls only count when they name a column).
 function fieldsOf(tpl, columns) {
   const key = columns.join('\u0001');
-  if (tpl._scannedFor === key && tpl.fields) return tpl.fields;
+  // only the file formats are worth remembering; boxes and emails are edited
+  if (tpl._scannedFor === key && tpl.fields && (tpl.kind === 'docx' || tpl.kind === 'pptx')) return tpl.fields;
   if (tpl.kind === 'docx') { tpl.knownColumns = columns; tpl.fields = scanFields(tpl); }
   else if (tpl.kind === 'pptx') { tpl.knownColumns = columns; tpl.fields = scanPptx(tpl); }
   else if (tpl.kind === 'email') tpl.fields = scanTextFields([tpl.subject, tpl.to, tpl.cc, tpl.text, tpl.html], columns);
@@ -16,7 +17,6 @@ function fieldsOf(tpl, columns) {
     const fromBoxes = scanTextFields((tpl.boxes || []).map((b) => b.text), columns);
     for (const f of fromBoxes) f.parts = ['box'];
     for (const ff of tpl.form || []) {
-      if (ff.type !== 'text' && ff.type !== 'checkbox' && ff.type !== 'dropdown' && ff.type !== 'radio') continue;
       const k = fieldKey(ff.name);
       if (fromBoxes.some((f) => f.key === k)) continue;
       fromBoxes.push({ name: ff.name, key: k, count: 1, syntaxes: ['form'], snippets: [], parts: ['form'], formats: [], bare: true });
@@ -48,7 +48,7 @@ function collectFields(templates, columns) {
 }
 
 function fileSafe(s) {
-  return String(s).replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 90).trim();
+  return String(s).replace(/[^\p{L}\p{M}\p{N} ._'’-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 90).trim();
 }
 
 function fileNameFor(pattern, person, valueOf, docLabel, number, ext, used) {
@@ -67,11 +67,17 @@ function fileNameFor(pattern, person, valueOf, docLabel, number, ext, used) {
   return name;
 }
 
+// Today on this computer's own calendar.
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function defaultSettings() {
   return {
     tidyNames: true, tidyEmails: true, dropTests: true, dropDuplicates: true,
-    dateOrder: 'dmy', date: new Date().toISOString().slice(0, 10),
-    pattern: '{{Name}} - {{Document}}', layout: 'by-document', attach: {}, emailFrom: '',
+    dateOrder: 'dmy', date: today(),
+    pattern: '{{Name}} - {{Document}}', layout: 'by-document', emailFrom: '',
     filter: null, groupBy: null,
   };
 }
@@ -87,28 +93,43 @@ function personValue(run, plan, person, number) {
 }
 
 function valueContext(run, plan, number) {
-  return { mapping: plan.mapping, roles: run.tidy.roles, date: run.settings.date, number, dateOrder: run.settings.dateOrder };
+  return { mapping: plan.mapping, roles: run.tidy.roles, date: run.settings.date, number, dateOrder: run.settings.dateOrder, dateOrders: plan.dateOrders };
 }
 
 // Work out the whole run before anything is made: who is in and why, what
 // every field becomes for every person, and what would go wrong.
-function planRun(run, opts) {
-  opts = opts || {};
+function hasSource(m) { return !!m && !!(m.column || m.orColumn || m.derive || m.blank || (m.fixed !== undefined && m.fixed !== null)); }
+
+// Folder names inside the zip or output folder.
+function folderFor(settings, tpl, person, number) {
+  if (settings.layout === 'by-person') return fileSafe(person.label) || `Person ${number}`;
+  return fileSafe(/s$/i.test(tpl.label) ? tpl.label : tpl.label + 's') || 'Files';
+}
+
+function planRun(run) {
   const settings = run.settings = Object.assign(defaultSettings(), run.settings || {});
   const columns = run.list ? run.list.columns.map((c) => c.name) : [];
   const templates = (run.templates || []).filter((t) => t.use !== false);
+  // two templates with one name would write over each other
+  const names = new Set();
+  for (const t of templates) {
+    const base = t.label = t.label || templateLabel(t.name);
+    for (let k = 2; names.has(t.label.toLowerCase()); k++) t.label = `${base} ${k}`;
+    names.add(t.label.toLowerCase());
+  }
   const fields = collectFields(templates, columns);
   const mapping = run.list ? matchFields(fields.map((f) => f.name), run.list, run.overrides) : {};
-  const plan = { mapping, fields, people: [], issues: [], counts: {}, templates, roles: run.tidy ? run.tidy.roles : {} };
+  const plan = { mapping, fields, people: [], issues: [], counts: {}, templates, roles: run.tidy ? run.tidy.roles : {}, dateOrders: Object.create(null) };
   if (!run.list) return plan;
+  for (const c of run.list.columns) if (c.dateOrder) plan.dateOrders[c.name] = c.dateOrder;
   const roles = run.tidy.roles;
   const emailTpl = templates.find((t) => t.kind === 'email');
   const docTemplates = templates.filter((t) => t.kind !== 'email');
   // global problems
   for (const f of fields) {
     const m = mapping[f.key];
-    if (m && !m.column && !m.derive && (m.fixed === undefined || m.fixed === null) && !m.orColumn) {
-      const where = f.templates.map((id) => templateLabel((templates.find((t) => t.id === id) || {}).name)).join(' and ');
+    if (!hasSource(m)) {
+      const where = f.templates.map((id) => templates.find((t) => t.id === id).label).join(' and ');
       plan.issues.push({ level: f.optional ? 'info' : 'error', code: 'unmatched', field: f.name,
         text: f.optional ? `${f.name} has no column, so that part of the ${f.group ? f.group.toLowerCase() : 'form'} stays blank.` : `«${f.name}» is in the ${where} but no column in the list matches it, so it would be blank for everyone. Pick a column for it.` });
     }
@@ -117,22 +138,18 @@ function planRun(run, opts) {
     plan.issues.push({ level: 'error', code: 'no-email-column', text: 'The list has no email address column, so there is nobody to send the emails to.' });
   }
   for (const t of templates) for (const n of t.notes || []) plan.issues.push({ level: 'info', code: 'template-note', text: n, template: t.id });
+  for (const t of templates) for (const n of t.warnings || []) plan.issues.push({ level: 'warn', code: 'template-warning', text: `${t.label}: ${n}`, template: t.id });
   for (const n of run.list.notes || []) plan.issues.push({ level: 'info', code: 'list-note', text: n });
+  for (const n of run.tidy.notes || []) plan.issues.push({ level: 'info', code: 'shared-email', text: n });
   const eachUsed = templates.some((t) => t.hasEach || (t.kind === 'email' && EACH.test(t.text)) || (t.boxes || []).some((b) => EACH.test(b.text || '')));
   if (eachUsed && !settings.groupBy) plan.issues.push({ level: 'warn', code: 'each-ungrouped', text: 'A template repeats a line for {{each}} row, but everyone is getting one letter per row. Choose “One letter for each” on sheet A2 to put a person’s rows together.' });
   plan.usesEach = eachUsed;
   // who is in
-  const filter = settings.filter;
   let number = 0;
-  const used = {};
-  for (const t of docTemplates) used[t.id] = new Set();
+  const used = Object.create(null); // file names already taken, folder by folder
   for (const p of run.tidy.people) {
     let included = !p.held;
     let reason = p.held ? p.heldNote : '';
-    if (included && filter && filter.column && Array.isArray(filter.values)) {
-      const v = (p.values[filter.column] || '').trim();
-      if (!filter.values.includes(v)) { included = false; reason = `not in the chosen group (${filter.column} is ${v || 'blank'})`; }
-    }
     if (included && settings.skip && alreadyDone(settings.skip, p, roles)) { included = false; reason = `already in ${settings.skip.name || 'the last run'}`; }
     const choice = run.include && run.include[p.id];
     if (choice === true) { included = true; reason = ''; }
@@ -141,24 +158,31 @@ function planRun(run, opts) {
     if (included) {
       entry.number = ++number;
       const vctx = valueContext(run, plan, entry.number);
+      const valueOf = personValue(run, plan, p, entry.number);
+      // the words around a gap, with this person's other details in place
+      const read = (text) => fillText(text, valueOf, null, columns).text;
       for (const f of fields) {
+        const m = mapping[f.key];
+        if (m && m.derive === 'sum') {
+          const odd = (p.rows || [p.values]).map((r) => r[m.from] || '').filter((v) => v && parseNumber(v) === null);
+          if (odd.length) entry.issues.push({ level: 'warn', code: 'not-added', field: f.name, text: `“${odd.join('” and “')}” in ${m.from} is not a number, so it is not in the total.` });
+        }
         const r = resolveValue({ name: f.name, key: f.key, format: '', fallback: '' }, p, vctx);
         entry.values[f.key] = r.text;
         if (r.empty) {
-          const m = mapping[f.key];
-          if (m && !m.column && !m.derive && !m.orColumn && (m.fixed === undefined || m.fixed === null)) continue;
-          if (f.optional) continue;
+          if (!hasSource(mapping[f.key]) || f.optional) continue;
           if (!f.bare) entry.issues.push({ level: 'info', code: 'fallback', field: f.name, text: `No ${f.name}, so the fallback wording is used.` });
           else {
             const sn = f.snippets[0];
-            entry.issues.push({ level: 'warn', code: 'blank', field: f.name, text: sn ? `No ${f.name}: “${sn.before}___${sn.after}”` : `No ${f.name}.`, snippet: sn });
+            entry.issues.push({ level: 'warn', code: 'blank', field: f.name, text: sn ? `No ${f.name}: “${read(sn.before)}___${read(sn.after)}”` : `No ${f.name}.` });
           }
         }
       }
-      const valueOf = personValue(run, plan, p, entry.number);
       for (const t of docTemplates) {
         if (t.kind === 'docx' && t.hasNext) continue;
-        entry.files.push({ template: t.id, name: fileNameFor(settings.pattern, p, valueOf, t.label || templateLabel(t.name), entry.number, t.kind, used[t.id]) });
+        const folder = folderFor(settings, t, p, entry.number);
+        const taken = used[folder.toLowerCase()] = used[folder.toLowerCase()] || new Set();
+        entry.files.push({ template: t.id, folder, name: fileNameFor(settings.pattern, p, valueOf, t.label, entry.number, t.kind, taken) });
       }
       if (emailTpl) {
         const msg = renderEmail(emailTpl, valueOf, columns);
@@ -303,9 +327,10 @@ function emailFor(run, plan, entry) {
 function readLog(name, data) {
   const list = buildList(readListFile(name, data).sheets[0].rows);
   const col = (n) => (list.columns.find((c) => c.name.toLowerCase() === n) || {}).name;
-  const result = col('result'), who = col('name'), email = col('email');
+  const result = col('result'), who = col('name'), email = col('email'), why = col('why');
   if (!result || !who) throw userError(`${name} is not a merge log from this page (it needs Name and Result columns).`);
-  const done = list.records.filter((r) => /^(made|sent|draft)/i.test(r.values[result].trim()));
+  // people left out last time because an even earlier run covered them still count
+  const done = list.records.filter((r) => /^(made|sent|draft)/i.test(r.values[result].trim()) || (why && /^already in /.test(r.values[why])));
   return {
     name, count: done.length,
     emails: Array.from(new Set(done.map((r) => (email ? r.values[email].trim().toLowerCase() : '')).filter(Boolean))),
@@ -322,43 +347,40 @@ function alreadyDone(skip, p, roles) {
 // ---------------------------------------------------------------- files that already exist
 
 // Match files (invoices, photos, tickets) to people by what the file is
-// called: a cell that names the file, the person's full name, their email, or
-// a value only they have, such as an invoice number.
+// called: a cell that names the file, a value only they have such as an
+// invoice number, their email, or their whole name. Everybody in the list is
+// considered, so a file for someone left out is not handed to a namesake.
 function matchFiles(names, plan, run) {
-  const inc = plan.people.filter((e) => e.included);
+  const everyone = plan.people.filter((e) => e.held !== 'grouped' && e.held !== 'duplicate' && e.held !== 'test');
   const cols = run.list.columns.map((c) => c.name);
-  const unique = {};
-  for (const c of cols) {
-    const counts = Object.create(null);
-    for (const e of inc) { const v = plainName(e.person.values[c] || ''); if (v) counts[v] = (counts[v] || 0) + 1; }
-    unique[c] = (v) => counts[v] === 1;
-  }
+  const plain = everyone.map((e) => { const o = Object.create(null); for (const c of cols) o[c] = plainName(e.person.values[c] || ''); return o; });
+  const counts = Object.create(null);
+  for (const c of cols) { counts[c] = Object.create(null); for (const o of plain) if (o[c]) counts[c][o[c]] = (counts[c][o[c]] || 0) + 1; }
   const byPerson = Object.create(null);
   const unmatched = [];
   for (const file of names) {
-    const stem = plainName(String(file).replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{1,5}$/i, ''));
+    const base = String(file).replace(/^.*[\\/]/, '');
+    const stem = plainName(base.replace(/\.[a-z0-9]{1,5}$/i, ''));
     const words = ' ' + stem + ' ';
     const hits = [];
-    for (const e of inc) {
+    everyone.forEach((e, i) => {
       const v = e.person.values;
-      let why = '';
-      for (const c of cols) if (!why && v[c] && (v[c].trim().toLowerCase() === file.toLowerCase() || plainName(v[c].replace(/\.[a-z0-9]{1,5}$/i, '')) === stem && stem.length > 2)) why = `the ${c} column`;
-      const name = plainName(e.person.label);
-      const parts = name.split(' ').filter((w) => w.length > 1);
-      if (!why && parts.length > 1 && parts.every((w) => words.includes(' ' + w + ' '))) why = 'their name';
-      if (!why && parts.length > 1 && stem.replace(/ /g, '').includes(name.replace(/ /g, ''))) why = 'their name';
       const email = plan.roles.email && v[plan.roles.email];
-      if (!why && email && words.includes(' ' + plainName(email.split('@')[0]) + ' ') && email.split('@')[0].length > 3) why = 'their email address';
-      if (!why) for (const c of cols) {
-        const t = plainName(v[c] || '');
-        if (t.length >= 4 && /\d/.test(t) && unique[c](t) && words.includes(' ' + t + ' ')) { why = `the ${c} column`; break; }
-      }
-      if (why) hits.push({ id: e.id, why });
-    }
-    if (hits.length === 1) (byPerson[hits[0].id] = byPerson[hits[0].id] || []).push({ file, why: hits[0].why });
-    else unmatched.push({ file, why: hits.length ? `fits ${hits.length} people` : 'fits nobody in this run' });
+      const name = plainName(e.person.label);
+      // rank 3 names the file or a reference, 2 the address, 1 the whole name (longer is better)
+      for (const c of cols) if (v[c] && v[c].trim().toLowerCase() === base.toLowerCase()) { hits.push({ e, rank: 3, why: `the ${c} column` }); return; }
+      for (const c of cols) if (plain[i][c].length >= 4 && /\d/.test(plain[i][c]) && counts[c][plain[i][c]] === 1 && words.includes(' ' + plain[i][c] + ' ')) { hits.push({ e, rank: 3, why: `the ${c} column` }); return; }
+      const local = email ? email.split('@')[0] : '';
+      if (/[\d._-]/.test(local) && base.toLowerCase().includes(local.toLowerCase()) && plainName(local).length > 3 && words.includes(' ' + plainName(local) + ' ') && !name.startsWith(plainName(local) + ' ')) { hits.push({ e, rank: 2, why: 'their email address' }); return; }
+      if (name.includes(' ') && words.includes(' ' + name + ' ')) hits.push({ e, rank: 1 + Math.min(name.length, 99) / 100, why: 'their name' });
+      else if (name.includes(' ') && words.includes(' ' + name.split(' ').reverse().join(' ') + ' ')) hits.push({ e, rank: 1 + Math.min(name.length, 99) / 100, why: 'their name' });
+    });
+    const top = Math.max(0, ...hits.map((h) => h.rank));
+    const best = hits.filter((h) => h.rank === top);
+    if (best.length === 1 && best[0].e.included) (byPerson[best[0].e.id] = byPerson[best[0].e.id] || []).push({ file, why: best[0].why });
+    else unmatched.push({ file, why: best.length === 1 ? `is for ${best[0].e.person.label}, who is not in this run` : best.length ? `fits ${best.length} people` : 'fits nobody in this list' });
   }
-  return { byPerson, unmatched, without: inc.filter((e) => !byPerson[e.id]).map((e) => e.id) };
+  return { byPerson, unmatched, without: plan.people.filter((e) => e.included && !byPerson[e.id]).map((e) => e.id) };
 }
 
 // ---------------------------------------------------------------- CSV out
@@ -393,12 +415,12 @@ function projectJson(state) {
   const pack = (f) => (f ? { name: f.name, data: b64encode(f.bytes) } : null);
   return JSON.stringify({
     app: 'your-name-here', version: 1, saved: state.saved || new Date().toISOString(),
-    list: pack(state.listFile), sheet: state.sheet || null, headerRow: state.headerRow || null,
+    list: pack(state.listFile), sheet: state.sheet || null, headerRow: state.headerRow === undefined ? null : state.headerRow,
     templates: state.templates.map((t) => ({ name: t.name, kind: t.kind, label: t.label || '', use: t.use !== false, data: t.bytes ? b64encode(t.bytes) : null,
       boxes: t.boxes || null, fontChoice: t.fontChoice || null, flatten: t.flatten !== false, email: t.kind === 'email' ? { subject: t.subject, to: t.to, cc: t.cc, bcc: t.bcc, replyTo: t.replyTo, text: t.text, html: t.html,
         // which documents go with it, by their place in this file
         attach: t.attach ? t.attach.map((id) => state.templates.findIndex((x) => x.id === id)).filter((i) => i >= 0) : null } : null })),
-    fonts: (state.fonts || []).map(pack),
+    fonts: (state.fonts || []).map(pack), own: (state.own || []).map(pack), shared: (state.shared || []).map(pack),
     overrides: state.overrides || {}, settings: state.settings || {}, include: state.include || {}, edits: state.edits || {},
   }, null, 1);
 }
@@ -412,6 +434,7 @@ function readProject(text) {
     listFile: unpack(j.list), sheet: j.sheet, headerRow: j.headerRow,
     templates: (j.templates || []).map((t) => ({ name: t.name, kind: t.kind, label: t.label, use: t.use, bytes: t.data ? b64decode(t.data) : null, boxes: t.boxes, fontChoice: t.fontChoice, flatten: t.flatten, email: t.email })),
     fonts: (j.fonts || []).map(unpack).filter(Boolean),
+    own: (j.own || []).map(unpack).filter(Boolean), shared: (j.shared || []).map(unpack).filter(Boolean),
     overrides: j.overrides || {}, settings: j.settings || {}, include: j.include || {}, edits: j.edits || {}, saved: j.saved,
   };
 }
@@ -476,7 +499,7 @@ function placeLines(lay, box, metrics) {
 function checkPdfFits(run, plan, metricsFor, fonts) {
   const columns = run.list.columns.map((c) => c.name);
   for (const t of plan.templates.filter((x) => x.kind === 'pdf')) {
-    const label = t.label || templateLabel(t.name);
+    const label = t.label;
     for (const e of plan.people.filter((x) => x.included)) {
       const valueOf = personValue(run, plan, e.person, e.number);
       for (const b of t.boxes || []) {
@@ -491,11 +514,21 @@ function checkPdfFits(run, plan, metricsFor, fonts) {
       }
     }
   }
-  for (const t of plan.templates.filter((x) => x.kind === 'pdf' && (x.form || []).some((f) => f.maxLength))) {
+  // the form's own fields: letters Archivo lacks, length limits, choices
+  for (const t of plan.templates.filter((x) => x.kind === 'pdf' && (x.form || []).length)) {
+    const metrics = metricsFor('archivo', t);
     for (const e of plan.people.filter((x) => x.included)) {
-      const values = formValues(run, plan, t, e);
-      for (const f of t.form) if (f.maxLength && String(values[f.name] || '').length > f.maxLength) {
-        e.issues.push({ level: 'warn', code: 'too-long', template: t.id, text: `“${values[f.name]}” is longer than the ${f.maxLength} letters the form allows for ${f.name}, so that field stays empty.` });
+      const vctx = valueContext(run, plan, e.number);
+      for (const f of t.form) {
+        const key = fieldKey(f.name);
+        if (!hasSource(plan.mapping[key])) continue;
+        const text = resolveValue({ name: f.name, key, format: '', fallback: '' }, e.person, vctx).text;
+        if (!text) continue;
+        const warn = (code, words) => e.issues.push({ level: 'warn', code, template: t.id, text: words });
+        if (f.type === 'text' && f.maxLength && text.length > f.maxLength) warn('too-long', `“${text}” is longer than the ${f.maxLength} letters the form allows for ${f.name}, so that field stays empty.`);
+        else if (f.type === 'text' && metrics && missingChars(metrics, text).length) warn('missing-letters', `The form's font has no ${missingChars(metrics, text).join(' ')}, so “${text}” would print with gaps in ${f.name}. Use a text box with your own font there instead.`);
+        else if ((f.type === 'dropdown' || f.type === 'radio') && formOption(f, text) === null) warn('no-option', `“${text}” is not one of the choices for ${f.name} on the ${t.label}, so it is left as the form has it.`);
+        else if (f.type === 'other') warn('unsupported', `${f.name} on the ${t.label} is a kind of form field this page cannot fill.`);
       }
     }
   }
@@ -506,18 +539,28 @@ function checkPdfFits(run, plan, metricsFor, fonts) {
   return plan;
 }
 
-// Values for a PDF form's own fields, by the field's name.
+// Values for a PDF form's own fields, by the field's name. A choice is
+// matched to the form's own options; one that fits none is left alone.
 function formValues(run, plan, tpl, entry) {
   const vctx = valueContext(run, plan, entry.number);
   const out = {};
   for (const ff of tpl.form || []) {
     const key = fieldKey(ff.name);
-    const m = plan.mapping[key];
     // a field nothing is joined to keeps whatever the form already says
-    if (!m || !(m.column || m.orColumn || m.derive || (m.fixed !== undefined && m.fixed !== null))) continue;
+    if (!hasSource(plan.mapping[key])) continue;
     const r = resolveValue({ name: ff.name, key, format: '', fallback: '' }, entry.person, vctx);
     if (ff.type === 'checkbox') out[ff.name] = /^(yes|y|true|1|x|✓|ticked|checked|on)$/i.test(r.text.trim());
-    else out[ff.name] = r.text;
+    else if (ff.type === 'dropdown' || ff.type === 'radio') {
+      const option = formOption(ff, r.text);
+      if (option !== null) out[ff.name] = option;
+    } else if (ff.type === 'text' && !(ff.maxLength && r.text.length > ff.maxLength)) out[ff.name] = r.text;
   }
   return out;
+}
+function formOption(ff, text) {
+  const want = plainName(text);
+  if (!want) return null;
+  const opts = ff.options || [];
+  const hit = opts.find((o) => o === text) || opts.find((o) => plainName(o) === want);
+  return hit === undefined ? null : hit;
 }

@@ -6,13 +6,13 @@ return {
   parseXml, serializeXml, findAll, attr, textOf,
   // lists
   csvRows, sniffDelimiter, readListFile, buildList, pickSheet, tidyPeople, roleColumns, titleCaseName, cleanEmail, validEmail,
-  isTestName, columnKind, colLetter, loadList, makeRun, applyEdits, readLog, matchFiles, userError,
+  isTestName, columnKind, colLetter, loadList, makeRun, applyEdits, readLog, matchFiles, today, hasSource, userError,
   // values and fields
   parseDate, formatDate, parseNumber, formatNumber, formatValue, parseTypedField, fieldKey, matchScore, matchFields,
   resolveValue, personValue, sumColumn, groupChoices, firstWord, lastWord, initials, applyCase, ordinal,
   // templates
   readDocxTemplate, scanFields, mergeDocx, mergeDocxParts, combineDocx, docxParagraphs, partText, labelsPerSheet, readPptxTemplate, mergePptx, mergeSlide, combinePptx, pptxParagraphs, partRels,
-  readEmailTemplate, renderEmail, fillText, buildEml, parseMime, mailtoLink, parseAddressList, qpEncode, encodeWord, escHtml,
+  readEmailTemplate, renderEmail, fillText, buildEml, parseMime, parseAddressList, qpEncode, encodeWord, escHtml,
   fontMetrics, helveticaMetrics, layoutText, textWidth, missingChars,
   // the run
   templateLabel, fieldsOf, planRun, mergeContext, entryContext, docxForEntry, combinedDocx, emailFor, leftovers,

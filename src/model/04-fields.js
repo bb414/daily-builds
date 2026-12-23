@@ -93,10 +93,11 @@ function formatDate(dt, picture) {
 function parseNumber(s) {
   let v = String(s || '').trim().replace(/[£$€¥\u00A0]|GBP|EUR|USD|CZK|Kč/gi, '').replace(/\s+/g, '');
   if (!v) return null;
+  if (/%$/.test(v)) { const n = parseNumber(v.slice(0, -1)); return n === null ? null : n / 100; }
   let neg = false;
   if (/^\(.*\)$/.test(v)) { neg = true; v = v.slice(1, -1); }
   if (/^-/.test(v)) { neg = true; v = v.slice(1); }
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(v) || /^\d+,\d{1,2}$/.test(v)) v = v.replace(/\./g, '').replace(',', '.');
+  if (/^\d{1,3}(\.\d{3}){2,}$/.test(v) || /^\d{1,3}(\.\d{3})+,\d+$/.test(v) || /^\d+,\d{1,2}$/.test(v)) v = v.replace(/\./g, '').replace(',', '.');
   else v = v.replace(/,/g, '');
   if (!/^\d*\.?\d+$/.test(v)) return null;
   const n = parseFloat(v);
@@ -178,6 +179,9 @@ const SYNONYMS = [
   ['country', 'country region', 'nation'],
   ['title', 'salutation', 'prefix', 'courtesy title'],
   ['team', 'team name', 'group', 'group name'],
+  ['amount paid', 'total paid', 'paid', 'amount', 'price paid', 'order total'],
+  ['dietary requirements', 'dietary', 'dietary needs', 'any dietary needs', 'any dietary requirements', 'diet', 'dietary notes'],
+  ['meal choice', 'main course', 'meal', 'menu choice', 'main'],
   ['job title', 'role', 'position', 'job'],
   ['phone', 'mobile', 'phone number', 'telephone', 'mobile number', 'tel'],
 ];
@@ -202,8 +206,11 @@ function matchScore(fieldName, columnName) {
   if (!a || !b) return 0;
   if (a === b) return 1;
   const ga = synonymGroup(a);
-  const gb = synonymGroup(b);
-  if (ga >= 0 && ga === gb) return 0.9;
+  // the buyer's details are second best to the person's own
+  const less = BUYER.test(b) && !BUYER.test(a) ? 0.7 : 1;
+  const gb = synonymGroup(personHeader(b)), whole = synonymGroup(b);
+  if (ga >= 0 && ga === whole) return 0.9;
+  if (ga >= 0 && ga === gb) return 0.88 * less;
   if (ga >= 0 && gb >= 0) return 0; // First name and Name share a word, not a meaning
   if (b.startsWith(a + ' ') || a.startsWith(b + ' ')) return 0.85;
   const ta = tokens(a), tb = tokens(b);
@@ -212,7 +219,7 @@ function matchScore(fieldName, columnName) {
   if (shared.length === 1 && shared[0] === 'name') return 0;
   const inter = shared.length;
   const j = inter / (new Set(ta.concat(tb))).size;
-  return j >= 0.5 ? 0.6 + 0.3 * j : 0;
+  return j >= 0.5 ? (0.6 + 0.3 * j) * less : 0;
 }
 
 function virtualKind(key) {
@@ -352,9 +359,11 @@ function resolveValue(ref, person, ctx, row) {
   if (person && m.derive === 'count') raw = String((person.rows || [person.values]).length);
   if (m.derive === 'today') raw = ctx.date;
   if (m.derive === 'number') raw = String(ctx.number || 1);
-  let text = formatValue(raw, ref.format, ctx);
+  const order = ctx.dateOrders && ctx.dateOrders[m.column];
+  let text = formatValue(raw, ref.format, order ? { dateOrder: order } : ctx);
   if (ref.caseFmt) text = applyCase(text, ref.caseFmt);
   let usedFallback = false;
+  if (!text && m.blank) { text = m.blank; usedFallback = true; }
   if (!text && ref.fallback) { text = ref.fallback; usedFallback = true; }
   return { text, empty: !text, usedFallback };
 }

@@ -94,8 +94,10 @@ function parseXml(text) {
   return root;
 }
 
-function escText(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-function escAttr(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;').replace(/\t/g, '&#9;'); }
+// XML 1.0 has no way to write most control characters
+const NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+function escText(s) { return s.replace(NOT_XML, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function escAttr(s) { return s.replace(NOT_XML, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;').replace(/\t/g, '&#9;'); }
 
 function serializeXml(node) {
   const out = [];
@@ -139,7 +141,6 @@ function findAll(n, name, out) {
   }
   return out;
 }
-function localName(name) { const i = name.indexOf(':'); return i < 0 ? name : name.slice(i + 1); }
 function textOf(n) {
   if (typeof n === 'string') return n;
   if (!n || !n.c) return '';

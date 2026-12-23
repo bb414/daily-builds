@@ -66,7 +66,8 @@ async function readPdfTemplate(name, bytes, saved) {
         const crop = pd.getPages()[page].getCropBox();
         rect = [r.x - crop.x, r.y - crop.y, r.width, r.height];
       }
-      form.push({ name: field.getName(), type, maxLength, page, rect });
+      const options = type === 'dropdown' || type === 'radio' ? field.getOptions() : null;
+      form.push({ name: field.getName(), type, options, maxLength, page, rect });
     }
   } catch (e) {
     if (/encrypt/i.test(e.message || '')) throw M.userError(`${name} is locked against changes, so names cannot be written onto it. Print it to a new PDF (Save as PDF) and use that copy.`);
@@ -81,11 +82,15 @@ async function readPdfTemplate(name, bytes, saved) {
   return tpl;
 }
 
+// A run sends one email, so choosing one sets the others aside.
+function useOneEmail(tpl) { for (const t of S.templates) if (t.kind === 'email') t.use = t === tpl; }
+
 function addTemplate(tpl, meta) {
   tpl.id = 't' + nextId++;
   tpl.use = meta && meta.use === false ? false : true;
   tpl.label = (meta && meta.label) || M.templateLabel(tpl.name);
   if (tpl.kind === 'email') tpl.attach = (meta && meta.attach) || null;
+  for (const b of tpl.boxes || []) if (/^b\d+$/.test(b.id)) nextId = Math.max(nextId, +b.id.slice(1) + 1);
   S.templates.push(tpl);
   return tpl;
 }
@@ -100,6 +105,8 @@ function emailFromSaved(e, name) {
 // Take in any mix of files. Lists replace the list; templates join the run
 // (replacing the sample's own on first use); fonts and project files load.
 async function intake(files) {
+  if (S.making) return;
+  settleNow();
   const problems = [];
   const got = { list: false, templates: 0 };
   const sorted = [];
@@ -117,9 +124,13 @@ async function intake(files) {
   for (const f of sorted) {
     try {
       if (f.kind === 'list') {
-        S.list = M.loadList(f.name, f.bytes);
+        const list = M.loadList(f.name, f.bytes);
+        if (got.list) { problems.push(`${f.name} is a second list. ${S.listFile.name} is being used; bring this one in on its own to use it instead.`); continue; }
+        S.list = list;
         S.listFile = { name: f.name, bytes: f.bytes };
-        S.include = {}; S.overrides = {}; S.edits = {}; S.settings.filter = null; S.settings.groupBy = null; S.settings.skip = null; S.showAll = false;
+        S.headerRow = null;
+        S.own = []; S.shared = [];
+        forgetChoices();
         got.list = true;
       } else if (f.kind === 'docx') newTemplates.push(Object.assign(M.readDocxTemplate(f.name, f.bytes), { bytes: f.bytes }));
       else if (f.kind === 'pptx') newTemplates.push(Object.assign(M.readPptxTemplate(f.name, f.bytes), { bytes: f.bytes }));
@@ -129,6 +140,7 @@ async function intake(files) {
         const metrics = M.fontMetrics(f.bytes);
         S.fonts = S.fonts.filter((x) => x.name !== f.name).concat([{ name: f.name, bytes: f.bytes, metrics }]);
         registerCanvasFont(S.fonts[S.fonts.length - 1]);
+        if (metrics.variable) problems.push(`${f.name} is a variable font: PDFs will use only its default weight, which can be very thin. The static version of the font (Regular or Bold) is safer.`);
         say(`${f.name} is ready to choose for PDF boxes.`);
       } else if (f.kind === 'old-doc') problems.push(`${f.name} is an older Word document (.doc). Open it in Word or LibreOffice, save it as .docx, and bring that in.`);
       else problems.push(`${f.name} is not a list, a letter, a PDF, an email or a font, so it was left out.`);
@@ -139,11 +151,15 @@ async function intake(files) {
   if (newTemplates.length) {
     if (S.sample) S.templates = [];
     for (const t of newTemplates) addTemplate(t);
+    if (newTemplates.some((t) => t.kind === 'email')) useOneEmail(newTemplates.filter((t) => t.kind === 'email').pop());
     S.current = S.templates.length - newTemplates.length;
     got.templates = newTemplates.length;
   }
   if (got.list || got.templates) {
     if (S.sample) {
+      // the invented half of the sample never mixes with your own files
+      if (!got.templates) S.templates = [];
+      if (!got.list) { S.list = null; S.listFile = null; forgetChoices(); }
       // the sample's own date and choices do not carry over to your run
       const keep = { pattern: S.settings.pattern, layout: S.settings.layout, emailFrom: S.settings.emailFrom };
       S.settings = Object.assign(M.defaultSettings(), keep);
@@ -152,7 +168,7 @@ async function intake(files) {
     S.made = null;
     S.checked = new Set();
     S.proofId = null;
-    if (got.list) S.sampleName = M.templateLabel(S.listFile.name);
+    S.sampleName = S.listFile ? M.templateLabel(S.listFile.name) : 'Your run';
   }
   recompute({ fresh: got.list });
   if (S.plan && S.plan.usesEach && !S.settings.groupBy) {
@@ -163,12 +179,11 @@ async function intake(files) {
   showProblems(problems);
   if (got.list && !got.templates) say(`Read ${plural(S.list.records.length, 'row')} from ${S.listFile.name}.`);
   else if (got.templates) say(`Added ${plural(got.templates, 'template')}.`);
-  const target = got.templates ? '#a1' : got.list ? '#a2' : null;
+  const target = got.templates || !S.templates.length ? '#a1' : got.list ? '#a2' : null;
   if (target && !problems.length) document.querySelector(target).scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
 }
 
 function showProblems(problems) {
-  S.errors = problems;
   const host = $('#a1 .sheet-head');
   $$('.intake-errors').forEach((n) => n.remove());
   if (!problems.length) return;
@@ -206,6 +221,22 @@ async function loadSample() {
   S.sampleName = data.name;
 }
 
+// Choices made about one list mean nothing for the next.
+function forgetChoices() {
+  S.include = {}; S.overrides = {}; S.edits = {}; S.showAll = false;
+  S.settings.filter = null; S.settings.groupBy = null; S.settings.skip = null;
+}
+
+// Read the list again from another sheet or heading row.
+function rereadList(opts) {
+  try {
+    S.list = M.loadList(S.listFile.name, S.listFile.bytes, opts);
+    S.headerRow = opts.headerRow === undefined ? null : opts.headerRow;
+    forgetChoices();
+    recompute({ fresh: true });
+  } catch (e) { showProblems([e.message]); renderA2({}); }
+}
+
 async function openProject(p) {
   S.templates = [];
   S.fonts = [];
@@ -213,7 +244,7 @@ async function openProject(p) {
   if (p.listFile) {
     S.list = M.loadList(p.listFile.name, p.listFile.bytes, { sheet: p.sheet, headerRow: p.headerRow });
     S.listFile = p.listFile;
-    S.sheet = p.sheet; S.headerRow = p.headerRow;
+    S.headerRow = p.headerRow;
   }
   for (const t of p.templates) {
     let tpl;
@@ -224,7 +255,7 @@ async function openProject(p) {
     addTemplate(tpl, t);
   }
   p.templates.forEach((t, i) => { if (t.email && t.email.attach) S.templates[i].attach = t.email.attach.map((k) => S.templates[k] && S.templates[k].id).filter(Boolean); });
-  S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings); S.include = p.include; S.edits = p.edits;
+  S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings, { date: M.today() }); S.own = p.own; S.shared = p.shared; S.include = p.include; S.edits = p.edits;
   S.sample = false; S.made = null; S.checked = new Set(); S.current = 0; S.proofId = null;
   S.sampleName = p.listFile ? M.templateLabel(p.listFile.name) : 'Saved run';
   recompute({ fresh: true });
@@ -234,7 +265,7 @@ function projectBytes() {
   return M.utf8(M.projectJson({
     listFile: S.listFile, sheet: S.list && S.list.sheet, headerRow: S.headerRow,
     templates: S.templates.map((t) => Object.assign({}, t, { bytes: t.kind === 'email' ? null : t.bytes, email: t.kind === 'email' ? t : null })),
-    fonts: S.fonts, overrides: S.overrides, settings: S.settings, include: S.include, edits: S.edits,
+    fonts: S.fonts, own: S.own, shared: S.shared, overrides: S.overrides, settings: S.settings, include: S.include, edits: S.edits,
   }));
 }
 
@@ -246,7 +277,7 @@ function setupDrop() {
   window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) veil.classList.remove('on'); });
   window.addEventListener('drop', (e) => {
     depth = 0; veil.classList.remove('on');
-    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    if (!e.dataTransfer || !e.dataTransfer.files.length || S.making) return;
     e.preventDefault();
     intake(Array.from(e.dataTransfer.files));
   });
