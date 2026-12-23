@@ -6,18 +6,18 @@ Proof of value is a working tool for the person who has to decide which AI ideas
 
 It runs entirely in the browser (one HTML file, offline) and has a Python companion for folders of exports, quarterly reports and the "what would change this decision" questions.
 
-![The first screen: a greenhouse potting bench with the top ideas as seed packets, proposed pilots in terracotta pots and one pilot under a glass cloche](docs/01-first-screen.png)
+![The first screen: a potting bench by a window, with a seed tray holding one cell for each of 29 ideas; three have sprouted under yellow labels, one is under a glass cloche and one is in flower](docs/01-first-screen.png)
 
 ## Who it is for and the job
 
 AI strategy is often written after the pilots, and pilots stall because nobody agreed up front what a good result would look like: the benefit is "hard to measure", the return is unclear, and the pilot drifts on. This tool makes the team agree three things before anything starts (the baseline to measure, the success criteria, and the rule for stopping, extending or scaling) and then holds the pilot to them.
 
-The job comes in four stages, one view each:
+The first screen is a seed tray with a cell for every idea, best first. Yellow labels mark the ideas that get planted this round; press any cell to see why it was or was not. The job then comes in four stages, one view each:
 
-1. **Seed packets (ideas and checks).** Read the survey export, match its columns, tidy every answer, flag near-duplicates and ideas missing what scoring needs.
-2. **Plant labels (score and rank).** Value from low, likely and high estimates; ease; time to first value; governance flags; a value against effort matrix and a ranked register with a reason for every rank.
-3. **Under glass (pilots and charters).** An exact search for the best set of pilots within the round's people-weeks, budget and number of pilots, a reason for every idea left out, and a printable charter per pilot with review dates for your calendar.
-4. **Planting out (evidence and decision).** The time log, mistakes and usage export judged against the agreed rule, the value at scale from what was measured, and a decision log.
+1. **Ideas.** Read the survey export, match its columns, tidy every answer, flag near-duplicates and ideas missing what scoring needs.
+2. **Scores.** Value from low, likely and high estimates; ease; time to first value; governance flags; a value against effort matrix and a ranked register with a reason for every rank.
+3. **Pilots.** An exact search for the best set of pilots within the round's people-weeks, budget and number of pilots, a reason for every idea left out, and a printable charter per pilot with review dates for your calendar.
+4. **Evidence.** The time log, mistakes and usage export judged against the agreed rule, the value at scale from what was measured, and a decision log.
 
 ## Using it on your own ideas
 
@@ -34,7 +34,7 @@ Team names are kept as people typed them. Each team's time is valued at its own 
 
 Answers are read the way people write them: "200-300" keeps its range, "50 a week" becomes 217 a month, "monthly" once a month, "2 hours" 120 minutes and "2 days" two working days of 7.5 hours, "rarely" about 1 in 100, "1 in 50" becomes 2 mistakes per 100, "Not sure" about personal data counts as a flag until checked. Every answer that cannot be read is listed with its row and the reason.
 
-**Templates**: the Seed packets view gives you the form questions to paste into your own form (so every export comes in clean) and an ideas template CSV; the Planting out view gives a time-log, usage and sales-log template. Copies are in `data/templates/`.
+**Templates**: the Ideas view gives you the form questions to paste into your own form (so every export comes in clean) and an ideas template CSV; the Evidence view gives a time-log, usage and sales-log template. Copies are in `data/templates/`.
 
 **What you get back**
 
@@ -52,7 +52,7 @@ The sample is an invented bakery and confectionery chain, Kettlewick Bakehouse, 
 - **Next quarter:** the project was saved on 14 August when the first charters were agreed. In November the survey's export (which, like most forms tools, holds every response so far) was read on top: its 22 July responses were recognised and skipped, and 4 new ideas added, making 29. The app opens on what changed since that save: the new ideas (the highest, "Fridge temperature log summaries", ranks 6th), the order pilot's decision, the three pilots now proposed for the spring and the email pilot's overdue review. Re-reading the July export adds nothing, including the four rows that were merged into others.
 - **Scoring:** "Tomorrow's order from today's leftovers" ranks first (score 73, expected £15,620 a year; likely £14,724, range £5,616 to £29,210), mostly from about 900 staff hours a year. "Allergen questions at the counter" is second (65) but held back by data that lives mostly on paper and needs a governance review because customers would see it.
 - **The plan for Spring 2027:** with 16 people-weeks, £6,000 and at most three pilots, and the till upsell prompts pinned in by the operations director, the exact search adds Staff handbook questions and Replying to online reviews (15 people-weeks, £1,300). The till prompts get a sales charter: the bar is £1.68 of extra sales a site a day against a likely £2.36. Thirteen ideas are ruled out because they could not pay back their own scale-up within 12 months even at their likely estimate, one ("Rota builder from footfall", 43 times a month) because timing the 550 tasks it needs would take 55 weeks, longer than the 12 the project allows, and each of the others left out says why (Allergen questions does not fit beside the pinned pilot; Supplier invoice matching would mean dropping two pilots for a lower total).
-- **A sales log to try:** `data/example-upsell-sales-log.csv` is an invented daily add-on sales log for the till prompts, from four pilot shops and three comparison shops. Agree the charter, add the log on the Planting out view and the rule says extend: £2.81 a site a day after allowing for the comparison shops (£0.87 to £4.63), against the £1.68 minimum.
+- **A sales log to try:** `data/example-upsell-sales-log.csv` is an invented daily add-on sales log for the till prompts, from four pilot shops and three comparison shops. Agree the charter, add the log on the Evidence view and the rule says extend: £2.81 a site a day after allowing for the comparison shops (£0.87 to £4.63), against the £1.68 minimum.
 - **Before agreeing:** each draft charter is checked in plain English. "Replying to online reviews" needs 138 timings each side to tell its 60% target from its 48% minimum, but at about 90 tasks a month two weeks of baseline gives about 42, so the check says to make the baseline 7 weeks (and to book the governance review, since customers would see the replies). Under the plan, "What a little more would buy" says 4 more people-weeks would swap in Supplier invoice matching for the reviews pilot (+£6,972 a year likely), while £1,000 more budget or a fourth pilot place would change nothing.
 - **Two pilots already run:** the order pilot was agreed on 14 August 2026 with a minimum worthwhile saving of 12% and a target of 60%. Its time log (54 timings before, 112 during, two outliers and two unreadable rows left out) shows a 49% saving with a 90% interval of 45% to 53%, adoption of 100% and fewer mistakes: **scale**, logged on 27 October. The customer email pilot shows 17% (3% to 29%) against a 13% minimum, with mistakes looking up: **extend**, and its review is 19 days overdue.
 
@@ -62,11 +62,11 @@ The sample is an invented bakery and confectionery chain, Kettlewick Bakehouse, 
 
 | | |
 |---|---|
-| ![Plant labels: the value against effort matrix beside the score settings, and the ranked ideas with a reason for each rank](docs/02-score-and-rank.png) | ![Under glass: the round's capacity, the people-weeks, budget and pilot meters, the three proposed pilots in terracotta pots and what a little more would buy](docs/03-pilot-plan.png) |
-| **Score and rank.** Every idea on the value and effort matrix, then ranked with its range, ease and reason. | **The plan.** The exact search's choice within the round, and why each other idea was left out. |
-| ![A printable pilot charter: owner and dates, the baseline to measure, the scale, extend and stop rule, and the cost, value and payback](docs/04-pilot-charter.png) | ![Planting out: the agreed rule, the verdict stamp reading Extend, the time saving with its 90% interval against the minimum and target, and every timing before and during](docs/05-evidence-and-verdict.png) |
+| ![Scores: the value against effort matrix beside the score settings, and the ranked ideas with their likely value and score](docs/02-score-and-rank.png) | ![Pilots: the round's capacity, the people-weeks, budget and pilot meters, the three proposed pilots in blue pots and what a little more would buy](docs/03-pilot-plan.png) |
+| **Score and rank.** Every idea on the value and effort matrix, then ranked with its range; the workings open to show ease and the reason. | **The plan.** The exact search's choice within the round, and why each other idea was left out. |
+| ![A printable pilot charter: owner and dates, the baseline to measure, the scale, extend and stop rule, and the cost, value and payback](docs/04-pilot-charter.png) | ![Evidence: the agreed rule, the verdict stamp reading Extend, the time saving with its 90% interval against the minimum and target, and every timing before and during](docs/05-evidence-and-verdict.png) |
 | **A charter.** Agreed before the pilot starts; printed one to a page. | **The verdict.** The evidence judged against the agreed rule, with an honest interval. |
-| ![The import report for the messy workshop export: rows read, problems listed row by row, and the column chooser](docs/06-messy-export-read.png) | ![The first screen on a phone: the title, the three stamps, the buttons and the potting bench](docs/07-phone.png) |
+| ![The import report for the messy workshop export: rows read, problems listed row by row, and the column chooser](docs/06-messy-export-read.png) | ![The first screen on a phone: the title, the buttons and the seed tray](docs/07-phone.png) |
 | **A messy export read.** What could not be read, row by row, and every column match open to change. | **On a phone.** Every view works at 390 pixels wide. |
 
 ## Why it matters
@@ -106,7 +106,7 @@ The agreement tests run the browser model in Node and the Python package on the 
 | Part | Language | Lines (roughly) |
 |---|---|---|
 | Model: reading, checks, scoring, portfolio search, charters, evidence, files (`src/model.js`) | JavaScript | 2,880 |
-| Interface: views, the hand-drawn bench, charts, uploads and downloads (`src/ui.js`, `src/style.css`, `src/shell.html`) | JavaScript, CSS, HTML | 2,240 |
+| Interface: views, the hand-drawn bench, charts, uploads and downloads (`src/ui.js`, `src/style.css`, `src/shell.html`) | JavaScript, CSS, HTML | 2,290 |
 | The same model, mirrored (`companion/proofofvalue/model.py`) | Python | 3,980 |
 | Companion jobs: folder merge, reviews due, report, sensitivity, time-log folders, workshop sheets, command line | Python | 900 |
 | Tests | JavaScript, Python | 2,410 |

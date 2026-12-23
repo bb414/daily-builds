@@ -1,10 +1,9 @@
 Fonts embedded in app/index.html (Latin subsets, from Fontsource packages):
-  Gloock 400; Hanken Grotesk 400, 500 and 700; DM Mono 400 and 500.
+  Shrikhand 400; Asap 400, 500 and 700.
 Each is licensed under the SIL Open Font License, Version 1.1. Copyright lines and the licence text follow.
 
-Copyright 2022 The Gloock Project Authors (https://github.com/duartp/gloock)
-Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
-Copyright 2020 The DM Mono Project Authors (https://www.github.com/googlefonts/dm-mono)
+Copyright (c) 2015 Jonny Pinhorn (jonpinhorn.typedesign@gmail.com) [Shrikhand]
+Copyright 2018 The Asap Project Authors (https://github.com/Omnibus-Type/Asap)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

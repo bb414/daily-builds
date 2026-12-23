@@ -423,7 +423,7 @@ class AppTest(unittest.TestCase):
             return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
           const bg = (el) => { for (; el; el = el.parentElement) { const c = getComputedStyle(el).backgroundColor; if (c && !/rgba[(].*, 0[)]$/.test(c) && c !== 'transparent') return c; } return 'rgb(255, 255, 255)'; };
           const out = {};
-          for (const sel of ['.hint', '.small.muted', '.rank-body .rt .meta', 'td .s', '.chip.twine', '.btn-terracotta', '.stamp.mini small', '.gauge .gs']) {
+          for (const sel of ['.hint', '.small.muted', '.rank-body .rt .meta', 'td .s', '.chip.twine', '.btn-main', '.stamp.mini small', '.gauge .gs']) {
             const el = [...document.querySelectorAll(sel)].find(e => e.getBoundingClientRect().width > 0);
             if (!el) continue;
             const a = lum(getComputedStyle(el).color), b = lum(bg(el));

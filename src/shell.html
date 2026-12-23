@@ -13,50 +13,63 @@
 <body>
 <a class="skip" href="#main">Skip to the potting bench</a>
 
-<header class="glasshouse" id="top">
+<header class="shed" id="top">
+  <!-- The view from the bench: far (sky, sun, hills), middle (the plot outside) and the window bars. The sun is top right. -->
+  <div class="outlook" aria-hidden="true">
+    <svg class="far" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice" focusable="false">
+      <defs>
+        <linearGradient id="o-sky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8fc7d8"/><stop offset=".62" stop-color="#cfe9e6"/><stop offset="1" stop-color="#e6f5e4"/></linearGradient>
+        <radialGradient id="o-sun" cx=".84" cy=".2" r=".5"><stop offset="0" stop-color="#fffbe0"/><stop offset=".12" stop-color="#fff7cf" stop-opacity=".9"/><stop offset="1" stop-color="#fff7cf" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="1600" height="300" fill="url(#o-sky)"/><rect width="1600" height="300" fill="url(#o-sun)"/>
+      <path d="M0 214 C 180 160 330 196 520 182 S 860 130 1060 172 S 1420 150 1600 186 V300 H0Z" fill="#b7dcd3"/>
+      <path d="M0 238 C 220 196 420 232 640 212 S 1010 190 1220 214 S 1500 200 1600 216 V300 H0Z" fill="#9dcdbc"/>
+    </svg>
+    <svg class="plot" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice" focusable="false">
+      <path d="M0 258 q 30 -34 66 -12 q 20 -40 64 -14 q 34 -30 70 0 q 40 -26 80 6 H 1130 q 30 -40 74 -14 q 26 -46 78 -16 q 40 -34 84 4 q 44 -40 92 -4 q 40 -28 76 2 q 40 -22 66 8 V300 H0Z" fill="#6fb094"/>
+      <g fill="none" stroke="#4d8f74" stroke-width="3"><path d="M1010 278 l26 -84 l26 84 M1020 278 l16 -84 l20 84 M1100 278 l26 -84 l26 84 M1112 278 l14 -84 l20 84"/></g>
+      <g fill="#5fa583"><ellipse cx="1037" cy="236" rx="17" ry="26"/><ellipse cx="1127" cy="242" rx="17" ry="24"/></g>
+      <path d="M0 270 H1600 V300 H0Z" fill="#5a9c7c"/>
+      <g fill="#4b8b6c"><path d="M0 276 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 q 16 -14 32 0 V300 H0Z"/></g>
+    </svg>
+    <div class="bars"></div>
+  </div>
   <div class="hero-inner">
+    <h1>Proof of value</h1>
     <div class="hero-copy">
-      <p class="kicker"><span class="tag">Seed tray 01</span><span>AI ideas to pilots</span><span class="dot" aria-hidden="true"></span><span id="kicker-org">your own survey</span></p>
-      <h1>Proof <span class="of">of</span> <span class="value">value</span></h1>
-      <p class="lede">Gather your team's AI ideas, score them in the open, agree the baseline and the stop-or-scale rule before each pilot starts, then judge the pilot against it.</p>
-      <ul class="stamps" aria-label="About this tool">
-        <li class="stamp-main">Estimates, not promises</li>
-        <li>Runs on your device</li>
-        <li>Not legal advice</li>
-      </ul>
+      <p class="lede">Bring in your team's AI ideas. See which few to pilot, and agree the rule that will judge each one before it starts.</p>
       <div class="hero-actions">
-        <button type="button" class="btn btn-terracotta" id="hero-own">Use your own ideas</button>
-        <button type="button" class="btn btn-glass" id="hero-open">Open a saved project</button>
+        <button type="button" class="btn btn-main" id="hero-own">Use your own ideas</button>
+        <button type="button" class="btn btn-line" id="hero-open">Open a saved project</button>
         <button type="button" class="btn btn-plain" id="hero-student">Try a student workshop</button>
       </div>
+      <p class="quiet">Runs on this device; nothing is uploaded. Estimates, not promises.</p>
+      <div class="key" id="headline" aria-label="Headline figures"></div>
     </div>
-    <figure class="hero-scene" aria-hidden="true" id="bench"></figure>
-  </div>
-  <div class="soil-strip">
-    <div class="labels-row" id="headline" aria-label="Headline figures"></div>
+    <figure class="hero-scene" id="bench"></figure>
   </div>
 </header>
 
 <nav class="bench-edge" aria-label="Stages of the job">
   <div class="tabs" role="tablist" id="tabs">
-    <button type="button" class="tab" role="tab" id="tab-ideas" aria-controls="view-ideas" aria-selected="true" data-view="ideas"><span class="tab-n">1</span><span class="tab-t">Seed packets</span><span class="tab-s" id="tab-s-ideas">Ideas and checks</span></button>
-    <button type="button" class="tab" role="tab" id="tab-score" aria-controls="view-score" aria-selected="false" data-view="score"><span class="tab-n">2</span><span class="tab-t">Plant labels</span><span class="tab-s" id="tab-s-score">Score and rank</span></button>
-    <button type="button" class="tab" role="tab" id="tab-pilots" aria-controls="view-pilots" aria-selected="false" data-view="pilots"><span class="tab-n">3</span><span class="tab-t">Under glass</span><span class="tab-s" id="tab-s-pilots">Pilots and charters</span></button>
-    <button type="button" class="tab" role="tab" id="tab-evidence" aria-controls="view-evidence" aria-selected="false" data-view="evidence"><span class="tab-n">4</span><span class="tab-t">Planting out</span><span class="tab-s" id="tab-s-evidence">Evidence and decision</span></button>
-    <button type="button" class="tab" role="tab" id="tab-how" aria-controls="view-how" aria-selected="false" data-view="how"><span class="tab-n">5</span><span class="tab-t">How it works</span><span class="tab-s">And its limits</span></button>
+    <button type="button" class="tab" role="tab" id="tab-ideas" aria-controls="view-ideas" aria-selected="true" data-view="ideas"><span class="tab-t">Ideas</span><span class="tab-s" id="tab-s-ideas">Ideas and checks</span></button>
+    <button type="button" class="tab" role="tab" id="tab-score" aria-controls="view-score" aria-selected="false" data-view="score"><span class="tab-t">Scores</span><span class="tab-s" id="tab-s-score">Score and rank</span></button>
+    <button type="button" class="tab" role="tab" id="tab-pilots" aria-controls="view-pilots" aria-selected="false" data-view="pilots"><span class="tab-t">Pilots</span><span class="tab-s" id="tab-s-pilots">Pilots and charters</span></button>
+    <button type="button" class="tab" role="tab" id="tab-evidence" aria-controls="view-evidence" aria-selected="false" data-view="evidence"><span class="tab-t">Evidence</span><span class="tab-s" id="tab-s-evidence">Evidence and decision</span></button>
+    <button type="button" class="tab" role="tab" id="tab-how" aria-controls="view-how" aria-selected="false" data-view="how"><span class="tab-t">How it works</span><span class="tab-s">and its limits</span></button>
   </div>
 </nav>
 
 <main id="main">
   <div class="wrap">
-    <div class="banner" id="banner" hidden></div>
     <div class="toolbar no-print">
+      <div class="banner" id="banner" hidden></div>
       <span class="proj" id="proj-name"></span>
       <span class="store-note" id="store-note" hidden>Not kept between visits here: save to a file.</span>
       <label class="org-field" for="org-name"><span>Organisation</span><input type="text" id="org-name" maxlength="80" placeholder="Your organisation" autocomplete="organization"></label>
-      <button type="button" class="btn btn-tag" id="save-project">Save project</button>
-      <button type="button" class="btn btn-tag" id="open-project">Open project</button>
-      <button type="button" class="btn btn-tag" id="new-project">Start an empty project</button>
+      <button type="button" class="btn btn-tool" id="save-project">Save project</button>
+      <button type="button" class="btn btn-tool" id="open-project">Open project</button>
+      <button type="button" class="btn btn-tool" id="new-project">New project</button>
     </div>
     <div id="confirm-slot"></div>
     <section class="view" id="view-ideas" role="tabpanel" aria-labelledby="tab-ideas"></section>
@@ -69,7 +82,7 @@
 
 <footer>
   <div class="wrap">
-    <span>Proof of value: everything stays in this browser tab; nothing is uploaded or sent anywhere.</span>
+    <span>Everything stays in this browser; nothing is uploaded or sent anywhere.</span>
     <span>Estimates, not promises. Governance flags are prompts to check, not legal advice.</span>
   </div>
 </footer>

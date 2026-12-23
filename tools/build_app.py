@@ -18,12 +18,10 @@ DATA = os.path.join(ROOT, 'data')
 OUT = os.path.join(ROOT, 'app', 'index.html')
 
 FONTS = [
-    ('Gloock', 400, 'gloock-latin-400-normal.woff2'),
-    ('Hanken Grotesk', 400, 'hanken-grotesk-latin-400-normal.woff2'),
-    ('Hanken Grotesk', 500, 'hanken-grotesk-latin-500-normal.woff2'),
-    ('Hanken Grotesk', 700, 'hanken-grotesk-latin-700-normal.woff2'),
-    ('DM Mono', 400, 'dm-mono-latin-400-normal.woff2'),
-    ('DM Mono', 500, 'dm-mono-latin-500-normal.woff2'),
+    ('Shrikhand', 400, 'shrikhand-latin-400-normal.woff2'),
+    ('Asap', 400, 'asap-latin-400-normal.woff2'),
+    ('Asap', 500, 'asap-latin-500-normal.woff2'),
+    ('Asap', 700, 'asap-latin-700-normal.woff2'),
 ]
 
 # Files the app carries: the two sample projects, the raw exports behind them (to try the import on) and the templates.
@@ -43,7 +41,7 @@ def read(path):
 
 
 def font_css():
-    rules = ['/* Fonts: Gloock, Hanken Grotesk and DM Mono (Latin subsets), each under the SIL Open Font License 1.1.'
+    rules = ['/* Fonts: Shrikhand and Asap (Latin subsets), each under the SIL Open Font License 1.1.'
              ' Embedded so the page works offline. Licence text: src/fonts/OFL.txt */']
     for family, weight, name in FONTS:
         with open(os.path.join(SRC, 'fonts', name), 'rb') as f:
