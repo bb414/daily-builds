@@ -34,14 +34,18 @@
     view: 'review',
     dirty: {},
     review: { week: null, account: '', all: false },
-    trades: { account: '', week: '', setup: '', outcome: '', needs: false, fresh: false, q: '', selected: null, limit: 80 },
+    trades: { account: '', week: '', setup: '', outcome: '', needs: false, fresh: false, q: '', selected: null, limit: 40 },
     opened: null,
     chat: 'full',
-    fills: { account: '', symbol: '', limit: 60 },
+    fills: { account: '', symbol: '', limit: 30 },
     breakdown: 'setup',
     days: { account: '', day: null },
-    resume: null
+    resume: null,
+    open: {}
   };
+  function isPhone() { return window.innerWidth <= 700; }
+  function reduced() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  if (isPhone()) { S.trades.limit = 20; S.fills.limit = 15; }
 
   function storeGet(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } }
   function storeSet(key, value) { try { window.localStorage.setItem(key, value); return true; } catch (e) { return false; } }
@@ -235,11 +239,9 @@
     var st = M.stats(list, {});
     var all = S.review.all || S.review.week === null;
     var best = st.best ? tradeById(st.best.id) : (res.closed.length ? res.closed[res.closed.length - 1] : null);
-    setText('ticket-no', M.plural(res.closed.length, 'round trip') + ' closed');
-    setText('cover-week', all ? 'All weeks' : 'w/c ' + M.fmtShort(S.review.week));
-    setText('cover-count', st.n ? M.plural(st.n, 'round trip') : 'no trades closed');
+    setText('cover-week', (all ? 'All weeks' : 'Week of ' + M.fmtShort(S.review.week)) + (st.n ? ', after fees' : ''));
     var label = $('.sticker-label');
-    if (label) label.textContent = all ? 'Best trade, all weeks' : 'Trade of the week';
+    if (label) label.textContent = all ? 'Best trade' : 'Trade of the week';
     var net = document.getElementById('hero-net');
     if (best) {
       setText('hero-symbol', best.symbol + (best.dir > 0 ? ' long' : ' short'));
@@ -253,19 +255,6 @@
       setText('hero-symbol', 'No trades yet');
       if (net) net.className = 'sticker-net';
     }
-    // Cover lines: the best and worst setup of the period and the rules broken.
-    var r = periodRange();
-    var nb = res.breaches.filter(function (b) { return (!S.review.account || b.account === S.review.account) && (r.from === null || (b.day >= r.from && b.day <= r.to)); }).length;
-    var setups = M.breakdown(list, 'setup').filter(function (x) { return x.key !== '(no setup)'; });
-    var worst = setups.length > 1 ? setups[setups.length - 1] : null;
-    var lines = [];
-    if (setups.length) lines.push(['Best setup', setups[0].label, m(setups[0].net, { sign: true, whole: true }), cls(setups[0].net)]);
-    if (worst && worst.net < 0) lines.push(['Cut', worst.label, m(worst.net, { sign: true, whole: true }), 'loss']);
-    lines.push(['Rules broken', M.plural(nb, 'time'), '', nb ? 'loss' : '']);
-    var cl = document.getElementById('cover-lines');
-    if (cl) cl.innerHTML = lines.map(function (l) {
-      return '<li><span class="cl-k">' + esc(l[0]) + '</span><span class="cl-v">' + esc(l[1]) + (l[2] ? ' <b class="' + l[3] + '">' + esc(l[2]) + '</b>' : '') + '</span></li>';
-    }).join('');
     drawCover(list, all);
     // The tape: this period's trades, or the latest ones.
     var tapeTrades = (list.length >= 6 ? list : res.closed.slice(-24)).slice(-24);
@@ -274,48 +263,62 @@
       var v = t.netBase === null ? t.net : t.netBase;
       return '<span class="' + (v >= 0 ? 'up' : 'down') + '">' + esc(t.symbol) + ' ' + esc(sideWord(t).toLowerCase()) + ' ' + esc(M.money(v, t.netBase === null ? t.currency : base(), { sign: true })) + '</span>';
     }).join('');
-    run.innerHTML = items ? items + items : '<span>Drop your fills export on the in-tray to start the tape</span>';
-    run.classList.toggle('still', !items);
+    // Moving, the strip is printed twice so it can loop; still, it is one row to scroll by hand.
+    S.tape = items;
+    drawTape(run);
   }
 
-  // The cover print: each round trip of the period as a bar (blue plate for a win, pink plate for a loss)
-  // and the running total over them, the two plates multiplied so they overprint to purple.
+  function drawTape(run) {
+    var moving = !!S.tape && !reduced();
+    run.innerHTML = S.tape ? (moving ? S.tape + S.tape : S.tape) : '<span>Drop your fills export on the in-tray to start the tape</span>';
+    run.classList.toggle('still', !moving);
+    var b = document.getElementById('tape-toggle');
+    b.hidden = !moving;
+    run.parentNode.parentNode.classList.toggle('paused', !!S.tapePaused);
+    b.setAttribute('aria-pressed', S.tapePaused ? 'true' : 'false');
+    b.innerHTML = '<i class="' + (S.tapePaused ? 'ic-play' : 'ic-pause') + '" aria-hidden="true"></i>' + (S.tapePaused ? 'Play' : 'Pause') + '<span class="sr"> the moving strip of trades</span>';
+  }
+
+  // The cover print is a landscape: the running total is a ridge in blue, each round trip a bar standing on the
+  // same ground (up for a win, down in pink for a loss). Drawn at its real width so the labels stay readable.
   function drawCover(list, all) {
     var box = document.getElementById('cover-chart');
     if (!box) return;
     var rows = list.filter(function (t) { return t.netBase !== null; });
     var n = rows.length;
-    if (!n) { box.innerHTML = '<p class="cover-empty">No closed trades yet. Add your fills and this page prints itself.</p>'; return; }
-    var W = 560, H = 270, padL = 8, padR = 8, padT = 34, padB = 14;
+    $('.cover').classList.toggle('blank', !n);
+    if (!n) { box.innerHTML = ''; return; }
+    var W = Math.max(300, box.clientWidth || 1280), H = W < 700 ? 190 : 214, padT = 26, padB = 30;
+    var side = Math.max(W < 700 ? 16 : 24, (W - 1232) / 2);
     var cum = [], c = 0, lo = 0, hi = 0;
     rows.forEach(function (t) { c += t.netBase; cum.push(c); lo = Math.min(lo, c, t.netBase); hi = Math.max(hi, c, t.netBase); });
     if (hi === lo) { hi += 100; lo -= 100; }
     function Y(v) { return padT + (hi - v) / (hi - lo) * (H - padT - padB); }
-    var slot = (W - padL - padR) / n, bw = Math.max(1.2, slot * (n > 60 ? 0.8 : 0.62));
-    var y0 = Y(0), blue = '', pink = '', line = 'M' + padL + ' ' + y0.toFixed(1), area = line;
+    var slot = (W - side * 2) / n, bw = Math.max(1.2, Math.min(34, slot * (n > 60 ? 0.8 : 0.5)));
+    var y0 = Y(0), blue = '', pink = '', ln = 'M' + side + ' ' + y0.toFixed(1), days = '', lastDay = null, lastX = -999;
     rows.forEach(function (t, i) {
-      var x = padL + i * slot + (slot - bw) / 2, y = Y(t.netBase);
-      var rect = '<rect x="' + x.toFixed(1) + '" y="' + Math.min(y, y0).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, Math.abs(y - y0)).toFixed(1) + '"/>';
+      var mid = side + (i + 0.5) * slot, y = Y(t.netBase);
+      var rect = '<rect x="' + (mid - bw / 2).toFixed(1) + '" y="' + Math.min(y, y0).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1.5, Math.abs(y - y0)).toFixed(1) + '"/>';
       if (t.netBase >= 0) blue += rect; else pink += rect;
-      var seg = ' L' + (padL + (i + 0.5) * slot).toFixed(1) + ' ' + Y(cum[i]).toFixed(1);
-      line += seg; area += seg;
+      ln += ' L' + mid.toFixed(1) + ' ' + Y(cum[i]).toFixed(1);
+      if (t.closeDay !== lastDay) {
+        lastDay = t.closeDay;
+        var x = side + i * slot;
+        if (x - lastX > 62 && x < W - side - 44) { days += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + (H - padB + 6) + '" y2="' + (H - 6) + '"/><text x="' + (x + 6).toFixed(1) + '" y="' + (H - 9) + '">' + esc(M.fmtShort(t.closeDay)) + '</text>'; lastX = x; }
+      }
     });
-    var endX = padL + (n - 0.5) * slot, endY = Y(cum[n - 1]);
-    // The total sits above the highest point of the last third of the line, so it never sits on it.
-    var top = endY;
-    for (var k = Math.floor(n * 2 / 3); k < n; k++) top = Math.min(top, Y(cum[k]), Y(Math.max(0, rows[k].netBase)));
-    area += ' L' + endX.toFixed(1) + ' ' + y0.toFixed(1) + ' Z';
-    var total = m(cum[n - 1], { sign: true, whole: true });
+    var endX = side + (n - 0.5) * slot, endY = Y(cum[n - 1]);
+    // the ridge runs off the page on both sides, so the ground carries on
+    var ridge = 'M0 ' + y0.toFixed(1) + ln.replace('M', ' L') + ' L' + W + ' ' + endY.toFixed(1) + ' L' + W + ' ' + y0.toFixed(1) + ' Z';
     var label = (all ? 'All weeks' : 'Week of ' + M.fmtShort(S.review.week)) + ': ' + M.plural(n, 'closed trade') + ', running total ' + m(cum[n - 1], { sign: true }) + ' after fees.';
-    var out = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(label) + '">' +
-      '<defs><pattern id="cv-dots" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><circle cx="3" cy="3" r="1.55" fill="#ff48b0"/></pattern></defs>' +
-      '<g class="plate-pink" transform="translate(1.8 1.4)"><path d="' + area + '" fill="url(#cv-dots)"/><g fill="#ff48b0">' + pink + '</g></g>' +
-      '<g class="plate-blue"><line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y0.toFixed(1) + '" y2="' + y0.toFixed(1) + '" stroke="#3255a4" stroke-width="1.5"/>' +
-      '<g fill="#3255a4">' + blue + '</g><path d="' + line + '" fill="none" stroke="#3255a4" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>' +
-      '<circle cx="' + endX.toFixed(1) + '" cy="' + endY.toFixed(1) + '" r="5.5" fill="#fff" stroke="#3255a4" stroke-width="3"/></g>' +
-      '<text class="cover-total" x="' + (W - padR).toFixed(1) + '" y="' + Math.max(26, top - 16).toFixed(1) + '" text-anchor="end">' + esc(total) + '</text>' +
-      '</svg>';
-    box.innerHTML = out;
+    box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(label) + '">' +
+      '<defs><pattern id="cv-dots" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="7" height="7" fill="#dfe6f4"/><circle cx="3.5" cy="3.5" r="2.3" fill="#98aad2"/></pattern></defs>' +
+      '<path class="plate-blue" d="' + ridge + '" fill="url(#cv-dots)"/>' +
+      '<g class="plate-pink" fill="#ff48b0" transform="translate(1.8 1.4)">' + pink + '</g>' +
+      '<g class="plate-blue"><rect x="0" y="' + (y0 - 1.5).toFixed(1) + '" width="' + W + '" height="3" fill="#3255a4"/><g fill="#3255a4">' + blue + '</g>' +
+      '<path d="' + ln + '" fill="none" stroke="#3255a4" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></g>' +
+      '<circle cx="' + endX.toFixed(1) + '" cy="' + endY.toFixed(1) + '" r="6" fill="#fff" stroke="#3255a4" stroke-width="3.5"/>' +
+      '<g class="cover-days" stroke="none">' + days + '</g></svg>';
   }
   function renderHeadline() {
     var list = periodTrades();
@@ -324,18 +327,27 @@
     var label = S.review.all || S.review.week === null ? 'All weeks' : 'Week of ' + M.fmtShort(S.review.week);
     var who = S.review.account || 'all accounts';
     var breaches = S.result.breaches.filter(function (b) { return (!S.review.account || b.account === S.review.account) && (r.from === null || (b.day >= r.from && b.day <= r.to)); });
-    var broke = list.filter(function (t) { return t.breaches.length; });
+    var broke = list.filter(function (t) { return t.breaches.length && t.netBase !== null; });
     var brokeNet = 0;
-    broke.forEach(function (t) { if (t.netBase !== null) brokeNet += t.netBase; });
+    broke.forEach(function (t) { brokeNet += t.netBase; });
     var html = '';
-    html += '<article class="hticket"><h2>Net after fees</h2><div class="big ' + cls(st.net) + '">' + (st.n ? esc(m(st.net, { sign: true })) : '&ndash;') + '</div>' +
-      '<p>' + esc(label) + ', ' + esc(who) + '. ' + (st.n ? 'Before fees ' + esc(m(st.gross, { sign: true })) + '; fees ' + esc(m(st.fees)) + '.' : 'No trades closed.') + '</p></article>';
-    html += '<article class="hticket"><h2>Win rate</h2><div class="big">' + (st.n ? esc(M.fmtPct(st.winRate)) : '&ndash;') + '</div>' +
-      '<p>' + (st.n ? st.wins + ' won, ' + st.losses + ' lost' + (st.flat ? ', ' + st.flat + ' flat' : '') + '. Profit factor ' + (st.profitFactor === null ? 'n/a' : esc(M.fmtNum(st.profitFactor, 2))) + '.' : 'Closed trades only.') + '</p></article>';
-    html += '<article class="hticket"><h2>Expectancy</h2><div class="big ' + cls(st.expectancy || 0) + '">' + (st.n ? esc(m(M.rnd(st.expectancy), { sign: true })) : '&ndash;') + '</div>' +
-      '<p>' + (st.n ? 'A trade, after fees. ' + (st.rCount ? 'Average ' + esc(M.fmtR(st.avgR)) + ' on ' + st.rCount + ' with planned risk.' : 'Add stops in the journal to see R.') : 'Net divided by closed trades.') + '</p></article>';
-    html += '<article class="hticket' + (breaches.length ? ' alert' : '') + '"><h2>Rule breaches</h2><div class="big">' + breaches.length + '</div>' +
-      '<p>' + (broke.length ? broke.length + (broke.length === 1 ? ' trade broke a rule and made ' : ' trades broke a rule and made ') + esc(m(brokeNet, { sign: true })) + '.' : st.n ? 'Every closed trade kept to the rules.' : 'No trades yet.') + '</p></article>';
+    if (!st.n) {
+      html = '<div class="net none">No trades closed</div><p class="net-note">' + (S.result.closed.length ? esc(label) + ', ' + esc(who) + '.' : 'Add your fills and this page prints itself.') + '</p>';
+      $('#headline').innerHTML = html;
+      return;
+    }
+    // The honest result: what was made, then how much of it came from trades that kept to the rules.
+    var net = m(st.net, { sign: true });
+    html += '<div class="net riso ' + cls(st.net) + '" data-text="' + esc(net) + '" style="--chars:' + net.length + '">' + esc(net) + '</div>';
+    var kept = st.n - broke.length, keptNet = st.net - brokeNet, most = Math.max(Math.abs(keptNet), Math.abs(brokeNet), 1);
+    function split(n, v, words, klass) {
+      return '<li class="' + klass + '"><b>' + esc(m(v, { sign: true })) + '</b><span>' + words + '</span><i aria-hidden="true" style="width:' + (Math.abs(v) / most * 100).toFixed(1) + '%"></i></li>';
+    }
+    if (broke.length) {
+      html += '<ul class="split-net">' + (kept ? split(kept, keptNet, M.plural(kept, 'trade') + ' kept to your rules', keptNet >= 0 ? 'up' : 'down') : '') +
+        split(broke.length, brokeNet, M.plural(broke.length, 'trade') + ' broke a rule', brokeNet >= 0 ? 'up' : 'down') + '</ul>';
+    } else html += '<p class="net-note"><strong>Every closed trade kept to your rules.</strong></p>';
+    html += '<p class="net-note">' + M.plural(st.n, 'trade') + ', ' + esc(M.fmtPct(st.winRate)) + ' won, ' + esc(m(M.rnd(st.expectancy), { sign: true })) + ' a trade on average. ' + 'Before fees ' + esc(m(st.gross, { sign: true })) + '; fees ' + esc(m(st.fees)) + '. ' + (breaches.length ? M.plural(breaches.length, 'rule breach', 'rule breaches') + '. ' : '') + esc(who.charAt(0).toUpperCase() + who.slice(1)) + '.</p>';
     $('#headline').innerHTML = html;
   }
 
@@ -356,8 +368,8 @@
       return;
     }
     if (S.sample) {
-      el.innerHTML = '<p><strong>You are looking at an invented trading-challenge team.</strong> Ten weeks of fills in three exports (a challenge platform, a messy futures export and a UK dealing account), with journal notes already filled in. Every name and ticker is made up.</p>' +
-        '<div class="btn-row"><button type="button" class="btn btn-ink btn-small" data-go="fills">Use your own fills</button><button type="button" class="btn btn-line btn-small" data-action="clear">Clear the sample</button></div>';
+      el.innerHTML = '<p><strong>You are looking at an invented trading-challenge team.</strong> Ten weeks of fills from three exports, with notes filled in. Every name and ticker is made up.</p>' +
+        '<div class="btn-row"><button type="button" class="btn btn-line btn-small" data-action="clear">Clear the sample</button></div>';
       return;
     }
     el.innerHTML = '';
@@ -417,7 +429,7 @@
     var html = '';
     html += '<div class="intray" id="intray">' +
       '<span class="intray-label">In-tray: fills exports</span>' +
-      '<p>Drop the trade-history or fills export from your broker or challenge platform here: CSV, TSV or text, with a date, symbol, buy or sell (or a signed quantity), quantity and price. Fees, currency, account, order IDs and status columns are used when present. Add next week\'s export to a saved journal and fills already in it are skipped, never counted twice.</p>' +
+      '<p>Drop the fills export from your broker or challenge platform here: CSV, TSV or text with a date, symbol, buy or sell, quantity and price. Add next week\'s export to a saved journal and fills already in it are never counted twice.</p>' +
       '<div class="btn-row"><button type="button" class="btn btn-primary" data-action="pick">Choose exports</button>' +
       '<button type="button" class="btn btn-line" data-action="open">Open journal file</button>' +
       '<button type="button" class="btn btn-line" data-action="save">Save journal file</button>' +
@@ -459,7 +471,7 @@
       var cols = src.columns || {};
       var names = { date: 'Date', time: 'Time', symbol: 'Symbol', qty: 'Quantity', price: 'Price', side: 'Side', fees: 'Fees', currency: 'Currency', account: 'Account', mult: 'Multiplier', status: 'Status', orderId: 'Order ID', execId: 'Fill ID', openClose: 'Open or close', asset: 'Asset type', recordType: 'Row type', amount: 'Amount', description: 'Description' };
       var keys = Object.keys(cols);
-      if (keys.length) html += '<ul class="chips" aria-label="Columns used">' + keys.map(function (k) { return '<li class="chip">' + esc(names[k] || k) + ': ' + esc(cols[k]) + '</li>'; }).join('') + '</ul>';
+      if (keys.length) html += fold('cols-' + src.name, 'Columns used', String(keys.length), '<ul class="chips" aria-label="Columns used">' + keys.map(function (k) { return '<li class="chip">' + esc(names[k] || k) + ': ' + esc(cols[k]) + '</li>'; }).join('') + '</ul>', !isPhone());
       var notes = (src.notes || []).slice();
       if (src.dateNote) notes.unshift(src.dateNote);
       if (notes.length) html += '<ul class="chips">' + notes.map(function (n) { return '<li class="chip warn">' + esc(n) + '</li>'; }).join('') + '</ul>';
@@ -482,7 +494,7 @@
     }
 
     if (!res.fills.length) {
-      html += '<section class="sheet" style="margin-top:22px"><span class="eyebrow">Getting started</span><h2>Four steps to your first review</h2><ol class="steps">' +
+      html += '<section class="sheet" style="margin-top:22px"><h2>Four steps to your first review</h2><ol class="steps">' +
         '<li><strong>Export your fills.</strong> On your broker or challenge platform, find the trade history, executions or fills page and export it as CSV (or copy the table and paste it above).</li>' +
         '<li><strong>Drop it on the in-tray.</strong> Check the import log: the columns it used, the date order, and any rows it set aside and why.</li>' +
         '<li><strong>Set your accounts and rules.</strong> Under Rules, give each account its starting balance and set your limits; under Fills, the multiplier of any futures contract.</li>' +
@@ -493,7 +505,7 @@
     }
     html += '<div class="grid-2" style="margin-top:22px">';
     // Contract multipliers.
-    html += '<section class="sheet"><span class="eyebrow">Contracts</span><h2>Contract multipliers</h2><p class="intro">Futures and options profit is price change times quantity times the multiplier (the money each point is worth). Set it for a contract root (LKF covers LKFZ6 and LKFH7) or a single symbol.</p>';
+    html += '<section class="sheet"><h2>Contract multipliers</h2><p class="intro">Futures and options profit is price change times quantity times the multiplier (the money each point is worth). Set it for a contract root (LKF covers LKFZ6 and LKFH7) or a single symbol.</p>';
     var mults = {};
     res.symbols.forEach(function (s) {
       var key = s.root || s.symbol;
@@ -516,7 +528,7 @@
     html += '</section>';
 
     // Open positions and unmatched closes.
-    html += '<section class="sheet"><span class="eyebrow">Still open</span><h2>Open positions</h2><p class="intro">Positions not yet back to flat at the end of the fills. Their profit counts once they close.</p>';
+    html += '<section class="sheet"><h2>Open positions</h2><p class="intro">Positions not yet back to flat at the end of the fills. Their profit counts once they close.</p>';
     if (res.open.length) {
       html += '<div class="table-wrap"><table class="ledger"><thead><tr><th>Symbol</th><th class="hide-sm">Account</th><th>Side</th><th class="num">Open</th><th class="num">Avg cost</th><th>Since</th></tr></thead><tbody>' +
         res.open.map(function (t) {
@@ -552,7 +564,7 @@
     var symbols = {};
     res.fills.forEach(function (x) { if (!f.account || x.account === f.account) symbols[x.symbol] = true; });
     var rows = res.fills.filter(function (x) { return (!f.account || x.account === f.account) && (!f.symbol || x.symbol === f.symbol); });
-    html += '<section class="sheet"><span class="eyebrow">Blotter</span><h2>Every fill, and the trade it belongs to</h2>' +
+    html += '<section class="sheet"><h2>Every fill, and the trade it belongs to</h2>' +
       '<div class="filters"><label class="field"><span>Account</span><select id="fills-account">' + accountOptions(f.account) + '</select></label>' +
       '<label class="field"><span>Symbol</span><select id="fills-symbol"><option value="">All symbols</option>' + Object.keys(symbols).sort(M.cmp).map(function (s) { return '<option' + (s === f.symbol ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' +
       '<button type="button" class="btn btn-line btn-small" data-action="fills-csv">Download fills CSV</button></div>';
@@ -561,7 +573,7 @@
       html += '<div class="table-wrap"><table class="ledger"><thead><tr><th>When</th><th>Symbol</th><th>Side</th><th class="num">Qty</th><th class="num">Price</th><th class="num hide-sm">Fees</th><th class="hide-sm">Trade</th><th class="hide-sm">Account</th></tr></thead><tbody>' +
         shown.map(function (x) {
           var legs = res.legsByFill[x.key] || [];
-          return '<tr><td class="mono nowrap" style="font-size:.74rem" title="' + esc(M.toIso(x.day)) + '">' + esc(M.fmtShort(x.day) + ' ' + String(M.civil(x.day)[0]).slice(2)) + '<br>' + esc(M.fmtTimeLong(x.sec)) + '</td><td><strong>' + esc(x.symbol) + '</strong><span class="show-sm">' + tradeLinks(legs) + '</span></td>' +
+          return '<tr><td class="mono nowrap" style="font-size:.8rem" title="' + esc(M.toIso(x.day)) + '">' + esc(M.fmtShort(x.day) + ' ' + String(M.civil(x.day)[0]).slice(2)) + '<br>' + esc(M.fmtTimeLong(x.sec)) + '</td><td><strong>' + esc(x.symbol) + '</strong><span class="show-sm">' + tradeLinks(legs) + '</span></td>' +
             '<td><span class="side-tag side-' + x.side + '">' + (x.side === 'B' ? 'BUY' : 'SELL') + '</span></td><td class="num">' + esc(M.fmtQty(x.q)) + '</td><td class="num">' + esc(M.fmtPrice(x.price, true)) + '</td>' +
             '<td class="num hide-sm">' + esc(M.money(res.feeOf[x.key], '')) + '</td><td class="hide-sm">' + tradeLinks(legs) + '</td><td class="hide-sm" style="font-size:.8rem">' + esc(x.account) + '</td></tr>';
         }).join('') + '</tbody></table></div>';
@@ -637,7 +649,7 @@
     var ticket = ticketHtml(f.selected ? tradeById(f.selected) : null, list);
     html += '<div class="split">';
     // The list.
-    html += '<section class="sheet plain" aria-label="Trades"><span class="eyebrow">The journal</span><h2>Round trips</h2>';
+    html += '<section class="sheet plain" aria-label="Trades"><h2>Round trips</h2>';
     if (list.length) {
       if (narrow && f.selected && !selectedShown) html += '<div class="trade-ticket" id="trade-ticket">' + ticket + '</div>';
       if (narrow && !f.selected) html += '<p class="hint">Tap a trade to open its ticket and journal.</p>';
@@ -686,7 +698,7 @@
     // Fills.
     html += '<h3>Fills</h3><div class="table-wrap"><table class="ledger"><thead><tr><th>When</th><th>Side</th><th class="num">Qty</th><th class="num">Price</th><th class="num hide-sm">Fee</th><th>Role</th></tr></thead><tbody>' +
       t.legs.map(function (l) {
-        return '<tr><td class="mono" style="font-size:.74rem">' + esc((l.day !== t.openDay ? M.fmtShort(l.day) + ' ' : '') + M.fmtTimeLong(l.sec)) + '</td><td><span class="side-tag side-' + l.side + '">' + (l.side === 'B' ? 'BUY' : 'SELL') + '</span></td><td class="num">' + esc(M.fmtQty(l.q)) + '</td><td class="num">' + esc(M.fmtPrice(l.price, true)) + '</td><td class="num hide-sm">' + esc(M.money(l.fee, '')) + '</td><td>' + esc(l.role) + '</td></tr>';
+        return '<tr><td class="mono" style="font-size:.8rem">' + esc((l.day !== t.openDay ? M.fmtShort(l.day) + ' ' : '') + M.fmtTimeLong(l.sec)) + '</td><td><span class="side-tag side-' + l.side + '">' + (l.side === 'B' ? 'BUY' : 'SELL') + '</span></td><td class="num">' + esc(M.fmtQty(l.q)) + '</td><td class="num">' + esc(M.fmtPrice(l.price, true)) + '</td><td class="num hide-sm">' + esc(M.money(l.fee, '')) + '</td><td>' + esc(l.role) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     if (t.matches.length) {
       html += '<details><summary class="linkish">How the closes were matched (first in, first out)</summary><ul class="breach-list" style="margin-top:6px">' + t.matches.map(function (x) {
@@ -709,7 +721,7 @@
       '<label class="field"><span>Planned risk (' + esc(cur) + ')</span><input type="text" inputmode="decimal" id="j-risk" value="' + esc(t.riskText) + '" placeholder="' + esc(t.initialRisk ? M.plainMoney(t.initialRisk) : 'e.g. 500') + '" data-role="journal"><small>Use instead of a stop, or to override it.</small></label>' +
       '<label class="field"><span>Target price</span><input type="text" inputmode="decimal" id="j-target" value="' + esc(t.targetText) + '" data-role="journal"></label>' +
       '</div>';
-    html += '<fieldset style="border:0;padding:0;margin:0 0 12px"><legend class="field" style="font-weight:700;font-size:.88rem;margin-bottom:6px">Mistakes</legend><div class="mistake-picks">' +
+    html += '<fieldset style="border:0;padding:0;margin:0 0 12px"><legend class="field" style="font-weight:700;font-size:.95rem;margin-bottom:6px">Mistakes</legend><div class="mistake-picks">' +
       mistakes.map(function (x, i) { return '<label><input type="checkbox" id="j-m-' + i + '" data-role="journal-mistake" value="' + esc(x) + '"' + (t.mistakes.indexOf(x) >= 0 ? ' checked' : '') + '> ' + esc(x) + '</label>'; }).join('') + '</div></fieldset>';
     html += '<label class="field"><span>Notes</span><textarea id="j-notes" class="pencil-notes" data-role="journal-notes" placeholder="What was the plan? What happened? What would you do again?">' + esc(t.notes) + '</textarea></label>';
     var idx = -1;
@@ -743,6 +755,12 @@
 
   /* ---------- view 3: review ---------- */
 
+  // Detail that can wait: a ruled heading that opens, and stays as it was left.
+  function fold(key, title, note, body, open) {
+    var on = S.open[key] === undefined ? !!open : S.open[key];
+    return '<details class="fold" data-fold="' + esc(key) + '"' + (on ? ' open' : '') + '><summary><span class="fold-t">' + title + '</span>' + (note ? ' <span class="fold-n">' + note + '</span>' : '') + '</summary><div class="fold-b">' + body + '</div></details>';
+  }
+
   function renderReview(panel) {
     var res = S.result;
     var weeks = closedWeeks();
@@ -766,10 +784,11 @@
       var rv = M.weekReview(res, { week: S.review.week, account: S.review.account });
       var text = S.chat === 'short' ? M.reviewShort(rv) : M.reviewText(rv, res);
       html += '<article class="ticket review-sheet" id="review-sheet"><div class="ticket-head"><h2>Weekly review</h2><span class="mono">' + esc(rv.label) + ' &middot; ' + esc(S.review.account || 'all accounts') + '</span></div>';
-      html += reviewStatsHtml(rv.stats, rv);
       html += '<h3>What the week says</h3><ul class="notes-list">' + rv.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
-      if (rv.bySetup.length) html += '<h3>By setup</h3>' + barRows(rv.bySetup, function (x) { return x.n + (x.n === 1 ? ' trade' : ' trades') + ', ' + x.wins + ' won' + (x.avgR !== null ? ', avg ' + M.fmtR(x.avgR) : ''); });
-      html += '<h3>Rule breaches this week</h3>' + (rv.breaches.length ? breachListHtml(rv.breaches) : '<p class="muted">None.</p>');
+      html += fold('figures', 'The week in figures', 'wins, losses, R and holding times', reviewStatsHtml(rv.stats, rv), !isPhone());
+      // on screen the same split is under "Where the money came from"; on paper the sheet stands alone
+      if (rv.bySetup.length) html += '<div class="print-only"><h3>By setup</h3>' + barRows(rv.bySetup, function (x) { return x.n + (x.n === 1 ? ' trade' : ' trades') + ', ' + x.wins + ' won' + (x.avgR !== null ? ', avg ' + M.fmtR(x.avgR) : ''); }) + '</div>';
+      html += fold('breaches', 'Rule breaches', rv.breaches.length ? String(rv.breaches.length) : 'none', rv.breaches.length ? breachListHtml(rv.breaches) : '<p class="muted">No rules broken this week.</p>');
       if (rv.openAtEnd.length) html += '<h3>Open at the end of the week</h3><p>' + rv.openAtEnd.map(function (o) { return esc(o.symbol + ' ' + (o.dir > 0 ? 'long ' : 'short ') + M.fmtQty(o.q) + ' at ' + avgPrice(o.avgEntry)); }).join('; ') + '</p>';
       html += '<div class="no-print"><h3>For the team chat</h3><div class="seg" role="group" aria-label="Length of the text"><button type="button" data-action="chat-short" aria-pressed="' + (S.chat === 'short') + '">Short</button><button type="button" data-action="chat-full" aria-pressed="' + (S.chat !== 'short') + '">Full</button></div><label class="sr" for="review-text">Review as text</label><textarea class="copy-text" id="review-text" readonly>' + esc(text) + '</textarea>' +
         '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn btn-ink" data-action="copy-review">Copy for the team chat</button><button type="button" class="btn btn-line" data-action="print-review">Print the review</button><button type="button" class="btn btn-line" data-action="review-txt">Download as text</button></div></div>';
@@ -778,21 +797,18 @@
       var allStats = M.stats(list, { start: M.startBalance(res, S.review.account ? [S.review.account] : res.accounts) });
       html += '<article class="ticket review-sheet" id="review-sheet"><div class="ticket-head"><h2>All weeks</h2><span class="mono">' + esc(S.review.account || 'all accounts') + '</span></div>' + reviewStatsHtml(allStats, null) + '<p class="hint">Pick a single week above for the weekly review and the text for the team chat.</p></article>';
     }
-    // Equity curve and weeks.
-    var accountTrades = M.filterTrades(res.closed, { account: S.review.account });
-    var start = M.startBalance(res, S.review.account ? [S.review.account] : res.accounts);
-    var all = M.stats(accountTrades, { start: start });
-    html += '<section class="sheet plain"><span class="eyebrow">Closed-trade equity</span><h2>Running total after fees</h2>' +
-      '<p class="intro">Every closed trade in order, ' + esc(S.review.account || 'all accounts') + ', in ' + esc(base()) + '. The pink plate is the drop from the last high' + (r.from === null ? '' : '; the dotted band is ' + esc(periodLabel())) + '.</p>' +
-      '<div class="chart chart-paper" id="equity-chart" data-from="' + (r.from === null ? '' : r.from) + '" data-to="' + (r.to === null ? '' : r.to) + '"></div>' +
-      '<ul class="chart-legend"><li><i class="key-line"></i>Net after fees, running total</li><li><i class="key-dash"></i>Previous high</li><li><i class="key-pink"></i>Drop from the high</li>' + (r.from === null ? '' : '<li><i class="key-dots"></i>' + esc(periodLabel()) + '</li>') + '</ul>' +
-      '<p class="hint">' + esc(summaryLine(all, start)) + '</p></section>';
-    html += '<div class="grid-2">';
-    var wk = M.weekly(accountTrades);
-    html += '<section class="sheet plain"><span class="eyebrow">Week by week</span><h2>Net after fees each week</h2><div class="bars">' + weekBarsHtml(wk) + '</div></section>';
-    html += '<section class="sheet plain"><span class="eyebrow">' + esc(periodLabel()) + '</span><h2>R multiples</h2>' + histHtml(M.rHistogram(list)) +
-      '<p class="hint">' + (st.rCount ? st.rCount + ' of ' + st.n + ' trades have a stop or planned risk. ' + st.rWins + ' made more than nothing; average ' + esc(M.fmtR(st.avgR)) + '.' : 'Add a stop or planned risk to trades in the journal to see R multiples.') + '</p></section>';
-    html += '</div>';
+    // What keeping to the rules would have changed.
+    var wi = M.whatIf(res, { account: S.review.account, from: r.from, to: r.to });
+    html += '<section class="sheet plain"><span class="eyebrow">' + esc(periodLabel()) + '</span><h2>If you had kept to your rules</h2>' +
+      '<p class="intro">An estimate, trade by trade. Everything else is left as it was, though in real life it would have changed too.</p>' +
+      '<p class="whatif-total">All three together: <strong class="' + cls(wi.combined) + '">' + esc(m(wi.combined, { sign: true })) + '</strong> instead of <strong class="' + cls(wi.actual) + '">' + esc(m(wi.actual, { sign: true })) + '</strong>' +
+      (wi.combined > wi.actual ? ', ' + esc(m(wi.combined - wi.actual)) + ' better.' : wi.combined < wi.actual ? ': the rules would have cost ' + esc(m(wi.actual - wi.combined)) + ' this time.' : ': no change.') + '</p>' +
+      '<dl class="stat-grid whatif">' +
+      '<div class="stat"><dt>What happened</dt><dd class="' + cls(wi.actual) + '">' + esc(m(wi.actual, { sign: true })) + '<small>' + M.plural(wi.n, 'closed trade') + '</small></dd></div>' +
+      '<div class="stat"><dt>Skip trades a rule said not to take</dt><dd class="' + cls(wi.skip.change) + '">' + esc(m(wi.skip.change, { sign: true })) + '<small>' + M.plural(wi.skip.n, 'trade') + '</small></dd></div>' +
+      '<div class="stat"><dt>Size within the risk limit</dt><dd class="' + cls(wi.size.change) + '">' + esc(m(wi.size.change, { sign: true })) + '<small>' + M.plural(wi.size.n, 'trade') + '</small></dd></div>' +
+      '<div class="stat"><dt>Take stops as planned</dt><dd class="' + cls(wi.cap.change) + '">' + esc(m(wi.cap.change, { sign: true })) + '<small>' + M.plural(wi.cap.n, 'trade') + ' lost more than planned</small></dd></div>' +
+      '</dl></section>';
     // Breakdowns.
     html += '<section class="sheet plain"><span class="eyebrow">' + esc(periodLabel()) + '</span><h2>Where the money came from</h2><div class="seg" role="group" aria-label="Break down by">' +
       M.BREAKDOWNS.map(function (b) { return '<button type="button" data-breakdown="' + b.id + '" aria-pressed="' + (S.breakdown === b.id ? 'true' : 'false') + '">' + esc(b.label) + '</button>'; }).join('') + '</div>';
@@ -802,26 +818,32 @@
     }) : '<p class="muted">No closed trades in this period.</p>';
     if (S.breakdown === 'mistake') html += '<p class="hint">A trade with two mistake tags counts under both.</p>';
     html += '</section>';
-    // What keeping to the rules would have changed.
-    var wi = M.whatIf(res, { account: S.review.account, from: r.from, to: r.to });
-    html += '<section class="sheet plain"><span class="eyebrow">' + esc(periodLabel()) + '</span><h2>If you had kept to your rules</h2>' +
-      '<p class="intro">An estimate, trade by trade: leave out the trades a rule said not to take (after the daily limit, over the daily count, outside trading hours, after a losing run), size oversized trades down to the risk limit, and take every stop as planned so no loss before fees goes beyond the planned risk. Everything else is left as it was, though in real life it would have changed too.</p>' +
-      '<dl class="stat-grid whatif">' +
-      '<div class="stat"><dt>What happened</dt><dd class="' + cls(wi.actual) + '">' + esc(m(wi.actual, { sign: true })) + '<small>' + M.plural(wi.n, 'closed trade') + '</small></dd></div>' +
-      '<div class="stat"><dt>Skip the trades ruled out</dt><dd class="' + cls(wi.skip.change) + '">' + esc(m(wi.skip.change, { sign: true })) + '<small>' + M.plural(wi.skip.n, 'trade') + '</small></dd></div>' +
-      '<div class="stat"><dt>Size within the risk limit</dt><dd class="' + cls(wi.size.change) + '">' + esc(m(wi.size.change, { sign: true })) + '<small>' + M.plural(wi.size.n, 'trade') + '</small></dd></div>' +
-      '<div class="stat"><dt>Take stops as planned</dt><dd class="' + cls(wi.cap.change) + '">' + esc(m(wi.cap.change, { sign: true })) + '<small>' + M.plural(wi.cap.n, 'trade') + ' lost more than planned</small></dd></div>' +
-      '</dl><p class="whatif-total">All three together: <strong class="' + cls(wi.combined) + '">' + esc(m(wi.combined, { sign: true })) + '</strong> instead of <strong class="' + cls(wi.actual) + '">' + esc(m(wi.actual, { sign: true })) + '</strong>' +
-      (wi.combined > wi.actual ? ', ' + esc(m(wi.combined - wi.actual)) + ' better.' : wi.combined < wi.actual ? ': the rules would have cost ' + esc(m(wi.actual - wi.combined)) + ' this time.' : ': no change.') + '</p></section>';
+    // Equity curve and weeks.
+    var accountTrades = M.filterTrades(res.closed, { account: S.review.account });
+    var start = M.startBalance(res, S.review.account ? [S.review.account] : res.accounts);
+    var all = M.stats(accountTrades, { start: start });
+    html += '<section class="sheet plain"><h2>Running total after fees</h2>' +
+      '<p class="intro">Every closed trade in order, ' + esc(S.review.account || 'all accounts') + ', in ' + esc(base()) + '. The pink plate is the drop from the last high' + (r.from === null ? '' : '; the dotted band is ' + esc(periodLabel())) + '.</p>' +
+      '<div class="chart chart-paper" id="equity-chart" data-from="' + (r.from === null ? '' : r.from) + '" data-to="' + (r.to === null ? '' : r.to) + '"></div>' +
+      '<ul class="chart-legend"><li><i class="key-line"></i>Net after fees, running total</li><li><i class="key-dash"></i>Previous high</li><li><i class="key-pink"></i>Drop from the high</li>' + (r.from === null ? '' : '<li><i class="key-dots"></i>' + esc(periodLabel()) + '</li>') + '</ul>' +
+      '<p class="hint">' + esc(summaryLine(all, start)) + '</p></section>';
+    html += '<div class="grid-2">';
+    var wk = M.weekly(accountTrades);
+    html += '<section class="sheet plain"><h2>Net after fees each week</h2><div class="bars">' + weekBarsHtml(wk) + '</div></section>';
+    html += '<section class="sheet plain"><span class="eyebrow">' + esc(periodLabel()) + '</span><h2>R multiples</h2>' + histHtml(M.rHistogram(list)) +
+      '<p class="hint">' + (st.rCount ? st.rCount + ' of ' + st.n + ' trades have a stop or planned risk. ' + st.rWins + ' made more than nothing; average ' + esc(M.fmtR(st.avgR)) + '.' : 'Add a stop or planned risk to trades in the journal to see R multiples.') + '</p></section>';
+    html += '</div>';
     // Breaches for the period.
     var breaches = res.breaches.filter(function (b) { return (!S.review.account || b.account === S.review.account) && (r.from === null || (b.day >= r.from && b.day <= r.to)); });
-    html += '<section class="sheet plain"><span class="eyebrow">' + esc(periodLabel()) + '</span><h2>Rule breaches</h2>';
+    if (S.review.all || S.review.week === null) {
+    html += '<section class="sheet plain"><h2>Rule breaches, all weeks</h2>';
     html += '<ul class="chips">' + res.ruleSummary.filter(function (x) { return x.on; }).map(function (x) {
       var n = breaches.filter(function (b) { return b.rule === x.id; }).length;
       return '<li class="chip' + (n ? ' bad' : '') + '">' + esc(x.label) + ': ' + n + '</li>';
     }).join('') + '</ul>';
     html += breaches.length ? breachListHtml(breaches.slice(0, 120)) + (breaches.length > 120 ? '<p class="hint">Showing the first 120 of ' + breaches.length + '. The breaches CSV has them all.</p>' : '') : '<p class="muted">No rules broken in this period.</p>';
     html += '</section>';
+    }
     panel.innerHTML = html;
     drawEquity();
   }
@@ -979,7 +1001,7 @@
     if (d.day === null || !byDay[d.day]) d.day = ledger[ledger.length - 1].day;
     var hits = ledger.filter(function (x) { return x.limitHit; }).length;
     var up = ledger.filter(function (x) { return x.realised > 0; }).length;
-    html += '<section class="sheet plain cal-sheet"><span class="eyebrow">The calendar</span><h2>Every trading day, after fees</h2>' +
+    html += '<section class="sheet plain cal-sheet"><h2>Every trading day, after fees</h2>' +
       '<p class="intro">Profit realised each day in ' + esc(base()) + ', after every fee, including partial closes of positions still open. ' + up + ' of ' + ledger.length + ' days ended up' + (hits ? '; the daily loss limit was hit on ' + M.plural(hits, 'day') : '') + '. Pick a day to replay it.</p>' +
       '<ul class="cal-key"><li><span class="side-tag side-long">BLUE</span> up on the day</li><li><span class="side-tag side-short">PINK</span> down on the day</li><li>Pink corner: a rule broken</li><li>LIMIT: daily loss limit hit</li></ul>';
     var first = ledger[0].day, last = ledger[ledger.length - 1].day;
@@ -1029,7 +1051,7 @@
     if (dd.breaches.length) html += '<h3>Rules broken that day</h3>' + breachListHtml(dd.breaches);
     html += '<h3>Fill by fill</h3><div class="table-wrap"><table class="ledger"><thead><tr><th>Time</th><th>Symbol</th><th class="hide-sm">Account</th><th class="num">Realised</th><th class="num hide-sm">Fees</th><th class="num">Running total</th><th class="hide-sm">Trade</th></tr></thead><tbody>' +
       dd.rows.map(function (r) {
-        return '<tr><td class="mono" style="font-size:.74rem">' + esc(M.fmtTimeLong(r.sec)) + '</td><td><strong>' + esc(r.symbol) + '</strong><span class="show-sm">' + dayLinks(r) + '</span></td><td class="hide-sm" style="font-size:.8rem">' + esc(r.account) + '</td>' +
+        return '<tr><td class="mono" style="font-size:.8rem">' + esc(M.fmtTimeLong(r.sec)) + '</td><td><strong>' + esc(r.symbol) + '</strong><span class="show-sm">' + dayLinks(r) + '</span></td><td class="hide-sm" style="font-size:.8rem">' + esc(r.account) + '</td>' +
           '<td class="num ' + cls(r.pnl) + '">' + (r.pnl ? esc(m(r.pnl, { sign: true })) : '') + '</td><td class="num hide-sm">' + esc(m(r.fees)) + '</td><td class="num ' + cls(r.total) + '">' + esc(m(r.total, { sign: true })) + '</td>' +
           '<td class="hide-sm">' + dayLinks(r) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
@@ -1132,7 +1154,7 @@
     // Accounts and currencies.
     var currencies = {};
     res.trades.forEach(function (t) { currencies[t.currency] = true; });
-    html += '<div class="grid-2"><section class="sheet"><span class="eyebrow">Accounts</span><h2>Starting balances</h2><p class="intro">The % rules, the drawdown percentage and the Sharpe ratio need each account\'s starting balance, in its own currency.</p>';
+    html += '<div class="grid-2"><section class="sheet"><h2>Starting balances</h2><p class="intro">The % rules, the drawdown percentage and the Sharpe ratio need each account\'s starting balance, in its own currency.</p>';
     if (res.accounts.length) {
       html += '<div class="table-wrap"><table class="ledger acct-table"><thead><tr><th>Account</th><th class="hide-sm">Currency</th><th>Starting balance</th><th>Long only</th></tr></thead><tbody>' + res.accounts.map(function (a, i) {
         var s = M.accountSettings(set, a);
@@ -1147,7 +1169,7 @@
       html += '<label class="field"><span>1 ' + esc(c) + ' in ' + esc(set.base) + '</span><input type="text" inputmode="decimal" class="inline-input" id="fx-' + i + '" data-role="fx" data-currency="' + esc(c) + '" value="' + esc(e ? e.rate : '') + '" placeholder="rate"></label>';
     });
     html += '</div><p class="hint">One fixed rate per currency, used for totals across accounts. Each trade keeps its own currency on its ticket.</p></section>';
-    html += '<section class="sheet"><span class="eyebrow">Tags</span><h2>Setups and mistakes</h2><p class="intro">One per line. Setups are offered as you type on a trade; mistakes appear as tick boxes.</p>' +
+    html += '<section class="sheet"><h2>Setups and mistakes</h2><p class="intro">One per line. Setups are offered as you type on a trade; mistakes appear as tick boxes.</p>' +
       '<div class="grid-2" style="gap:0 14px"><label class="field"><span>Setups</span><textarea id="tags-setups" rows="7">' + esc((set.setups || []).join('\n')) + '</textarea></label>' +
       '<label class="field"><span>Mistakes</span><textarea id="tags-mistakes" rows="7">' + esc((set.mistakes || []).join('\n')) + '</textarea></label></div></section></div>';
     panel.innerHTML = html;
@@ -1182,18 +1204,18 @@
   /* ---------- view 5: how it works ---------- */
 
   function renderHow(panel) {
-    panel.innerHTML = '<div class="grid-2"><section class="sheet"><span class="eyebrow">What goes in</span><h2>Your fills, as your broker exports them</h2><div class="prose">' +
+    panel.innerHTML = '<div class="grid-2"><section class="sheet"><h2>Your fills, as your broker exports them</h2><div class="prose">' +
       '<p>Any CSV, TSV or semicolon-separated export with a header row that names a date (with or without a time), a symbol, a side (Buy, Sell, Sell Short, Buy to Cover, B or S, or a signed quantity), a quantity and a price. Fee, commission, stamp duty and exchange fee columns are added together; currency, account, order ID, fill ID, status, multiplier and open or close columns are used when they are there.</p>' +
       '<ul><li>Dates in ISO, UK or US order (worked out from days over 12, or set by you), with times in 24-hour or AM/PM form.</li><li>Prices with currency signs, thousands separators, brackets for negatives, and prices in pence (a <code>Price (p)</code> column or GBX currency).</li>' +
       '<li>Cancelled, rejected and expired orders, repeated headers, total rows, dividends and transfers are set aside with the reason. Fee rows of their own are attached to the fill from the same order, or the same symbol that day.</li>' +
       '<li>Exports listed newest first are read oldest first.</li></ul>' +
       '<p>The template shows the simplest layout. A saved journal file reopens everything, and adding next week\'s export to it skips fills it already holds (matched by fill ID, or by account, symbol, time, side, quantity and price).</p></div></section>' +
-      '<section class="sheet"><span class="eyebrow">How fills become trades</span><h2>Flat to flat, first in, first out</h2><div class="prose">' +
+      '<section class="sheet"><h2>Flat to flat, first in, first out</h2><div class="prose">' +
       '<p>A round trip starts when a symbol\'s position in an account leaves zero and ends when it returns there. Adding to the position (scaling in) and partial sales (scaling out) stay inside the same trade. A fill that takes the position through zero closes the trade and opens a new one the other way.</p>' +
       '<p>Inside a trade, each closing fill is matched to the oldest open lot first. That gives the profit of each piece, its holding time and the profit realised on each day, which the daily loss rule uses.</p>' +
       '<div class="diagram" aria-label="Example: buy 300 at 41.27, buy 200 at 41.10, sell 250 at 41.90, sell 250 at 41.60. The first sale is matched to 250 of the first lot; the second sale to the last 50 of the first lot and all 200 of the second.">' + fifoSvg() + '</div>' +
       '</div></section></div>' +
-      '<div class="grid-2"><section class="sheet"><span class="eyebrow">The figures</span><h2>What each number means</h2><div class="prose"><dl>' +
+      '<div class="grid-2"><section class="sheet"><h2>What each number means</h2><div class="prose"><dl>' +
       '<dt>Net after fees</dt><dd>Price change times quantity times the contract multiplier, less every fee on the trade\'s fills.</dd>' +
       '<dt>Win rate</dt><dd>Winning closed trades over all closed trades. A trade that nets exactly zero is flat.</dd>' +
       '<dt>Expectancy</dt><dd>Net after fees divided by closed trades: what an average trade has made.</dd>' +
@@ -1202,7 +1224,7 @@
       '<dt>Most at risk</dt><dd>The largest loss the open lots faced at the stop at any point, which grows when you add.</dd>' +
       '<dt>Largest drop</dt><dd>The deepest fall of the closed-trade running total below its previous high.</dd>' +
       '<dt>Daily Sharpe</dt><dd>The mean of daily net (on days a trade closed) over its standard deviation, as returns on the starting balance, times the square root of 252. Sortino uses only the losing days. Treat both with care over a few weeks.</dd></dl></div></section>' +
-      '<section class="sheet"><span class="eyebrow">Limits</span><h2>What it does not do</h2><div class="prose"><ul>' +
+      '<section class="sheet"><h2>What it does not do</h2><div class="prose"><ul>' +
       '<li>It describes trades already made. It is not financial advice and does not tell you what to trade.</li>' +
       '<li>Profit is only counted when a position closes; open positions are listed but not valued, as the export has no current price.</li>' +
       '<li>Positions opened before the first export cannot be matched. Their closing fills are listed and left out.</li>' +
@@ -1217,9 +1239,9 @@
       '<rect x="10" y="66" width="180" height="34" rx="3" fill="#e0e6f1" stroke="#3255a4" stroke-width="2"/><text x="20" y="88">Buy 200 at 41.10</text>' +
       '<rect x="330" y="20" width="180" height="34" rx="3" fill="#ffc8e7" stroke="#ff48b0" stroke-width="2"/><text x="340" y="42">Sell 250 at 41.90</text>' +
       '<rect x="330" y="66" width="180" height="34" rx="3" fill="#ffc8e7" stroke="#ff48b0" stroke-width="2"/><text x="340" y="88">Sell 250 at 41.60</text>' +
-      '<path d="M190 34 L330 34" stroke="#3255a4" stroke-width="2" marker-end="url(#arr)"/><text x="204" y="27" style="font-size:11px">250 x 0.63: +157.50</text>' +
-      '<path d="M190 46 C250 50 280 72 330 76" fill="none" stroke="#3255a4" stroke-width="2" marker-end="url(#arr)"/><text x="196" y="63" style="font-size:11px">50 x 0.33: +16.50</text>' +
-      '<path d="M190 88 L330 88" stroke="#3255a4" stroke-width="2" marker-end="url(#arr)"/><text x="204" y="104" style="font-size:11px">200 x 0.50: +100.00</text>' +
+      '<path d="M190 34 L330 34" stroke="#3255a4" stroke-width="2" marker-end="url(#arr)"/><text x="204" y="27" style="font-size:12px">250 x 0.63: +157.50</text>' +
+      '<path d="M190 46 C250 50 280 72 330 76" fill="none" stroke="#3255a4" stroke-width="2" marker-end="url(#arr)"/><text x="196" y="63" style="font-size:12px">50 x 0.33: +16.50</text>' +
+      '<path d="M190 88 L330 88" stroke="#3255a4" stroke-width="2" marker-end="url(#arr)"/><text x="204" y="104" style="font-size:12px">200 x 0.50: +100.00</text>' +
       '<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#3255a4"/></marker></defs>' +
       '<line x1="10" y1="132" x2="510" y2="132" stroke="#ff48b0" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/>' +
       '<text x="10" y="156">One trade: flat, long 300, long 500, long 250, flat.</text>' +
@@ -1534,11 +1556,28 @@
     initDrop();
     var resizeTimer = null;
     window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () {
+        drawCover(periodTrades(), S.review.all || S.review.week === null);
         if (S.view === 'review') drawEquity();
         if (S.view === 'days') drawDayChart();
         var narrow = isNarrow();
         if (narrow !== S.narrow) { S.narrow = narrow; S.dirty.trades = true; if (S.view === 'trades') renderView('trades'); }
       }, 150); });
+    // Closed parts of the sheet still belong on paper: open them to print, then put them back.
+    window.addEventListener('beforeprint', function () { $$('#review-sheet details.fold:not([open])').forEach(function (d) { d.open = true; d.setAttribute('data-shut', ''); }); });
+    window.addEventListener('afterprint', function () { $$('#review-sheet details[data-shut]').forEach(function (d) { d.open = false; d.removeAttribute('data-shut'); }); });
+    document.addEventListener('toggle', function (e) { var d = e.target; if (d.matches && d.matches('details[data-fold]') && !d.hasAttribute('data-shut') && d.isConnected) S.open[d.getAttribute('data-fold')] = d.open; }, true);
+    document.getElementById('tape-toggle').addEventListener('click', function () { S.tapePaused = !S.tapePaused; drawTape(document.getElementById('tape-run')); });
+    if (window.matchMedia) { var mq = window.matchMedia('(prefers-reduced-motion: reduce)'); if (mq.addEventListener) mq.addEventListener('change', function () { drawTape(document.getElementById('tape-run')); }); }
+    // The sun behind the result sits further away, so it moves less as the page scrolls.
+    (function () {
+      var sun = document.getElementById('sun'), due = false;
+      if (!sun) return;
+      window.addEventListener('scroll', function () {
+        if (due || window.scrollY > 900 || reduced()) return;
+        due = true;
+        window.requestAnimationFrame(function () { due = false; sun.style.transform = 'translateY(' + (window.scrollY * 0.3).toFixed(1) + 'px)'; });
+      }, { passive: true });
+    })();
     window.addEventListener('afterprint', function () { document.body.classList.remove('print-review'); });
     var saved = storeGet(STORE_KEY);
     if (saved) { try { S.resume = JSON.parse(saved); if (!S.resume || !S.resume.journal) S.resume = null; } catch (e) { S.resume = null; } }

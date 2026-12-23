@@ -34,11 +34,11 @@ def main():
         section(page, '#review-sheet', os.path.join(DOCS, '02-weekly-review.png'))
         page.select_option('#rv-week', 'all')
         page.wait_for_timeout(200)
-        box = page.locator('#equity-chart').bounding_box()
+        box = page.locator('section.sheet', has=page.locator('h2', has_text='Where the money came from')).bounding_box()
         box['y'] += page.evaluate('window.scrollY')
         column = page.locator('#view-review').bounding_box()
         page.screenshot(path=os.path.join(DOCS, '03-equity-and-breakdowns.png'), full_page=True,
-                        clip={'x': max(0, column['x'] - 12), 'y': box['y'] - 120, 'width': column['width'] + 24, 'height': 1250})
+                        clip={'x': max(0, column['x'] - 12), 'y': box['y'] - 4, 'width': column['width'] + 24, 'height': 1250})
         page.click('#tab-trades')
         page.check('#tr-needs')
         page.click('.trade-row >> nth=1')

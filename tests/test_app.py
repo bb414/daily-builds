@@ -94,6 +94,33 @@ class AppTest(unittest.TestCase):
         self.assertIn('If you had kept to your rules', page.inner_text('#view-review'))
         self.assertIn('Keeping to the rules would have made about', page.input_value('#review-text'))
 
+    def test_the_week_leads_with_what_kept_to_the_rules_and_what_broke_them(self):
+        page = self.open()
+        headline = page.inner_text('#headline')
+        self.assertIn('13 trades kept to your rules', headline)
+        self.assertIn('+$2,681.93', headline)
+        self.assertIn('8 trades broke a rule', headline)
+        self.assertIn('-$1,086.22', headline)
+        box = page.locator('#headline .net').bounding_box()
+        self.assertLess(box['y'] + box['height'], 400, 'the result is on the first screen')
+
+    def test_the_moving_strip_can_be_paused_and_is_still_under_reduced_motion(self):
+        page = self.open()
+        state = "getComputedStyle(document.querySelector('#tape-run')).animationPlayState"
+        page.mouse.move(5, 5)
+        self.assertEqual(page.evaluate(state), 'running')
+        page.click('#tape-toggle')
+        self.assertEqual(page.evaluate(state), 'paused')
+        self.assertIn('Play', page.inner_text('#tape-toggle'))
+        page.click('#tape-toggle')
+        self.assertEqual(page.evaluate(state), 'running')
+        page.emulate_media(reduced_motion='reduce')
+        page.reload()
+        page.wait_for_selector('#review-sheet')
+        self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('#tape-run')).animationName"), 'none')
+        self.assertFalse(page.is_visible('#tape-toggle'))
+        self.assertEqual(page.locator('#tape-run span').count(), 21)
+
     def test_tabs_work_with_the_keyboard(self):
         page = self.open()
         page.focus('#tab-review')
@@ -302,6 +329,12 @@ class AppTest(unittest.TestCase):
         page.evaluate('window.print = function () { window.__printed = document.body.classList.contains("print-review"); }')
         page.click('[data-action="print-review"]')
         self.assertTrue(page.evaluate('window.__printed'))
+        shut = "document.querySelectorAll('#review-sheet details:not([open])').length"
+        self.assertEqual(page.evaluate(shut), 1, 'the breaches start folded away')
+        page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+        self.assertEqual(page.evaluate(shut), 0, 'nothing is left off the paper')
+        page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+        self.assertEqual(page.evaluate(shut), 1)
         page.click('[data-action="copy-review"]')
         page.wait_for_function("document.querySelector('#toast').textContent.length > 0")
 

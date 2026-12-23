@@ -120,17 +120,17 @@ Tests skip cleanly when Node, Playwright or Chromium is missing.
 
 ## How it looks
 
-The app is printed like a risograph zine: two spot inks on white paper, fluorescent pink and a medium blue, overprinting to purple where they meet, each plate a little out of register, with a light speckled grain. The first screen is the cover: the title in both inks, one sentence on what it does, **Use your own fills**, and a two-colour print of the week (every round trip as a bar, blue for a win and pink for a loss, under the running total) with the trade of the week stuck on as a sticker. A blue running strip of the latest trades leads into the week's four figures, then a contents list (down the side on a wide screen) opens each page. Charts are two-plate prints too: the equity curve in blue over a pink plate for each drop from a high. Text is set in blue or a deep overprint purple, never in pink, so it stays readable.
+The app is printed like a risograph zine: two spot inks on white paper, fluorescent pink and a medium blue, overprinting to purple where they meet, each plate a little out of register, with a light speckled grain. The first screen is the cover, and it leads with the week's honest result: net after fees in both inks, then how much of it came from trades that kept to your rules and how much from trades that broke one. Behind it a pink halftone sun is the only light, the running total is a blue ridge that the page's ground runs along, and every round trip stands on that ground as a bar, blue up for a win and pink down for a loss. A running strip of trades leads into the contents list (down the side on a wide screen); it has a pause button, stops under the pointer, and is a still row when the device asks for reduced motion. Charts are two-plate prints too: the equity curve in blue over a pink plate for each drop from a high. Text is set in blue or a deep overprint purple, never in pink, so it stays readable.
 
-Fonts, embedded so the page works offline, all under the SIL Open Font License 1.1 (`src/fonts/OFL.txt`): Bricolage Grotesque for headings, Work Sans for text, Space Mono for figures and Rubik Mono One for labels.
+Fonts, embedded so the page works offline, all under the SIL Open Font License 1.1 (`src/fonts/OFL.txt`): Bricolage Grotesque for headings, Work Sans for text and Space Mono for figures.
 
 ## Screenshots
 
-![The first screen: a risograph zine cover with the title printed in pink and blue a little out of register, a two-colour print of the week's round trips under the running total, a trade-of-the-week sticker, a blue strip of trades and the week's four figures](docs/01-first-screen.png)
+![The first screen: the week's result after fees printed huge in pink and blue a little out of register, then what the 13 trades that kept to the rules made and what the 8 that broke one lost, over a landscape with a pink halftone sun, the running total as a blue ridge and each trade as a bar, with the trade of the week as a sticker and a strip of trades with a pause button](docs/01-first-screen.png)
 
-![The weekly review: a blue-headed ticket with a pink offset shadow, net after fees, win rate, expectancy and the other figures in a ruled grid, then numbered plain-English notes about the week](docs/02-weekly-review.png)
+![The weekly review: a blue-headed ticket with a pink offset shadow, numbered plain-English notes about the week first, then the figures in a ruled grid, the rule breaches folded away and the text for the team chat](docs/02-weekly-review.png)
 
-![The closed-trade equity curve in blue over a pink plate for the drop from each high, net by week as bars, R multiples as a two-colour histogram and the breakdown by setup](docs/03-equity-and-breakdowns.png)
+![The breakdown by setup as bars either side of zero, then the closed-trade equity curve in blue over a pink plate for the drop from each high, and net by week](docs/03-equity-and-breakdowns.png)
 
 ![The trade journal: a list of round trips with net and R on the left and the trade ticket on the right with the fills, figures and journal fields](docs/04-trade-journal.png)
 
@@ -140,7 +140,7 @@ Fonts, embedded so the page works offline, all under the SIL Open Font License 1
 
 ![The house rules with their breach counts beside the position-size calculator](docs/07-rules-and-sizing.png)
 
-![The app on a phone at 390 pixels wide: the zine cover with its stamps, title, buttons and the two-colour print of the week](docs/08-phone.png)
+![The app on a phone at 390 pixels wide: the button to use your own fills, the week's result after fees, kept and broken rules as two bars, and the week as a landscape](docs/08-phone.png)
 
 ![The companion's team review: one row per member with risk-adjusted figures and breaches](docs/09-team-review.png)
 
@@ -151,7 +151,7 @@ Fonts, embedded so the page works offline, all under the SIL Open Font License 1
 | The model: reading exports, matching, statistics, rules, days, the review, files (`src/model.js`) | JavaScript | 2,170 |
 | The interface (`src/ui.js`, `src/style.css`, `src/shell.html` with the zine cover) | JavaScript, CSS, HTML | 2,290 |
 | The companion (`companion/`): the same model (about 2,900 lines), plus the weekly job, team review, period and weekly reports and the command line (about 900) | Python | 3,830 |
-| Tests (`tests/`) | JavaScript, Python | 1,410 |
+| Tests (`tests/`) | JavaScript, Python | 1,430 |
 | Sample generator, build and screenshot tools (`tools/`) | Python | 780 |
 
 `tools/build_app.py` writes `app/index.html` from `src/` with the fonts and samples embedded; `tools/make_samples.py` makes every sample file from a fixed seed.

@@ -14,48 +14,41 @@
 <a class="skip" href="#main">Skip to the journal</a>
 
 <header class="cover" id="top">
-  <div class="cover-strip">
-    <p class="issue"><span class="issue-tag">Trade journal</span><span class="issue-from">from your own fills</span><span class="issue-count" id="ticket-no">0 round trips</span></p>
-    <ul class="stamps" aria-label="About this tool">
-      <li>Runs on your device</li>
-      <li>Nothing is uploaded</li>
-      <li class="stamp-pink">Not financial advice</li>
-    </ul>
-  </div>
-  <div class="cover-grid">
-    <div class="cover-copy">
-      <h1 class="riso" data-text="Round trips">Round trips</h1>
-      <p class="lede">Turn the fills export from your broker or trading-challenge platform into round-trip trades, then review the week honestly: what you really made after fees, which setups work and which rules you broke.</p>
-      <div class="hero-actions">
-        <button type="button" class="btn btn-primary" data-go="fills" id="hero-own">Use your own fills</button>
-        <button type="button" class="btn btn-line" id="hero-open">Open a journal file</button>
-      </div>
-      <p class="cover-note">CSV or text from any broker or challenge platform, read in this browser. Or drop the files anywhere on the page.</p>
+  <div class="sun" id="sun" aria-hidden="true"></div>
+  <div class="plate">
+    <h1>Round trips</h1>
+    <p class="lede">Give it the fills export from your broker or trading challenge. It pairs them into trades and tells you honestly how the week went.</p>
+    <div class="hero-actions">
+      <button type="button" class="btn btn-primary" data-go="fills" id="hero-own">Use your own fills</button>
+      <button type="button" class="linkish" id="hero-open">Open a journal file</button>
     </div>
-    <figure class="cover-art">
-      <div class="print-frame">
-        <p class="print-label"><span id="cover-week">This week</span><span id="cover-count"></span></p>
-        <div class="cover-chart" id="cover-chart"></div>
-        <figcaption class="print-cap">Each bar is one round trip after fees, pink for a loss; the line is the running total.</figcaption>
-      </div>
-      <aside class="sticker" aria-label="Best trade of the period">
-        <p class="sticker-label">Trade of the week</p>
-        <p class="sticker-sym"><strong id="hero-symbol">&nbsp;</strong></p>
-        <p class="sticker-net" id="hero-net">&nbsp;</p>
-        <p class="sticker-meta"><span id="hero-qty"></span> <span id="hero-price"></span></p>
-        <p class="sticker-setup" id="hero-setup"></p>
-      </aside>
-      <ul class="cover-lines" id="cover-lines" aria-label="In this review"></ul>
-    </figure>
   </div>
+  <div class="result">
+    <div class="result-main">
+      <p class="result-week" id="cover-week">This week</p>
+      <section class="headline" id="headline" aria-label="The week at a glance"></section>
+    </div>
+    <aside class="sticker" aria-label="Best trade of the period">
+      <p class="sticker-label">Trade of the week</p>
+      <p class="sticker-sym"><strong id="hero-symbol">&nbsp;</strong></p>
+      <p class="sticker-net" id="hero-net">&nbsp;</p>
+      <p class="sticker-meta"><span id="hero-qty"></span> <span id="hero-price"></span></p>
+      <p class="sticker-setup" id="hero-setup"></p>
+    </aside>
+  </div>
+  <figure class="landscape">
+    <div class="cover-chart" id="cover-chart"></div>
+    <figcaption>Each bar is one trade after fees: blue up for a win, pink down for a loss. The ridge is the running total.</figcaption>
+  </figure>
+  <p class="promise">Runs on your device. Nothing is uploaded. Not financial advice.</p>
 </header>
-<div class="tape" aria-hidden="true"><div class="tape-run" id="tape-run"></div></div>
-
-<section class="headline" id="headline" aria-label="The week at a glance"></section>
+<section class="tape" aria-label="Latest trades">
+  <button type="button" class="tape-toggle" id="tape-toggle" aria-pressed="false">Pause</button>
+  <div class="tape-window" tabindex="-1"><div class="tape-run" id="tape-run" aria-hidden="true"></div></div>
+</section>
 
 <div class="zine-body">
   <div class="contents">
-    <p class="contents-title" aria-hidden="true">Contents</p>
     <nav class="tabs" role="tablist" aria-label="Views">
       <button type="button" role="tab" id="tab-fills" aria-controls="view-fills" aria-selected="false" tabindex="-1" class="tab"><span class="tab-no">01</span><span class="tab-name">Fills</span><span class="tab-sub">Import and matching</span></button>
       <button type="button" role="tab" id="tab-trades" aria-controls="view-trades" aria-selected="false" tabindex="-1" class="tab"><span class="tab-no">02</span><span class="tab-name">Trades</span><span class="tab-sub">The journal</span></button>
@@ -81,7 +74,7 @@
 
 <footer class="foot">
   <p id="foot-text"><strong>Round trips</strong> reads exports in your browser and keeps them there. Sample data is invented: the team, accounts, tickers and the Larkfield 50 index future are all made up. Not financial advice: it describes trades you have already made.</p>
-  <p class="colophon">Printed in two inks, fluorescent pink and medium blue, on white. Set in Bricolage Grotesque, Work Sans, Space Mono and Rubik Mono One.</p>
+  <p class="colophon">Printed in two inks, fluorescent pink and medium blue, on white. Set in Bricolage Grotesque, Work Sans and Space Mono.</p>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

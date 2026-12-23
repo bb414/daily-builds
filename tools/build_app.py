@@ -25,7 +25,6 @@ FONTS = [
     ("Work Sans", 700, "work-sans-latin-700-normal.woff2"),
     ("Space Mono", 400, "space-mono-latin-400-normal.woff2"),
     ("Space Mono", 700, "space-mono-latin-700-normal.woff2"),
-    ("Rubik Mono One", 400, "rubik-mono-one-latin-400-normal.woff2"),
 ]
 
 # The sample exports the app opens with, and the journal notes that go with them.
@@ -39,7 +38,7 @@ def read(path):
 
 
 def font_css():
-    rules = ["/* Fonts: Bricolage Grotesque, Work Sans, Space Mono and Rubik Mono One (Latin subsets), each under the SIL Open Font License 1.1."
+    rules = ["/* Fonts: Bricolage Grotesque, Work Sans and Space Mono (Latin subsets), each under the SIL Open Font License 1.1."
              " Embedded so the page works offline. Licence text: src/fonts/OFL.txt */"]
     for family, weight, name in FONTS:
         with open(os.path.join(SRC, "fonts", name), "rb") as f:
