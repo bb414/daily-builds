@@ -43,7 +43,8 @@ class BrowserTests(unittest.TestCase):
         return page
 
     def settle(self, page):
-        page.wait_for_timeout(400)
+        # Timed by the page's own clock, so it always comes after the page's 120 ms pause however busy the machine is.
+        page.evaluate("new Promise(done => setTimeout(done, 400))")
 
     def test_loads_with_results_and_no_requests(self):
         page = self.open()
@@ -90,11 +91,12 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(page.locator("#tune-out button.front").count(), 1)
         page.select_option("#preset", "tight")
         page.select_option("#c-rescue", "never")
-        page.wait_for_timeout(1200)
+        # Wait for the new map itself: a fixed pause is too short on a busy machine.
+        page.wait_for_function("document.querySelector('.tune-lead').textContent.includes('is the dial that matters')")
         self.assertIn("Looks ahead", page.inner_text(".tune-lead"))
         page.click("details[data-group='Saving rules'] > summary")
         page.click("#tune-out button[data-a='56'][data-b='400']")
-        page.wait_for_timeout(1200)
+        page.wait_for_function("(document.querySelector('#tune-out button.here') || {dataset: {}}).dataset.a === '56'")
         # The group the reader opened stays open when the controls are redrawn.
         self.assertTrue(page.evaluate("document.querySelector(\"details[data-group='Saving rules']\").open"))
         self.assertEqual(page.input_value("#c-smart-horizon"), "56")
@@ -102,7 +104,7 @@ class BrowserTests(unittest.TestCase):
         self.assertIn("Your current settings", page.get_attribute("#tune-out button.here", "aria-label"))
         self.assertEqual(page.evaluate("document.activeElement.dataset.a"), "56")
         page.click("[data-tune='planner']")
-        page.wait_for_timeout(800)
+        page.wait_for_function("document.querySelectorAll('#tune-out table.map button').length === 20")
         self.assertEqual(page.locator("#tune-out table.map button").count(), 20)
         self.assertIn("share of spare money saved", page.inner_text("#tune-out").lower())
         self.assertEqual(self.errors, [])
@@ -235,6 +237,67 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(page.locator("#fleet .win").count(), 0)
         self.assertIn("Nothing stays saved", page.inner_text("#verdict-card"))
         self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_every_rule_sinks(self):
+        for width in (1280, 390, 320):
+            page = self.open(width)
+            page.evaluate("document.querySelectorAll('#controls details').forEach(d => { d.open = true; })")
+            page.select_option("#c-rescue", "never")
+            page.locator("#c-overdraftLimit").fill("0")
+            page.wait_for_function("document.querySelectorAll('#fleet .down').length === 5")
+            self.assertIn("Every rule sinks", page.inner_text("#verdict-card"))
+            self.assertIn("Every rule sinks", page.text_content("#now"))
+            # Labels stay on the page and never cover one another.
+            boxes = page.evaluate("[...document.querySelectorAll('#fleet .tag')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
+            for i, a in enumerate(boxes):
+                self.assertGreaterEqual(a[0], 0)
+                self.assertLessEqual(a[2], width)
+                for b in boxes[i + 1:]:
+                    self.assertFalse(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3], (width, a, b))
+            page.click("#verdict-card .try a")
+            page.wait_for_selector("#tune-out table.map")
+            self.assertEqual(self.errors, [])
+            page.close()
+
+    def test_the_word_under_the_water_is_readable(self):
+        page = self.open()
+        ratio = page.evaluate(r"""() => {
+            const lum = c => c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); })
+                .reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+            const word = getComputedStyle(document.querySelector('.sink')).color.match(/\d+/g).map(Number);
+            return (lum(word) + 0.05) / (lum([8, 112, 123]) + 0.05);
+        }""")
+        self.assertGreaterEqual(ratio, 4.5)
+        page.close()
+
+    def test_changes_can_be_undone(self):
+        page = self.open()
+        start = page.inner_text("#table-card tbody")
+        self.assertFalse(page.is_visible("#undo-all"))
+        page.locator("#c-rent").fill("900")
+        page.select_option("#c-rescue", "never")
+        page.wait_for_selector("#undo-all")
+        page.click("#undo-all")
+        self.assertEqual(page.input_value("#c-rent"), "520")
+        self.assertEqual(page.input_value("#c-rescue"), "overdrawn")
+        self.assertEqual(page.inner_text("#table-card tbody"), start)
+        self.assertFalse(page.is_visible("#undo-all"))
+        self.assertEqual(page.evaluate("document.activeElement.id"), "new-years")
+        page.close()
+
+    def test_a_damaged_link_is_reported_at_the_top(self):
+        page = self.browser.new_page(viewport={"width": 390, "height": 844})
+        page.goto(APP_URL + "#s=abc")
+        page.wait_for_selector("#table-card table")
+        self.assertIn("damaged", page.inner_text("#link-msg"))
+        page.close()
+
+    def test_the_map_opens_when_a_phone_is_turned(self):
+        page = self.open(390, 844)
+        self.assertFalse(page.is_visible("#tune-out"))
+        page.set_viewport_size({"width": 844, "height": 390})
+        page.wait_for_selector("#tune-out table.map")
         page.close()
 
     def test_phone_controls_are_big_enough_to_press(self):

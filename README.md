@@ -29,7 +29,7 @@ This is a teaching tool for financial literacy, not financial advice. Every stud
 
 ## How to run it
 
-**The app.** Double-click `app/index.html`. It runs entirely in the page, works offline and sends nothing anywhere. The five saving rules are boats at the top of the page: a taller sail means more set aside, and a boat sinks when its rule fails the safety test in **The verdict** below. Press a boat to watch its year.
+**The app.** Double-click `app/index.html`. It runs entirely in the page, works offline and sends nothing anywhere. The five saving rules are boats at the top of the page: a taller sail means more set aside, and a boat sinks when its rule fails the safety test in **The verdict** below. Press a boat to watch its year. **Undo all my changes**, under the settings, puts a student back as they started.
 
 **The Python package.** It uses the same engine with Python 3.9 or later and the standard library only. Run these from the repository folder:
 
@@ -61,11 +61,11 @@ python -m unittest discover -s tests
 | Part | Language | Lines | What it does |
 |---|---|---|---|
 | `app/index.html` (model) | JavaScript | 515 | The engine: synthetic years, the six rules, rescues, interest, stress test, tuning sweep, settings links |
-| `app/index.html` (interface) | JavaScript | 605 | Controls, the fleet, verdict, results table, the year chart, the tuning map, saving, opening and sharing settings |
-| `app/index.html` (layout) | HTML and CSS | 430 | The look (a cutaway of the sea that deepens down the page, rope and lifebuoy sliders, an anchor that sinks as you scroll), the illustrations, two embedded typefaces, the phone layout, accessible markup |
+| `app/index.html` (interface) | JavaScript | 639 | Controls, the fleet, verdict, results table, the year chart, the tuning map, saving, opening and sharing settings |
+| `app/index.html` (layout) | HTML and CSS | 433 | The look (a cutaway of the sea that deepens down the page, rope and lifebuoy sliders, an anchor that sinks as you scroll), the illustrations, two embedded typefaces, the phone layout, accessible markup |
 | `saveorsink/model.py` | Python | 619 | The same engine, line for line, so both give identical answers |
 | `saveorsink/report.py`, `__main__.py` and `__init__.py` | Python | 325 | Plain-text reports, CSV and JSON output, and the command line |
-| `tests/` | Python and JavaScript | 883 | Parity between the two engines, the model's rules, the command line, and the app in a real browser |
+| `tests/` | Python and JavaScript | 946 | Parity between the two engines, the model's rules, the command line, and the app in a real browser |
 
 Counts are whole lines, blank lines included; the app's layout row is everything in `app/index.html` outside its script. The app is for exploring; Python is for running many more years, sweeping settings and exporting results. Settings move freely between them: the app saves a JSON file that the command line reads, and a link copied from the app works with `--link`.
 
