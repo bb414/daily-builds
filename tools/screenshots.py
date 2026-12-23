@@ -61,7 +61,7 @@ def main():
         page.click("[data-photo=sample]")
         page.wait_for_selector("[data-ph=after] img")
         page.wait_for_timeout(600)
-        page.evaluate("document.querySelector('#view-marks .marks-grid').scrollIntoView({block: 'start'}); window.scrollBy(0, -215)")
+        page.evaluate("document.querySelector('#view-marks .marks-grid').scrollIntoView({block: 'start'}); window.scrollBy(0, -80)")
         page.wait_for_timeout(400)
         shoot(page, "3-your-marks-photo.png")
         # Back to the drawn sample signature for the rest.
@@ -69,7 +69,7 @@ def main():
         page.wait_for_selector("html[data-ready=yes]", timeout=60000)
 
         go(page, "place", 2000)
-        page.evaluate("document.querySelector('#view-place .place-bar').scrollIntoView({block: 'start'}); window.scrollBy(0, -80)")
+        page.evaluate("document.querySelector('#view-place').scrollIntoView({block: 'start'}); window.scrollBy(0, -80)")
         page.wait_for_timeout(600)
         shoot(page, "4-place-marks.png")
 
@@ -108,7 +108,7 @@ def main():
         mp.wait_for_timeout(800)
         shoot(mp, "8-phone-first-screen.png")
         go(mp, "place", 2000)
-        mp.evaluate("document.querySelector('#view-place .view-head').scrollIntoView({block: 'start'}); window.scrollBy(0, -70)")
+        mp.evaluate("document.querySelector('#view-place .view-head').scrollIntoView({block: 'start'}); window.scrollBy(0, -90)")
         mp.wait_for_timeout(600)
         shoot(mp, "9-phone-place.png")
         browser.close()

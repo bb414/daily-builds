@@ -16,35 +16,76 @@
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 15l6 6M13 15l-6 6" stroke="currentColor" stroke-width="2"/><path d="M16 21.5h10" stroke="currentColor" stroke-width="2" stroke-dasharray="2 2"/></svg>
       <span>Dotted line</span>
     </a>
-    <p class="top-doc" aria-hidden="true">Instructions for use</p>
-    <p class="top-note" id="top-note">Sample: a tenancy, a sponsorship deal and a club form (all invented)</p>
-    <div class="top-actions">
-      <button type="button" class="btn ghost" data-act="open-kit">Open a kit</button>
-      <button type="button" class="btn ghost" data-act="save-kit">Save kit</button>
-    </div>
+    <p class="top-note" id="top-note">Works offline. Nothing is uploaded.</p>
   </div>
 </header>
 
-<section class="hero" aria-labelledby="hero-title">
+<section class="hero" id="hero" aria-labelledby="hero-title">
+  <div class="desk" aria-hidden="true"></div>
   <div class="wrap hero-in">
-    <p class="sec-name hero-sec" aria-hidden="true"><b>0</b>Overview<span class="sec-t">Read this first</span></p>
     <div class="hero-copy">
-      <h1 id="hero-title" class="hero-title">Sign, initial and date PDFs on your own device, then check the copy that comes back.</h1>
-      <p class="sub-label" aria-hidden="true">0.1&ensp;The sample, worked through</p>
-      <p class="hero-detail" id="hero-detail">In the sample tenancy agreement it found all <b>10</b> places the tenant signs, initials and dates across 7 pages, then caught the rent changed from <b class="flag-text">&pound;725</b> to <b class="flag-text">&pound;775</b> in the copy that came back.</p>
-      <p class="sub-label" aria-hidden="true">0.2&ensp;Start</p>
-      <div class="hero-actions">
-        <button type="button" class="btn primary big" data-act="pick-docs">Sign your own PDF</button>
+      <h1 id="hero-title" class="hero-title"><span id="hero-verb">Drop your PDF.</span> <span>Sign it.</span> <span>Save it.</span></h1>
+      <p class="hero-lead">It finds every place to sign, initial and date. Your file never leaves this device.</p>
+      <p class="hero-links">
         <button type="button" class="link" data-act="goto-check">Check a copy that came back</button>
-      </div>
-      <p class="hero-small"><b>Note.</b> Your files are read and signed in this page and never uploaded. The sample people and documents are invented.</p>
-      <p class="sub-label" aria-hidden="true">0.3&ensp;Specification</p>
-      <dl class="spec">
-        <div><dt>Reads</dt><dd>PDFs of any kind: forms, scans, rotated pages, locked and damaged files</dd></div>
-        <div><dt>Writes</dt><dd>A signed copy that keeps your original inside it, byte for byte</dd></div>
-        <div><dt>Sends</dt><dd>Nothing. No upload, no account, no watermark</dd></div>
-      </dl>
+        <button type="button" class="link" data-act="open-kit">Open a signature you saved</button>
+      </p>
     </div>
+    <div class="drop" id="hero-drop">
+      <div class="leaf leaf-3" aria-hidden="true"></div>
+      <div class="leaf leaf-2" aria-hidden="true"></div>
+      <div class="shade" aria-hidden="true"></div>
+      <div class="leaf leaf-1">
+        <svg class="fold" viewBox="0 0 48 48" aria-hidden="true"><path d="M.75 0V47.25H48Z"/></svg>
+        <div class="drop-act">
+          <svg class="drop-icon" viewBox="0 0 64 60" aria-hidden="true"><path d="M8 36v18h48V36"/><path d="M32 4v36M20 28l12 12 12-12"/></svg>
+          <button type="button" class="btn primary huge" data-act="pick-docs">Choose a PDF</button>
+          <p class="drop-or" id="drop-or">or drop it anywhere on this page</p>
+        </div>
+        <div class="signing" aria-hidden="true">
+          <span class="sg-label">Signed</span><span class="sg-line"><i class="sg-x">&times;</i><i class="sg-ink">Alex Morgan</i></span>
+        </div>
+      </div>
+      <svg class="pen" viewBox="0 0 340 76" aria-hidden="true"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(80)"><path d="M0 0V6" stroke="#111" stroke-width="1.6"/></pattern></defs><path class="pen-shade" d="M52 60H322L334 72H76Z"/><path class="pen-body" d="M2 26L40 13H66V39H40Z"/><path class="pen-fine" d="M2 26H34"/><circle class="pen-dot" cx="37" cy="26" r="2.6"/><path class="pen-body" d="M66 10H128V42H66Z"/><path class="pen-fine" d="M76 10V42M84 10V42M92 10V42"/><path class="pen-body" d="M128 7H300C314 7 322 15 322 26S314 45 300 45H128Z"/><path class="pen-fine" d="M128 38H306M140 7V45"/><path class="pen-body" d="M196 2H300V9H206C200 9 196 7 196 2Z"/></svg>
+    </div>
+  </div>
+</section>
+
+<nav class="steps" id="views" aria-label="Steps">
+  <div class="wrap steps-in" role="tablist">
+    <button type="button" role="tab" class="step" id="tab-docs" data-view="docs" aria-controls="view-docs"><span class="n">1</span><span class="t">Documents</span><span class="s" data-status="docs">Reading&hellip;</span></button>
+    <button type="button" role="tab" class="step" id="tab-marks" data-view="marks" aria-controls="view-marks"><span class="n">2</span><span class="t">Signature</span><span class="s" data-status="marks">&nbsp;</span></button>
+    <button type="button" role="tab" class="step" id="tab-place" data-view="place" aria-controls="view-place"><span class="n">3</span><span class="t">Place</span><span class="s" data-status="place">&nbsp;</span></button>
+    <button type="button" role="tab" class="step" id="tab-save" data-view="save" aria-controls="view-save"><span class="n">4</span><span class="t">Save</span><span class="s" data-status="save">&nbsp;</span></button>
+    <button type="button" role="tab" class="step" id="tab-check" data-view="check" aria-controls="view-check"><span class="n">5</span><span class="t">Check a copy</span><span class="s" data-status="check">&nbsp;</span></button>
+  </div>
+</nav>
+
+<main class="wrap views">
+  <noscript><p class="noscript">Dotted line needs JavaScript to read and sign PDFs. Nothing is sent anywhere: the page works offline.</p></noscript>
+
+  <section class="view" id="view-docs" role="tabpanel" aria-labelledby="tab-docs">
+    <div class="view-head">
+      <h2 id="docs-title">Or see it done on a sample first</h2>
+      <p class="lead" id="docs-lead">Reading the sample documents&hellip;</p>
+    </div>
+    <p class="hero-detail" id="hero-detail">In the sample tenancy agreement it found all <b>10</b> places the tenant signs, initials and dates across 7 pages, then caught the rent changed from <b class="flag-text">&pound;725</b> to <b class="flag-text">&pound;775</b> in the copy that came back.</p>
+    <div class="doc-list" id="doc-list" aria-live="polite"></div>
+    <div class="tray" id="drop-docs" tabindex="0" role="button" aria-label="Choose PDF files to sign, or drop them here">
+      <svg class="tray-icon" viewBox="0 0 64 56" aria-hidden="true"><path d="M14 14h26l10 10v28H14z" fill="#fff" stroke="currentColor" stroke-width="1.6"/><path d="M40 14v10h10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 42h22" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 3"/><path d="M20 32h18M20 36h12" stroke="#9a9a9a" stroke-width="1.6"/><path d="M32 1v9M28 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      <div>
+        <p class="tray-main"><b>Drop PDFs here</b> or <span class="u">choose files</span></p>
+        <p class="tray-sub">Several at once is fine, scans and locked files too. A saved signature or session (.json) opens here as well.</p>
+      </div>
+    </div>
+    <div class="more-links">
+      <button type="button" class="link" data-act="awkward">Try the awkward samples</button>
+      <button type="button" class="link" data-act="restore-samples" id="restore-samples" hidden>Bring back the first samples</button>
+      <button type="button" class="link" data-act="save-project">Save this session to finish later</button>
+    </div>
+    <details class="fold-away" id="manual">
+      <summary>What it finds, reads and writes</summary>
+      <div class="manual-in">
     <figure class="hero-fig" aria-labelledby="fig1-cap">
       <svg class="fig-art" viewBox="0 14 600 378" role="img" aria-label="Line drawing of two pages. Page 7 of the signed tenancy with the tenant&rsquo;s signature, date, name and initials filled in and the landlord&rsquo;s places left empty; page 1 of the returned copy with the changed rent boxed.">
         <!-- Sheet A: page 7 of your signed copy, with the six pages before it stacked behind -->
@@ -126,82 +167,57 @@
       </ol>
       <figcaption id="fig1-cap"><span class="fig-no">Fig. 1</span> The sample tenancy agreement. A: page 7 of your signed copy. B: page 1 of the copy that came back.</figcaption>
     </figure>
-  </div>
-</section>
-
-<nav class="steps" id="views" aria-label="Steps">
-  <div class="wrap steps-in" role="tablist">
-    <button type="button" role="tab" class="step" id="tab-docs" data-view="docs" aria-controls="view-docs"><span class="n">1</span><span class="t">Documents</span><span class="s" data-status="docs">Reading&hellip;</span></button>
-    <button type="button" role="tab" class="step" id="tab-marks" data-view="marks" aria-controls="view-marks"><span class="n">2</span><span class="t">Your marks</span><span class="s" data-status="marks">&nbsp;</span></button>
-    <button type="button" role="tab" class="step" id="tab-place" data-view="place" aria-controls="view-place"><span class="n">3</span><span class="t">Place</span><span class="s" data-status="place">&nbsp;</span></button>
-    <button type="button" role="tab" class="step" id="tab-save" data-view="save" aria-controls="view-save"><span class="n">4</span><span class="t">Save</span><span class="s" data-status="save">&nbsp;</span></button>
-    <button type="button" role="tab" class="step" id="tab-check" data-view="check" aria-controls="view-check"><span class="n">5</span><span class="t">Check a copy</span><span class="s" data-status="check">&nbsp;</span></button>
-  </div>
-</nav>
-
-<main class="wrap views">
-  <noscript><p class="noscript">Dotted line needs JavaScript to read and sign PDFs. Nothing is sent anywhere: the page works offline.</p></noscript>
-
-  <section class="view" id="view-docs" role="tabpanel" aria-labelledby="tab-docs">
-    <div class="view-head">
-      <p class="sec-name" aria-hidden="true"><b>1</b>Section 1 of 5<span class="sec-t">Documents</span></p>
-      <h2>Bring in what you need to sign</h2>
-      <p class="lead" id="docs-lead">Reading the sample documents&hellip;</p>
-    </div>
-    <div class="tray" id="drop-docs" tabindex="0" role="button" aria-label="Choose PDF files to sign, or drop them here">
-      <svg class="tray-icon" viewBox="0 0 64 56" aria-hidden="true"><path d="M14 14h26l10 10v28H14z" fill="#fff" stroke="currentColor" stroke-width="1.6"/><path d="M40 14v10h10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 42h22" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 3"/><path d="M20 32h18M20 36h12" stroke="#9a9a9a" stroke-width="1.6"/><path d="M32 1v9M28 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-      <div>
-        <p class="tray-main"><b>Drop PDFs here</b> or <span class="u">choose files</span></p>
-        <p class="tray-sub">Several at once is fine: contracts, forms, scans, even locked or damaged files. A signing kit or a saved session (.json) dropped here opens too.</p>
+      <dl class="spec">
+        <div><dt>Reads</dt><dd>PDFs of any kind: forms, scans, rotated pages, locked and damaged files</dd></div>
+        <div><dt>Writes</dt><dd>A signed copy that keeps your original inside it, byte for byte</dd></div>
+        <div><dt>Sends</dt><dd>Nothing. No upload, no account, no watermark</dd></div>
+      </dl>
       </div>
-    </div>
-    <p class="tray-more"><button type="button" class="link" data-act="awkward">Try the awkward samples</button> (a locked file, a damaged download and a form that is already digitally signed) <span class="sep">&middot;</span> <button type="button" class="link" data-act="restore-samples">Bring back the first samples</button> <span class="sep">&middot;</span> <button type="button" class="link" data-act="save-project">Save this session to finish later</button></p>
-    <div class="doc-list" id="doc-list" aria-live="polite"></div>
+    </details>
   </section>
 
   <section class="view" id="view-marks" role="tabpanel" aria-labelledby="tab-marks" hidden>
     <div class="view-head">
-      <p class="sec-name" aria-hidden="true"><b>2</b>Section 2 of 5<span class="sec-t">Your marks</span></p>
-      <h2>Your signature, initials and details</h2>
+      <h2>Make your signature</h2>
       <p class="lead" id="marks-lead">This is the sample signer&rsquo;s kit. Make your own: draw, type or photograph your signature.</p>
     </div>
-    <div class="marks-grid">
+    <div class="marks-grid" id="marks-grid">
+      <div class="pad-block sig-block" data-art="signature">
+        <div class="pad-head"><h3>Signature</h3><div class="seg" role="radiogroup" aria-label="How to make your signature"></div></div>
+        <div class="pad-body"></div>
+      </div>
       <form class="details" id="details" autocomplete="on" onsubmit="return false">
-        <div class="people" id="people"></div>
         <h3>Your details</h3>
-        <label class="field"><span>Your name</span><input id="k-name" name="name" autocomplete="name" placeholder="Full name, as you sign it"></label>
-        <label class="field short"><span>Initials</span><input id="k-initials" name="initials" maxlength="6" placeholder="e.g. AM"></label>
-        <label class="field"><span>Position <em>(optional, for &ldquo;Position&rdquo; or &ldquo;Title&rdquo; boxes)</em></span><input id="k-position" name="position" placeholder="e.g. Treasurer"></label>
-        <label class="field"><span>How dates are written</span><select id="k-date"></select></label>
-        <fieldset class="field inks"><legend>Ink</legend><div class="ink-row" id="k-ink"></div></fieldset>
-        <p class="note">Marks placed here are a <b>simple electronic signature</b>: a picture of your signature on the page, which is what most letters, forms and tenancies ask for. It is not a certificate-based digital signature.</p>
+        <label class="field wide"><span>Your name</span><input id="k-name" name="name" autocomplete="name" placeholder="Full name, as you sign it"></label>
+        <label class="field"><span>Initials</span><input id="k-initials" name="initials" maxlength="6" placeholder="e.g. AM"></label>
+        <label class="field"><span>Dates look like</span><select id="k-date"></select></label>
+        <label class="field wide"><span>Position <em>(only if a form asks for it)</em></span><input id="k-position" name="position" placeholder="e.g. Treasurer"></label>
+        <fieldset class="field inks wide"><legend>Ink</legend><div class="ink-row" id="k-ink"></div></fieldset>
+        <div class="people wide" id="people"></div>
       </form>
-      <div class="pads">
-        <div class="pad-block" data-art="signature">
-          <div class="pad-head"><h3>Signature</h3><div class="seg" role="radiogroup" aria-label="How to make your signature"></div></div>
-          <div class="pad-body"></div>
-        </div>
-        <div class="pad-block" data-art="initials">
-          <div class="pad-head"><h3>Initials</h3><div class="seg" role="radiogroup" aria-label="How to make your initials"></div></div>
-          <div class="pad-body"></div>
-        </div>
-        <div class="forms">
-          <h3>Forms you have saved</h3>
-          <ul class="forms-list" id="forms-list"></ul>
-        </div>
+      <div class="pad-block ini-block" data-art="initials">
+        <div class="pad-head"><h3>Initials</h3><div class="seg" role="radiogroup" aria-label="How to make your initials"></div></div>
+        <div class="pad-body"></div>
+      </div>
+      <div class="keep">
+        <h3>Keep it for next time</h3>
+        <label class="check"><input type="checkbox" id="k-remember"> Remember my signature in this browser</label>
         <div class="kit-actions">
-          <label class="check"><input type="checkbox" id="k-remember"> Remember my kit in this browser</label>
-          <button type="button" class="btn" data-act="save-kit">Save kit as a file</button>
-          <button type="button" class="btn ghost" data-act="open-kit">Open a kit</button>
+          <button type="button" class="btn" data-act="save-kit">Save it as a file</button>
+          <button type="button" class="btn ghost" data-act="open-kit">Open a saved one</button>
         </div>
+        <details class="fold-away">
+          <summary>Forms you have saved</summary>
+          <ul class="forms-list" id="forms-list"></ul>
+        </details>
+        <p class="note">This makes a <b>simple electronic signature</b>: a picture of your signature on the page, which is what most letters, forms and tenancies ask for. It is not a certificate-based digital signature.</p>
       </div>
     </div>
   </section>
 
   <section class="view" id="view-place" role="tabpanel" aria-labelledby="tab-place" hidden>
     <div class="view-head">
-      <p class="sec-name" aria-hidden="true"><b>3</b>Section 3 of 5<span class="sec-t">Place</span></p>
-      <h2>Place your marks</h2>
+      <h2>Check the places</h2>
       <p class="lead" id="place-lead"></p>
     </div>
     <div class="place-bar" id="place-bar"></div>
@@ -209,49 +225,58 @@
       <div class="thumbs" id="thumbs" aria-label="Pages"></div>
       <div class="stage-wrap">
         <div class="palette" id="palette" role="toolbar" aria-label="Add a mark"></div>
+        <p class="stage-help" id="stage-help" aria-live="polite">Drag a mark to move it, drag its corner to resize. With a mark selected: arrow keys nudge it, Delete removes it.</p>
         <div class="stage-row">
-          <div class="stage" id="stage"></div>
-          <aside class="page-list" id="page-list" aria-label="Places on this page"></aside>
+          <div class="stage-col">
+            <div class="stage" id="stage"></div>
+            <div class="page-nav" id="page-nav"></div>
+          </div>
+          <div class="side">
+            <aside class="page-list" id="page-list" aria-label="Places on this page"></aside>
+            <div class="place-more" id="place-more"></div>
+          </div>
         </div>
-        <p class="stage-help" id="stage-help">Drag a mark to move it, drag its corner to resize. With a mark selected: arrow keys nudge it, Delete removes it.</p>
       </div>
     </div>
   </section>
 
   <section class="view" id="view-save" role="tabpanel" aria-labelledby="tab-save" hidden>
     <div class="view-head">
-      <p class="sec-name" aria-hidden="true"><b>4</b>Section 4 of 5<span class="sec-t">Save</span></p>
-      <h2>Save the signed copies</h2>
+      <h2>Save your signed copy</h2>
       <p class="lead" id="save-lead"></p>
     </div>
     <div class="save-main" id="save-main"></div>
+    <div class="outputs" id="outputs" aria-live="polite"></div>
     <details class="settings" id="settings">
       <summary>Settings for saving</summary>
       <div class="settings-in" id="settings-in"></div>
     </details>
-    <div class="outputs" id="outputs" aria-live="polite"></div>
   </section>
 
   <section class="view" id="view-check" role="tabpanel" aria-labelledby="tab-check" hidden>
     <div class="view-head">
-      <p class="sec-name" aria-hidden="true"><b>5</b>Section 5 of 5<span class="sec-t">Check a copy</span></p>
       <h2>Check the copy that came back</h2>
-      <p class="lead">When the other side returns a countersigned copy, compare it with what you signed: what was filled in, and whether anything else changed. It works when the copy comes back as a scan, and when pages were added or taken out.</p>
+<p class="lead">Put what you signed next to what came back. You see what was filled in, and whether anything else changed. Scans work too.</p>
     </div>
-    <p class="tray-more check-samples">Samples: <button type="button" class="link" data-act="typed-pair">the tenancy and the landlord&rsquo;s copy</button> <span class="sep">&middot;</span> <button type="button" class="link" data-act="scan-pair">a scanned form and the scan that came back</button></p>
-    <p class="tray-more check-offers" id="check-offers" hidden></p>
     <div class="slots">
       <div class="slot" id="slot-a" tabindex="0" role="button" aria-label="Choose the version you sent or signed"></div>
       <div class="slot" id="slot-b" tabindex="0" role="button" aria-label="Choose the copy that came back"></div>
     </div>
     <div class="verdict" id="verdict" aria-live="polite"></div>
     <div class="check-body" id="check-body"></div>
+    <div class="check-offers" id="check-offers" hidden></div>
+    <div class="more-links check-samples"><span>Samples</span><button type="button" class="link" data-act="typed-pair">the tenancy and the landlord&rsquo;s copy</button><button type="button" class="link" data-act="scan-pair">a scanned form and the scan that came back</button></div>
   </section>
+
+  <div class="next" id="next" hidden>
+    <p class="next-say" id="next-say" role="status"></p>
+    <button type="button" class="btn primary big" id="next-go"></button>
+  </div>
 </main>
 
 <footer class="foot">
   <div class="wrap foot-in">
-    <p>Dotted line runs entirely in this page: it reads PDFs with pdf.js (Apache 2.0) and writes them with pdf-lib (MIT), both built in. Close the tab and nothing remains unless you chose to remember your kit.</p>
+    <p>Dotted line runs entirely in this page: it reads PDFs with pdf.js (Apache 2.0) and writes them with pdf-lib (MIT), both built in. Close the tab and nothing remains unless you chose to remember your signature. The sample people and documents are invented.</p>
   </div>
 </footer>
 

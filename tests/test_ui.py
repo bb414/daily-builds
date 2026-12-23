@@ -106,7 +106,8 @@ class AppTest(unittest.TestCase):
             page.wait_for_timeout(800)
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390, name)
         for sel in ("[data-act=pick-docs]", "#tab-docs", ".tool"):
-            self.view(page, "place") if sel == ".tool" else None
+            # The main button belongs to the first screen, which steps aside in the other steps.
+            self.view(page, "place" if sel == ".tool" else "docs")
             box = page.locator(sel).first.bounding_box()
             self.assertGreaterEqual(box["height"], 44, sel)
         self.assert_clean(page)

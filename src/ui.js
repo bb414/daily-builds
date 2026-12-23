@@ -264,7 +264,7 @@
     if (doc.repair) doc.issues.push({ level: 'warn', text: 'It was damaged (' + (doc.meta.problems.indexOf('truncated') >= 0 ? 'cut off before the end' : 'its index was broken') + '), so it was rebuilt from the ' + doc.repair.objects + ' parts that survived. Check every page looks complete before signing.' });
     if (failed.length) doc.issues.push({ level: 'warn', text: 'Page' + (failed.length > 1 ? 's ' : ' ') + DL.rangeText(failed) + ' could not be read and will be left as they are.' });
     var scanned = doc.pages.filter(function (p) { return !p.hasText && !p.broken; }).length;
-    if (scanned) doc.issues.push({ level: 'ok', text: (scanned === doc.pages.length ? 'It is a scan with no text layer, ' : plural(scanned, 'page') + ' are scans, ') + 'so places to sign were found from the lines drawn on the page. Check them.' });
+    if (scanned) doc.issues.push({ level: 'ok', text: (scanned === doc.pages.length ? 'It is a scan with no text layer, ' : plural(scanned, 'page') + (scanned === 1 ? ' is a scan, ' : ' are scans, ')) + 'so places to sign were found from the lines drawn on the page. Check them.' });
     doc.route = doc.meta.encrypted ? 'pictures' : 'edit';
     if (doc.meta.encrypted) doc.issues.push({ level: 'ok', text: 'The signed copy will be rebuilt from pictures of the pages, because a locked file cannot be edited. Text in it will not be selectable, and it will not need the password.' });
     if (doc.pages.length > 1 && doc.pages.some(function (p) { return p.g.rotate; })) {
@@ -364,7 +364,7 @@
       S.outputs = {};
       if (S.kitIsSample) useEmptyKit();
       resetCheck();
-      $('#top-note').textContent = 'Your files: read on this device, never uploaded';
+      $('#top-note').textContent = 'Your files stay on this device.';
     }
     showView('docs', { scroll: 'force' });
     for (var i = 0; i < files.length; i++) {
@@ -443,7 +443,7 @@
       S.docs = S.docs.filter(function (d) { return !d.sample; });
       S.outputs = {};
       S.cur.doc = null;
-      $('#top-note').textContent = 'Your files: read on this device, never uploaded';
+      $('#top-note').textContent = 'Your files stay on this device.';
     }
     if (res.kit) { S.kit = res.kit; S.kitIsSample = false; S.padMode.signature = res.kit.signature ? modeOf(res.kit.signature) : 'draw'; S.padMode.initials = res.kit.initialsMark ? modeOf(res.kit.initialsMark) : 'draw'; artCache = {}; }
     else if (S.kitIsSample) useEmptyKit();
@@ -557,6 +557,8 @@
     }).join('');
   }
 
+  var SAMPLE_DOCS = ['tenancy-agreement.pdf', 'sponsorship-agreement.pdf', 'kit-loan-form-scan.pdf'];
+
   // ------------------------------------------------------------------
   // Step 1: documents
   // ------------------------------------------------------------------
@@ -590,8 +592,14 @@
     var places = ready.reduce(function (n, d) { return n + DL.progress(d.spots, d.marks, d.role).needed; }, 0);
     var lead = $('#docs-lead');
     if (!S.docs.length) lead.innerHTML = 'Nothing here yet. ' + (TOUCH ? 'Choose' : 'Drop') + ' the PDFs you need to sign.';
-    else lead.innerHTML = (S.ownFiles ? '' : 'The sample: ') + '<b>' + plural(S.docs.length, 'document') + '</b>, ' + plural(pages, 'page') + ', <b>' + plural(places, 'place') + '</b> for you to sign, initial or date.' +
+    else if (!S.ownFiles) lead.innerHTML = 'Three invented documents, already filled in.';
+    else if (S.docs.length === 1) lead.innerHTML = '';
+    else lead.innerHTML = '<b>' + plural(S.docs.length, 'document') + '</b>, ' + plural(pages, 'page') + ', <b>' + plural(places, 'place') + '</b> for you to sign, initial or date.' +
       (S.docs.some(function (d) { return d.status !== 'ready' && d.status !== 'reading'; }) ? ' Some files need attention below.' : '');
+    $('#docs-title').textContent = !S.ownFiles ? 'Or see it done on a sample first' : S.docs.length === 1 ? 'Your document' : 'Your documents';
+    $('.tray-main').innerHTML = S.docs.length ? '<b>' + (TOUCH ? 'Add' : 'Drop') + ' another PDF</b>' + (TOUCH ? '' : ' here or <span class="u">choose files</span>') : TOUCH ? '<b>Choose PDFs</b> to sign' : '<b>Drop PDFs here</b> or <span class="u">choose files</span>';
+    $('#restore-samples').hidden = SAMPLE_DOCS.every(function (n) { return S.docs.some(function (d) { return d.name === n; }); });
+    var openWord = S.ownFiles ? (S.kit && S.kit.signature ? 'Check the places' : 'See the places') : 'See it signed';
     list.innerHTML = '';
     S.docs.forEach(function (doc, idx) {
       var row = document.createElement('article');
@@ -601,14 +609,13 @@
       var land = p0 && p0.W > p0.H;
       var facts = [DL.humanBytes(doc.size)];
       if (doc.pages.length) facts.unshift(plural(doc.pages.length, 'page'));
-      if (doc.meta && doc.meta.version) facts.push('PDF ' + doc.meta.version);
       var roles = doc.roles.length > 1 ? '<p class="roles-found">Places for: ' + doc.roles.map(function (r) { return esc(r.role) + ' (' + r.count + ')'; }).join(', ') + '. Signing as <b>' + esc(doc.role || 'anyone') + '</b>; change this in step 3.</p>' : '';
       var issues = doc.issues.length ? '<ul class="issues">' + doc.issues.map(function (i) { return '<li class="' + i.level + '">' + esc(i.text) + '</li>'; }).join('') + '</ul>' : '';
       var pw = doc.status === 'password' ? '<form class="pw" data-pw="' + doc.id + '"><label class="sr" for="pw-' + doc.id + '">Password for ' + esc(doc.name) + '</label><input id="pw-' + doc.id + '" type="password" autocomplete="off" placeholder="Password"><button class="btn small" type="submit">Open</button>' + (doc.pwWrong ? '<span class="tag stop">That password did not work.</span>' : '') + '</form>' : '';
       row.innerHTML = '<div class="sheet' + (land ? ' landscape' : '') + '">' + (p0 && p0.thumb ? '<img alt="" src="' + p0.thumb + '">' : '') + '</div>' +
         '<div><h3 class="doc-name">' + esc(doc.name) + '</h3><p class="doc-facts">' + facts.join(' &middot; ') + '</p>' +
         '<p class="doc-verdict">' + docVerdict(doc) + '</p>' + roles + issues + pw + '</div>' +
-        '<div class="doc-actions">' + (doc.status === 'ready' ? '<button type="button" class="btn ' + (idx === 0 ? 'ink' : '') + '" data-open="' + doc.id + '">Place marks</button>' : '') +
+        '<div class="doc-actions">' + (doc.status === 'ready' ? '<button type="button" class="btn ' + (idx === 0 ? 'ink' : '') + '" data-open="' + doc.id + '" aria-label="' + openWord + ': ' + esc(doc.name) + '">' + openWord + '</button>' : '') +
         '<button type="button" class="link quiet" data-remove="' + doc.id + '" aria-label="Remove ' + esc(doc.name) + '">Remove</button></div>';
       list.appendChild(row);
       if (doc.fresh && !REDUCED) {
@@ -624,7 +631,11 @@
   // ------------------------------------------------------------------
   function renderKit() {
     var k = S.kit || {}, person = curPerson();
-    $('#people').innerHTML = '<div class="seg people-seg" role="radiogroup" aria-label="Whose marks">' + [{ id: '', name: k.name ? k.name + ' (you)' : 'You' }].concat(k.others || []).map(function (o) {
+    // With other people in the kit, whose marks these are comes first; until then it is a quiet line under your details.
+    var people = $('#people'), grid = $('#marks-grid'), several = !!(k.others || []).length;
+    if (several && people.parentNode !== grid.parentNode) grid.parentNode.insertBefore(people, grid);
+    else if (!several && people.parentNode === grid.parentNode) $('#details').appendChild(people);
+    people.innerHTML = '<div class="seg people-seg"' + (several ? '' : ' hidden') + ' role="radiogroup" aria-label="Whose marks">' + [{ id: '', name: k.name ? k.name + ' (you)' : 'You' }].concat(k.others || []).map(function (o) {
       return '<button type="button" role="radio" aria-checked="' + ((o.id || null) === (S.editing || null)) + '" data-person="' + esc(o.id) + '">' + esc(o.name) + '</button>';
     }).join('') + '</div><button type="button" class="link" data-act="add-person">Add someone who signs with you</button>' +
       (S.editing ? ' <span class="sep">&middot;</span> <button type="button" class="link" data-act="remove-person">Remove ' + esc(person.name) + '</button>' : '');
@@ -643,10 +654,11 @@
     $('#k-ink').setAttribute('role', 'radiogroup');
     $('#k-ink').setAttribute('aria-label', 'Ink colour');
     $('#k-remember').checked = recall('dotted-line-remember') === 'yes';
-    $('#marks-lead').innerHTML = S.kitIsSample ? 'This is the sample signer&rsquo;s kit (Alex Morgan, invented). Make your own: draw, type or photograph your signature.'
-      : k.signature ? 'Your kit is ready. Changes show straight away on every placed mark.' : 'Make your signature: draw it, type it, or use a photo of it on paper.';
+    $('#marks-lead').innerHTML = S.kitIsSample ? 'This one belongs to Alex Morgan, the invented sample signer. Draw over it to make your own.'
+      : signatureLead();
     ['signature', 'initials'].forEach(renderPad);
     var list = (k.templates || []);
+    $('#forms-list').parentNode.open = !!list.length;
     $('#forms-list').innerHTML = list.length ? list.map(function (t) {
       return '<li><span><b>' + esc(t.label) + '</b><span class="note"> ' + plural(t.marks.length, 'mark') + ' on ' + plural(t.fp.pages, 'page') + (t.role ? ', as the ' + esc(t.role.toLowerCase()) : '') + (t.created ? ', saved ' + esc(t.created) : '') + '</span></span><button type="button" class="btn ghost small" data-forget="' + esc(t.id) + '">Forget</button></li>';
     }).join('') : '<li class="note">None yet. In step 3, <b>Remember this form</b> saves where your marks go, so the next copy of the same form is placed for you.</li>';
@@ -672,7 +684,7 @@
 
   function drawPad(which, body) {
     var cls = which === 'signature' ? 'sig' : 'ini';
-    body.innerHTML = '<div class="paper-pad ' + cls + '"><canvas aria-label="Draw your ' + which + ' here with a mouse, finger or pen"></canvas><div class="baseline"></div><div class="hint">' + (which === 'signature' ? 'Sign above the line' : 'Initials') + '</div></div>' +
+    body.innerHTML = '<div class="paper-pad ' + cls + '"><canvas aria-label="Draw your ' + which + ' here with a mouse, finger or pen"></canvas><div class="baseline"></div><div class="hint">' + (which === 'signature' ? 'Sign here' : 'Initials here') + '</div></div>' +
       '<div class="pad-tools"><button type="button" class="btn small" data-pad="undo">Undo stroke</button><button type="button" class="btn small" data-pad="clear">Clear</button><span class="grow"></span><span class="note" data-pad-note></span></div>';
     var canvas = $('canvas', body), pad = $('.paper-pad', body);
     var art = getArt(which);
@@ -709,6 +721,7 @@
       canvas.setPointerCapture(e.pointerId);
       start = start || e.timeStamp;
       current = [pt(e)];
+      pad.classList.add('inked');
       paint();
     });
     canvas.addEventListener('pointermove', function (e) {
@@ -728,19 +741,25 @@
     function commit() {
       setArt(which, strokes.length ? { type: 'drawn', strokes: strokes.map(function (s) { return s.slice(); }), width: 5 } : null);
       $('[data-pad-note]', body).textContent = strokes.length ? plural(strokes.length, 'stroke') : '';
+      pad.classList.toggle('inked', !!strokes.length);
       paint();
       kitChanged({ quiet: true });
       renderKitLead();
     }
     $('[data-pad="undo"]', body).addEventListener('click', function () { if (fromKit) { strokes = []; fromKit = false; } else strokes.pop(); commit(); });
     $('[data-pad="clear"]', body).addEventListener('click', function () { strokes = []; fromKit = false; commit(); });
-    $('[data-pad-note]', body).textContent = strokes.length ? (fromKit ? 'From your kit. Draw to replace it.' : plural(strokes.length, 'stroke')) : '';
+    $('[data-pad-note]', body).textContent = strokes.length ? (fromKit ? 'Draw to replace it.' : plural(strokes.length, 'stroke')) : '';
+    pad.classList.toggle('inked', !!strokes.length);
     requestAnimationFrame(size);
     if (window.ResizeObserver) new ResizeObserver(function () { size(); }).observe(pad);
   }
 
+  function signatureLead() {
+    return S.kit.signature ? 'Done. It is already on every place that needs it.' : (TOUCH ? 'Draw it with your finger, type it, or use a photo of it on paper.' : 'Draw it, type it, or use a photo of it on paper.');
+  }
+
   function renderKitLead() {
-    $('#marks-lead').innerHTML = S.kit.signature ? 'Your kit is ready. Changes show straight away on every placed mark.' : 'Make your signature: draw it, type it, or use a photo of it on paper.';
+    $('#marks-lead').innerHTML = signatureLead();
   }
 
   function typePad(which, body) {
@@ -860,7 +879,7 @@
     S.selected = null;
     if (!doc) {
       $('#place-lead').textContent = 'There is nothing to place marks on yet. Bring in a PDF in step 1.';
-      bar.innerHTML = ''; $('#thumbs').innerHTML = ''; $('#stage').innerHTML = ''; $('#palette').innerHTML = '';
+      bar.innerHTML = ''; ['#place-more', '#page-nav', '#page-list', '#stage-help'].forEach(function (q) { $(q).innerHTML = ''; }); $('#thumbs').innerHTML = ''; $('#stage').innerHTML = ''; $('#palette').innerHTML = '';
       return;
     }
     if (S.cur.page == null || S.cur.page >= doc.pages.length) S.cur.page = startPage(doc);
@@ -881,15 +900,16 @@
       }).join('') + '</select></label>';
     }).join('');
     var moreOpen = S.moreOpen ? ' open' : '';
-    bar.innerHTML = docSel + roleSel + '<div class="progress" id="progress"></div>' +
-      '<details class="more-opts"' + moreOpen + '><summary>More: ' + (assignSel ? 'who else signs, ' : '') + 'initials on every page, remember this form</summary><div class="more-in">' + assignSel +
+    var more = $('#place-more');
+    bar.innerHTML = '<div class="progress" id="progress"></div>' + docSel + roleSel;
+    more.innerHTML = '<details class="more-opts"' + moreOpen + '><summary>More for this document</summary><div class="more-in">' + assignSel +
       '<div class="place-actions"><button type="button" class="btn small" data-act="fill">Fill my places again</button><button type="button" class="btn small" data-act="initial-all">Initial every page</button><button type="button" class="btn small" data-act="remember" aria-expanded="false">' + (doc.template ? 'Update saved form' : 'Remember this form') + '</button><button type="button" class="btn small ghost" data-act="clear-marks">Clear all marks</button></div></div></details>';
-    $('.more-opts', bar).addEventListener('toggle', function (e) { S.moreOpen = e.target.open; });
+    $('.more-opts', more).addEventListener('toggle', function (e) { S.moreOpen = e.target.open; });
     var pd = $('#pick-doc');
     if (pd) pd.addEventListener('change', function () { S.cur.doc = pd.value; S.cur.page = null; renderPlace(); });
     var pr = $('#pick-role');
     if (pr) pr.addEventListener('change', function () { changeRole(doc, pr.value || null); });
-    $$('[data-assign]', bar).forEach(function (sel) {
+    $$('[data-assign]', more).forEach(function (sel) {
       sel.addEventListener('change', function () {
         doc.assign = doc.assign || {};
         var r = sel.getAttribute('data-assign');
@@ -903,7 +923,8 @@
     });
     $('#palette').innerHTML = '<span class="label">Add</span>' + ['signature', 'initials', 'date', 'name', 'text', 'tick'].map(function (k) {
       return '<button type="button" class="tool" data-tool="' + k + '" aria-pressed="' + (S.adding === k) + '">' + KIND_LABEL[k] + '</button>';
-    }).join('') + '<span class="grow"></span><div class="seg fit" role="radiogroup" aria-label="Page size"><button type="button" role="radio" data-fit="page" aria-checked="' + (S.fit !== 'width') + '">Whole page</button><button type="button" role="radio" data-fit="width" aria-checked="' + (S.fit === 'width') + '">Full width</button></div>';
+    }).join('') + '<span class="grow"></span>';
+    setAdding(S.adding);
     renderThumbs(doc);
     renderStage();
     renderProgress(doc);
@@ -971,11 +992,11 @@
     var head = p.needed ? (p.left ? p.done + ' of ' + p.needed + ' places filled' : 'All ' + p.needed + ' places filled') : plural(doc.marks.length, 'mark') + ' placed';
     var before = doc.spots.filter(function (s) { return s.prefilled; }).length, block = kitBlock();
     var sub = p.left ? p.left + ' left on ' + (p.pagesLeft.length === 1 ? 'page ' : 'pages ') + DL.rangeText(p.pagesLeft.map(function (x) { return x + 1; }))
-      : p.needed ? (block || 'Ready to save in step 4.') : before ? 'Every place here is already filled in.' : 'No signing places were found; add marks with the buttons below.';
+      : p.needed ? (block || 'Ready to save.') : before ? 'Every place here is already filled in.' : 'No signing places were found; add marks with the buttons below.';
     if (!p.needed && !doc.marks.length && before) head = plural(before, 'place') + ' already filled in';
     el.innerHTML = '<span class="big">' + head + '</span><span class="dots" aria-hidden="true">' + dots + '</span><span class="small">' + sub + '</span>' +
       (p.left ? '<button type="button" class="btn ink small fill-now" data-act="fill">Fill the ' + plural(p.left, 'place') + ' left</button>' : '');
-    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + 'Dashed boxes show places still to fill: ' + (TOUCH ? 'tap' : 'click') + ' one to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
+    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + (p.left ? (TOUCH ? 'Tap' : 'Click') + ' a dashed box to fill it.' : p.needed ? 'Everything of yours is in.' + (doc.roles.length > 1 && doc.role ? ' Grey boxes are left for the other side.' : '') : (TOUCH ? 'Tap' : 'Click') + ' a dashed box, or add a mark anywhere.') + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
     $$('.thumb', $('#thumbs')).forEach(function (t, i) {
       var left = doc.spots.filter(function (s) { return s.page === i && (!s.role || !doc.role || roles.indexOf(s.role) >= 0) && s.kind !== 'unknown' && s.kind !== 'tick' && !doc.marks.some(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; }); }).length;
       var marks = doc.marks.filter(function (m) { return m.page === i; }).length;
@@ -999,6 +1020,14 @@
     $$('.thumb', box).forEach(function (t) { if (io) io.observe(t); else thumb(doc, +t.getAttribute('data-page')); });
   }
 
+  /** A zoomed page opens on its first place of yours, not on its top left corner. */
+  function zoomTo(stage, doc, pg, width, seen) {
+    var s = doc.marks.concat(doc.spots).filter(function (x) { return x.page === S.cur.page && (!x.role || x.role === doc.role); })[0];
+    if (!s) return;
+    stage.scrollLeft = Math.max(0, s.x / pg.W * width - seen * 0.3);
+    window.scrollTo(0, Math.max(0, stage.getBoundingClientRect().top + window.scrollY + s.y / pg.W * width - window.innerHeight * 0.45));
+  }
+
   var stageToken = 0;
   async function renderStage() {
     var doc = curDoc(), stage = $('#stage');
@@ -1008,11 +1037,16 @@
     if (!page || page.getAttribute('data-key').indexOf(doc.id + ':' + S.cur.page + ':') !== 0 || S.relayout) {
       S.relayout = false;
       // The page sits right next to its list of places: size it from the row, less the list beside it.
-      var row = stage.parentNode, avail = row && row.clientWidth ? row.clientWidth - (window.innerWidth > 900 ? 278 : 0) : stage.clientWidth;
+      var row = stage.closest('.stage-row'), avail = row && row.clientWidth ? row.clientWidth - (window.innerWidth > 900 ? 278 : 0) : stage.clientWidth;
       var width = Math.min(860, avail || 600), dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (S.fit !== 'width' && window.innerWidth > 640) width = Math.max(320, Math.min(width, (window.innerHeight - 110) * pg.W / pg.H));
-      stage.innerHTML = '<div class="page" data-key="' + doc.id + ':' + S.cur.page + ':' + Math.round(width) + '" style="aspect-ratio:' + (pg.W / pg.H).toFixed(5) + ';width:' + Math.round(width) + 'px;max-width:100%" tabindex="-1"><canvas aria-hidden="true"></canvas><div class="overlay" style="position:absolute;inset:0"></div></div><p class="page-note"></p>';
+      // On a phone the page fits the screen, or is drawn at twice the size and slides under your thumb.
+      var phone = window.innerWidth <= 640, zoomed = S.fit === 'width';
+      if (phone && zoomed) width = width * 2;
+      stage.classList.toggle('zoomed', phone && zoomed);
+      if (!zoomed && !phone) width = Math.max(320, Math.min(width, (window.innerHeight - 110) * pg.W / pg.H));
+      stage.innerHTML = '<div class="page" data-key="' + doc.id + ':' + S.cur.page + ':' + Math.round(width) + '" style="aspect-ratio:' + (pg.W / pg.H).toFixed(5) + ';width:' + Math.round(width) + 'px;max-width:' + (phone && zoomed ? 'none' : '100%') + '" tabindex="-1"><canvas aria-hidden="true"></canvas><div class="overlay" style="position:absolute;inset:0"></div></div><p class="page-note"></p>';
       page = $('.page', stage);
+      if (phone && zoomed) zoomTo(stage, doc, pg, width, avail);
       var canvas = $('canvas', page);
       if (pg.thumb) { var ctx0 = canvas.getContext('2d'); var im = await loadImage(pg.thumb); if (token !== stageToken) return; canvas.width = im.naturalWidth; canvas.height = im.naturalHeight; ctx0.drawImage(im, 0, 0); }
       renderOverlay(doc);
@@ -1133,8 +1167,10 @@
     }).concat(extra.map(function (m) {
       return '<li class="done"><button type="button" data-list-mark="' + m.id + '"><span class="n" aria-hidden="true">+</span><span class="k">' + KIND_LABEL[m.kind] + '</span><span class="w">added by you</span><span class="st">Filled</span></button></li>';
     }));
-    box.innerHTML = '<h3>Page ' + (i + 1) + ' of ' + doc.pages.length + '</h3>' + (rows.length ? '<ul>' + rows.join('') + '</ul>' : '<p class="note">No places found on this page. Add a mark with the buttons above if it needs one.</p>') +
-      '<div class="page-nav"><button type="button" class="btn small" data-step-page="-1"' + (i === 0 ? ' disabled' : '') + '>Previous page</button><button type="button" class="btn small" data-step-page="1"' + (i >= doc.pages.length - 1 ? ' disabled' : '') + '>Next page</button></div>';
+    box.innerHTML = '<h3>On this page</h3>' + (rows.length ? '<ul>' + rows.join('') + '</ul>' : '<p class="note">No places found on this page. Add a mark with the buttons above if it needs one.</p>');
+    var phone = window.innerWidth <= 640, zoomed = S.fit === 'width';
+    $('#page-nav').innerHTML = '<div class="turn"><button type="button" class="btn small" data-step-page="-1"' + (i === 0 ? ' disabled' : '') + ' aria-label="Previous page"><i class="arr back" aria-hidden="true"></i></button><span class="where">Page <b>' + (i + 1) + '</b> of ' + doc.pages.length + '</span><button type="button" class="btn small" data-step-page="1"' + (i >= doc.pages.length - 1 ? ' disabled' : '') + ' aria-label="Next page"><i class="arr" aria-hidden="true"></i></button></div>' +
+      '<div class="seg fit" role="radiogroup" aria-label="Page size"><button type="button" role="radio" data-fit="page" aria-checked="' + !zoomed + '">' + (phone ? 'Fit' : 'Whole page') + '</button><button type="button" role="radio" data-fit="width" aria-checked="' + zoomed + '">' + (phone ? 'Zoom in' : 'Full width') + '</button></div>';
   }
 
   function findMark(doc, id) { return doc.marks.filter(function (m) { return m.id === id; })[0]; }
@@ -1185,18 +1221,25 @@
     var from = m.spot && doc.spots.filter(function (x) { return x.id === m.spot; })[0];
     btns.push('<button type="button" data-pop="dup">Duplicate</button>', '<button type="button" class="danger" data-pop="del">Remove</button>');
     if (from && from.kind !== 'tick') btns.push('<button type="button" data-pop="skip">Leave empty: not mine</button>');
-    pop.innerHTML = btns.join('') + (from && from.why ? '<p class="why">Found from ' + esc(from.why) + '.</p>' : '');
+    btns.push('<button type="button" class="done-btn" data-pop="close">Done</button>');
+    pop.innerHTML = '<p class="pop-t">' + KIND_LABEL[m.kind] + '</p>' + btns.join('') + (from && from.why ? '<p class="why">Found from ' + esc(from.why) + '.</p>' : '');
     page.appendChild(pop);
     // Keep it on the page: under the mark if it fits, else above it; slide left rather than spill off the edge.
     var pw = page.clientWidth, ph = page.clientHeight, popW = pop.offsetWidth, popH = pop.offsetHeight;
     var under = (m.y + m.h) / pg.H * ph + 12, over = m.y / pg.H * ph - popH - 10;
     pop.style.top = (under + popH <= ph || over < 0 ? under : over) + 'px';
     pop.style.left = Math.max(4, Math.min(m.x / pg.W * pw, pw - popW - 4)) + 'px';
+    // On a phone the choices open as a sheet at the foot of the screen: keep the mark in view above it.
+    if (window.innerWidth <= 640) {
+      var hidden = $('[data-mark="' + m.id + '"]').getBoundingClientRect().bottom - (window.innerHeight - popH - 24);
+      if (hidden > 0) window.scrollBy(0, hidden);
+    }
     pop.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
     var whoSel = $('#mark-who', pop);
     if (whoSel) whoSel.addEventListener('change', function () { if (whoSel.value) m.who = whoSel.value; else delete m.who; S.outputsStale = true; renderOverlay(doc); });
     pop.addEventListener('click', function (e) {
       var act = e.target.getAttribute('data-pop'); if (!act) return;
+      if (act === 'close') { S.selected = null; renderOverlay(doc); return; }
       if (act === 'del') removeMark(doc, m);
       if (act === 'skip') {
         from.skip = true;
@@ -1226,6 +1269,7 @@
   function editMarkText(doc, m) {
     var pop = $('.mark-pop'); if (!pop) { S.selected = m.id; showMarkPop(doc); pop = $('.mark-pop'); }
     var current = DL.markText(m, S.kit || {}, S.signDate);
+    pop.classList.add('editing');
     pop.innerHTML = '<form class="mark-edit"><label class="sr" for="mark-text">Text for this mark</label><input id="mark-text" value="' + esc(current) + '" maxlength="120"><button type="submit">Done</button></form>';
     var input = $('input', pop);
     input.focus(); input.select();
@@ -1388,8 +1432,9 @@
     S.adding = kind;
     $$('.tool').forEach(function (t) { t.setAttribute('aria-pressed', String(t.getAttribute('data-tool') === kind)); });
     var page = $('#stage .page'); if (page) page.classList.toggle('adding', !!kind);
+    $('#stage-help').classList.toggle('now', !!kind);
     $('#stage-help').textContent = kind ? (TOUCH ? 'Tap the page where the ' + KIND_LABEL[kind].toLowerCase() + ' should go.' : 'Click on the page where the ' + KIND_LABEL[kind].toLowerCase() + ' should go. Press Escape to cancel.')
-      : TOUCH ? 'Drag a mark to move it, drag its corner dot to resize. Tap a mark for more.' : 'Drag a mark to move it, drag its corner to resize. With a mark selected: arrow keys nudge it, Delete removes it.';
+      : TOUCH ? 'Tap a mark to move, resize or remove it.' : 'Drag a mark to move it, drag its corner to resize. With a mark selected: arrow keys nudge it, Delete removes it.';
   }
 
   // ------------------------------------------------------------------
@@ -1498,6 +1543,7 @@
 
   async function renderSave() {
     renderSettings();
+    $('#view-save h2').textContent = S.docs.filter(function (d) { return d.status === 'ready'; }).length > 1 ? 'Save your signed copies' : 'Save your signed copy';
     var block = kitBlock(), docs = S.docs.filter(function (d) { return d.status === 'ready'; });
     var main = $('#save-main'), outs = $('#outputs');
     if (!docs.length) { $('#save-lead').textContent = 'Nothing to save yet: bring in a PDF in step 1.'; main.innerHTML = ''; outs.innerHTML = ''; return; }
@@ -1508,7 +1554,7 @@
       return;
     }
     var left = docs.reduce(function (n, d) { return n + DL.progress(d.spots, d.marks, d.role).left; }, 0);
-    $('#save-lead').innerHTML = left ? '<b>' + plural(left, 'place') + ' still to fill.</b> You can save anyway, or go back to step 3.' : 'Every place is filled. Each copy below has been made and opened again to check it.';
+    $('#save-lead').innerHTML = left ? '<b>' + plural(left, 'place') + ' still to fill.</b> You can save anyway, or go back to step 3.' : 'Made, then opened again to check it reads.';
     main.innerHTML = '<div><p class="sum">Preparing ' + plural(docs.length, 'signed copy', 'signed copies') + '&hellip;</p></div>';
     if (!outs.children.length || S.outputsStale) outs.innerHTML = docs.map(function (d) { return '<article class="out" data-out="' + d.id + '"><div></div><div><h3 class="out-name">' + esc(d.name) + '</h3><p class="out-facts"><span>Waiting&hellip;</span></p></div></article>'; }).join('');
     await buildOutputs();
@@ -1540,8 +1586,8 @@
       '<figure><div class="sheet' + (out.landscape ? ' landscape' : '') + '">' + (out.check.after ? '<img alt="Page ' + (out.busiest + 1) + ' of the signed copy" src="' + out.check.after + '">' : '') + '</div><figcaption>After, page ' + (out.busiest + 1) + '</figcaption></figure></div>' +
       '<div><h3 class="out-name">' + esc(out.name) + '</h3><p class="out-facts"><span><b>' + DL.humanBytes(out.bytes.length) + '</b> (' + (added >= 0 ? '+' : '') + DL.humanBytes(Math.abs(added)).replace(/^/, added < 0 ? '-' : '') + ')</span><span>from ' + esc(doc.name) + '</span></p>' +
       '<ul class="checks">' + checks.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + notes + '</ul>' +
-      '<p class="fp"><span>Original fingerprint</span> ' + doc.sha + '<br><span>Signed copy</span> ' + out.sha + '</p>' +
-      '<div class="out-actions"><button type="button" class="btn ink" data-dl="' + doc.id + '">Download</button><button type="button" class="btn ghost small" data-goto-doc="' + doc.id + '">Back to placing</button></div></div></article>';
+      '<details class="fp"><summary>Fingerprints</summary><p><span>Original</span> ' + doc.sha + '</p><p><span>Signed copy</span> ' + out.sha + '</p></details>' +
+      '<div class="out-actions"><button type="button" class="btn ink" data-dl="' + doc.id + '" aria-label="Download ' + esc(out.name) + '">Download</button><button type="button" class="btn ghost small" data-goto-doc="' + doc.id + '">Change something</button></div></div></article>';
   }
 
   function showDone(info, quiet) {
@@ -1709,9 +1755,9 @@
     // Only copies that match the marks as they are now: after a change, step 4 makes them again.
     var made = S.outputsStale ? [] : S.docs.filter(function (d) { return d.status === 'ready' && d.marks.length && S.outputs[d.id] && !S.outputs[d.id].error && S.outputs[d.id].bytes; });
     box.hidden = !made.length;
-    box.innerHTML = made.length ? '<span class="h">Your signed ' + (made.length === 1 ? 'copy' : 'copies') + ':</span>' + made.map(function (d) {
+    box.innerHTML = made.length ? '<p class="h">Or use what you just signed</p>' + made.map(function (d) {
       var out = S.outputs[d.id];
-      return '<span class="offer"><b>' + esc(out.name) + '</b> <button type="button" class="link" data-check-out="' + d.id + '" data-as="pair">compare it with the original</button> <span class="sep">&middot;</span> <button type="button" class="link" data-check-out="' + d.id + '" data-as="sent">use it as what you sent</button></span>';
+      return '<span class="offer"><b>' + esc(out.name) + '</b><button type="button" class="link" data-check-out="' + d.id + '" data-as="pair">compare with the original</button><button type="button" class="link" data-check-out="' + d.id + '" data-as="sent">use as what you sent</button></span>';
     }).join('') : '';
   }
 
@@ -1887,6 +1933,41 @@
       var g = r.verdict.flagged[0];
       st('check', r.verdict.level === 'alert' ? (f ? 'Changed on page ' + (f.page + 1) : g && g.kind !== 'new-page' && g.kind !== 'lost-page' ? 'Look at page ' + (g.page + 1) : 'Pages changed') : r.verdict.level === 'look' ? 'Look at ' + plural(r.verdict.flagged.length, 'mark') : 'Matches', r.verdict.level === 'alert' ? 'alert' : r.verdict.level === 'ok' ? 'done' : '');
     } else st('check', S.check.a || S.check.b ? 'Add both copies' : 'Compare two PDFs');
+    renderNext();
+  }
+
+  /** The first screen is one big drop target. It steps aside once you are working on something. */
+  function syncOverview() {
+    var on = S.view === 'docs' && !S.ownFiles, hero = $('#hero');
+    if (!on && hero.contains(document.activeElement)) $('.step[data-view="' + S.view + '"]').focus({ preventScroll: true });
+    document.body.classList.toggle('overview', on);
+    return on;
+  }
+
+  /** One button at the foot of the screen, always naming the next step. */
+  function renderNext() {
+    var box = $('#next'), go = $('#next-go'), say = '', word = '', to = '', ready = S.docs.filter(function (d) { return d.status === 'ready'; });
+    var signed = !!(S.kit && (S.kit.signature || S.kitIsSample)), needed = 0, left = 0;
+    ready.forEach(function (d) { var p = DL.progress(d.spots, d.marks, rolesFor(d)); needed += p.needed; left += p.left; });
+    syncOverview();
+    var block = kitBlock();
+    if (S.view === 'docs' && S.ownFiles && ready.length) {
+      say = needed ? plural(needed, 'place') + ' found for you' : 'Ready when you are';
+      if (signed) { word = 'Check the places'; to = 'place'; } else { word = 'Make your signature'; to = 'marks'; }
+    } else if (S.view === 'marks') {
+      if (!ready.length) { say = signed ? 'Signature ready' : ''; word = 'Add your PDF'; to = 'docs'; }
+      else { say = signed ? (S.kitIsSample ? 'Sample signature' : 'Signature ready') : 'Sign in the box to carry on'; word = 'See it on the page'; to = 'place'; }
+    } else if (S.view === 'place' && ready.length) {
+      if (block) { say = 'No signature yet'; word = 'Make your signature'; to = 'marks'; }
+      else { say = left ? plural(left, 'place') + ' left to fill' : needed ? 'All ' + needed + ' filled' : ''; word = ready.length > 1 ? 'Save them' : 'Save it'; to = 'save'; }
+    }
+    box.hidden = !word;
+    document.body.classList.toggle('has-next', !!word);
+    if (!word) return;
+    if ($('#next-say').textContent !== say) $('#next-say').textContent = say;
+    if (go.textContent !== word) go.textContent = word;
+    go.setAttribute('data-goto', to);
+    go.disabled = S.view === 'marks' && !signed && ready.length > 0;
   }
 
   function showView(v, opts) {
@@ -1895,8 +1976,9 @@
     S.view = v;
     $$('.step').forEach(function (t) { t.setAttribute('aria-selected', String(t.getAttribute('data-view') === v)); t.setAttribute('tabindex', t.getAttribute('data-view') === v ? '0' : '-1'); });
     var tabRow = $('.steps-in'), cur = $('.step[data-view="' + v + '"]');
-    if (tabRow.scrollWidth > tabRow.clientWidth) tabRow.scrollTo({ left: Math.max(0, cur.offsetLeft - 16), behavior: REDUCED ? 'auto' : 'smooth' });
+    if (tabRow.scrollWidth > tabRow.clientWidth + 1) tabRow.scrollTo({ left: Math.max(0, cur.offsetLeft - 16), behavior: REDUCED ? 'auto' : 'smooth' });
     $$('.view').forEach(function (el) { el.hidden = el.id !== 'view-' + v; });
+    var overview = syncOverview();
     setAdding(null);
     if (v === 'docs') renderDocs();
     if (v === 'marks') renderKit();
@@ -1906,7 +1988,7 @@
     var el = $('#view-' + v);
     if (prev !== v && !REDUCED) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2,0.7,0.2,1)' });
     if (opts && opts.scroll) {
-      var top = $('#views').getBoundingClientRect().top + window.scrollY;
+      var top = overview ? 0 : $('.top').offsetHeight;
       if (window.scrollY > top || opts.scroll === 'force') window.scrollTo({ top: top, behavior: REDUCED ? 'auto' : 'smooth' });
     }
     updateStatus();
@@ -1918,7 +2000,7 @@
   function dropZone(el, onFiles) {
     el.addEventListener('dragover', function (e) { e.preventDefault(); el.classList.add('over'); });
     el.addEventListener('dragleave', function () { el.classList.remove('over'); });
-    el.addEventListener('drop', function (e) { e.preventDefault(); el.classList.remove('over'); onFiles(e.dataTransfer.files); });
+    el.addEventListener('drop', function (e) { e.preventDefault(); e.stopPropagation(); el.classList.remove('over'); document.body.classList.remove('over'); onFiles(e.dataTransfer.files); });
   }
 
   function wire() {
@@ -1934,6 +2016,8 @@
       });
     });
     var tray = $('#drop-docs');
+    $('#hero-drop').addEventListener('click', function (e) { if (!e.target.closest('button')) $('#file-docs').click(); });
+    $('.brand').addEventListener('click', function (e) { e.preventDefault(); showView('docs', { scroll: 'force' }); });
     tray.addEventListener('click', function () { $('#file-docs').click(); });
     tray.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file-docs').click(); } });
     dropZone(tray, addFiles);
@@ -2012,8 +2096,8 @@
           if (ls) fillSpot(ld, ls, $('[data-spot="' + ls.id + '"]'));
         }
       }
-      if (t.hasAttribute('data-step-page')) { var pd2 = curDoc(); S.cur.page = DL.clamp(S.cur.page + (+t.getAttribute('data-step-page')), 0, pd2.pages.length - 1); S.selected = null; renderStage(); }
-      if (t.hasAttribute('data-fit')) { S.fit = t.getAttribute('data-fit'); S.relayout = true; $$('[data-fit]').forEach(function (b) { b.setAttribute('aria-checked', String(b === t)); }); renderStage(); }
+      if (t.hasAttribute('data-step-page')) { var pd2 = curDoc(); S.cur.page = DL.clamp(S.cur.page + (+t.getAttribute('data-step-page')), 0, pd2.pages.length - 1); S.selected = null; renderStage(); renderPageList(pd2); var turn = $('[data-step-page="' + t.getAttribute('data-step-page') + '"]'); if (turn && !turn.disabled) turn.focus({ preventScroll: true }); }
+      if (t.hasAttribute('data-fit')) { S.fit = t.getAttribute('data-fit'); S.relayout = true; var fit = S.fit; $$('[data-fit]').forEach(function (b) { b.setAttribute('aria-checked', String(b === t)); }); renderStage(); var fb = $('[data-fit="' + fit + '"]'); if (fb) fb.focus({ preventScroll: true }); }
       if (t.hasAttribute('data-tool')) setAdding(S.adding === t.getAttribute('data-tool') ? null : t.getAttribute('data-tool'));
       if (t.hasAttribute('data-page') && t.closest('#thumbs')) { S.cur.page = +t.getAttribute('data-page'); S.selected = null; renderStage(); }
       if (t.hasAttribute('data-check-out')) checkOutput(t.getAttribute('data-check-out'), t.getAttribute('data-as'));
@@ -2080,11 +2164,12 @@
 
   async function restoreSamples() {
     S.ownFiles = false;
-    $('#top-note').textContent = 'Sample: a tenancy, a sponsorship deal and a club form (all invented)';
-    for (var i = 0, names = ['tenancy-agreement.pdf', 'sponsorship-agreement.pdf', 'kit-loan-form-scan.pdf']; i < names.length; i++) {
+    $('#top-note').textContent = 'Works offline. Nothing is uploaded.';
+    for (var i = 0, names = SAMPLE_DOCS; i < names.length; i++) {
       if (S.docs.some(function (d) { return d.name === names[i]; })) continue;
       await addDoc(names[i], sampleBytes(names[i]), { sample: true });
     }
+    syncOverview(); renderDocs(); updateStatus();
   }
 
   // ------------------------------------------------------------------
@@ -2095,8 +2180,11 @@
     if (REDUCED) return;
     document.documentElement.classList.add('js-motion');
     var ticking = false, pending = [];
+    // The desk under the first screen: paper, sheets and pen drift apart a little as you scroll.
+    var drop = $('#hero-drop'), hero = $('#hero');
     function apply() {
       ticking = false;
+      if (document.body.classList.contains('overview')) hero.style.setProperty('--p', Math.min(1, window.scrollY / Math.max(1, drop.offsetHeight)).toFixed(3));
       // Anything scrolled past without being seen (a jump to the bottom) shows at once.
       pending = pending.filter(function (el) {
         if (el.getBoundingClientRect().top < window.innerHeight) { el.classList.add('in'); return false; }
@@ -2109,7 +2197,7 @@
         entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
       }, { rootMargin: '0px 0px -8% 0px' });
       // Only things below the first screen wait to ease in; nothing above it is hidden.
-      $$('.view-head, .tray, .foot-in').forEach(function (el, i) {
+      $$('.view-head, .doc-list, .foot-in').forEach(function (el, i) {
         if (el.getBoundingClientRect().top > window.innerHeight) { el.classList.add('enter'); el.style.setProperty('--d', (i % 3) * 40 + 'ms'); io.observe(el); pending.push(el); }
       });
     }
@@ -2119,7 +2207,7 @@
   // Start: load the samples and work them through
   // ------------------------------------------------------------------
   async function boot() {
-    if (TOUCH) { var tm = $('.tray-main'); if (tm) tm.innerHTML = '<b>Choose PDFs</b> to sign'; }
+    if (TOUCH) { $('#hero-verb').textContent = 'Add your PDF.'; $('#drop-or').textContent = 'from your phone or tablet'; }
     wire();
     motion();
     var remembered = recall('dotted-line-remember') === 'yes' ? recall('dotted-line-kit') : null;

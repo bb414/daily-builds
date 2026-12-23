@@ -6,7 +6,7 @@ Dotted line is for anyone who gets sent a PDF with "sign here" on it: a tenancy 
 
 Everything happens in the page on your computer or phone. Your documents and your signature are never uploaded anywhere, which is the main difference from the free signing websites.
 
-![The first screen, laid out like the overview page of an instruction manual: section 0 says what the app does, gives the sample result (all 10 places found and the rent changed from £725 to £775 caught) and a specification, beside Fig. 1, a line drawing of the two sample pages with six numbered callouts](docs/1-first-screen.png)
+![The first screen: "Drop your PDF. Sign it. Save it." beside a line drawing of a sheet of paper that is the drop target, with a Choose a PDF button and a signature in blue ink on its dotted line; the five steps run along the bottom](docs/1-first-screen.png)
 
 ## Who it is for and the job it does
 
@@ -14,17 +14,17 @@ Everything happens in the page on your computer or phone. Your documents and you
 - **Society committees and team captains** signing sponsorship agreements, venue bookings, equipment loans and consent forms, often several at once.
 - **Anyone who receives a countersigned copy back** and wants to know it is the same agreement they signed.
 
-The job has five steps, one per tab in the app:
+The job has five steps, one per tab in the app, and a button at the foot of the screen always names the next one:
 
 1. **Documents.** Bring in one or more PDFs. Each one is read and checked: how many pages, whether it is a scan, whether pages are stored turned on their side, whether it is locked with a password, damaged, or already carries someone's certificate-based digital signature. It then finds the places to sign and whose they are (the tenant's or the landlord's, the society's or the sponsor's), whether the label sits beside the line or under it, after an "X", or in a form field. Dates written as `__/__/____` count as one place, and the date goes between the slashes. Signing blocks laid out as a table (a row each for "Society president" and "Welfare officer" under Name, Signature and Date columns, or a first column headed "Position") are found too. Places someone has already filled in (typed, in ink, or in a form box) are left alone, the role you sign as is never one whose places are all done, and a copy that was signed with Dotted line before says who signed it and when. Tick boxes are offered but never ticked for you, a witness's places are left for the witness, and boxes such as "Date of birth" or "Emergency contact name" are never filled with your date or name. Hover over a marked place to see why it was found.
-2. **Your marks.** Make your signature and initials by drawing them, typing them in one of three handwriting styles, or lifting them from a phone photo of your signature on paper. Add your name, an optional position and how you write dates, and choose an ink. If other people sign on the same device (joint tenants, a member and the witness, a society's chair and treasurer), add them too, each with their own marks.
+2. **Signature.** Make your signature and initials by drawing them, typing them in one of three handwriting styles, or lifting them from a phone photo of your signature on paper. Add your name, an optional position and how you write dates, and choose an ink. If other people sign on the same device (joint tenants, a member and the witness, a society's chair and treasurer), add them too, each with their own marks.
 3. **Place.** Every place found is already filled for the role you sign as, and any other role can be given to someone in your kit (their own signature and name go in their places). Numbered dashed boxes show anything left, with the same numbers in the list beside the page. You can add, move, resize or remove marks with a mouse, a finger or the keyboard, and a place that is not yours (a parent's line on a form you sign as an adult, say) can be left empty. For a form you sign every week or month, **Remember this form** saves where your marks go; the next copy is recognised (by its wording, its drawn lines or its file name pattern) and your marks go straight onto it, even when it is a scan.
 4. **Save.** Each signed copy is made, opened again to prove it reads, and shown before and after with its size and fingerprint. Download them one by one or as a zip. Step 5 then offers each signed copy for checking against its original before you send it.
 5. **Check a copy.** Put what you signed next to what came back. It lists every change to the wording, marks anything drawn outside the signing places, and says whether your original is still inside the returned file byte for byte. Pages are paired by their wording first, so a page slipped into the middle (or taken out) is named and the rest still line up. When the copy comes back as a scan (printed, signed and scanned), it is turned level, sized and lined up with your original, then compared ink for ink: handwriting in the signing places counts as filled in, and anything added or missing elsewhere is marked for you to read.
 
 ## Use it on your own files
 
-Open `app/index.html` in a browser (Chrome, Edge, Firefox or Safari). It works offline. Press **Sign your own PDF** or drop files on the page.
+Open `app/index.html` in a browser (Chrome, Edge, Firefox or Safari). It works offline. Press **Choose a PDF** or drop files anywhere on the page.
 
 **What it reads**
 
@@ -89,7 +89,7 @@ python3 -m dottedline kit-from-photo ../samples/signature-photo.jpg --name "Alex
 
 ## How it looks
 
-The app is set out like a printed instruction manual: white paper, black type and hairline rules, with greys for anything secondary. The first screen is section 0, an overview with the sample worked through, a short specification and Fig. 1, a line drawing of the sample pages with numbered callouts. The five steps are numbered tabs, and each opens as a numbered section with its own numbered sub-sections, items and figures (Fig. 3.1 is the page you are placing marks on). Places to sign are dashed frames with small numbered labels, black for yours, grey for someone else's, outlined when it is your choice, and the same numbers run down the list beside the page. Changes in a returned copy are boxed and hatched in black, with a small marker at the corner. The one colour anywhere is the ink you choose for your own signature and marks. Archivo is used for reading and DM Mono for numbers, captions and labels. With reduced motion asked for, nothing moves; otherwise the callout lines in Fig. 1 draw themselves in once and the sections ease in as you reach them.
+The app is drawn like a printed instruction manual: white paper, black line drawings, shadows hatched from one light and greys for anything secondary. The first screen is one thing, a sheet of paper to drop your PDF on, and it steps aside as soon as you start work. The worked sample sits under it, with a drawing that numbers what is found (under "What it finds, reads and writes"). Places to sign are dashed frames with small numbered labels, black for yours, grey for someone else's, outlined when it is your choice, and the same numbers run down the list beside the page. Changes in a returned copy are boxed and hatched in black, with a small marker at the corner. The one colour anywhere is the ink of a signature. Archivo is used for reading and DM Mono for the small numbers and fingerprints. On a phone the page you are signing can be zoomed to twice its size, and what you can do with a mark opens as a sheet of large buttons at the foot of the screen. With reduced motion asked for, nothing moves; otherwise the signature writes itself once and the sheets drift apart a little as you scroll.
 
 ## Screenshots
 
