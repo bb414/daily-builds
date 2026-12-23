@@ -245,7 +245,7 @@ main { max-width: 1440px; margin: 0 auto; overflow-x: clip; }
 .sheet-notes li::before { content: '\2192'; position: absolute; left: 0; font-weight: 700; }
 .sheet-notes li.stop { color: var(--glue); font-weight: 600; }
 .remote-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 0 0; padding: 8px 12px; background: var(--pink-hi); font-size: 14px; }
-.mailframe { display: block; width: 100%; border: 0; min-height: 260px; margin-top: 14px; background: #fff; }
+.mailframe { display: block; width: 100%; border: 0; min-height: 110px; margin-top: 14px; padding: 0 6px; background: #fff; }
 .sheet-foot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 26px 18px; border-top: 1px dashed var(--pink-3); }
 .sheet-foot details { width: 100%; }
 .sheet-foot summary { cursor: pointer; color: var(--carbon); font-size: 15px; padding: 6px 0; }
@@ -339,7 +339,7 @@ button.lrow-name:hover { text-decoration-color: currentColor; }
   font-family: var(--mono); font-size: 12.5px; background: var(--sheet); padding: 12px 14px; border-radius: 2px; box-shadow: var(--lift);
   white-space: pre; overflow-x: auto; line-height: 1.6; margin: 10px 0 0;
 }
-.side-box { position: sticky; top: 66px; display: grid; gap: 14px; }
+.side-box { position: sticky; top: 66px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .side-box .btn-big { width: 100%; }
 
 /* --- Keep view ------------------------------------------------------------ */
@@ -540,6 +540,10 @@ button.lrow-name:hover { text-decoration-color: currentColor; }
 .folder input { width: 18px; height: 18px; accent-color: var(--carbon); margin: 0; }
 .folder.is-junk span:first-of-type { color: var(--muted); }
 .files .good { color: var(--ok); font-weight: 600; }
+.files .why-not.bad { color: var(--glue); }
+.files .acts { white-space: nowrap; }
+.files td .btn + .btn { margin-left: 16px; }
+.keep-none { grid-column: 1 / -1; }
 
 /* --- the keepsake's contents, as a list rather than a fixed-width tree --- */
 .tree-list { white-space: normal; }
@@ -572,3 +576,14 @@ button.lrow-name:hover { text-decoration-color: currentColor; }
 }
 .find input[type=search] { min-height: 44px; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: transparent; padding: 8px 2px; }
 @media (max-width: 860px) { .encl-filters .field { flex: 1 1 130px; min-width: 0; } .encl-filters { gap: 10px; } .encl-side { gap: 6px; } }
+@media (max-width: 860px) {
+  .mailframe { padding: 0; }
+  .toast { width: max-content; bottom: 12px; }
+  .files td:last-child:empty { display: none; }
+}
+/* On the narrowest phones the counts make room for all four views. */
+@media (max-width: 360px) {
+  .tabs .n { display: none; }
+  .tabs [role=tab] { padding-left: 4px; padding-right: 4px; }
+  .came-say { font-size: 13px; }
+}

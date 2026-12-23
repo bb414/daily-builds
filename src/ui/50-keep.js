@@ -76,8 +76,8 @@ function renderKeepView() {
   const colA = col('which', 0, 'Which messages'), colB = col('what', 1, 'What goes in the zip'), side = h('aside', { class: 'keep-side side-box rise', style: '--i:2' });
   view.append(side, colA, colB);
   if (!S.uniq.length) {
-    side.remove(); colB.remove(); colA.open = true; colA.textContent = '';
-    colA.append(h('p', { class: 'lede', text: 'Nothing open yet, so nothing to keep. Choose some mail files at the top of the page.' }));
+    view.textContent = '';
+    view.append(h('p', { class: 'lede keep-none', text: S.files.length ? 'No messages could be read, so there is nothing to keep. What came in says why.' : 'Nothing open yet, so nothing to keep. Choose some mail files at the top of the page.' }));
     return;
   }
   const keptCount = S.uniq.filter(i => S.keep.has(S.msgs[i]._key)).length;

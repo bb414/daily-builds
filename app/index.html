@@ -265,7 +265,7 @@ main { max-width: 1440px; margin: 0 auto; overflow-x: clip; }
 .sheet-notes li::before { content: '\2192'; position: absolute; left: 0; font-weight: 700; }
 .sheet-notes li.stop { color: var(--glue); font-weight: 600; }
 .remote-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 0 0; padding: 8px 12px; background: var(--pink-hi); font-size: 14px; }
-.mailframe { display: block; width: 100%; border: 0; min-height: 260px; margin-top: 14px; background: #fff; }
+.mailframe { display: block; width: 100%; border: 0; min-height: 110px; margin-top: 14px; padding: 0 6px; background: #fff; }
 .sheet-foot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 26px 18px; border-top: 1px dashed var(--pink-3); }
 .sheet-foot details { width: 100%; }
 .sheet-foot summary { cursor: pointer; color: var(--carbon); font-size: 15px; padding: 6px 0; }
@@ -359,7 +359,7 @@ button.lrow-name:hover { text-decoration-color: currentColor; }
   font-family: var(--mono); font-size: 12.5px; background: var(--sheet); padding: 12px 14px; border-radius: 2px; box-shadow: var(--lift);
   white-space: pre; overflow-x: auto; line-height: 1.6; margin: 10px 0 0;
 }
-.side-box { position: sticky; top: 66px; display: grid; gap: 14px; }
+.side-box { position: sticky; top: 66px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .side-box .btn-big { width: 100%; }
 
 /* --- Keep view ------------------------------------------------------------ */
@@ -560,6 +560,10 @@ button.lrow-name:hover { text-decoration-color: currentColor; }
 .folder input { width: 18px; height: 18px; accent-color: var(--carbon); margin: 0; }
 .folder.is-junk span:first-of-type { color: var(--muted); }
 .files .good { color: var(--ok); font-weight: 600; }
+.files .why-not.bad { color: var(--glue); }
+.files .acts { white-space: nowrap; }
+.files td .btn + .btn { margin-left: 16px; }
+.keep-none { grid-column: 1 / -1; }
 
 /* --- the keepsake's contents, as a list rather than a fixed-width tree --- */
 .tree-list { white-space: normal; }
@@ -592,6 +596,17 @@ button.lrow-name:hover { text-decoration-color: currentColor; }
 }
 .find input[type=search] { min-height: 44px; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: transparent; padding: 8px 2px; }
 @media (max-width: 860px) { .encl-filters .field { flex: 1 1 130px; min-width: 0; } .encl-filters { gap: 10px; } .encl-side { gap: 6px; } }
+@media (max-width: 860px) {
+  .mailframe { padding: 0; }
+  .toast { width: max-content; bottom: 12px; }
+  .files td:last-child:empty { display: none; }
+}
+/* On the narrowest phones the counts make room for all four views. */
+@media (max-width: 360px) {
+  .tabs .n { display: none; }
+  .tabs [role=tab] { padding-left: 4px; padding-right: 4px; }
+  .came-say { font-size: 13px; }
+}
 
 </style>
 </head>
@@ -664,6 +679,7 @@ button.lrow-name:hover { text-decoration-color: currentColor; }
   <div class="look-box" id="look-box">
     <div class="look-head"><h2 id="look-title"></h2><div class="look-acts"><button type="button" class="btn btn-line" id="look-save">Save</button><button type="button" class="btn btn-quiet" id="look-close">Close</button></div></div>
     <div class="look-body" id="look-body"></div>
+    <span id="look-end" tabindex="0"></span>
   </div>
 </div>
 <div class="veil" id="veil" hidden><p>Let go to open these files here</p></div>
@@ -3677,8 +3693,9 @@ function toast(text) {
   t.textContent = text;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 4200);
+  toastTimer = setTimeout(hideToast, 4200);
 }
+function hideToast() { clearTimeout(toastTimer); $('#toast').classList.remove('show'); }
 
 function download(name, data, type) {
   const blob = data instanceof Blob ? data : new Blob(Array.isArray(data) ? data : [data], { type: type || 'application/octet-stream' });
@@ -3798,6 +3815,13 @@ function rebuildIndex() {
   for (const list of S.threads.values()) list.sort((a, b) => when(a) - when(b) || a - b);
 }
 
+// Searches and filters go when files come or go, so nothing new arrives hidden behind an old one.
+function clearFilters() {
+  S.chip = 'all'; S.query = ''; S.onlyFile = null; S.convo = null; S.nested = [];
+  S.enclKind = 'all'; S.enclSender = ''; S.enclQuery = '';
+  $('#q').value = '';
+}
+
 function threadOf(i) { return (S.threads && S.threads.get(S.msgs[i]._thread)) || [i]; }
 
 function copiesOf(i) { return S.dups.get(keyOf(i)) || [i]; }
@@ -3884,11 +3908,11 @@ async function addFiles(items, opts) {
     S.files = S.files.filter(f => !f.sample);
     S.msgs = S.msgs.filter(m => !m._sample);
     S.sampleMode = false;
-    S.sel = null; S.nested = []; S.onlyFile = null; S.chip = 'all';
+    S.sel = null; S.keepWhich = 'all';
     S.uniq = []; S.dups = new Map();
     S.msgs.forEach(m => { m._key = undefined; });
   }
-  const before = S.msgs.length;
+  const before = S.msgs.length, filesBefore = S.files.length;
   const uniqBefore = S.uniq.length;
   let firstNew = null, errors = 0, skipped = 0;
   const zips = [];
@@ -3948,24 +3972,33 @@ async function addFiles(items, opts) {
   for (let i = before; i < S.msgs.length; i++) S.justLoaded.add(i);
   rebuildIndex();
   if (firstNew !== null) {
+    clearFilters();
     // Files already open add only copies: then the first of them is shown where it already was.
     const fresh = S.uniq.find(i => i >= before);
     S.sel = opts.select !== undefined ? opts.select : fresh !== undefined ? fresh : copiesOf(before)[0];
-    S.nested = [];
   }
   renderAll();
   const added = S.msgs.length - before;
   const addedDistinct = S.uniq.length - uniqBefore;
-  if (checks.length) { toast(checkSummary(checks[0])); showView('in'); }
+  let rowToShow = -1;
+  if (checks.length) {
+    const wrong = checks.filter(checkFailed).length;
+    toast(wrong ? 'This keepsake does not match its fingerprints' : checks[0].noSums ? 'This part cannot be checked on its own' : 'Checked: nothing in it has changed');
+    showView('in');
+    rowToShow = S.files.length - 1;
+  }
   else if (!opts.sample) {
     if (added) toast((addedDistinct ? 'Opened ' + plural(addedDistinct, 'message') + (added > addedDistinct ? ' (' + (added - addedDistinct) + ' more were copies of ones already here)' : '')
       : 'Those messages were already open, so nothing new was added') + (errors ? '; ' + plural(errors, 'file') + ' could not be read (see What came in)' : '') +
       (skipped ? '; ' + plural(skipped, 'other file') + ' in the folder ' + (skipped === 1 ? 'was' : 'were') + ' not mail and left alone' : ''));
-    else if (errors) { toast('That file could not be opened as mail. What came in says why.'); showView('in'); }
+    else if (errors) { toast('That file could not be opened as mail. The reason is under its name.'); showView('in'); rowToShow = S.files.findIndex((r, k) => k >= filesBefore && r.file.error); }
     else if (skipped) toast('Nothing in that folder looked like mail: ' + plural(skipped, 'file was', 'files were') + ' left alone.');
   }
   if (firstNew !== null && !opts.sample && !checks.length) showView('read');
-  if (own) window.scrollTo({ top: 0, behavior: 'auto' });
+  // The answer may be at the foot of a long list, so that file is brought into view.
+  const row = $('#view-in [data-fid="' + rowToShow + '"]');
+  if (own && rowToShow > 0 && row) row.scrollIntoView({ behavior: 'auto', block: 'center' });
+  else if (own) window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 function applyKeepList(bytes) {
@@ -4313,6 +4346,8 @@ async function checkOne(root, set) {
   return res;
 }
 
+const checkFailed = c => !c.noSums && !!(c.changed.length || c.missing.length || c.unreadable.length);
+
 function checkSummary(c) {
   const list = (paths, n) => paths.slice(0, n || 3).join(', ') + (paths.length > (n || 3) ? ' and ' + (paths.length - (n || 3)) + ' more' : '');
   if (c.noSums) return c.root + ' is part of a Carbon copy keepsake, but its fingerprints are in another part (the last one). Post all the parts together to check them.';
@@ -4415,7 +4450,7 @@ function renderList() {
   }
   if (!list.length) ol.append(h('li', { class: 'more-row', text: S.uniq.length ? 'Nothing matches. Try fewer words, or press All.' : 'No messages yet.' }));
   const total = S.uniq.length;
-  $('#rail-count').textContent = (list.length === total ? plural(total, 'message') + ', newest first' : list.length.toLocaleString('en-GB') + ' of ' + plural(total, 'message')) +
+  $('#rail-count').textContent = !total ? '' : (list.length === total ? plural(total, 'message') + ', newest first' : list.length.toLocaleString('en-GB') + ' of ' + plural(total, 'message')) +
     (S.sampleMode ? ' \u00B7 sample mail, invented' : '');
   $('#foot-sample').hidden = !S.sampleMode;
   $('#rail-toggle').textContent = plural(list.length, 'message') + (list.length > 1 ? ': choose another' : '');
@@ -4597,7 +4632,7 @@ function renderSheet(arrive) {
 function fitFrame(frame) {
   try {
     const doc = frame.contentDocument;
-    const set = () => { frame.style.height = Math.max(200, Math.min(doc.documentElement.scrollHeight + 4, 20000)) + 'px'; };
+    const set = () => { frame.style.height = Math.max(110, Math.min(doc.documentElement.scrollHeight + 4, 20000)) + 'px'; };
     set();
     Array.from(doc.images || []).forEach(img => img.addEventListener('load', set));
     setTimeout(set, 300);
@@ -4962,7 +4997,7 @@ function renderEnclView() {
   const side = h('aside', { class: 'side-box encl-side', 'aria-label': 'Saving the files' });
   view.append(main, side);
   if (!all.length) {
-    main.append(h('p', { class: 'lede', text: S.msgs.length ? 'None of these messages came with files.' : 'Nothing open yet. Choose some mail files at the top of the page.' }));
+    main.append(h('p', { class: 'lede', text: S.msgs.length ? 'None of these messages came with files.' : S.files.length ? 'No messages could be read, so there are no files to show. What came in says why.' : 'Nothing open yet. Choose some mail files at the top of the page.' }));
     return;
   }
   const sentTwice = all.filter(e => e.times > 1).length;
@@ -5152,8 +5187,8 @@ function renderKeepView() {
   const colA = col('which', 0, 'Which messages'), colB = col('what', 1, 'What goes in the zip'), side = h('aside', { class: 'keep-side side-box rise', style: '--i:2' });
   view.append(side, colA, colB);
   if (!S.uniq.length) {
-    side.remove(); colB.remove(); colA.open = true; colA.textContent = '';
-    colA.append(h('p', { class: 'lede', text: 'Nothing open yet, so nothing to keep. Choose some mail files at the top of the page.' }));
+    view.textContent = '';
+    view.append(h('p', { class: 'lede keep-none', text: S.files.length ? 'No messages could be read, so there is nothing to keep. What came in says why.' : 'Nothing open yet, so nothing to keep. Choose some mail files at the top of the page.' }));
     return;
   }
   const keptCount = S.uniq.filter(i => S.keep.has(S.msgs[i]._key)).length;
@@ -5433,7 +5468,7 @@ const AWKWARD_HINTS = {
 
 function fileState(f) {
   if (f.error) return ['no', 'Could not be read'];
-  if (f.check && (f.check.changed.length || f.check.missing.length || f.check.unreadable.length)) return ['no', 'Keepsake has changed'];
+  if (f.check && checkFailed(f.check)) return ['no', 'Keepsake has changed'];
   if (!f.count) return ['no', 'No messages inside'];
   return [f.notes.length ? 'part' : 'ok', plural(f.count, 'message')];
 }
@@ -5450,7 +5485,7 @@ function renderInView() {
   const lede = h('p', { class: 'lede rise' },
     h('strong', { text: plural(S.files.length, 'file') }), ' came in, holding ' + plural(totalAll, 'message') +
     (totalAll !== totalDistinct ? ' (' + plural(totalDistinct, 'different one') + ': ' + (totalAll - totalDistinct) + ' turned up in more than one file and ' + (totalAll - totalDistinct === 1 ? 'is' : 'are') + ' kept once)' : '') +
-    (bad ? '. ' + plural(bad, 'file') + ' could not be read; the reason is under each.' : '.'));
+    (bad ? '. ' + plural(bad, 'file') + ' could not be read; the reason is under ' + (bad === 1 ? 'it' : 'each') + '.' : '.'));
   view.append(lede);
   const table = h('table', { class: 'files rise', style: '--i:1' });
   table.append(h('thead', null, h('tr', null, ['File', 'What it is', 'Messages', 'Size', ''].map(t => h('th', { scope: 'col', text: t })))));
@@ -5462,7 +5497,7 @@ function renderInView() {
       f.name.indexOf('/') >= 0 ? h('div', { class: 'help', style: 'margin:0', text: 'inside ' + f.name.split('/').slice(0, -1).join('/') }) : null);
     if (f.error) nameCell.append(h('p', { class: 'why-not bad', text: f.error.text }));
     if (f.check) {
-      const failed = !f.check.noSums && (f.check.changed.length || f.check.missing.length || f.check.unreadable.length);
+      const failed = checkFailed(f.check);
       nameCell.append(h('p', { class: 'why-not ' + (f.check.noSums ? '' : failed ? 'bad' : 'good') }, failed ? h('strong', { text: 'Keepsake check: ' }) : 'Keepsake check: ', checkSummary(f.check)));
     }
     const extra = [];
@@ -5475,9 +5510,10 @@ function renderInView() {
     const inside = Array.from(new Set((f.children || []).map(c => c.label.replace(/ \(.*\)$/, ''))));
     const what = h('td', null, f.label + (inside.length ? ' (inside: ' + inside.join(', ') + ')' : '') +
       (f.madeBy && f.kind !== 'msg' && f.kind !== 'tnef' ? ', from ' + f.madeBy : ''));
-    const actions = h('td');
-    if (f.count) actions.append(h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { S.onlyFile = fid; S.chip = 'all'; renderChips(); renderList(); showView('read'); }, text: 'Read only these' }));
-    tb.append(h('tr', null, nameCell, what, h('td', { class: 'num', 'data-label': 'Messages', text: f.error ? '0' : String(f.count) }), h('td', { class: 'num', 'data-label': 'Size', text: CC.humanSize(f.size || 0) }), actions));
+    const actions = h('td', { class: 'acts' });
+    if (f.count) actions.append(h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => readOnly(fid), text: 'Read only these' }));
+    if (!S.sampleMode && S.files.length > 1) actions.append(h('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': 'Take out ' + f.name.split('/').pop(), onclick: () => takeOut(fid), text: 'Take out' }));
+    tb.append(h('tr', { 'data-fid': fid }, nameCell, what, h('td', { class: 'num', 'data-label': 'Messages', text: f.error ? '0' : String(f.count) }), h('td', { class: 'num', 'data-label': 'Size', text: CC.humanSize(f.size || 0) }), actions));
   });
   table.append(tb);
   view.append(table);
@@ -5499,10 +5535,37 @@ function renderInView() {
   view.append(box);
 }
 
+function readOnly(fid) {
+  clearFilters();
+  S.onlyFile = fid;
+  const first = filtered()[0];
+  if (first !== undefined) S.sel = first;
+  renderChips(); renderList(); showView('read'); toViewTop();
+}
+
+// One file opened by mistake goes, and the rest stay. Marks and notes are kept, as they are for another day.
+function takeOut(fid) {
+  const name = S.files[fid].file.name.split('/').pop();
+  const reading = S.msgs[S.sel];
+  S.files.splice(fid, 1);
+  S.msgs = S.msgs.filter(m => m._file !== fid);
+  for (const m of S.msgs) if (m._file > fid) m._file--;
+  S.files.forEach((r, i) => { r.id = i; });
+  S.folderOff = null;
+  S.justLoaded = new Set();
+  clearFilters();
+  rebuildIndex();
+  const at = S.msgs.indexOf(reading);
+  S.sel = at >= 0 ? copiesOf(at)[0] : S.uniq.length ? S.uniq[0] : null;
+  renderAll();
+  $('#tab-in').focus({ preventScroll: true });
+  toast('Took out ' + name + '. The file itself is untouched.');
+}
+
 function startOver(samples) {
   S.files = []; S.msgs = []; S.uniq = []; S.dups = new Map(); S.sel = null; S.nested = [];
-  S.chip = 'all'; S.query = ''; S.onlyFile = null; S.sampleMode = false; S.enclOff = new Set(); S.folderOff = null;
-  $('#q').value = '';
+  S.sampleMode = false; S.enclOff = new Set(); S.folderOff = null;
+  clearFilters();
   if (samples) loadSamples(false).then(() => { selectOpening(); showView('read'); });
   else renderAll();
 }
@@ -5562,7 +5625,7 @@ function wireTabs() {
   const names = Object.keys(VIEWS);
   names.forEach((v, k) => {
     const tab = $('#' + VIEWS[v]);
-    tab.addEventListener('click', () => { showView(v); toViewTop(); });
+    tab.addEventListener('click', () => { hideToast(); showView(v); toViewTop(); });
     tab.addEventListener('keydown', e => {
       let to = null;
       if (e.key === 'ArrowRight') to = names[(k + 1) % names.length];
@@ -5609,6 +5672,9 @@ function wireKeys() {
       if (current === 'encl') renderEnclView();
     }, 150);
   });
+  $('#toast').addEventListener('click', hideToast);
+  // Tabbing past the preview comes back to its buttons rather than leaving them behind.
+  $('#look-end').addEventListener('focus', () => $('#look-save').focus());
   $('#look-close').addEventListener('click', closeLook);
   $('#look-save').addEventListener('click', () => { if ($('#look')._att) saveAtt($('#look')._att); });
   $('#look').addEventListener('click', e => { if (e.target.id === 'look') closeLook(); });

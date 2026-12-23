@@ -102,6 +102,73 @@ class AppInBrowser(unittest.TestCase):
         page.click('#tab-in')
         self.assertIn('Your files only', page.inner_text('#view-in'))
 
+    def test_new_files_are_never_hidden_behind_an_old_search_or_filter(self):
+        page = self.open()
+        page.set_input_files('#pick', os.path.join(SAMPLES, 'society-inbox.mbox'))
+        page.wait_for_function("document.querySelector('#n-in').textContent === '1 file'")
+        page.fill('#q', 'agenda')
+        page.wait_for_function("document.querySelector('#rail-count').textContent.includes(' of ')")
+        page.set_input_files('#pick', os.path.join(SAMPLES, 'FW Invoice HR-2026-114.msg'))
+        page.wait_for_function("document.querySelector('#n-in').textContent === '2 files'")
+        self.assertEqual(page.input_value('#q'), '')
+        self.assertIn('FW: Invoice HR-2026-114', page.inner_text('#mlist [aria-current=true]'))
+        # Reading one file only opens a message from that file, and a third file still arrives in view.
+        page.click('#tab-in')
+        page.get_by_role('button', name='Read only these').nth(1).click()
+        self.assertEqual(page.locator('#mlist .mrow').count(), 1)
+        self.assertIn('FW: Invoice HR-2026-114', page.inner_text('#sheet .memo'))
+        page.set_input_files('#pick', os.path.join(SAMPLES, 'awkward', 'no-end-boundary.eml'))
+        page.wait_for_function("document.querySelector('#n-in').textContent === '3 files'")
+        self.assertIn('Social booking confirmed', page.inner_text('#mlist [aria-current=true]'))
+        self.assertEqual(page.errors, [])
+
+    def test_a_file_opened_by_mistake_can_be_taken_out_on_its_own(self):
+        page = self.open()
+        page.set_input_files('#pick', [os.path.join(SAMPLES, n) for n in ('winmail.dat', 'FW Invoice HR-2026-114.msg', 'deposit-reminder.eml')])
+        page.wait_for_function("document.querySelector('#n-read').textContent === '3'")
+        page.click('#tab-in')
+        page.get_by_role('button', name='Take out FW Invoice HR-2026-114.msg').click()
+        self.assertEqual(page.inner_text('#n-read'), '2')
+        self.assertEqual(page.locator('#view-in tbody tr').count(), 2)
+        # The files after it still answer to their own names.
+        page.get_by_role('button', name='Read only these').nth(1).click()
+        self.assertIn('deposit-reminder.eml', page.inner_text('#chips'))
+        self.assertIn('Deposit return', page.inner_text('#sheet .memo'))
+        page.click('#tab-keep')
+        self.assertEqual(page.get_by_role('button', name=re.compile('Make the zip')).inner_text(), 'Make the zip of 2 messages')
+        self.assertEqual(page.errors, [])
+
+    def test_when_nothing_could_be_read_every_view_says_so(self):
+        page = self.open()
+        page.set_input_files('#pick', os.path.join(SAMPLES, 'awkward', 'damaged.msg'))
+        page.wait_for_selector('#view-in:not([hidden]) .why-not.bad')
+        self.assertIn('the reason is under it', page.inner_text('#view-in .lede'))
+        page.click('#tab-keep')
+        self.assertIn('No messages could be read', page.inner_text('#view-keep'))
+        self.assertEqual(page.locator('#view-keep details').count(), 0)
+        page.click('#tab-encl')
+        self.assertIn('No messages could be read', page.inner_text('#view-encl'))
+
+    def test_saving_choices_stay_inside_the_page_with_long_file_names(self):
+        page = self.open()
+        path = self.write('long.eml', b'From: a@example.org\r\nTo: b@example.org\r\nSubject: Long\r\nDate: Mon, 02 Nov 2026 09:12:00 +0000\r\n'
+                          b'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="' + b'a-very-long-name-' * 6 + b'.csv"\r\n\r\na,b\r\n')
+        page.set_input_files('#pick', path)
+        page.wait_for_function("document.querySelector('#n-in').textContent === '1 file'")
+        page.click('#tab-encl')
+        right = page.evaluate("document.querySelector('.encl-side .btn-big').getBoundingClientRect().right")
+        self.assertLess(right, 1280)
+
+    def test_tabbing_through_a_preview_comes_back_to_its_buttons(self):
+        page = self.open()
+        page.locator('#outs button').last.click()
+        page.wait_for_selector('#look:not([hidden]) .csv-table')
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'look-close')
+        page.keyboard.press('Tab')
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'look-save')
+        page.keyboard.press('Escape')
+        self.assertTrue(page.locator('#outs button').last.evaluate('b => b === document.activeElement'))
+
     def test_a_file_that_is_not_mail_is_explained(self):
         page = self.open()
         page.set_input_files('#pick', os.path.join(SAMPLES, 'awkward', 'Outlook backup.pst'))

@@ -15,7 +15,7 @@ const AWKWARD_HINTS = {
 
 function fileState(f) {
   if (f.error) return ['no', 'Could not be read'];
-  if (f.check && (f.check.changed.length || f.check.missing.length || f.check.unreadable.length)) return ['no', 'Keepsake has changed'];
+  if (f.check && checkFailed(f.check)) return ['no', 'Keepsake has changed'];
   if (!f.count) return ['no', 'No messages inside'];
   return [f.notes.length ? 'part' : 'ok', plural(f.count, 'message')];
 }
@@ -32,7 +32,7 @@ function renderInView() {
   const lede = h('p', { class: 'lede rise' },
     h('strong', { text: plural(S.files.length, 'file') }), ' came in, holding ' + plural(totalAll, 'message') +
     (totalAll !== totalDistinct ? ' (' + plural(totalDistinct, 'different one') + ': ' + (totalAll - totalDistinct) + ' turned up in more than one file and ' + (totalAll - totalDistinct === 1 ? 'is' : 'are') + ' kept once)' : '') +
-    (bad ? '. ' + plural(bad, 'file') + ' could not be read; the reason is under each.' : '.'));
+    (bad ? '. ' + plural(bad, 'file') + ' could not be read; the reason is under ' + (bad === 1 ? 'it' : 'each') + '.' : '.'));
   view.append(lede);
   const table = h('table', { class: 'files rise', style: '--i:1' });
   table.append(h('thead', null, h('tr', null, ['File', 'What it is', 'Messages', 'Size', ''].map(t => h('th', { scope: 'col', text: t })))));
@@ -44,7 +44,7 @@ function renderInView() {
       f.name.indexOf('/') >= 0 ? h('div', { class: 'help', style: 'margin:0', text: 'inside ' + f.name.split('/').slice(0, -1).join('/') }) : null);
     if (f.error) nameCell.append(h('p', { class: 'why-not bad', text: f.error.text }));
     if (f.check) {
-      const failed = !f.check.noSums && (f.check.changed.length || f.check.missing.length || f.check.unreadable.length);
+      const failed = checkFailed(f.check);
       nameCell.append(h('p', { class: 'why-not ' + (f.check.noSums ? '' : failed ? 'bad' : 'good') }, failed ? h('strong', { text: 'Keepsake check: ' }) : 'Keepsake check: ', checkSummary(f.check)));
     }
     const extra = [];
@@ -57,9 +57,10 @@ function renderInView() {
     const inside = Array.from(new Set((f.children || []).map(c => c.label.replace(/ \(.*\)$/, ''))));
     const what = h('td', null, f.label + (inside.length ? ' (inside: ' + inside.join(', ') + ')' : '') +
       (f.madeBy && f.kind !== 'msg' && f.kind !== 'tnef' ? ', from ' + f.madeBy : ''));
-    const actions = h('td');
-    if (f.count) actions.append(h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { S.onlyFile = fid; S.chip = 'all'; renderChips(); renderList(); showView('read'); }, text: 'Read only these' }));
-    tb.append(h('tr', null, nameCell, what, h('td', { class: 'num', 'data-label': 'Messages', text: f.error ? '0' : String(f.count) }), h('td', { class: 'num', 'data-label': 'Size', text: CC.humanSize(f.size || 0) }), actions));
+    const actions = h('td', { class: 'acts' });
+    if (f.count) actions.append(h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => readOnly(fid), text: 'Read only these' }));
+    if (!S.sampleMode && S.files.length > 1) actions.append(h('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': 'Take out ' + f.name.split('/').pop(), onclick: () => takeOut(fid), text: 'Take out' }));
+    tb.append(h('tr', { 'data-fid': fid }, nameCell, what, h('td', { class: 'num', 'data-label': 'Messages', text: f.error ? '0' : String(f.count) }), h('td', { class: 'num', 'data-label': 'Size', text: CC.humanSize(f.size || 0) }), actions));
   });
   table.append(tb);
   view.append(table);
@@ -81,10 +82,37 @@ function renderInView() {
   view.append(box);
 }
 
+function readOnly(fid) {
+  clearFilters();
+  S.onlyFile = fid;
+  const first = filtered()[0];
+  if (first !== undefined) S.sel = first;
+  renderChips(); renderList(); showView('read'); toViewTop();
+}
+
+// One file opened by mistake goes, and the rest stay. Marks and notes are kept, as they are for another day.
+function takeOut(fid) {
+  const name = S.files[fid].file.name.split('/').pop();
+  const reading = S.msgs[S.sel];
+  S.files.splice(fid, 1);
+  S.msgs = S.msgs.filter(m => m._file !== fid);
+  for (const m of S.msgs) if (m._file > fid) m._file--;
+  S.files.forEach((r, i) => { r.id = i; });
+  S.folderOff = null;
+  S.justLoaded = new Set();
+  clearFilters();
+  rebuildIndex();
+  const at = S.msgs.indexOf(reading);
+  S.sel = at >= 0 ? copiesOf(at)[0] : S.uniq.length ? S.uniq[0] : null;
+  renderAll();
+  $('#tab-in').focus({ preventScroll: true });
+  toast('Took out ' + name + '. The file itself is untouched.');
+}
+
 function startOver(samples) {
   S.files = []; S.msgs = []; S.uniq = []; S.dups = new Map(); S.sel = null; S.nested = [];
-  S.chip = 'all'; S.query = ''; S.onlyFile = null; S.sampleMode = false; S.enclOff = new Set(); S.folderOff = null;
-  $('#q').value = '';
+  S.sampleMode = false; S.enclOff = new Set(); S.folderOff = null;
+  clearFilters();
   if (samples) loadSamples(false).then(() => { selectOpening(); showView('read'); });
   else renderAll();
 }

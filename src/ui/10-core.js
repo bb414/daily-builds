@@ -43,8 +43,9 @@ function toast(text) {
   t.textContent = text;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 4200);
+  toastTimer = setTimeout(hideToast, 4200);
 }
+function hideToast() { clearTimeout(toastTimer); $('#toast').classList.remove('show'); }
 
 function download(name, data, type) {
   const blob = data instanceof Blob ? data : new Blob(Array.isArray(data) ? data : [data], { type: type || 'application/octet-stream' });
@@ -162,6 +163,13 @@ function rebuildIndex() {
   S.uniq.forEach((i, k) => { S.msgs[i]._thread = tk[k]; if (!S.threads.has(tk[k])) S.threads.set(tk[k], []); S.threads.get(tk[k]).push(i); });
   const when = i => (S.msgs[i].dateMs === null ? Infinity : S.msgs[i].dateMs);
   for (const list of S.threads.values()) list.sort((a, b) => when(a) - when(b) || a - b);
+}
+
+// Searches and filters go when files come or go, so nothing new arrives hidden behind an old one.
+function clearFilters() {
+  S.chip = 'all'; S.query = ''; S.onlyFile = null; S.convo = null; S.nested = [];
+  S.enclKind = 'all'; S.enclSender = ''; S.enclQuery = '';
+  $('#q').value = '';
 }
 
 function threadOf(i) { return (S.threads && S.threads.get(S.msgs[i]._thread)) || [i]; }

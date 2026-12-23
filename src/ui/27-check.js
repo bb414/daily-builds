@@ -101,6 +101,8 @@ async function checkOne(root, set) {
   return res;
 }
 
+const checkFailed = c => !c.noSums && !!(c.changed.length || c.missing.length || c.unreadable.length);
+
 function checkSummary(c) {
   const list = (paths, n) => paths.slice(0, n || 3).join(', ') + (paths.length > (n || 3) ? ' and ' + (paths.length - (n || 3)) + ' more' : '');
   if (c.noSums) return c.root + ' is part of a Carbon copy keepsake, but its fingerprints are in another part (the last one). Post all the parts together to check them.';

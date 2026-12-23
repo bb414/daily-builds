@@ -53,7 +53,7 @@ function wireTabs() {
   const names = Object.keys(VIEWS);
   names.forEach((v, k) => {
     const tab = $('#' + VIEWS[v]);
-    tab.addEventListener('click', () => { showView(v); toViewTop(); });
+    tab.addEventListener('click', () => { hideToast(); showView(v); toViewTop(); });
     tab.addEventListener('keydown', e => {
       let to = null;
       if (e.key === 'ArrowRight') to = names[(k + 1) % names.length];
@@ -100,6 +100,9 @@ function wireKeys() {
       if (current === 'encl') renderEnclView();
     }, 150);
   });
+  $('#toast').addEventListener('click', hideToast);
+  // Tabbing past the preview comes back to its buttons rather than leaving them behind.
+  $('#look-end').addEventListener('focus', () => $('#look-save').focus());
   $('#look-close').addEventListener('click', closeLook);
   $('#look-save').addEventListener('click', () => { if ($('#look')._att) saveAtt($('#look')._att); });
   $('#look').addEventListener('click', e => { if (e.target.id === 'look') closeLook(); });

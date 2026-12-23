@@ -60,11 +60,11 @@ async function addFiles(items, opts) {
     S.files = S.files.filter(f => !f.sample);
     S.msgs = S.msgs.filter(m => !m._sample);
     S.sampleMode = false;
-    S.sel = null; S.nested = []; S.onlyFile = null; S.chip = 'all';
+    S.sel = null; S.keepWhich = 'all';
     S.uniq = []; S.dups = new Map();
     S.msgs.forEach(m => { m._key = undefined; });
   }
-  const before = S.msgs.length;
+  const before = S.msgs.length, filesBefore = S.files.length;
   const uniqBefore = S.uniq.length;
   let firstNew = null, errors = 0, skipped = 0;
   const zips = [];
@@ -124,24 +124,33 @@ async function addFiles(items, opts) {
   for (let i = before; i < S.msgs.length; i++) S.justLoaded.add(i);
   rebuildIndex();
   if (firstNew !== null) {
+    clearFilters();
     // Files already open add only copies: then the first of them is shown where it already was.
     const fresh = S.uniq.find(i => i >= before);
     S.sel = opts.select !== undefined ? opts.select : fresh !== undefined ? fresh : copiesOf(before)[0];
-    S.nested = [];
   }
   renderAll();
   const added = S.msgs.length - before;
   const addedDistinct = S.uniq.length - uniqBefore;
-  if (checks.length) { toast(checkSummary(checks[0])); showView('in'); }
+  let rowToShow = -1;
+  if (checks.length) {
+    const wrong = checks.filter(checkFailed).length;
+    toast(wrong ? 'This keepsake does not match its fingerprints' : checks[0].noSums ? 'This part cannot be checked on its own' : 'Checked: nothing in it has changed');
+    showView('in');
+    rowToShow = S.files.length - 1;
+  }
   else if (!opts.sample) {
     if (added) toast((addedDistinct ? 'Opened ' + plural(addedDistinct, 'message') + (added > addedDistinct ? ' (' + (added - addedDistinct) + ' more were copies of ones already here)' : '')
       : 'Those messages were already open, so nothing new was added') + (errors ? '; ' + plural(errors, 'file') + ' could not be read (see What came in)' : '') +
       (skipped ? '; ' + plural(skipped, 'other file') + ' in the folder ' + (skipped === 1 ? 'was' : 'were') + ' not mail and left alone' : ''));
-    else if (errors) { toast('That file could not be opened as mail. What came in says why.'); showView('in'); }
+    else if (errors) { toast('That file could not be opened as mail. The reason is under its name.'); showView('in'); rowToShow = S.files.findIndex((r, k) => k >= filesBefore && r.file.error); }
     else if (skipped) toast('Nothing in that folder looked like mail: ' + plural(skipped, 'file was', 'files were') + ' left alone.');
   }
   if (firstNew !== null && !opts.sample && !checks.length) showView('read');
-  if (own) window.scrollTo({ top: 0, behavior: 'auto' });
+  // The answer may be at the foot of a long list, so that file is brought into view.
+  const row = $('#view-in [data-fid="' + rowToShow + '"]');
+  if (own && rowToShow > 0 && row) row.scrollIntoView({ behavior: 'auto', block: 'center' });
+  else if (own) window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 function applyKeepList(bytes) {

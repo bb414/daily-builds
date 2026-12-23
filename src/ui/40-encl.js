@@ -92,7 +92,7 @@ function renderEnclView() {
   const side = h('aside', { class: 'side-box encl-side', 'aria-label': 'Saving the files' });
   view.append(main, side);
   if (!all.length) {
-    main.append(h('p', { class: 'lede', text: S.msgs.length ? 'None of these messages came with files.' : 'Nothing open yet. Choose some mail files at the top of the page.' }));
+    main.append(h('p', { class: 'lede', text: S.msgs.length ? 'None of these messages came with files.' : S.files.length ? 'No messages could be read, so there are no files to show. What came in says why.' : 'Nothing open yet. Choose some mail files at the top of the page.' }));
     return;
   }
   const sentTwice = all.filter(e => e.times > 1).length;

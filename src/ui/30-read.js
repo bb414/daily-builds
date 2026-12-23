@@ -88,7 +88,7 @@ function renderList() {
   }
   if (!list.length) ol.append(h('li', { class: 'more-row', text: S.uniq.length ? 'Nothing matches. Try fewer words, or press All.' : 'No messages yet.' }));
   const total = S.uniq.length;
-  $('#rail-count').textContent = (list.length === total ? plural(total, 'message') + ', newest first' : list.length.toLocaleString('en-GB') + ' of ' + plural(total, 'message')) +
+  $('#rail-count').textContent = !total ? '' : (list.length === total ? plural(total, 'message') + ', newest first' : list.length.toLocaleString('en-GB') + ' of ' + plural(total, 'message')) +
     (S.sampleMode ? ' \u00B7 sample mail, invented' : '');
   $('#foot-sample').hidden = !S.sampleMode;
   $('#rail-toggle').textContent = plural(list.length, 'message') + (list.length > 1 ? ': choose another' : '');
@@ -270,7 +270,7 @@ function renderSheet(arrive) {
 function fitFrame(frame) {
   try {
     const doc = frame.contentDocument;
-    const set = () => { frame.style.height = Math.max(200, Math.min(doc.documentElement.scrollHeight + 4, 20000)) + 'px'; };
+    const set = () => { frame.style.height = Math.max(110, Math.min(doc.documentElement.scrollHeight + 4, 20000)) + 'px'; };
     set();
     Array.from(doc.images || []).forEach(img => img.addEventListener('load', set));
     setTimeout(set, 300);

@@ -19,7 +19,7 @@ It all happens in your browser on your own device. Nothing you open is uploaded 
 
 ## Using it on your own files
 
-Open `app/index.html` in any modern browser (double-click it; it works offline), then press **Choose your mail files** or drop them anywhere on the page. Several files at once are fine, and so is a whole folder (drag it in, or use "or a whole folder" beside the button); files in it that are not mail are left alone.
+Open `app/index.html` in any modern browser (double-click it; it works offline), then press **Choose your mail files** or drop them anywhere on the page. Several files at once are fine, and so is a whole folder (drag it in, or use "or a whole folder" beside the button); files in it that are not mail are left alone. If you open one by mistake, **What came in** has a "Take out" beside each of your files.
 
 **What it reads**
 
@@ -118,7 +118,7 @@ The browser tests use Playwright for Python and are skipped if it is not install
 | `src/model/` | JavaScript | about 2,930 | Every format reader (MIME, mbox, emlx, zip, compound files, .msg, TNEF, compressed RTF and RTF to text or HTML), the HTML sanitiser, conversations, folders, every export, the zip writer and SHA-256. Runs in the browser and in Node.js. |
 | `src/ui/`, `src/style.css`, `src/shell.html` | JavaScript, CSS, HTML | about 2,670 | The interface: the four views, reading huge mailboxes from disk, saving, printing and checking keepsakes. |
 | `carboncopy/` | Python | about 6,250 | The same model ported line for line (the tests prove the two agree), plus the command-line tool: folders and zips of any size streamed with flat memory, a growing archive folder, splitting by folder, extracting by rule, conversation records, verifying and watching a folder. |
-| `tests/` | JavaScript and Python | about 4,400 | 128 Node tests of the model; 128 Python tests of the companion, the agreement between the two versions on every sample and dozens of crafted files, and the app driven in headless Chromium. |
+| `tests/` | JavaScript and Python | about 4,400 | 128 Node tests of the model; 133 Python tests of the companion, the agreement between the two versions on every sample and dozens of crafted files, and the app driven in headless Chromium. |
 | `samples/` | Python | about 1,200 | Builds the invented sample mail, including real .msg compound files, TNEF and compressed RTF, written from Microsoft's published specifications. |
 
 There are no outside libraries: every format is read by code in this repository. The two typefaces, Bricolage Grotesque and Spline Sans Mono, are embedded in the page under the SIL Open Font License (licences in `src/fonts/`).
