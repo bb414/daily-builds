@@ -9,7 +9,7 @@ There are two versions, built on the same model:
 - **The browser app** (`app/index.html`). Double-click it: no installs, no internet connection, nothing sent anywhere. It plays a season and shows every player's week on an availability board, explains every injury, scores five warning lights against the same injuries, runs the pilot-season experiment, compares five ways of managing the squad, finds the best way to use the light for what a league point is worth to you, tests whether the verdict survives a different hidden truth, and analyses your own club's session logbook.
 - **The Python companion** (`loadbearing/`). The same model, reproducing every number exactly, plus what a browser does less well: batch experiments with paired statistics, the trade-off across all five lights at once, the power of a trial across many clubs, how many pooled club-seasons it takes to estimate the spike effect, sweeps of any setting, fitting the Banister fitness-fatigue model to performance tests, analysing a logbook with an HTML report, and a self-contained report of the main analyses ([an example](docs/report.html)). Standard library only.
 
-![The first page: the match-day programme cover with floodlit posts and a touchline warning lamp, then the season's scoreboard and the physio's note](docs/season.png)
+![The first screen: the question and its answer over a floodlit ground, with the posts on the try line and a warning lamp lit amber, then the eight pages and the clipboard](docs/season.png)
 
 ## Why it matters
 
@@ -31,7 +31,9 @@ xdg-open app/index.html    # Linux
 start app\index.html       # Windows
 ```
 
-The app is styled as the club's match-day programme, with a floodlit ground on the cover, numbered shirts for pages, the coach's clipboard for settings (it folds away on a phone) and scoreboards for the headline figures. It opens on a season already played. Its eight pages:
+The first screen answers the question: does the warning light work? With the opening settings the answer is a little, and it would take 84 seasons with it, and as many without, to prove it. The answer comes from the same study as the pilot season page and is worked out again whenever the clipboard changes: **No** if the 95% interval for injuries saved includes none, **A little** if it saves less than a fifth of them, **Yes** beyond that. The lamp on the touchline shows the same thing in red, amber or green. If the coach's policy does not use the light, the answer is for resting whoever it flags.
+
+The page is a floodlit ground at night. The sections below the posts are ruled off by the lines of a pitch, the pages are shirts one to eight, and the coach's clipboard holds the settings. On a phone the clipboard and the longer tables fold away. It opens on a season already played. Its eight pages:
 
 1. **The season.** One season, day by day, with the coach acting on the light as the clipboard says. A scoreboard of injuries, days lost, the league and the cup (a semi-final, then the final or a third-place play-off); the physio's note, which also replays the same season with the light ignored; an availability board of every player and every week (load, injuries, flags, results); a player file with daily load, fitness and fatigue, and his workload ratios; the inquest, which takes every injury in turn and shows the hidden factors behind it, what the light said the Thursday before, and whether resting that player for that one week would have avoided it (the season replayed on the same luck); availability through the season; the league table and every result.
 2. **The warning light.** Thirty seasons with nobody acting on any flag, so five lights are scored against the same soft-tissue injuries: hits against false alarms (ROC curves), each light's score season by season, a scorecard, why the coupled and uncoupled ratios rank players identically but read "1.5" differently, and what the club's risk model learned.
@@ -42,7 +44,7 @@ The app is styled as the club's match-day programme, with a floodlit ground on t
 7. **Your logbook.** Open or paste a session log (date, player, minutes and effort, or load, with injuries if you have them). The app works out every player's coupled, uncoupled and EWMA ratios, monotony and strain, this week's highest ratios, and, if injuries are recorded, whether the ratios anticipated them better than chance (a permutation test that slides each player's injuries round the season). It also fits a hazard model to the logbook to estimate how much load spikes raise soft-tissue risk in these players, with a 95% profile-likelihood interval: the one number the hidden-truth page shows the whole verdict turns on. The sample is a simulated season of 6,555 sessions, also in [`data/club_logbook.csv`](data/club_logbook.csv).
 8. **How it works.** The machinery, the words used, what it leaves out and background reading.
 
-The clipboard sets what the coach does, which light, its flag level, the pre-season, training effort, graded return after injury and which season to play. Under "The hidden truth" you can change what no real club can see: how strongly load spikes cause injury, how common contact injuries are, and the squad itself. The buttons on the cover copy a link that restores every setting, or save and load settings as a small JSON file. Logbook ratios can be downloaded as CSV.
+The clipboard sets what the coach does, which light, its flag level, the pre-season, training effort, graded return after injury and which season to play. Under "The hidden truth" you can change what no real club can see: how strongly load spikes cause injury, how common contact injuries are, and the squad itself. The buttons at the foot of the clipboard copy a link that restores every setting, or save and load settings as a small JSON file. Logbook ratios can be downloaded as CSV.
 
 ![The availability board: one row per player and one column per week, shaded by load, with injuries, flags and results marked, and the player file below](docs/board.png)
 
@@ -104,7 +106,7 @@ The agreement test runs the JavaScript model in Node.js on dozens of cases (seas
 
 | Part | Language | Lines (roughly) | What it does |
 |---|---|---|---|
-| `app/index.html` | HTML, CSS, JavaScript | 3,970 (model 1,710, interface 1,530, styles 440, markup 260) | The whole app: model, eight pages, hand-drawn SVG charts, embedded fonts |
+| `app/index.html` | HTML, CSS, JavaScript | 3,900 (model 1,710, interface 1,630, styles 340, markup 190) | The whole app: model, eight pages, hand-drawn SVG charts and ground, embedded fonts |
 | `loadbearing/model.py` | Python | 2,340 | The same model, number for number |
 | `loadbearing/cli.py`, `experiments.py`, `calibrate.py`, `report.py` | Python | 2,450 | Eleven commands, the multi-club trial, the trade-off across lights, pooled calibration, Banister fitting, HTML reports |
 | `data/generate_logbook.py` | Python | 160 | The seeded dataset |

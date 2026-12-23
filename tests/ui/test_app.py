@@ -312,6 +312,37 @@ class AppTest(unittest.TestCase):
         self.assertEqual(0, page.locator('.error').count())
         self.assertEqual([], self.errors)
 
+    def test_the_cover_answers_the_question_from_the_model(self):
+        page = self.open()
+        self.assertEqual('A little.', page.inner_text('#answer-word').capitalize())
+        self.assertEqual('amber', page.get_attribute('#cover', 'data-lamp'))
+        # The opening answer is stored in the page so it shows at once: it must still be what the model says.
+        ps = page.evaluate("""() => { const s = Object.assign({}, LoadBearing.DEFAULTS, { policy: 'rest', flag: 'model' });
+            const p = LoadBearing.pilotStudy(s, 40);
+            return [p.trueEffect, p.baseMean, p.pointsEffect, p.looksBetter, p.seasonsNeeded, p.trueEffectCI[0], p.trueEffectCI[1]]; }""")
+        source = (ROOT / 'app' / 'index.html').read_text(encoding='utf-8')
+        stored = json.loads(source.split('var OPENING = ')[1].split(';')[0])
+        self.assertEqual(ps, [stored['trueEffect'], stored['baseMean'], stored['pointsEffect'], stored['looksBetter'], stored['seasonsNeeded']] + stored['trueEffectCI'])
+        self.assertIn('%d seasons' % ps[4], page.inner_text('#answer-line').lower())
+        # The answer follows the clipboard: this light never changes an outcome by more than chance.
+        page.select_option('#flag', 'ewma')
+        page.wait_for_function("document.getElementById('cover').getAttribute('data-lamp') === 'red'", timeout=60000)
+        self.assertEqual('no.', page.inner_text('#answer-word').lower())
+        self.assertEqual([], self.errors)
+
+    def test_long_tables_fold_away_on_a_phone(self):
+        page = self.open(width=390, height=844)
+        page.wait_for_selector('#inquest-out table', state='attached', timeout=60000)
+        self.assertFalse(page.is_visible('#inquest-out table'))
+        page.click('#inquest-card summary')
+        self.assertTrue(page.is_visible('#inquest-out table'))
+        self.assertFalse(page.is_visible('#avail-chart svg'))
+        page.click('.card.fold:has(#avail-chart) summary')
+        page.wait_for_function("document.querySelector('#avail-chart svg').getBoundingClientRect().width > 0")
+        page.wait_for_function("document.querySelector('#avail-chart svg').getBoundingClientRect().width < 361")
+        self.assertLessEqual(page.locator('#avail-chart svg').bounding_box()['width'], 360)
+        self.assertEqual([], self.errors)
+
     def test_works_without_web_workers(self):
         page = self.open(init='window.Worker = undefined;')
         self.tab(page, 'light')
