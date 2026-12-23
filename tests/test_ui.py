@@ -101,6 +101,69 @@ class UiTest(unittest.TestCase):
             page.close()
         self.assertEqual(self.problems, [])
 
+    def test_keys_stay_under_the_thumb_while_answering(self):
+        for width in (1280, 390, 320):
+            page = self.open(width, URL + "#persona=graduate")
+            page.emulate_media(reduced_motion="reduce")
+            page.click("#go")
+            place = "() => Math.round(document.querySelector('#keys button').getBoundingClientRect().top)"
+            start = page.evaluate(place)
+            for _ in range(12):
+                right = page.inner_text("#screen .says strong")
+                page.locator("#keys button", has_text=right).first.click()
+                page.wait_for_timeout(60)  # let any scroll adjustment by the browser settle
+                self.assertAlmostEqual(page.evaluate(place), start, delta=2)
+            page.close()
+        self.assertEqual(self.problems, [])
+
+    def test_a_slip_can_be_undone(self):
+        page = self.open(390, URL + "#persona=graduate")
+        checks = "#kpis .kpi:last-child .v"
+        page.click("#go")
+        page.locator("#keys button", has_text="Bills").click()
+        before, asked = page.inner_text("#kpis"), page.inner_text("#screen .desc")
+        page.locator("#keys button", has_text="Subscriptions").click()
+        self.assertNotEqual(before, page.inner_text("#kpis"))
+        page.click("#screen .undo")
+        self.assertEqual(before, page.inner_text("#kpis"))
+        self.assertEqual(asked, page.inner_text("#screen .desc"))
+        page.click("#screen .undo")
+        self.assertEqual(page.inner_text(checks), "0")
+        self.assertEqual(page.locator("#screen .undo").count(), 0)
+        page.close()
+        self.assertEqual(self.problems, [])
+
+    def test_checks_survive_undo_all_and_a_look_at_someone_else(self):
+        page = self.open(url=URL + "#persona=graduate")
+        checks = "#kpis .kpi:last-child .v"
+        page.click("#go")
+        for pot in ("Bills", "Bills", "Fun"):
+            page.locator("#keys button", has_text=pot).click()
+        before = page.inner_text("#kpis")
+        page.click("#reset")
+        self.assertEqual(page.inner_text(checks), "0")
+        self.assertEqual(page.inner_text("#reset"), "Put my checks back")
+        page.click("#reset")
+        self.assertEqual(page.inner_text("#kpis"), before)
+        page.click("input[value=student]")
+        self.assertEqual(page.inner_text(checks), "0")
+        page.click("input[value=graduate]")
+        self.assertEqual(page.inner_text("#kpis"), before)
+        page.close()
+        self.assertEqual(self.problems, [])
+
+    def test_tapping_the_chart_reads_the_point_under_the_finger(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+        page = context.new_page()
+        page.goto(URL)
+        page.wait_for_selector("#strat-rows tr")
+        page.locator("#chart").scroll_into_view_if_needed()
+        box = page.locator("#chart").bounding_box()
+        page.touchscreen.tap(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.5)
+        page.wait_for_timeout(200)
+        self.assertRegex(page.inner_text("#tooltip"), r"^After [23]\d checks")
+        context.close()
+
     def test_a_long_statement_still_fits_a_phone(self):
         page = self.open(360, URL + "#persona=graduate&weeks=26")
         self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), 360)
