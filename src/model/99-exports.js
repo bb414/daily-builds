@@ -1,0 +1,20 @@
+return {
+  version: '1.0.0',
+  // bytes, text, zip
+  utf8, fromUtf8, fromCp1252, decodeText, b64encode, b64decode, crc32, inflateRaw, deflateRaw, readZip, writeZip, zipGet,
+  // xml
+  parseXml, serializeXml, findAll, attr, textOf,
+  // lists
+  csvRows, sniffDelimiter, readListFile, buildList, pickSheet, tidyPeople, roleColumns, titleCaseName, cleanEmail, validEmail,
+  isTestName, columnKind, colLetter, loadList, makeRun, userError,
+  // values and fields
+  parseDate, formatDate, parseNumber, formatNumber, formatValue, parseTypedField, fieldKey, matchScore, matchFields,
+  resolveValue, firstWord, lastWord, initials, applyCase, ordinal,
+  // templates
+  readDocxTemplate, scanFields, mergeDocx, mergeDocxParts, combineDocx, docxParagraphs, partText, labelsPerSheet,
+  readEmailTemplate, renderEmail, fillText, buildEml, parseMime, mailtoLink, parseAddressList, qpEncode, encodeWord, escHtml,
+  fontMetrics, helveticaMetrics, layoutText, textWidth, missingChars,
+  // the run
+  templateLabel, fieldsOf, planRun, mergeContext, entryContext, docxForEntry, combinedDocx, emailFor, leftovers,
+  fileNameFor, fileSafe, mergeLogCsv, tidiedListCsv, toCsv, projectJson, readProject, defaultSettings, valueContext, fileExt,
+};

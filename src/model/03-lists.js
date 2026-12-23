@@ -1,0 +1,517 @@
+// ---------------------------------------------------------------- lists: CSV
+
+function csvRows(text, delim) {
+  const rows = [];
+  let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cell += '"'; i++; } else q = false;
+      } else cell += ch;
+    } else if (ch === '"' && cell.replace(/[ \t]/g, '') === '') { q = true; cell = ''; }
+    else if (ch === delim) { row.push(cell); cell = ''; }
+    else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  // Excel writes ="00123" to keep leading zeros
+  return rows.map((r) => r.map((c) => (/^="(.*)"$/.test(c) ? c.slice(2, -1) : c)));
+}
+
+function sniffDelimiter(text) {
+  const sample = text.slice(0, 20000);
+  let best = ',', bestScore = -1;
+  for (const d of ['\t', ',', ';', '|']) {
+    const rows = csvRows(sample, d).slice(0, 30).filter((r) => r.some((c) => c.trim() !== ''));
+    if (!rows.length) continue;
+    const counts = {};
+    for (const r of rows) counts[r.length] = (counts[r.length] || 0) + 1;
+    let mode = 1, freq = 0;
+    for (const k in counts) if (counts[k] > freq || (counts[k] === freq && +k > mode)) { mode = +k; freq = counts[k]; }
+    if (mode < 2) continue;
+    const score = freq * 10 + mode;
+    if (score > bestScore) { bestScore = score; best = d; }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- lists: Excel (.xlsx)
+
+function excelDate(serial, date1904) {
+  const ms = Math.round(((date1904 ? serial + 1462 : serial) - 25569) * 86400000);
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  const secs = Math.round((serial % 1) * 86400);
+  if (secs === 0 || secs === 86400) return day;
+  return `${day} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+function plainNumber(v) {
+  const n = Number(v);
+  if (!isFinite(n)) return String(v);
+  return String(Number(n.toPrecision(15)));
+}
+function colIndex(ref) {
+  const m = /^([A-Z]+)/.exec(ref || '');
+  if (!m) return -1;
+  let n = 0;
+  for (const ch of m[1]) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+function colLetter(i) {
+  let s = '';
+  i += 1;
+  while (i) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); }
+  return s;
+}
+
+function readXlsx(zip) {
+  const notes = [];
+  const wbXml = zipGet(zip, 'xl/workbook.xml');
+  if (!wbXml) throw new Error('this does not look like an Excel workbook (no xl/workbook.xml inside)');
+  const wb = parseXml(fromUtf8(wbXml));
+  const date1904 = findAll(wb, 'workbookPr').some((n) => /^(1|true)$/.test(attr(n, 'date1904') || ''));
+  const relsXml = zipGet(zip, 'xl/_rels/workbook.xml.rels');
+  const rels = {};
+  if (relsXml) for (const r of findAll(parseXml(fromUtf8(relsXml)), 'Relationship')) rels[attr(r, 'Id')] = attr(r, 'Target');
+  const strings = [];
+  const sst = zipGet(zip, 'xl/sharedStrings.xml');
+  if (sst) {
+    for (const si of findAll(parseXml(fromUtf8(sst)), 'si')) {
+      // plain text, or rich text runs; skip phonetic guides
+      let s = '';
+      for (const c of si.c) {
+        if (isEl(c, 't')) s += textOf(c);
+        else if (isEl(c, 'r')) s += textOf(child(c, 't'));
+      }
+      strings.push(s);
+    }
+  }
+  const dateStyles = [];
+  const stylesXml = zipGet(zip, 'xl/styles.xml');
+  if (stylesXml) {
+    const st = parseXml(fromUtf8(stylesXml));
+    const custom = {};
+    for (const f of findAll(st, 'numFmt')) custom[attr(f, 'numFmtId')] = attr(f, 'formatCode') || '';
+    const xfs = child(findAll(st, 'cellXfs')[0] || { c: [] }, 'xf') ? children(findAll(st, 'cellXfs')[0], 'xf') : [];
+    xfs.forEach((xf, i) => {
+      const id = +(attr(xf, 'numFmtId') || 0);
+      const code = custom[id] || '';
+      const stripped = code.replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '');
+      dateStyles[i] = (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || (id >= 27 && id <= 36) || /[dmyhs]/i.test(stripped) && !/^[#0.,%\s]*$/.test(stripped);
+    });
+  }
+  const sheets = [];
+  for (const s of findAll(wb, 'sheet')) {
+    const rid = attr(s, 'r:id') || attr(s, 'id');
+    let target = rels[rid] || '';
+    target = target.replace(/^\//, '').replace(/^xl\//, '');
+    const xml = zipGet(zip, 'xl/' + target);
+    if (!xml) continue;
+    const doc = parseXml(fromUtf8(xml));
+    const rows = [];
+    for (const r of findAll(doc, 'row')) {
+      const rn = +(attr(r, 'r') || rows.length + 1);
+      const cells = [];
+      let pos = 0;
+      for (const c of children(r, 'c')) {
+        const ref = attr(c, 'r');
+        const ci = ref ? colIndex(ref) : pos;
+        pos = ci + 1;
+        const t = attr(c, 't');
+        const v = child(c, 'v');
+        let value = '';
+        if (t === 's') value = strings[+textOf(v)] || '';
+        else if (t === 'inlineStr') value = textOf(child(c, 'is'));
+        else if (t === 'str') value = textOf(v);
+        else if (t === 'b') value = textOf(v) === '1' ? 'TRUE' : 'FALSE';
+        else if (t === 'e') value = '';
+        else if (v) {
+          const raw = textOf(v);
+          const style = +(attr(c, 's') || 0);
+          value = dateStyles[style] && raw !== '' && isFinite(+raw) ? excelDate(+raw, date1904) : plainNumber(raw);
+        }
+        cells[ci] = value;
+      }
+      for (let k = 0; k < cells.length; k++) if (cells[k] === undefined) cells[k] = '';
+      while (rows.length < rn - 1) rows.push([]);
+      rows[rn - 1] = cells;
+    }
+    sheets.push({ name: attr(s, 'name') || 'Sheet', rows, hidden: attr(s, 'state') === 'hidden' });
+  }
+  if (!sheets.length) notes.push('The workbook has no sheets this page could read.');
+  return { sheets, notes };
+}
+
+// ---------------------------------------------------------------- lists: OpenDocument (.ods)
+
+function readOds(zip) {
+  const xml = zipGet(zip, 'content.xml');
+  if (!xml) throw new Error('this does not look like an OpenDocument spreadsheet (no content.xml inside)');
+  const doc = parseXml(fromUtf8(xml));
+  const sheets = [];
+  const cellText = (cell) => {
+    const parts = [];
+    for (const p of children(cell, 'text:p')) {
+      let s = '';
+      (function walk(n) {
+        for (const c of n.c) {
+          if (typeof c === 'string') s += c;
+          else if (isEl(c, 'text:s')) s += ' '.repeat(+(attr(c, 'text:c') || 1));
+          else if (isEl(c, 'text:tab')) s += '\t';
+          else if (isEl(c, 'text:line-break')) s += '\n';
+          else if (isEl(c)) walk(c);
+        }
+      })(p);
+      parts.push(s);
+    }
+    return parts.join('\n');
+  };
+  for (const t of findAll(doc, 'table:table')) {
+    const rows = [];
+    for (const r of findAll(t, 'table:table-row')) {
+      const cells = [];
+      for (const c of r.c.filter((x) => isEl(x, 'table:table-cell') || isEl(x, 'table:covered-table-cell'))) {
+        const rep = Math.min(+(attr(c, 'table:number-columns-repeated') || 1), 200);
+        const type = attr(c, 'office:value-type');
+        let v;
+        if (type === 'date') v = (attr(c, 'office:date-value') || '').replace('T', ' ').replace(/:\d\d(\.\d+)?$/, '').replace(/ 00:00$/, '');
+        else if (type === 'float' || type === 'currency' || type === 'percentage') v = cellText(c) || plainNumber(attr(c, 'office:value'));
+        else v = cellText(c);
+        for (let k = 0; k < rep; k++) cells.push(v);
+      }
+      while (cells.length && cells[cells.length - 1] === '') cells.pop();
+      const rep = Math.min(+(attr(r, 'table:number-rows-repeated') || 1), cells.length ? 1000 : 1);
+      for (let k = 0; k < rep; k++) rows.push(cells.slice());
+    }
+    while (rows.length && !rows[rows.length - 1].length) rows.pop();
+    sheets.push({ name: attr(t, 'table:name') || 'Sheet', rows, hidden: false });
+  }
+  return { sheets, notes: [] };
+}
+
+// ---------------------------------------------------------------- lists: contacts (.vcf)
+
+function readVcf(text) {
+  const unfolded = text.replace(/\r\n/g, '\n').replace(/=\n/g, '\u0000QP\u0000').replace(/\n[ \t]/g, '').replace(/\u0000QP\u0000/g, '=\n');
+  const header = ['Full name', 'Title', 'First name', 'Last name', 'Organisation', 'Email', 'Phone',
+    'Address 1', 'Address 2', 'Town', 'County', 'Postcode', 'Country'];
+  const rows = [header];
+  let card = null;
+  const unesc = (s) => s.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+  const qp = (s) => {
+    const bytes = [];
+    const raw = s.replace(/=\n/g, '');
+    for (let i = 0; i < raw.length; i++) {
+      if (raw[i] === '=' && /^[0-9A-F]{2}$/i.test(raw.slice(i + 1, i + 3))) { bytes.push(parseInt(raw.slice(i + 1, i + 3), 16)); i += 2; }
+      else bytes.push(raw.charCodeAt(i) & 255);
+    }
+    return decodeText(Uint8Array.from(bytes)).text;
+  };
+  for (const line of unfolded.split('\n')) {
+    const m = /^(?:[A-Za-z0-9-]+\.)?([A-Za-z-]+)((?:;[^:]*)?):(.*)$/.exec(line);
+    if (!m) continue;
+    const key = m[1].toUpperCase();
+    const params = m[2].toUpperCase();
+    let value = /ENCODING=QUOTED-PRINTABLE/.test(params) ? qp(m[3]) : m[3];
+    if (key === 'BEGIN') card = { fn: '', n: [], email: '', tel: '', org: '', adr: [], title: '' };
+    else if (key === 'END' && card) {
+      const name = card.fn || [card.n[3], card.n[1], card.n[2], card.n[0]].filter(Boolean).join(' ');
+      rows.push([name, card.n[3] || '', card.n[1] || '', card.n[0] || '', card.org, card.email, card.tel,
+        card.adr[2] || '', card.adr[1] || '', card.adr[3] || '', card.adr[4] || '', card.adr[5] || '', card.adr[6] || '']);
+      card = null;
+    } else if (card) {
+      if (key === 'FN') card.fn = unesc(value);
+      else if (key === 'N') card.n = value.split(';').map(unesc);
+      else if (key === 'EMAIL' && (!card.email || /PREF/.test(params))) card.email = unesc(value);
+      else if (key === 'TEL' && (!card.tel || /PREF|CELL/.test(params))) card.tel = unesc(value);
+      else if (key === 'ORG') card.org = value.split(';').map(unesc).filter(Boolean).join(', ');
+      else if (key === 'ADR' && (!card.adr.length || /PREF|HOME/.test(params))) {
+        card.adr = value.split(';').map(unesc);
+        // street lines can arrive as one field with line breaks
+        if (card.adr[2] && card.adr[2].includes('\n') && !card.adr[1]) {
+          const [first, ...rest] = card.adr[2].split('\n');
+          card.adr[2] = first; card.adr[1] = rest.join(', ');
+        }
+      }
+    }
+  }
+  return { sheets: [{ name: 'Contacts', rows, hidden: false }], notes: [] };
+}
+
+// ---------------------------------------------------------------- lists: any file
+
+function fileExt(name) { const m = /\.([a-z0-9]+)$/i.exec(name || ''); return m ? m[1].toLowerCase() : ''; }
+function isZip(b) { return b && b.length > 4 && b[0] === 0x50 && b[1] === 0x4B && (b[2] === 3 || b[2] === 5 || b[2] === 7); }
+
+// Read a list of people from whatever the user has: a CSV or text export,
+// a pasted table, an Excel or OpenDocument workbook, or phone contacts.
+function readListFile(name, data) {
+  const ext = fileExt(name);
+  const bytes = typeof data === 'string' ? null : data;
+  if (bytes && bytes.length >= 8 && bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0) {
+    throw userError(`${name} is an older Excel workbook (.xls). Open it in Excel, Numbers or LibreOffice and save it as .xlsx or CSV, then bring that in.`);
+  }
+  if (bytes && bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
+    throw userError(`${name} is a PDF. A list needs to be a spreadsheet or CSV: export it from wherever it came from, or copy the table and paste it in.`);
+  }
+  if (bytes && isZip(bytes)) {
+    let zip;
+    try { zip = readZip(bytes); } catch (e) {
+      if (e.code === 'encrypted') throw userError(`${name} is password-protected. Open it, remove the password (File, Info, Protect Workbook in Excel) and save a copy.`);
+      throw e;
+    }
+    if (zipGet(zip, 'xl/workbook.xml')) return Object.assign({ format: 'Excel workbook' }, readXlsx(zip));
+    if (zipGet(zip, 'content.xml')) return Object.assign({ format: 'OpenDocument spreadsheet' }, readOds(zip));
+    if (zipGet(zip, 'word/document.xml')) throw userError(`${name} is a Word document, so it goes in as the letter rather than the list.`);
+    throw userError(`${name} is a zip file with no spreadsheet inside.`);
+  }
+  const decoded = decodeText(bytes || data);
+  const text = decoded.text.replace(/^\uFEFF/, '');
+  if (ext === 'vcf' || /^BEGIN:VCARD/im.test(text.slice(0, 2000))) {
+    return Object.assign({ format: 'contacts (vCard)', encoding: decoded.encoding }, readVcf(text));
+  }
+  if (!text.trim()) throw userError(`${name || 'The pasted text'} is empty.`);
+  if (/^\s*</.test(text) && /<table/i.test(text)) return Object.assign({ format: 'web page table', encoding: decoded.encoding }, readHtmlTable(text));
+  const delim = sniffDelimiter(text);
+  const label = { '\t': 'tab-separated', ',': 'comma-separated', ';': 'semicolon-separated', '|': 'bar-separated' }[delim];
+  return { format: `${label} text`, encoding: decoded.encoding, delimiter: delim, sheets: [{ name: name || 'Pasted', rows: csvRows(text, delim), hidden: false }], notes: [] };
+}
+
+function readHtmlTable(text) {
+  const doc = parseXml(text.replace(/<br\s*\/?>/gi, '\n'));
+  const table = findAll(doc, 'table')[0] || findAll(doc, 'TABLE')[0];
+  const rows = [];
+  for (const tr of findAll(table, 'tr')) {
+    rows.push(tr.c.filter((c) => isEl(c, 'td') || isEl(c, 'th')).map((c) => textOf(c).replace(/\s+/g, ' ').trim()));
+  }
+  return { sheets: [{ name: 'Table', rows, hidden: false }], notes: [] };
+}
+
+function userError(message) { const e = new Error(message); e.user = true; return e; }
+
+// ---------------------------------------------------------------- header row and columns
+
+const TOTAL_ROW = /^(totals?|grand total|sum|count|total entries|number of)\b/i;
+function looksNumeric(s) { return /^[\s£$€¥]*[-+]?[\d,.\s]+%?\s*$/.test(s) && /\d/.test(s); }
+
+function pickSheet(read) {
+  const visible = read.sheets.filter((s) => !s.hidden && s.rows.some((r) => r.some((c) => String(c).trim())));
+  return visible[0] || read.sheets[0] || { name: 'Sheet', rows: [] };
+}
+
+// Turn raw rows into named columns and records, finding the real header row
+// under any title rows and leaving out blank, repeated-header and total rows.
+function buildList(rows, opts) {
+  opts = opts || {};
+  const notes = [];
+  const indexed = rows.map((r, i) => ({ n: i + 1, cells: r.map((c) => (c == null ? '' : String(c))) }))
+    .filter((r) => r.cells.some((c) => c.trim() !== ''));
+  if (!indexed.length) throw userError('There are no rows in this list.');
+  const width = Math.max(...indexed.slice(0, 50).map((r) => r.cells.filter((c) => c.trim()).length));
+  let h = 0;
+  if (opts.headerRow) h = Math.max(0, indexed.findIndex((r) => r.n === opts.headerRow));
+  else {
+    for (let k = 0; k < Math.min(indexed.length, 15); k++) {
+      const filled = indexed[k].cells.filter((c) => c.trim());
+      const texty = filled.filter((c) => !looksNumeric(c) && !parseDate(c, 'dmy'));
+      if (filled.length >= Math.max(width === 1 ? 1 : 2, Math.ceil(width * 0.5)) && texty.length >= filled.length * 0.6) { h = k; break; }
+    }
+  }
+  if (h > 0) notes.push(`Started at row ${indexed[h].n}: the ${h === 1 ? 'row' : h + ' rows'} above ${h === 1 ? 'is a title' : 'are titles'}, not people.`);
+  const head = indexed[h].cells;
+  let lastCol = 0;
+  for (const r of indexed.slice(h)) for (let c = 0; c < r.cells.length; c++) if (r.cells[c].trim()) lastCol = Math.max(lastCol, c);
+  const columns = [];
+  const seen = {};
+  for (let c = 0; c <= lastCol; c++) {
+    let name = (head[c] || '').replace(/\s+/g, ' ').trim();
+    if (!name) {
+      if (!indexed.slice(h + 1).some((r) => (r.cells[c] || '').trim())) continue;
+      name = `Column ${colLetter(c)}`;
+    }
+    const key = name.toLowerCase();
+    if (seen[key]) { seen[key]++; name = `${name} (${seen[key]})`; } else seen[key] = 1;
+    columns.push({ name, index: c });
+  }
+  const records = [];
+  let totals = 0, repeats = 0;
+  for (const r of indexed.slice(h + 1)) {
+    const filled = r.cells.filter((c) => c.trim());
+    if (filled.length <= 2 && filled.some((c) => TOTAL_ROW.test(c.trim()))) { totals++; notes.push(`Left out row ${r.n} ("${filled.join(' ').trim()}"): it is a totals row.`); continue; }
+    if (columns.length > 1 && columns.every((col) => (r.cells[col.index] || '').trim().toLowerCase() === col.name.toLowerCase().replace(/ \(\d+\)$/, ''))) { repeats++; continue; }
+    const values = {};
+    for (const col of columns) values[col.name] = r.cells[col.index] || '';
+    records.push({ n: r.n, values });
+  }
+  if (repeats) notes.push(`Left out ${repeats} repeated header ${repeats === 1 ? 'row' : 'rows'}.`);
+  const blank = rows.length - indexed.length;
+  if (blank > 0 && indexed.length) {
+    const lastN = indexed[indexed.length - 1].n;
+    const inside = rows.slice(0, lastN).filter((r) => !r.some((c) => String(c == null ? '' : c).trim())).length;
+    if (inside) notes.push(`Skipped ${inside} blank ${inside === 1 ? 'row' : 'rows'}.`);
+  }
+  const cols = columns.map((c) => ({ name: c.name, kind: columnKind(c.name, records.map((r) => r.values[c.name])) }));
+  return { headerRow: indexed[h].n, columns: cols, records, notes };
+}
+
+const NAME_HEADERS = /^(full name|name|your name|first name|firstname|forename|given name|last name|lastname|surname|family name|participant|attendee|attendee name|contact name|display name|preferred name|name for .*certificate.*|certificate name|name on certificate|contact)$/i;
+function normHeader(s) { return foldAccents(String(s)).toLowerCase().replace(/[_\-.:'’()]+/g, ' ').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); }
+
+function columnKind(name, values) {
+  const h = normHeader(name);
+  const filled = values.map((v) => String(v || '').trim()).filter(Boolean);
+  const share = (fn) => (filled.length ? filled.filter(fn).length / filled.length : 0);
+  if (/e ?mail/.test(h) || share((v) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v)) > 0.6) return 'email';
+  if (NAME_HEADERS.test(h) || /\bname\b/.test(h) && !/team|company|organi[sz]ation|business|file|user ?name|event/.test(h)) return 'name';
+  if (/\b(date|time|timestamp|submitted|created|dob|birthday|born|pledged on|joined)\b/.test(h) && share((v) => !!parseDate(v, 'dmy')) > 0.6) return 'date';
+  if (/\b(amount|price|fee|cost|total|paid|owed|balance|donation|gift|subs)\b/.test(h) || share((v) => /^[-\s]*[£$€]/.test(v)) > 0.6) return 'money';
+  if (filled.length && share(looksNumeric) > 0.8) return 'number';
+  if (/post ?code|zip/.test(h)) return 'postcode';
+  return 'text';
+}
+
+// ---------------------------------------------------------------- tidying people
+
+function foldAccents(s) {
+  return String(s).replace(/[Łł]/g, (c) => (c === 'Ł' ? 'L' : 'l')).replace(/ø/g, 'o').replace(/Ø/g, 'O').replace(/æ/g, 'ae').replace(/ß/g, 'ss')
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+}
+function tidySpaces(s) {
+  return String(s).split(/\r\n|\r|\n/).map((line) => line.replace(/[\t \u00A0]+/g, ' ').trim()).filter((l, i, a) => l || (i > 0 && i < a.length - 1)).join('\n').trim();
+}
+
+const PARTICLES = ['van', 'von', 'der', 'den', 'de', 'du', 'da', 'di', 'dos', 'das', 'la', 'le', 'ap', 'ter', 'ten', 'bin', 'binti', 'y'];
+function titleCaseName(s) {
+  const words = s.toLowerCase().split(' ');
+  return words.map((w, wi) => {
+    if (wi > 0 && PARTICLES.includes(w)) return w;
+    if (/^(ii|iii|iv|vi|vii|viii)$/.test(w)) return w.toUpperCase();
+    return w.split(/([-'’])/).map((part, pi, arr) => {
+      if (!part || /^[-'’]$/.test(part)) return part;
+      if (pi > 0 && arr[pi - 1] !== '-' && part.length === 1 && arr[pi - 2] && arr[pi - 2].length > 1) return part; // the s in Ada's
+      let p = part[0].toUpperCase() + part.slice(1);
+      if (/^Mc[a-z]{2,}/.test(p)) p = 'Mc' + p[2].toUpperCase() + p.slice(3);
+      return p;
+    }).join('');
+  }).join(' ');
+}
+function needsCaseFix(s) {
+  const letters = s.replace(/[^\p{L}]/gu, '');
+  if (letters.length < 3) return false;
+  return letters === letters.toUpperCase() || letters === letters.toLowerCase();
+}
+
+const TEST_WORDS = ['test', 'testing', 'tester', 'asdf', 'qwerty', 'dummy', 'xxx', 'abc', 'foo', 'bar', 'sample', 'example', 'aaa', 'ignore'];
+function isTestName(s) {
+  const words = foldAccents(s).toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => TEST_WORDS.includes(w));
+}
+
+function cleanEmail(s) {
+  let v = String(s).trim();
+  const m = /<([^<>]+@[^<>]+)>/.exec(v);
+  if (m) v = m[1];
+  v = v.replace(/^mailto:/i, '').replace(/\s+/g, '').replace(/[.,;]+$/, '');
+  return v.toLowerCase();
+}
+function validEmail(s) { return /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[a-z]{2,}$/i.test(s) && !/\.\./.test(s); }
+
+// Find the columns that hold people's names and emails, by header and contents.
+function roleColumns(list) {
+  const byName = (re) => list.columns.find((c) => re.test(normHeader(c.name)));
+  const first = byName(/^(first name|firstname|forename|given name|first)$/);
+  const last = byName(/^(last name|lastname|surname|family name|last)$/);
+  const full = byName(/^(full name|name|your name|participant|attendee|attendee name|contact name|display name|contact)$/) ||
+    list.columns.find((c) => c.kind === 'name' && c !== first && c !== last && !/certificate|preferred|nick/.test(normHeader(c.name)));
+  const email = list.columns.find((c) => c.kind === 'email');
+  const stamp = byName(/^(timestamp|submitted|submitted at|submission date|created|created at|completion time|start time|date submitted|order date)$/);
+  return { first: first && first.name, last: last && last.name, full: full && full.name, email: email && email.name, stamp: stamp && stamp.name };
+}
+
+function personLabel(p, roles) {
+  const v = p.values;
+  if (roles.full && v[roles.full]) return v[roles.full];
+  const fl = [roles.first && v[roles.first], roles.last && v[roles.last]].filter(Boolean).join(' ');
+  if (fl) return fl;
+  if (roles.email && v[roles.email]) return v[roles.email];
+  for (const k of Object.keys(v)) if (v[k]) return v[k];
+  return `Row ${p.n}`;
+}
+
+function stampValue(s) {
+  const d = parseDate(s, 'dmy');
+  return d ? Date.UTC(d.y, d.m - 1, d.d, d.H || 0, d.M || 0, d.S || 0) : null;
+}
+
+// Tidy a list for merging: spaces, name capitals, email addresses; then hold
+// back test entries and double sign-ups (keeping the latest answer).
+function tidyPeople(list, settings) {
+  settings = Object.assign({ tidyNames: true, tidyEmails: true, dropTests: true, dropDuplicates: true }, settings || {});
+  const roles = roleColumns(list);
+  const changes = [];
+  const people = list.records.map((r, i) => {
+    const values = {};
+    const original = {};
+    for (const col of list.columns) {
+      const raw = r.values[col.name] || '';
+      original[col.name] = raw;
+      let v = tidySpaces(raw);
+      if (v !== raw && raw.trim() !== v) changes.push({ row: r.n, column: col.name, from: raw, to: v, why: 'spaces' });
+      if (settings.tidyNames && col.kind === 'name' && needsCaseFix(v)) {
+        const t = titleCaseName(v);
+        if (t !== v) { changes.push({ row: r.n, column: col.name, from: v, to: t, why: v === v.toUpperCase() ? 'capitals' : 'lower case' }); v = t; }
+      }
+      if (settings.tidyEmails && col.kind === 'email' && v) {
+        const e = cleanEmail(v);
+        if (e !== v) { changes.push({ row: r.n, column: col.name, from: v, to: e, why: 'email' }); v = e; }
+      }
+      values[col.name] = v;
+    }
+    return { id: i, n: r.n, values, original, held: null, heldNote: '' };
+  });
+  for (const p of people) p.label = personLabel(p, roles);
+  if (settings.dropTests) {
+    for (const p of people) {
+      const name = p.label;
+      const local = roles.email && p.values[roles.email] ? p.values[roles.email].split('@')[0] : '';
+      if (isTestName(name) || (local && /^(test|testing|asdf|qwerty|dummy)\d*$/.test(local) && (isTestName(name) || !name || name === p.values[roles.email]))) {
+        p.held = 'test';
+        p.heldNote = 'looks like someone testing the form';
+      }
+    }
+  }
+  if (settings.dropDuplicates) {
+    const groups = {};
+    for (const p of people) {
+      if (p.held) continue;
+      const email = roles.email ? p.values[roles.email] : '';
+      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^a-z]/g, '') : '');
+      if (!key) continue;
+      (groups[key] = groups[key] || []).push(p);
+    }
+    for (const key of Object.keys(groups)) {
+      const g = groups[key];
+      if (g.length < 2) continue;
+      let keep = g[g.length - 1];
+      if (roles.stamp) {
+        for (const p of g) {
+          const a = stampValue(p.values[roles.stamp]), b = stampValue(keep.values[roles.stamp]);
+          if (a !== null && (b === null || a > b)) keep = p;
+        }
+      }
+      for (const p of g) {
+        if (p === keep) continue;
+        const diffs = list.columns.filter((c) => c.name !== roles.stamp && p.values[c.name] !== keep.values[c.name])
+          .map((c) => `${c.name}: ${p.values[c.name] || '(blank)'} then ${keep.values[c.name] || '(blank)'}`);
+        p.held = 'duplicate';
+        p.keptRow = keep.n;
+        p.heldNote = `signed up twice; row ${keep.n} is the ${roles.stamp ? 'later' : 'last'} answer` + (diffs.length ? ` (${diffs.slice(0, 2).join('; ')})` : '');
+      }
+    }
+  }
+  return { people, roles, changes };
+}

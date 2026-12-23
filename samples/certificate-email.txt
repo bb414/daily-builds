@@ -1,0 +1,11 @@
+Subject: Your Winter Case Cup certificate, {{First name}}
+
+Hi {{First name}},
+
+Thank you for competing with {{Team name}} on Saturday. Your certificate and a short letter with the judges' feedback are attached.
+
+If anything on the certificate is wrong, just reply and we will send a new one.
+
+See you in the spring,
+Ada Lindqvist
+President, Fernhill Consulting Society
