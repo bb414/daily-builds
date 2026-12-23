@@ -13,7 +13,7 @@ The job is the same each time: read whatever the old place exported, put each nu
 
 ## Use it on your own files
 
-Open `app/index.html` (double-click it; it works offline). It opens on an invented sample, worked through. Plug in your own files with the **Plug in a file** jack on the board, or drop files (or a whole folder) anywhere on the page. Your files replace the sample.
+Open `app/index.html` (double-click it; it works offline). It opens on an invented sample, worked through. Plug in your own files with the **Plug in a file** jack on the board, or drop files (or a whole folder) anywhere on the page. Your files replace the sample. To send them somewhere else, drag the red plug to another line out, or press that line. Doubles can be settled from the keyboard: **S** for the same person, **A** to keep apart, **U** to undo and the arrows to look through them.
 
 | What you bring | Read as |
 |---|---|
@@ -110,7 +110,7 @@ python3 -m putting_you_through watch ~/Downloads --to iphone
 
 ![Check the move: an export from the new place is missing two people, who can be saved again on their own, and one person arrived without an email](docs/07-check-the-move.png)
 
-![The same board at phone width, with the plate, the counters and the lamps above the desk](docs/08-phone.png)
+![The same board at phone width, with the counters, the lamps and the cords above the desk, and the two answers along the bottom](docs/08-phone.png)
 
 ## Which language does what
 
