@@ -74,7 +74,8 @@ async function addFiles(list) {
     if (at >= 0) { const t = new TextDecoder().decode(incoming.splice(at, 1)[0].bytes).trim(); replan(t); showAsk(false); }
   }
   if (!app.job) replan('');
-  if (app.view === 'ask') showAsk(!app.job.ask.trim() && !$('ask-text').value.trim() ? null : false);
+  // Instructions typed but not read yet are read now, so they are never dropped on the floor.
+  if (app.job.ask.trim()) showAsk(false); else if (!$('ask-edit').hidden && $('ask-text').value.trim()) readAsk(); else askStillOpen();
   const added = [];
   app.opening += incoming.length; paintFiles();
   const { era } = app;
@@ -154,7 +155,7 @@ function removeFile(id) {
   app.saved = null;
   toast(`${esc(name)} removed.`, true);
   refresh();
-  const rest = document.querySelectorAll('[data-remove]'), next = rest[Math.min(k, rest.length - 1)] || document.querySelector('#verdict [data-do="pick"], #strip [data-do="pick"]');
+  const rest = document.querySelectorAll('[data-remove]'), next = rest[Math.min(k, rest.length - 1)] || $('brought-go');
   if (next) next.focus({ preventScroll: true });
 }
 

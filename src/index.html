@@ -13,7 +13,7 @@
 <a class="skip" href="#main">Skip to the pack</a>
 
 <nav class="dividers" aria-label="Parts of the job">
-  <button type="button" class="divider" data-go="ask" aria-current="page"><span class="d-name">The ask</span><span class="d-note" id="n-ask">/*P:n-ask*/</span></button>
+  <button type="button" class="divider" data-go="ask" aria-current="page"><span class="d-name">Start</span><span class="d-note" id="n-ask">/*P:n-ask*/</span></button>
   <button type="button" class="divider" data-go="pages"><span class="d-name">Pages</span><span class="d-note" id="n-pages">/*P:n-pages*/</span></button>
   <button type="button" class="divider" data-go="marks"><span class="d-name">Numbers</span><span class="d-note" id="n-marks">/*P:n-marks*/</span></button>
   <button type="button" class="divider" data-go="size"><span class="d-name">Size</span><span class="d-note" id="n-size">/*P:n-size*/</span></button>
@@ -23,30 +23,44 @@
 <main id="main">
 
 <section class="view" id="v-ask" aria-labelledby="h-ask">
-  <div class="masthead"><h1 id="h-ask">One PDF, please</h1><p>Paste what they asked for. Drop in your files. Get the one PDF they will accept.</p><button type="button" class="word" id="start-own" data-do="own">Start a new pack</button></div>
+  <div class="masthead">
+    <div><h1 id="h-ask">One PDF, please</h1><p>Paste what they asked for, add your files, get the PDF they will accept. This is a sample.</p></div>
+    <button type="button" class="go big" id="start-own" data-do="own">Start with yours</button>
+  </div>
 
-  <div id="request" class="request">
-    <p class="asked" id="asked" aria-live="off">/*P:asked*/</p>
-    <div class="ask-edit" id="ask-edit" hidden>
-      <label for="ask-text">What did they ask for? Paste the email or the upload page's instructions, word for word.</label>
-      <textarea id="ask-text" rows="6" spellcheck="false" placeholder="Please upload your documents as a single PDF, no larger than 5 MB..."></textarea>
-      <div class="presets">No instructions? Start from <span id="presets"></span></div>
-      <div class="edit-go"><button type="button" class="go" id="ask-read">Read it</button><button type="button" class="plain" id="ask-cancel">Never mind</button></div>
+  <div class="inputs">
+    <section class="in-ask" aria-labelledby="h-in1">
+      <h2 class="step" id="h-in1"><i>1</i>What they asked for</h2>
+      <div id="request" class="request">
+        <p class="asked" id="asked" aria-live="off">/*P:asked*/</p>
+        <div class="ask-edit" id="ask-edit" hidden>
+          <label for="ask-text">Paste their email or the upload page's instructions, word for word.</label>
+          <textarea id="ask-text" rows="6" spellcheck="false" placeholder="Please upload your documents as a single PDF, no larger than 5 MB..."></textarea>
+          <div class="edit-go"><button type="button" class="go" id="ask-read">Read it</button><button type="button" class="plain" id="ask-cancel">Never mind</button></div>
+          <details class="presets" id="presets-box"><summary>No instructions to paste?</summary><div id="presets"></div></details>
+        </div>
+      </div>
+    </section>
+    <section class="in-files" aria-labelledby="h-in2">
+      <h2 class="step" id="h-in2"><i>2</i>Your files</h2>
+      <div class="brought" id="brought">/*P:brought*/</div>
+    </section>
+  </div>
+
+  <section class="comes-out" aria-labelledby="h-out">
+    <h2 class="step" id="h-out"><i>3</i>The one PDF</h2>
+    <div class="verdict" id="verdict">/*P:verdict*/</div>
+    <div class="strung" id="strung">
+      <div class="strip" id="strip" tabindex="0" role="group" aria-label="The finished pack, page by page">/*P:strip*/</div>
+      <svg class="string" id="string" aria-hidden="true">/*P:string*/</svg>
     </div>
-  </div>
+  </section>
 
-  <div class="verdict" id="verdict">/*P:verdict*/</div>
-
-  <div class="strung" id="strung">
-    <div class="strip" id="strip" tabindex="0" role="group" aria-label="The finished pack, page by page">/*P:strip*/</div>
-    <svg class="string" id="string" aria-hidden="true">/*P:string*/</svg>
-  </div>
-
-  <div class="went-in">
-    <h2>What went in</h2>
+  <details class="went-in" id="went-in" open>
+    <summary><h2>What was done to each file</h2></summary>
     <ul class="files" id="files">/*P:files*/</ul>
-    <div class="add-more"><button type="button" class="slip" data-do="pick">Add files</button> <span id="awkward">or try one that usually causes trouble: <button type="button" class="word" data-awkward="0">a locked PDF</button>, <button type="button" class="word" data-awkward="1">a download that stopped early</button>, <button type="button" class="word" data-awkward="2">an office scanner's TIFF</button>, <button type="button" class="word" data-awkward="3">a book laid open on the glass</button></span></div>
-  </div>
+    <p class="add-more" id="awkward">Try one that usually causes trouble: <button type="button" class="word" data-awkward="0">a locked PDF</button>, <button type="button" class="word" data-awkward="1">a download that stopped early</button>, <button type="button" class="word" data-awkward="2">an office scanner's TIFF</button>, <button type="button" class="word" data-awkward="3">a book laid open on the glass</button></p>
+  </details>
 
   <footer class="colophon">
     <p>Your files are opened and combined on this device and never uploaded. Close the page and they are gone from it.</p>

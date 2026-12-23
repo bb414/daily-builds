@@ -18,7 +18,9 @@ function paint() {
   if (!app.job) return;
   const { job, result } = app, pages = job.sections.reduce((n, s) => n + s.pages.length, 0), t = result ? tally() : null;
   const bytes = result ? Math.max(...result.files.map((f) => f.bytes)) : 0, m = job.marks;
-  $('n-ask').textContent = t && t.all ? `${t.met} of ${t.all} met` : job.rules.length + job.items.length ? `${job.rules.length + job.items.length} things` : 'paste it here';
+  if (!$('start-own').dataset.sure) $('start-own').textContent = app.sample ? 'Start with yours' : 'Start a new pack';
+  $('start-own').hidden = !app.sample && !app.order.length && !job.ask.trim();      // nothing here to put away
+  $('n-ask').textContent = t && t.all ? `${t.met} of ${t.all} met` : job.rules.length + job.items.length ? `${job.rules.length + job.items.length} things` : 'paste here';
   $('n-pages').textContent = pages ? `${pages} in${job.aside.length ? `, ${job.aside.length} out` : ''}` : 'none yet';
   $('n-marks').textContent = m.numbers.on ? (result ? `${m.numbers.start} to ${m.numbers.start + result.files.reduce((n, f) => n + f.pages, 0) - 1}` : 'on') : 'off';
   $('n-size').innerHTML = result ? `${Core.size(bytes)}${job.size.limit ? `<span class="wide"> of ${Core.size(job.size.limit)}</span>` : ''}` : 'nothing yet';
@@ -42,7 +44,8 @@ function progress(p) {
 
 function offerAsks() {
   const recent = (recall().asks || []).map((a, i) => `<button type="button" class="word" data-recent="${i}">${esc(a.length > 46 ? `${a.slice(0, 44).trimEnd()}\u2026` : a)}</button>`);
-  $('presets').innerHTML = `${PRESETS.map(([name], i) => `<button type="button" class="word" data-preset="${i}">${name}</button>`).join(', ')}${recent.length ? `<br>Used before: ${recent.join(', ')}` : ''}${Object.keys(recall()).length ? '<br><small>Your name, number and last few requests are remembered in this browser. <button type="button" class="word" data-do="forget">Forget them</button></small>' : ''}`;
+  $('presets').innerHTML = `${PRESETS.map(([name], i) => `<button type="button" class="word" data-preset="${i}">${name}</button>`).join('')}${recent.length ? `<p>Used before</p>${recent.join('')}` : ''}${Object.keys(recall()).length ? '<small>Your name, number and last few requests are remembered in this browser. <button type="button" class="word" data-do="forget">Forget them</button></small>' : ''}`;
+  if (recent.length) $('presets-box').open = true;
 }
 
 function ownPack() {                                      // put the sample away and start clean
@@ -108,7 +111,7 @@ const DO = {
     delete b.dataset.sure; if (b.id === 'start-own') b.textContent = 'Start a new pack';
     ownPack();
   },
-  'see-bad': () => { const row = document.querySelector('.file.is-bad'); if (row) { row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); const i = row.querySelector('input'); if (i) i.focus({ preventScroll: true }); } },
+  'see-bad': () => { $('went-in').open = true; const row = document.querySelector('.file.is-bad'); if (row) { row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); const i = row.querySelector('input'); if (i) i.focus({ preventScroll: true }); } },
   forget: () => { try { localStorage.removeItem('one-pdf-please'); } catch (e) { /* nothing was kept */ } app.forgot = true; app.yourName = ''; app.job.fields = {}; offerAsks(); toast('Forgotten, and nothing more is kept until you next open this page.'); refresh(); },
   undo,
   save: saveAll,
@@ -233,7 +236,7 @@ async function addAwkward(i) {
   const f = SAMPLE.awkward[i];
   app.keepSample = true;
   await addFiles([{ name: f.name, bytes: sampleBytes(f) }]);
-  app.keepSample = false;
+  app.keepSample = false; $('went-in').open = true;
   go('ask');
   const row = $('files').lastElementChild; if (row) row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
 }
@@ -252,6 +255,7 @@ function arrive() {
 }
 
 async function boot() {
+  if (window.innerWidth <= 720) $('went-in').open = false;   // the short list says enough on a phone
   arrive();
   listen(); wireDragging();
   app.booting = true;

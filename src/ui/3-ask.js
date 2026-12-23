@@ -11,8 +11,15 @@ const PRESETS = [
 
 function showAsk(edit) {                                  // true: edit; false: show; null: leave as it is
   if (edit === null) return;
-  $('ask-edit').hidden = !edit; $('asked').hidden = edit; $('verdict').hidden = edit;
+  $('ask-edit').hidden = !edit; $('asked').hidden = edit;
   if (edit) $('ask-text').focus({ preventScroll: true });
+}
+
+// Files came first: the box for their words stays open beside them, without taking the keyboard.
+function askStillOpen() {
+  if (!$('ask-edit').hidden) return;
+  offerAsks(); $('ask-text').value = ''; $('ask-cancel').hidden = true;
+  $('ask-edit').hidden = false; $('asked').hidden = true;
 }
 
 const breakable = (s) => esc(s).replace(/_/g, '_<wbr>');
@@ -70,7 +77,7 @@ function tuck() {
   });
   // Letting one out can bring the next one up beside it, so any two answers that now touch are put back.
   for (let pass = 0; pass < 4; pass++) {
-    const at = reqs.map((r) => r.lastElementChild.getBoundingClientRect()), close = reqs.filter((r, i) => r.style.marginRight && reqs[i + 1] && Math.abs(at[i].top - at[i + 1].top) < 8 && at[i].right > at[i + 1].left - 6);
+    const at = reqs.map((r) => r.lastElementChild.getBoundingClientRect()), edge = $('asked').getBoundingClientRect().right + 1, close = reqs.filter((r, i) => r.style.marginRight && (at[i].right > edge || (reqs[i + 1] && Math.abs(at[i].top - at[i + 1].top) < 8 && at[i].right > at[i + 1].left - 6)));
     if (!close.length) break;
     for (const r of close) r.style.marginRight = '';
   }
@@ -85,10 +92,11 @@ function tally() {
 }
 
 function paintVerdict() {
-  const box = $('verdict');
+  const box = $('verdict'), { job } = app;
+  $('strung').hidden = !app.result && !app.sample;
   if (!app.result) {
     const n = app.opening;
-    redraw(box, n ? `<p class="call">Reading ${Core.plural(n, 'file')}</p>` : app.working ? '<p class="call">Putting it together</p>' : `<p class="call">Now the files.</p><div class="hand"><button type="button" class="go" data-do="pick">Choose files</button><span>or drop them anywhere on this page: PDFs, photos, scans, Word documents, text, or a zip of them.</span></div>`);
+    redraw(box, n ? `<p class="call">Reading ${Core.plural(n, 'file')}</p>` : app.working ? '<p class="call">Putting it together</p>' : `<p class="empty">${job && job.ask.trim() ? 'Choose files, and your one PDF comes out here.' : 'It comes out here, checked against what they asked.'}</p>`);
     return;
   }
   const t = tally(), f = app.result.files, one = f.length === 1, total = f.reduce((n, x) => n + x.bytes, 0), pages = f.reduce((n, x) => n + x.pages, 0);
@@ -101,12 +109,12 @@ function paintVerdict() {
 // The finished pack, strung together.
 function paintStrip() {
   const strip = $('strip');
-  if (!app.result || !app.finals) { strip.innerHTML = app.sample ? '' : blankSheet(); drawString(); return; }
+  if (!app.result || !app.finals) { strip.innerHTML = ''; drawString(); return; }
   const lay = app.finals.flatMap((f) => f.report.layout), sizes = app.finals.flatMap((f) => f.report.sizes), n0 = app.job.marks.numbers.start;
   if (strip.dataset.key === String(app.made)) return;
   strip.dataset.key = app.made;
   let last = null;
-  const html = `${blankSheet()}${lay.slice(0, 60).map((p, i) => {
+  const html = `${lay.slice(0, 60).map((p, i) => {
     const s = p.section ? section(p.section) : null, head = p.section !== last && s ? s.title : p.kind === 'contents' && !i ? 'Contents' : '';
     last = p.section;
     return `<figure class="leaf" style="--i:${i}"><div class="sheet${sizes[i][0] > sizes[i][1] ? ' flat' : ''}" style="aspect-ratio:${sizes[i].join(' / ')}" data-final="${i}"></div><figcaption><b>${n0 + i}</b> ${esc(head)}</figcaption></figure>`;
@@ -118,7 +126,6 @@ function paintStrip() {
   if (shape(strip) !== shape(probe)) strip.innerHTML = html;
   fillStrip();
 }
-const blankSheet = () => `<button type="button" class="leaf blank" data-do="${app.sample ? 'own' : 'pick'}"><span class="sheet"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 8.6c.3 7 .1 15.4.2 22.8M8.7 20.2c7.2-.5 15.3.1 22.7-.3"/></svg><span class="cap">${app.sample ? 'Start a new pack' : app.order.length ? 'Add another file' : 'Add files'}</span></span></button>`;
 
 // Pages are drawn as they come into sight, one at a time, so a long pack does not hold things up.
 let stripQueue = Promise.resolve();
@@ -140,14 +147,15 @@ const stripWidth = ([w, h]) => (w > h ? Math.round(190 * w / h) : Math.round(236
 
 // The string: a treasury tag, threaded by somebody in a hurry.
 function drawString() {
-  const svg = $('string'), strip = $('strip'), leaves = [...strip.querySelectorAll('.leaf:not(.blank)')];
+  const svg = $('string'), strip = $('strip'), leaves = [...strip.querySelectorAll('.leaf')];
   if (!leaves.length) { svg.innerHTML = ''; return; }
   const W = strip.scrollWidth, H = strip.offsetHeight;
   svg.setAttribute('viewBox', `0 0 ${W} ${H + 70}`); svg.style.width = `${W}px`; svg.style.height = `${H + 70}px`;
   svg.style.transform = `translateX(${-strip.scrollLeft}px)`;
   const holes = leaves.map((l) => { const s = l.querySelector('.sheet'); return [l.offsetLeft + 17, l.offsetTop + s.offsetTop + 17]; });
   const wob = [9, 15, 6, 18, 11, 7, 16, 10];
-  let d = `M ${holes[0][0] - 92} ${holes[0][1] - 30} C ${holes[0][0] - 60} ${holes[0][1] - 44}, ${holes[0][0] - 38} ${holes[0][1] + 22}, ${holes[0][0]} ${holes[0][1]}`;
+  const [fx, fy] = holes[0], sx = Math.max(17, fx - 46), sy = fy - 34;      // it starts just off the first page's corner
+  let d = `M ${sx} ${sy} C ${sx + 16} ${sy - 10}, ${fx - 4} ${sy + 4}, ${fx} ${fy}`;
   for (let i = 1; i < holes.length; i++) {
     const [x0, y0] = holes[i - 1], [x1, y1] = holes[i], sag = wob[i % wob.length];
     d += ` C ${x0 + (x1 - x0) * 0.3} ${y0 - sag - 4}, ${x0 + (x1 - x0) * 0.62} ${y1 - sag * 1.7}, ${x1} ${y1}`;
@@ -155,7 +163,7 @@ function drawString() {
   const [lx, ly] = holes[holes.length - 1], end = [lx + 74, ly - 44];
   d += ` C ${lx + 22} ${ly + 12}, ${lx + 58} ${ly + 2}, ${end[0]} ${end[1]}`;
   const bar = (x, y, a) => `<g transform="translate(${x} ${y}) rotate(${a})"><rect x="-4" y="-17" width="8" height="35" rx="3.4" fill="#8d9a99"/><rect x="-2.6" y="-15" width="2.2" height="31" rx="1" fill="#dfe7e6"/><path d="M-5.5-2.5h11v5.8h-11z" fill="#6c7978"/></g>`;
-  svg.innerHTML = `<path d="${d}" fill="none" stroke="rgba(20,48,43,.2)" stroke-width="4" transform="translate(2 4)" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#14694a" stroke-width="3.8" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#3f9a73" stroke-width="1.2" stroke-dasharray="3 4" stroke-linecap="round"/>${bar(holes[0][0] - 92, holes[0][1] - 30, 62)}${bar(end[0], end[1], -38)}`;
+  svg.innerHTML = `<path d="${d}" fill="none" stroke="rgba(20,48,43,.2)" stroke-width="4" transform="translate(2 4)" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#14694a" stroke-width="3.8" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#3f9a73" stroke-width="1.2" stroke-dasharray="3 4" stroke-linecap="round"/>${bar(sx, sy, 62)}${bar(end[0], end[1], -38)}`;
 }
 
 // The files that went in, with everything that was decided about each.
@@ -169,8 +177,22 @@ function paintFiles() {
   });
   if (app.opening) rows.push(`<li class="file reading"><div class="f-name"><strong>Reading ${Core.plural(app.opening, 'file')}</strong></div></li>`);
   redraw($('files'), rows.join('') || '<li class="file none"><p>Nothing yet. PDFs, photos, scans, Word documents and text files all go in, and a zip opens up into whatever is inside it.</p></li>');
-  $('awkward').hidden = !app.sample;
+  if (recs().some((r) => r.problem)) $('went-in').open = true;
+  $('went-in').hidden = !rows.length; $('awkward').hidden = !app.sample;
+  paintBrought();
 }
+
+// The second thing that goes in: each file, and where its pages went, on one line.
+function paintBrought() {
+  const lines = app.order.map((id) => {
+    const { rec } = app.files.get(id), home = app.job ? app.job.sections.filter((s) => s.pages.some((p) => p.file === id)) : [];
+    return `<li class="${rec.problem ? 'bad' : ''}"><b title="${esc(rec.name)}">${esc(rec.name)}</b><span>${rec.problem ? `<button type="button" class="word" data-do="see-bad">${/password/.test(rec.code) ? 'needs its password' : 'not in it: see why'}</button>` : home.length ? esc(home.length > 2 ? `${home.length} documents` : home.map((s) => s.title).join(', ')) : 'set aside'}</span></li>`;
+  });
+  if (app.opening) lines.push(`<li><b>Reading ${Core.plural(app.opening, 'file')}</b><span></span></li>`);
+  const none = !lines.length;
+  redraw($('brought'), `${none ? '' : `<ul>${lines.join('')}</ul>`}<div class="bring ${none ? 'is-empty' : ''}"><button type="button" class="${none && app.job && app.job.ask.trim() ? 'go' : 'slip'}" id="brought-go" data-do="pick">${none ? 'Choose files' : app.sample ? 'Choose your own files' : 'Add more files'}</button><p>${none ? `${TOUCH ? '' : 'or drop them anywhere on this page. '}PDFs, photos, scans, Word documents, or a zip.` : TOUCH ? '' : 'or drop them anywhere'}</p></div>`);
+}
+const TOUCH = window.matchMedia('(pointer: coarse)').matches;
 const short = (s, rec) => esc(s.says.replace(`Page ${s.index + 1} of ${rec.name}`, `Page ${s.index + 1}`).replace(` of ${rec.name}`, '').replace(`${rec.name} `, 'It '));
 function lonely(id, home) {
   const s = home[0], rec = fileOf(id);

@@ -6,7 +6,7 @@ Someone sends you an email or an upload page: *"a single PDF, no larger than 1 M
 
 This tool reads the request itself, sorts the files into it, and shows its answer under their own words. Your files are opened and combined in the page on your computer or phone and never uploaded, which is the main difference from the merge-and-compress websites.
 
-![The first screen: the request as large running text with each requirement highlighted and answered underneath (8 pages, 949 KB, pages 1 and 2, all A4, no password), the verdict "Ready. Everything highlighted is met", and the finished pages strung together on a green treasury tag, with coloured index dividers down the right-hand side](docs/1-the-ask.jpg)
+![The first screen, in three numbered parts: 1, what they asked for, the request on a sheet of white paper with each requirement highlighted and answered underneath (8 pages, 949 KB, pages 1 and 2, all A4, no password); 2, your files, each with the document it became; 3, the one PDF, with the verdict "Ready. Everything highlighted is met". Coloured index dividers run down the right-hand side](docs/1-the-ask.jpg)
 
 ## Who it is for and the job it does
 
@@ -17,7 +17,7 @@ This tool reads the request itself, sorts the files into it, and shows its answe
 
 The job has five parts, one behind each coloured divider in the app:
 
-1. **The ask.** Paste the email or the upload page's instructions, word for word. It finds the rules in them (one file or several, size limit, page limit, paper size, page numbers and where, contents page, bookmarks, labels, candidate number, anonymity, colour, resolution, file name) and the list of documents with their order, and highlights each one. Under each phrase is what your pack does about it: a tick, a cross, or a question mark for the things only you can check, such as "signed" or a deadline.
+1. **Start.** Two things go in and one comes out: what they asked for, your files, and the one PDF. Paste the email or the upload page's instructions, word for word. It finds the rules in them (one file or several, size limit, page limit, paper size, page numbers and where, contents page, bookmarks, labels, candidate number, anonymity, colour, resolution, file name) and the list of documents with their order, and highlights each one. Under each phrase is what your pack does about it: a tick, a cross, or a question mark for the things only you can check, such as "signed" or a deadline.
 2. **Pages.** Every page laid out under the document it belongs to. Files are matched by name and by what is written on them; a file that holds several documents is divided; blank sheets are left out; sideways pages are turned. Everything it decided is listed and can be undone. Drag pages, or pick them and turn, move, leave out, repeat, cut in half (a book laid open on the scanner), trim, or fix a scan that did all the fronts and then all the backs.
 3. **Numbers.** Page numbers in any of six positions, a line on every page, labels such as Appendix A or Exhibit 1 (with the letters they gave, if they wrote "Appendix B: transcript"), a contents page with working links, title sheets, and fitting odd paper sizes to A4. The page shown is the finished one, not a mock-up. Pages are only shrunk when something is already printed where the number has to go.
 4. **Size.** What each document weighs before and after, the limit drawn to scale, and a sliding comparison of any scan as given and as finished. It squeezes only as far as the limit needs and spends every spare byte putting sharpness back where the most paper will show it. You can keep chosen documents sharp, remove colour, or turn plain text scans into crisp black and white.
@@ -27,7 +27,7 @@ The job has five parts, one behind each coloured divider in the app:
 
 ## Use it on your own files
 
-Open [`app/index.html`](app/index.html) in a browser (Chrome, Edge, Firefox or Safari). It works offline. Press **Start a new pack**, paste the request (or pick a common one), press **Read it**, and drop your files anywhere on the page, or choose them.
+Open [`app/index.html`](app/index.html) in a browser (Chrome, Edge, Firefox or Safari). It works offline. Press **Start with yours**, paste the request (or pick a common one), press **Read it**, and drop your files anywhere on the page, or choose them.
 
 **What it reads**
 

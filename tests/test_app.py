@@ -180,6 +180,18 @@ class App(unittest.TestCase):
         self.assertIn('no larger than 1 MB', page.inner_text('#asked'))
         self.assertEqual(page.locator('#files .file').count(), 6)
 
+    def test_files_and_instructions_can_arrive_in_either_order(self):
+        page = self.ready()
+        page.set_input_files('#picker', str(SAMPLES / 'english-test-result.pdf'))     # files first: the box for their words stays open
+        self.settle(page)
+        self.assertTrue(page.is_visible('#ask-text'))
+        self.assertIn('Save the PDF', page.inner_text('#verdict'))
+        page.fill('#ask-text', 'One PDF under 2 MB with page numbers')
+        page.set_input_files('#picker', str(SAMPLES / 'Malinova_CV_final_v3.pdf'))     # typed but not read yet: read now, not lost
+        self.settle(page)
+        self.assertIn('under 2 MB', page.inner_text('#asked'))
+        self.assertEqual(page.locator('#brought li').count(), 2)
+
     def test_numbers_labels_contents_and_candidate_number(self):
         page = self.ready()
         self.own(page, 'One PDF. Your candidate number must appear on every page. Do not put your name anywhere.', SAMPLES / 'Reference - Dr Okafor.pdf', SAMPLES / 'english-test-result.pdf')
