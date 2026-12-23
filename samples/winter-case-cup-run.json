@@ -1,0 +1,21 @@
+{
+  "app": "your-name-here",
+  "kind": "run",
+  "name": "Winter Case Cup run",
+  "list": "winter-case-cup-signups.csv",
+  "templates": [
+    {
+      "file": "certificate.pdf",
+      "label": "certificate",
+      "boxes": [
+        { "id": "name", "page": 0, "x": 170.94, "y": 297, "w": 500, "h": 46, "text": "{{Name for your certificate}}", "font": "archivo-bold", "size": 32, "minSize": 16, "align": "centre", "colour": "#1b3a6b" },
+        { "id": "team", "page": 0, "x": 270.94, "y": 217, "w": 300, "h": 28, "text": "{{Team name}}", "font": "archivo", "size": 18, "minSize": 10, "align": "centre", "colour": "#1b3a6b" },
+        { "id": "round", "page": 0, "x": 310.94, "y": 147, "w": 220, "h": 28, "text": "{{Round reached:lower}}", "font": "archivo", "size": 18, "minSize": 10, "align": "centre", "colour": "#1b3a6b" },
+        { "id": "number", "page": 0, "x": 603.89, "y": 45.5, "w": 110, "h": 13, "text": "WCC26-{{Number:000}}", "font": "archivo", "size": 8, "minSize": 6, "align": "left", "colour": "#1b3a6b" }
+      ]
+    },
+    { "file": "results-letter.docx", "label": "results letter" },
+    { "file": "certificate-email.txt", "label": "email" }
+  ],
+  "settings": { "date": "2026-12-07", "pattern": "{{Name}} - {{Document}}", "layout": "by-document" }
+}

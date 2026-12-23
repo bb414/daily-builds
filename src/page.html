@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your name here: letters, certificates and emails from your own list</title>
+<meta name="description" content="Mail merge on your own device: one letter, certificate or email and your list in; one personal copy for everyone out, with anything that would go wrong stopped first.">
+<style>
+/*FONTS*/
+/*STYLE*/
+</style>
+</head>
+<body>
+<a class="skip" href="#a1">Skip to the letter</a>
+
+<header class="masthead">
+  <a class="wordmark" href="#top" aria-label="Your name here, back to the top"><span class="wm-chip">«Your name here»</span></a>
+  <p class="masthead-note">Mail merge that stays on this device</p>
+</header>
+
+<main id="top">
+  <section class="lede" aria-labelledby="greeting">
+    <h1 id="greeting" class="greeting">Dear <span class="g-chip" id="riffle">«First name»</span>,</h1>
+    <p class="standfirst">Write the letter once and give it your list. Everyone gets their own copy with their own name in it, and the ones that would have gone out wrong are stopped before you send anything.</p>
+    <div class="lede-row">
+      <p class="lede-result" id="lede-result">On the invented sample, a case competition's sign-up sheet, it made 40 certificates and held back the 2 rows that would have gone wrong.</p>
+      <div class="start">
+        <label class="start-btn" for="pick-any">Start with your own letter and list</label>
+        <input id="pick-any" type="file" multiple class="visually-hidden" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.ods,.vcf,.docx,.dotx,.docm,.pdf,.eml,.html,.htm,.md,.ttf,.otf,.json">
+        <p class="start-note">Word, PDF or email template, plus a CSV, Excel or contacts file. Or drop them anywhere on this page. Nothing you open here is uploaded: the files never leave this device.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="a1" class="sheet" aria-labelledby="a1-title">
+    <div class="sheet-no" aria-hidden="true"><span>1</span><span>A</span></div>
+    <div class="sheet-head">
+      <h2 id="a1-title">The letter</h2>
+      <p class="sheet-lead">Each template is a drawing: the words stay put and the marked places are filled from the list. Every field is joined to a column; change any join that is wrong.</p>
+    </div>
+    <div class="drawings" id="drawings" role="list" aria-label="Templates in this run"></div>
+    <div class="board" id="board">
+      <div class="board-sheet" id="board-sheet"><p class="noscript-note">This page needs JavaScript to read your files. Nothing is sent anywhere when it runs.</p></div>
+      <aside class="joins" id="joins" aria-label="Fields and the columns that fill them"></aside>
+    </div>
+  </section>
+
+  <section id="a2" class="sheet" aria-labelledby="a2-title">
+    <div class="sheet-no" aria-hidden="true"><span>2</span><span>A</span></div>
+    <div class="sheet-head">
+      <h2 id="a2-title">The people</h2>
+      <p class="sheet-lead">The list, tidied the way you would tidy it by hand. Anything changed or held back is ringed, with the reason beside it.</p>
+    </div>
+    <div class="schedule-tools" id="schedule-tools"></div>
+    <div class="schedule-wrap" id="schedule-wrap"></div>
+  </section>
+
+  <section id="a3" class="sheet" aria-labelledby="a3-title">
+    <div class="sheet-no" aria-hidden="true"><span>3</span><span>A</span></div>
+    <div class="sheet-head">
+      <h2 id="a3-title">The proofs</h2>
+      <p class="sheet-lead">Most runs go wrong on the same few people: the longest name, the one with a gap, the one with accents. Look at them first.</p>
+    </div>
+    <div class="proof-picks" id="proof-picks"></div>
+    <div class="proof" id="proof"></div>
+  </section>
+
+  <section id="a4" class="sheet" aria-labelledby="a4-title">
+    <div class="sheet-no" aria-hidden="true"><span>4</span><span>A</span></div>
+    <div class="sheet-head">
+      <h2 id="a4-title">Take them away</h2>
+      <p class="sheet-lead">Choose what to make. It is all built here, on this device, and saved where your browser saves downloads.</p>
+    </div>
+    <div class="dispatch" id="dispatch"></div>
+  </section>
+
+  <footer class="colophon">
+    <p>The sample list, letter, certificate and email are invented, and so is everyone in them.</p>
+    <p>Names placed on a PDF or filled into a form are plain text, not a certificate-based digital signature. Type: Archivo (SIL Open Font License). PDFs are read with pdf.js (Apache License 2.0) and written with pdf-lib and fontkit (MIT License), all inside this one file.</p>
+  </footer>
+</main>
+
+<nav class="titleblock" id="titleblock" aria-label="Sheets">
+  <p class="tb-project" id="tb-project">Winter Case Cup run</p>
+  <ol class="tb-sheets">
+    <li><a href="#a1" data-sheet="a1"><b>A1</b> Letter</a></li>
+    <li><a href="#a2" data-sheet="a2"><b>A2</b> People</a></li>
+    <li><a href="#a3" data-sheet="a3"><b>A3</b> Proofs</a></li>
+    <li><a href="#a4" data-sheet="a4"><b>A4</b> Take away</a></li>
+  </ol>
+  <p class="tb-status" id="tb-status" aria-live="polite">40 ready, 2 held back</p>
+</nav>
+
+<div class="dropveil" id="dropveil" aria-hidden="true"><p>Drop your letter, list or both</p></div>
+<div class="live visually-hidden" id="live" aria-live="polite"></div>
+
+<!--LIBS-->
+<!--SAMPLES-->
+<script>
+/*MODEL*/
+</script>
+<script>
+/*UI*/
+</script>
+</body>
+</html>

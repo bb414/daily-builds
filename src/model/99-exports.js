@@ -16,5 +16,5 @@ return {
   fontMetrics, helveticaMetrics, layoutText, textWidth, missingChars,
   // the run
   templateLabel, fieldsOf, planRun, mergeContext, entryContext, docxForEntry, combinedDocx, emailFor, leftovers,
-  fileNameFor, fileSafe, mergeLogCsv, tidiedListCsv, toCsv, projectJson, readProject, defaultSettings, valueContext, fileExt,
+  fileNameFor, fileSafe, checkPdfFits, placeLines, boxText, formValues, fontLabel, mergeLogCsv, tidiedListCsv, toCsv, projectJson, readProject, defaultSettings, valueContext, fileExt,
 };

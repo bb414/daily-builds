@@ -105,6 +105,11 @@ function evaluateField(instr, nestedValues, ctx) {
   const args = raw.args.map((a) => ({ text: resolve(a.text), quoted: a.quoted }));
   const sw = {};
   for (const k of Object.keys(raw.sw)) sw[k] = Array.isArray(raw.sw[k]) ? raw.sw[k].map(resolve) : typeof raw.sw[k] === 'string' ? resolve(raw.sw[k]) : raw.sw[k];
+  if (ctx.display) {
+    // showing a template rather than filling it: the page decides how
+    const shown = ctx.display(type, args, sw);
+    if (shown !== undefined) return shown;
+  }
   if (type === 'MERGEFIELD') {
     const name = args.map((a) => a.text).join(' ').trim();
     const ref = { name, key: fieldKey(name), format: sw['@'] || sw['#'] || '', fallback: '', syntax: 'mergefield' };

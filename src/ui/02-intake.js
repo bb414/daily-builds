@@ -1,0 +1,249 @@
+// ---------------------------------------------------------------- bringing files in
+
+function looksLikeTable(text) {
+  const t = text.slice(0, 5000);
+  if (/^(subject|to|cc)\s*:/im.test(t.split('\n')[0] || '')) return false;
+  const d = M.sniffDelimiter(t);
+  const rows = M.csvRows(t, d).filter((r) => r.some((c) => c.trim()));
+  if (rows.length < 2) return false;
+  const widths = rows.slice(0, 10).map((r) => r.length);
+  return widths[0] >= 2 && widths.filter((w) => w === widths[0]).length >= Math.min(rows.length, 10) * 0.7;
+}
+
+function kindOf(name, bytes) {
+  const ext = M.fileExt(name);
+  if (['csv', 'tsv', 'xlsx', 'xlsm', 'ods', 'vcf', 'xls'].includes(ext)) return 'list';
+  if (['docx', 'dotx', 'docm', 'dotm'].includes(ext)) return 'docx';
+  if (ext === 'pdf') return 'pdf';
+  if (['eml', 'html', 'htm', 'md', 'msg', 'oft'].includes(ext)) return 'email';
+  if (['ttf', 'otf'].includes(ext)) return 'font';
+  if (ext === 'json') return 'project';
+  if (ext === 'doc') return 'old-doc';
+  if (['txt', 'text', ''].includes(ext)) {
+    const text = M.decodeText(bytes).text;
+    return looksLikeTable(text) ? 'list' : 'email';
+  }
+  if (bytes.length > 4 && bytes[0] === 0x25 && bytes[1] === 0x50) return 'pdf';
+  return 'unknown';
+}
+
+async function readPdfTemplate(name, bytes, saved) {
+  const pdfjs = await lib('pdfjs');
+  let doc;
+  try {
+    doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, useSystemFonts: false }).promise;
+  } catch (e) {
+    if (e && e.name === 'PasswordException') throw M.userError(`${name} needs a password to open. Open it, print or save it as a new PDF without the password, and use that copy.`);
+    throw M.userError(`${name} could not be read as a PDF (${e && e.message ? e.message : 'it may be damaged'}).`);
+  }
+  const pages = [];
+  for (let i = 1; i <= Math.min(doc.numPages, 20); i++) {
+    const p = await doc.getPage(i);
+    const vp = p.getViewport({ scale: 1, rotation: 0 });
+    pages.push({ w: vp.width, h: vp.height, rotate: p.rotate || 0 });
+  }
+  const notes = [];
+  if (doc.numPages > 20) notes.push(`${name} has ${doc.numPages} pages; boxes can go on the first 20.`);
+  const form = [];
+  const PDFLib = await lib('pdflib');
+  try {
+    const pd = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
+    const f = pd.getForm();
+    const pageRefs = pd.getPages().map((pg) => pg.ref);
+    for (const field of f.getFields()) {
+      const type = field.constructor.name.replace(/^PDF|Field$/g, '').toLowerCase();
+      const widgets = field.acroField.getWidgets();
+      const w = widgets[0];
+      let page = 0, rect = null;
+      if (w) {
+        const r = w.getRectangle();
+        rect = [r.x, r.y, r.width, r.height];
+        const pref = w.P();
+        const idx = pref ? pageRefs.findIndex((ref) => ref === pref || (ref.objectNumber === pref.objectNumber)) : -1;
+        page = idx >= 0 ? idx : 0;
+      }
+      form.push({ name: field.getName(), type: type === 'text' ? 'text' : type === 'checkbox' ? 'checkbox' : type === 'dropdown' ? 'dropdown' : type === 'radiogroup' ? 'radio' : type, page, rect });
+    }
+  } catch (e) {
+    if (/encrypt/i.test(e.message || '')) throw M.userError(`${name} is locked against changes, so names cannot be written onto it. Print it to a new PDF (Save as PDF) and use that copy.`);
+    notes.push(`The form fields in ${name} could not be read (${e.message}); text boxes still work.`);
+  }
+  if (pages.some((p) => p.rotate)) notes.push(`${name} has a turned page; boxes are placed as the page is shown and the text is turned to match.`);
+  const tpl = { kind: 'pdf', name, bytes, pages, form, notes, boxes: saved && saved.boxes ? saved.boxes : [], flatten: saved && saved.flatten === false ? false : true };
+  if (!form.length && !tpl.boxes.length) {
+    tpl.boxes.push({ id: 'b1', page: 0, x: pages[0].w * 0.2, y: pages[0].h * 0.5, w: pages[0].w * 0.6, h: 40, text: '{{Name}}', font: 'archivo-bold', size: 28, minSize: 12, align: 'centre', colour: '#14253d' });
+    tpl.notes.push('This PDF has no form fields, so one text box was put in the middle of the first page for the name. Drag it into place, or add more.');
+  }
+  return tpl;
+}
+
+function addTemplate(tpl, meta) {
+  tpl.id = 't' + nextId++;
+  tpl.use = meta && meta.use === false ? false : true;
+  tpl.label = (meta && meta.label) || M.templateLabel(tpl.name);
+  if (tpl.kind === 'email') tpl.attach = (meta && meta.attach) || null;
+  S.templates.push(tpl);
+  return tpl;
+}
+
+function emailFromSaved(e, name) {
+  const tpl = M.readEmailTemplate(name || 'email.txt', `Subject: ${e.subject || ''}\n\n${e.text || ''}`);
+  Object.assign(tpl, { to: e.to || '', cc: e.cc || '', bcc: e.bcc || '', replyTo: e.replyTo || '', html: e.html || '' });
+  tpl.notes = [];
+  return tpl;
+}
+
+// Take in any mix of files. Lists replace the list; templates join the run
+// (replacing the sample's own on first use); fonts and project files load.
+async function intake(files) {
+  const problems = [];
+  const got = { list: false, templates: 0 };
+  const sorted = [];
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    sorted.push({ name: file.name || 'pasted.txt', bytes, kind: kindOf(file.name || '', bytes) });
+  }
+  if (sorted.some((f) => f.kind === 'project')) {
+    const p = sorted.find((f) => f.kind === 'project');
+    try { await openProject(M.readProject(p.bytes)); say('Project opened.'); } catch (e) { problems.push(e.message); }
+    showProblems(problems);
+    return;
+  }
+  const newTemplates = [];
+  for (const f of sorted) {
+    try {
+      if (f.kind === 'list') {
+        S.list = M.loadList(f.name, f.bytes);
+        S.listFile = { name: f.name, bytes: f.bytes };
+        S.include = {}; S.overrides = {}; S.settings.filter = null; S.showAll = false;
+        got.list = true;
+      } else if (f.kind === 'docx') newTemplates.push(M.readDocxTemplate(f.name, f.bytes));
+      else if (f.kind === 'pdf') newTemplates.push(await readPdfTemplate(f.name, f.bytes));
+      else if (f.kind === 'email') newTemplates.push(M.readEmailTemplate(f.name, f.bytes));
+      else if (f.kind === 'font') {
+        const metrics = M.fontMetrics(f.bytes);
+        S.fonts = S.fonts.filter((x) => x.name !== f.name).concat([{ name: f.name, bytes: f.bytes, metrics }]);
+        registerCanvasFont(S.fonts[S.fonts.length - 1]);
+        say(`${f.name} is ready to choose for PDF boxes.`);
+      } else if (f.kind === 'old-doc') problems.push(`${f.name} is an older Word document (.doc). Open it in Word or LibreOffice, save it as .docx, and bring that in.`);
+      else problems.push(`${f.name} is not a list, a letter, a PDF, an email or a font, so it was left out.`);
+    } catch (e) {
+      problems.push(e.user ? e.message : `${f.name} could not be read: ${e.message}`);
+    }
+  }
+  if (newTemplates.length) {
+    if (S.sample) S.templates = [];
+    for (const t of newTemplates) addTemplate(t);
+    S.current = S.templates.length - newTemplates.length;
+    got.templates = newTemplates.length;
+  }
+  if (got.list || got.templates) {
+    if (S.sample) {
+      // the sample's own date and choices do not carry over to your run
+      const keep = { pattern: S.settings.pattern, layout: S.settings.layout, emailFrom: S.settings.emailFrom };
+      S.settings = Object.assign(M.defaultSettings(), keep);
+    }
+    S.sample = false;
+    S.made = null;
+    S.checked = new Set();
+    S.proofId = null;
+    if (got.list) S.sampleName = M.templateLabel(S.listFile.name);
+  }
+  recompute({ fresh: got.list });
+  showProblems(problems);
+  if (got.list && !got.templates) say(`Read ${plural(S.list.records.length, 'row')} from ${S.listFile.name}.`);
+  else if (got.templates) say(`Added ${plural(got.templates, 'template')}.`);
+  const target = got.templates ? '#a1' : got.list ? '#a2' : null;
+  if (target && !problems.length) document.querySelector(target).scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
+}
+
+function showProblems(problems) {
+  S.errors = problems;
+  const host = $('#a1 .sheet-head');
+  $$('.intake-errors').forEach((n) => n.remove());
+  if (!problems.length) return;
+  const box = h('div.error-box.intake-errors', { role: 'alert' }, h('b', problems.length === 1 ? 'One file could not be used. ' : `${problems.length} files could not be used. `),
+    problems.map((p) => h('div', p)));
+  host.after(box);
+  box.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' });
+}
+
+function registerCanvasFont(f) {
+  try {
+    const face = new FontFace('YNH ' + f.name, f.bytes);
+    face.load().then((loaded) => { document.fonts.add(loaded); renderA3({}); }).catch(() => {});
+  } catch (e) { /* the preview falls back to Archivo */ }
+}
+
+// ---------------------------------------------------------------- the sample and projects
+
+async function loadSample() {
+  const data = JSON.parse(document.getElementById('samples').textContent);
+  const file = (n) => M.b64decode(data.files[n]);
+  S.list = M.loadList(data.list, file(data.list));
+  S.listFile = { name: data.list, bytes: file(data.list) };
+  S.templates = [];
+  for (const t of data.templates) {
+    let tpl;
+    if (t.kind === 'docx') tpl = M.readDocxTemplate(t.file, file(t.file));
+    else if (t.kind === 'email') tpl = M.readEmailTemplate(t.file, file(t.file));
+    else tpl = { kind: 'pdf', name: t.file, bytes: file(t.file), pages: t.pages, form: [], notes: [], boxes: t.boxes.map((b) => Object.assign({}, b)), flatten: true };
+    addTemplate(tpl, t);
+  }
+  S.settings = Object.assign(M.defaultSettings(), data.settings);
+  S.current = 0;
+  S.sample = true;
+  S.sampleName = data.name;
+}
+
+async function openProject(p) {
+  S.templates = [];
+  S.fonts = [];
+  for (const f of p.fonts) { const metrics = M.fontMetrics(f.bytes); S.fonts.push({ name: f.name, bytes: f.bytes, metrics }); registerCanvasFont(S.fonts[S.fonts.length - 1]); }
+  if (p.listFile) {
+    S.list = M.loadList(p.listFile.name, p.listFile.bytes, { sheet: p.sheet, headerRow: p.headerRow });
+    S.listFile = p.listFile;
+    S.sheet = p.sheet; S.headerRow = p.headerRow;
+  }
+  for (const t of p.templates) {
+    let tpl;
+    if (t.kind === 'docx') tpl = M.readDocxTemplate(t.name, t.bytes);
+    else if (t.kind === 'pdf') tpl = await readPdfTemplate(t.name, t.bytes, t);
+    else tpl = emailFromSaved(t.email || {}, t.name);
+    addTemplate(tpl, t);
+    if (t.kind === 'email' && t.email && t.email.attach) tpl.attach = t.email.attach;
+  }
+  S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings); S.include = p.include;
+  S.sample = false; S.made = null; S.checked = new Set(); S.current = 0; S.proofId = null;
+  S.sampleName = p.listFile ? M.templateLabel(p.listFile.name) : 'Saved run';
+  recompute({ fresh: true });
+}
+
+function projectBytes() {
+  return M.utf8(M.projectJson({
+    listFile: S.listFile, sheet: S.list && S.list.sheet, headerRow: S.headerRow,
+    templates: S.templates.map((t) => Object.assign({}, t, { bytes: t.kind === 'email' ? null : t.bytes, email: t.kind === 'email' ? Object.assign({ attach: t.attach }, t) : null })),
+    fonts: S.fonts, overrides: S.overrides, settings: S.settings, include: S.include,
+  }));
+}
+
+function setupDrop() {
+  let depth = 0;
+  const veil = $('#dropveil');
+  window.addEventListener('dragenter', (e) => { if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return; depth++; veil.classList.add('on'); e.preventDefault(); });
+  window.addEventListener('dragover', (e) => { if (veil.classList.contains('on')) e.preventDefault(); });
+  window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) veil.classList.remove('on'); });
+  window.addEventListener('drop', (e) => {
+    depth = 0; veil.classList.remove('on');
+    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    intake(Array.from(e.dataTransfer.files));
+  });
+  $('#pick-any').addEventListener('change', (e) => { if (e.target.files.length) intake(Array.from(e.target.files)); e.target.value = ''; });
+  // a table pasted anywhere outside a text box becomes the list
+  document.addEventListener('paste', (e) => {
+    if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
+    const text = e.clipboardData && e.clipboardData.getData('text/plain');
+    if (text && looksLikeTable(text)) { e.preventDefault(); intake([new File([text], 'pasted list.tsv', { type: 'text/plain' })]); }
+  });
+}

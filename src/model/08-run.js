@@ -377,3 +377,72 @@ function makeRun(list, templates, settings, overrides, include) {
   run.tidy = tidyPeople(list, run.settings);
   return run;
 }
+
+// ---------------------------------------------------------------- PDF boxes
+
+const FONT_LABELS = { 'archivo': 'Archivo', 'archivo-bold': 'Archivo Bold', 'helvetica': 'Helvetica', 'helvetica-bold': 'Helvetica Bold' };
+function fontLabel(font, fonts) {
+  if (FONT_LABELS[font]) return FONT_LABELS[font];
+  const f = (fonts || []).find((x) => 'custom:' + x.name === font);
+  return f ? f.name.replace(/\.(ttf|otf)$/i, '') : 'chosen';
+}
+
+function boxText(box, valueOf, columns) { return fillText(box.text || '', valueOf, null, columns).text; }
+
+// Where each line of a box's text goes on the page, in PDF points from the
+// bottom left: centred in the box from top to bottom, aligned as chosen.
+function placeLines(lay, box, metrics) {
+  const lh = box.lineHeight || 1.2;
+  const L = lay.size * lh;
+  const top = box.y + box.h / 2 + (lay.lines.length * L) / 2;
+  const glyphH = (metrics.ascent - metrics.descent) * lay.size;
+  return lay.lines.map((line, i) => {
+    const boxTop = top - i * L;
+    const baseline = boxTop - (L - glyphH) / 2 - metrics.ascent * lay.size;
+    const align = box.align || 'left';
+    const x = align === 'centre' ? box.x + (box.w - line.width) / 2 : align === 'right' ? box.x + box.w - line.width : box.x;
+    return { text: line.text, x: Math.round(x * 100) / 100, y: Math.round(baseline * 100) / 100, size: lay.size, width: Math.round(line.width * 100) / 100 };
+  });
+}
+
+// Fit every person's text into the boxes of each PDF template and note what
+// had to shrink, what does not fit, and letters the chosen font lacks.
+function checkPdfFits(run, plan, metricsFor, fonts) {
+  const columns = run.list.columns.map((c) => c.name);
+  for (const t of plan.templates.filter((x) => x.kind === 'pdf')) {
+    const label = t.label || templateLabel(t.name);
+    for (const e of plan.people.filter((x) => x.included)) {
+      const vctx = valueContext(run, plan, e.number);
+      const valueOf = (ref) => resolveValue(ref, e.person, vctx);
+      for (const b of t.boxes || []) {
+        const text = boxText(b, valueOf, columns);
+        if (!text.trim()) continue;
+        const metrics = metricsFor(b.font, t);
+        if (!metrics) continue;
+        const lay = layoutText(text, b, metrics);
+        if (lay.missing.length) e.issues.push({ level: 'warn', code: 'missing-letters', template: t.id, text: `${fontLabel(b.font, fonts)} on the ${label} has no ${lay.missing.join(' ')}, so “${text}” would print with gaps. Choose Archivo for that box.` });
+        if (!lay.fits) e.issues.push({ level: 'warn', code: 'too-long', template: t.id, text: `“${text.replace(/\n/g, ', ')}” does not fit its box on the ${label}, even at ${lay.size} pt. Make the box wider or allow a smaller size.` });
+        else if (lay.shrunk) e.issues.push({ level: 'info', code: 'shrunk', template: t.id, text: `“${text.replace(/\n/g, ', ')}” is set at ${lay.size} pt instead of ${b.size} pt so it fits the ${label}.` });
+      }
+    }
+  }
+  const inc = plan.people.filter((x) => x.included);
+  plan.counts.warnings = inc.reduce((s, x) => s + x.issues.filter((i) => i.level === 'warn').length, 0);
+  plan.counts.peopleWithWarnings = inc.filter((x) => x.issues.some((i) => i.level === 'warn')).length;
+  plan.proof = proofPicks(plan, run);
+  return plan;
+}
+
+// Values for a PDF form's own fields, by the field's name.
+function formValues(run, plan, tpl, entry) {
+  const vctx = valueContext(run, plan, entry.number);
+  const out = {};
+  for (const ff of tpl.form || []) {
+    const key = fieldKey(ff.name);
+    if (!plan.mapping[key]) continue;
+    const r = resolveValue({ name: ff.name, key, format: '', fallback: '' }, entry.person, vctx);
+    if (ff.type === 'checkbox') out[ff.name] = /^(yes|y|true|1|x|✓|ticked|checked|on)$/i.test(r.text.trim());
+    else out[ff.name] = r.text;
+  }
+  return out;
+}
