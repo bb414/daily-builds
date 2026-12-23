@@ -296,6 +296,98 @@ class AppInBrowser(unittest.TestCase):
         self.assertIn("already loaded", page.inner_text("#view-exports .warnings"))
         self.assertEqual(page.locator("#view-exports .file").count(), 1)
 
+    def test_the_narrowest_phones_keep_the_tabs_on_the_screen(self):
+        for width in (320, 360):
+            ctx = self.browser.new_context(viewport={"width": width, "height": 700}, is_mobile=True, has_touch=True, reduced_motion="reduce")
+            self.addCleanup(ctx.close)
+            page = ctx.new_page()
+            page.goto(self.url)
+            page.wait_for_selector("#view-moved h2")
+            for view in ["exports", "moved", "checks", "forecast", "pack"]:
+                page.tap("#tab-" + view, timeout=4000)
+                self.assertEqual(page.evaluate("innerWidth"), width, view)
+
+    HEAD = "Opportunity Name,Owner,Stage,Amount,Close Date\n"
+
+    def own_pair(self, page):
+        """Two exports whose names carry no year, so both take the day they were saved."""
+        with tempfile.TemporaryDirectory() as d:
+            for name, close in (("pipeline-one.csv", "22/12/2026"), ("pipeline-two.csv", "29/01/2027")):
+                with open(os.path.join(d, name), "w") as f:
+                    f.write(self.HEAD + "Harbour survey,Leah Okafor,Proposal,18500,%s\nLift repairs,Rhys Mallory,Negotiation,9200,18/12/2026\n" % close)
+                os.utime(os.path.join(d, name), (1798000000, 1798000000))
+            page.set_input_files("#filePick", [os.path.join(d, "pipeline-one.csv"), os.path.join(d, "pipeline-two.csv")])
+            page.wait_for_selector("#toast.show")
+
+    def test_two_exports_with_one_date_ask_for_the_dates(self):
+        page = self.page()
+        self.own_pair(page)
+        self.assertIn("Check the dates", page.inner_text("#toast"))
+        self.assertTrue(page.is_visible("#view-exports .is-from [data-file-date]"))
+        page.click("#tab-moved")
+        self.assertIn("wrong way round", page.inner_text("#view-moved .warnings"))
+        page.click('#view-moved .warnings [data-act="go"]')
+        box = page.locator("#view-exports .is-from [data-file-date]")
+        box.click(position={"x": 14, "y": 15})
+        page.keyboard.type("12152026")          # a part at a time, as a person types it
+        self.assertEqual(page.evaluate("document.activeElement.type"), "date")
+        page.keyboard.press("Enter")
+        page.wait_for_function("document.querySelector('#toast').textContent.includes('Dates set')")
+        self.assertEqual(page.evaluate("WhatMoved.state.r.A.date"), "2026-12-15")
+        page.click("#tab-moved")
+        self.assertEqual(page.locator("#view-moved .warnings").count(), 0)
+        self.assertEqual(page.errors, [])
+
+    def test_a_change_keeps_the_section_open_and_your_place(self):
+        page = self.page()
+        page.click("#tab-exports")
+        page.click("summary:has-text('Targets')")
+        first = page.locator('#view-exports .target-grid [data-target]').last
+        first.fill("300000")
+        page.locator('#view-exports .target-grid [data-target="Tom Whitlock"]').fill("76000")
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(100)
+        self.assertEqual(page.evaluate("document.activeElement.getAttribute('data-target')"), "_team")
+        self.assertTrue(page.locator('#view-exports .target-grid [data-target="Tom Whitlock"]').is_visible())
+        page.click("#tab-checks")
+        page.locator('.issue [data-act="review"][data-val="discussed"]').first.focus()
+        page.keyboard.press("Enter")
+        self.assertEqual(page.evaluate("document.activeElement.getAttribute('data-val')"), "discussed")
+        # A click straight after typing is not lost to the redraw.
+        page.click("#tab-forecast")
+        page.locator("#view-forecast [data-target]").first.fill("71000")
+        page.click("#tab-pack")
+        self.assertTrue(page.is_visible("#view-pack h2"))
+        self.assertEqual(page.evaluate("WhatMoved.state.project.settings.targets['Aisha Kamara']"), 71000)
+
+    def test_targets_and_unreadable_files_are_named_for_what_they_are(self):
+        page = self.page()
+        with tempfile.TemporaryDirectory() as d:
+            paint, targets = os.path.join(d, "paint.csv"), os.path.join(d, "targets.csv")
+            with open(paint, "w") as f:
+                f.write("Colour,Count\nred,3\nblue,4\n")
+            with open(targets, "w") as f:
+                f.write("Rep,Target\nLeah Okafor,30000\nRhys Mallory,40000\n")
+            page.set_input_files("#filePick", paint)
+            page.wait_for_selector("#toast.show")
+            self.assertIn("No deals found in paint.csv", page.inner_text("#toast"))
+            self.own_pair(page)
+            page.set_input_files("#filePick", targets)
+            page.wait_for_function("document.querySelector('#toast').textContent.includes('Targets read')")
+        self.assertTrue(page.is_visible("#view-forecast h2"))
+
+    def test_going_back_to_the_sample_or_removing_a_file_can_be_undone(self):
+        page = self.page()
+        self.own_pair(page)
+        page.click('#view-exports [data-act="load-sample"]')
+        self.assertIn("£192,500", page.inner_text("#heroBig"))
+        page.click("#toast .link")
+        self.assertEqual(page.locator("#view-exports .file").count(), 2)
+        page.locator('#view-exports [data-act="remove-file"]').first.click()
+        self.assertEqual(page.locator("#view-exports .file").count(), 1)
+        page.click("#toast .link")
+        self.assertEqual(page.locator("#view-exports .file").count(), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
