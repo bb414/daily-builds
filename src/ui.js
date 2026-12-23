@@ -7,7 +7,7 @@
 
   var state = {
     project: null, analysis: null, view: 'ideas', sample: '', pilot: '', open: {}, lastRead: null, confirm: null,
-    cell: '', charterOpen: {}, filterTeam: '', showAll: true, decisionDraft: {}, pasteOpen: false, typeOpen: false, today: 0
+    cell: '', trayAll: false, drawn: {}, typed: {}, savedAs: '', charterOpen: {}, filterTeam: '', showAll: true, decisionDraft: {}, pasteOpen: false, typeOpen: false, today: 0
   };
 
   // ------------------------------------------------------------------ small helpers
@@ -25,6 +25,7 @@
     clearTimeout(toast.timer);
     toast.timer = setTimeout(function () { t.classList.remove('show'); }, 4200);
   }
+  function hush() { clearTimeout(toast.timer); $('toast').classList.remove('show'); }
   function download(name, text, mime) {
     // A CSV starts with a byte order mark so that spreadsheets open it as UTF-8 (pound signs and accents intact).
     if (/\.csv$/i.test(name)) text = '\ufeff' + text;
@@ -86,6 +87,29 @@
   function loadLocal() {
     try { return localStorage.getItem(STORE); } catch (e) { return null; }
   }
+  // The project kept from the last visit, if there is one with ideas in it.
+  function heldProject() {
+    var text = loadLocal(), r = null;
+    if (!text) return null;
+    try { r = M.readProject(text); } catch (e) { return null; }
+    return r.project && r.project.ideas.length ? { text: text, name: r.project.settings.org || 'your last project', ideas: r.project.ideas.length } : null;
+  }
+  // Anything that would replace ideas not yet saved to a file asks first; so does starting afresh while this browser still
+  // holds a project from the last visit, because the new one takes its place.
+  function safely(what, fn) {
+    var p = state.project, held = null;
+    if (!state.sample && p.ideas.length && M.projectJson(p, state.today) !== state.savedAs) {
+      ask(what + '? ' + (p.settings.org || 'Your project') + ' has ' + M.plural(p.ideas.length, 'idea') + ' and changes not saved to a file.', 'Carry on without saving', fn);
+      return;
+    }
+    if (state.sample && (held = heldProject()) && held.text !== state.savedAs) {
+      ask('Start something new? It replaces the project kept in this browser: ' + held.name + ', ' + M.plural(held.ideas, 'idea') + '.', 'Replace it', fn);
+      return;
+    }
+    fn();
+  }
+  // A new list read over the sample starts a project of its own, so it asks only when that would lose something.
+  function ontoSample(fn) { if (state.sample) safely('', fn); else fn(); }
   function gbp(p) { return M.gbp(p); }
   function money(p) { return gbp(p); }
   function pct(bp) { return M.pctBp(bp); }
@@ -123,6 +147,9 @@
     state.confirm = null;
     state.decisionDraft = {};
     state.ratingsSummary = null;
+    state.typed = {};
+    state.trayAll = false;
+    if (!sample) state.savedAs = M.projectJson(state.project, state.today);
     refresh();
     if (r.messages.length && !sample) toast(r.messages.join(' '));
     return true;
@@ -136,12 +163,53 @@
     state.charterOpen = {};
     state.cell = '';
     state.lastRead = null;
+    state.trayAll = false;
+    state.ratingsSummary = null;
     state.decisionDraft = {};
     var start = state.today + 35;
     start += (7 - M.weekday(start)) % 7;
     state.project.round.start = M.iso(start);
   }
-  function refresh() {
+  // Redrawing replaces the controls on the page. The one in use keeps its focus, so the keyboard carries on from there; if it
+  // has gone, focus goes to the heading of the panel it was in rather than back to the top of the page.
+  function keepFocus(draw) {
+    var el = document.activeElement, sel = '', panels = '#view-' + state.view + ' :is(.packet, .charter)', at = -1;
+    if (el && el !== document.body && el.closest('#bench, main')) {
+      if (el.id) sel = '#' + el.id;
+      else {
+        sel = el.tagName.toLowerCase();
+        Array.prototype.forEach.call(el.attributes, function (x) { if (/^data-/.test(x.name)) sel += '[' + x.name + '="' + x.value.replace(/["\\]/g, '\\$&') + '"]'; });
+        if (sel.indexOf('[') < 0) sel = '';
+      }
+    }
+    if (el && el.closest(panels)) at = Array.prototype.indexOf.call(document.querySelectorAll(panels), el.closest(panels));
+    draw();
+    if (!el || el === document.body || document.contains(el)) return;
+    var again = null;
+    try { again = sel ? document.querySelector(sel) : null; } catch (e) { again = null; }
+    if (!again) {
+      again = at >= 0 && document.querySelectorAll(panels)[at] ? document.querySelectorAll(panels)[at].querySelector('h3') : null;
+      if (again) again.tabIndex = -1; else again = document.querySelector('#view-' + state.view + ' h2');
+    }
+    if (again) again.focus({ preventScroll: true });
+  }
+  // A figure typed into a box is applied when you leave it. The redraw waits until the press or key that left the box has done
+  // its work; otherwise the button being pressed is replaced mid-press and the press is lost.
+  var pressing = false, waiting = null;
+  function soon() {
+    clearTimeout(waiting);
+    waiting = setTimeout(settle, pressing ? 1200 : 0);
+  }
+  function settle() {
+    if (waiting === null) return;
+    clearTimeout(waiting);
+    waiting = null;
+    refresh();
+  }
+  function refresh() { keepFocus(redraw); }
+  function redraw() {
+    clearTimeout(waiting);
+    waiting = null;
     state.analysis = M.analyse(state.project);
     var pilots = state.project.pilots;
     if (state.pilot && !M.findPilot(state.project, state.pilot)) state.pilot = '';
@@ -200,7 +268,7 @@
     return s + '</svg>';
   }
   // One cell of the seed tray for each idea, in rank order, so what gets planted is seen before it is read.
-  var TRAY_MAX = 40;
+  var TRAY_MAX = 42, TRAY_FIRST = 12;
   function cellState(s, chosen) {
     if (chosen[s.id]) return ['planted', 'planted this round'];
     if (s.status === 'pilot') return ['glass', 'under glass: pilot running'];
@@ -226,14 +294,20 @@
     }
     h += '<figcaption><span class="round"><span id="kicker-org">' + esc(p.settings.org || 'your own survey') + '</span>, ' + esc(p.round.name || 'next round') + '</span><span class="claim">' +
       (!all.length ? 'An empty tray, ready to sow' : n ? '<b>' + n + ' of ' + M.fmtInt(all.length) + '</b> ideas ' + (n === 1 ? 'gets' : 'get') + ' planted' : 'Nothing new planted from ' + M.plural(all.length, 'idea')) + '</span></figcaption>';
-    h += '<div class="seedtray" role="group" aria-label="' + (all.length ? 'The ideas in rank order. Press one to see why it was or was not planted.' : 'Empty seed tray') + '">';
-    list.forEach(function (s) {
-      var st = cellState(s, chosen);
-      h += '<button type="button" class="cell is-' + st[0] + '" data-act="cell" data-id="' + esc(s.id) + '" aria-pressed="' + (state.cell === s.id ? 'true' : 'false') + '" title="' + esc(s.title) + '"' +
-        (st[0] === 'planted' ? ' style="--tall:' + Math.min(100, 58 + Math.round(s.priority * 0.5)) + '%"' : '') + '><i class="plant" aria-hidden="true"></i><b>' + esc(s.id) + '</b><span class="visually-hidden"> ' + esc(s.title) + ', ' + st[1] + '</span></button>';
+    h += '<div class="seedtray' + (state.trayAll ? ' all' : '') + '" role="group" aria-label="' + (all.length ? 'The ideas in rank order. Press one to see why it was or was not planted.' : 'Empty seed tray') + '">';
+    var drawn = {}, tucked = 0;
+    list.forEach(function (s, i) {
+      var st = cellState(s, chosen), growing = ['planted', 'glass', 'out'].indexOf(st[0]) >= 0, later = i >= TRAY_FIRST && !growing;
+      drawn[s.id] = st[0];
+      if (later) tucked++;
+      h += '<button type="button" class="cell is-' + st[0] + (later ? ' later' : '') + (state.drawn[s.id] !== st[0] ? ' fresh' : '') + '" data-act="cell" data-id="' + esc(s.id) + '" aria-pressed="' + (state.cell === s.id ? 'true' : 'false') + '" title="' + esc(s.title) + '"' +
+        (st[0] === 'planted' ? ' style="--grown:' + Math.min(100, 70 + Math.round(s.priority * 0.4)) + '%"' : '') + '><i class="plant" aria-hidden="true"></i><b>' + esc(s.id) + '</b><span class="nm">' + esc(s.title) + '</span><span class="visually-hidden">, ' + st[1] + '</span></button>';
     });
-    for (var i = list.length; i < Math.max(32, Math.ceil(list.length / 8) * 8); i++) h += '<span class="cell is-spare" aria-hidden="true"></span>';
-    h += '</div><div class="tray-tip" id="tray-tip" aria-live="polite">' + tipHtml() + '</div>';
+    for (var i = list.length; i < Math.max(24, Math.ceil(list.length / 6) * 6); i++) h += '<span class="cell is-spare" aria-hidden="true"></span>';
+    state.drawn = drawn;
+    h += '</div>';
+    if (tucked) h += '<button type="button" class="btn btn-line btn-small tray-more" data-act="tray-all" aria-expanded="' + state.trayAll + '">' + (state.trayAll ? 'Show fewer' : 'Show the other ' + M.plural(tucked, 'idea')) + '</button>';
+    h += '<div class="tray-tip" id="tray-tip" aria-live="polite">' + tipHtml() + '</div>';
     return h;
   }
   function tipHtml() {
@@ -307,7 +381,13 @@
 
   // ------------------------------------------------------------------ views
 
-  function renderView() {
+  function renderView() { keepFocus(drawView); }
+  function openFolds(el) {
+    var m = {};
+    el.querySelectorAll('details[open] > summary').forEach(function (x) { m[x.textContent.replace(/[0-9]+/g, '')] = 1; });
+    return m;
+  }
+  function drawView() {
     var views = ['ideas', 'score', 'pilots', 'evidence', 'how'];
     views.forEach(function (v) {
       var el = $('view-' + v), tab = $('tab-' + v);
@@ -319,7 +399,11 @@
     });
     document.body.classList.remove('print-charters');
     var fn = { ideas: renderIdeas, score: renderScore, pilots: renderPilots, evidence: renderEvidence, how: renderHow }[state.view];
-    $('view-' + state.view).innerHTML = fn();
+    // What was unfolded, and anything half typed, survives the redraw.
+    var box = $('view-' + state.view), folds = openFolds(box);
+    box.innerHTML = fn();
+    box.querySelectorAll('details:not([open]) > summary').forEach(function (x) { if (folds[x.textContent.replace(/[0-9]+/g, '')]) x.parentNode.open = true; });
+    Object.keys(state.typed).forEach(function (id) { var t = $(id); if (t) t.value = state.typed[id]; });
     afterRender();
   }
   function afterRender() {
@@ -331,7 +415,7 @@
     c.innerHTML = state.confirm ? confirmHtml() : '';
   }
   function head(stage, title, text) {
-    return '<div class="view-head" data-stage="' + esc(stage) + '"><h2>' + esc(title) + '</h2><p>' + text + '</p></div>';
+    return '<div class="view-head" data-stage="' + esc(stage) + '"><h2 tabindex="-1">' + esc(title) + '</h2><p>' + text + '</p></div>';
   }
 
   // ---- 1. Seed packets: ideas and checks
@@ -408,6 +492,7 @@
       h += '<p><b>' + M.fmtInt(res.rows) + '</b> ' + (res.rows === 1 ? 'row' : 'rows') + ' read' + (res.blank ? ', ' + M.plural(res.blank, 'blank row') + ' skipped' : '') + '. ' +
         (r.added ? '<b>' + M.fmtInt(r.added) + '</b> ' + (r.added === 1 ? 'idea' : 'ideas') + ' added' : 'No new ideas added') +
         (r.repeats ? ', ' + M.fmtInt(r.repeats) + ' already in the tray' : '') + '.' + (r.fresh ? ' A fresh project was started for your file.' : '') + '</p>';
+      if (state.project.ideas.length) h += '<div class="row" style="margin-bottom:12px"><button type="button" class="btn btn-go" data-act="go" data-view="score">See how they score</button><span class="note">or check the reading first, below</span></div>';
       if (r.capped) h += '<div class="alert">The tray holds up to ' + M.fmtInt(M.MAX_IDEAS) + ' ideas, so ' + M.plural(r.capped, 'more idea') + (r.capped === 1 ? ' was' : ' were') + ' not added. Shortlist the ideas first, or split the file across projects.</div>';
     }
     var errs = res.messages.filter(function (x) { return x.level === 'error'; }), notes = res.messages.filter(function (x) { return x.level !== 'error'; });
@@ -965,6 +1050,8 @@
   function verdictCard(pl, v) {
     var h = '<div class="packet">';
     h += '<div class="verdict"><span class="stamp ' + v.verdict + '">' + esc(verdictWord(v.verdict)) + '<small>' + esc(VERDICT_GARDEN[v.verdict]) + '</small></span><div>';
+    var final = pl.status === 'agreed' ? null : state.project.decisions.filter(function (d) { return d.ideaId === pl.ideaId; }).pop();
+    if (final && v.verdict !== 'waiting' && final.verdict !== v.verdict) h += '<p class="overruled">The rule says ' + esc(verdictWord(v.verdict).toLowerCase()) + '; the decision logged was ' + esc(verdictWord(final.verdict).toLowerCase()) + '.</p>';
     v.reasons.forEach(function (r) { h += '<p>' + esc(r) + '</p>'; });
     h += '</div></div>';
     if (v.cautions.length) h += '<div class="alert info">' + v.cautions.map(esc).join('<br>') + '</div>';
@@ -1141,14 +1228,20 @@
 
   function confirmHtml() {
     var c = state.confirm;
-    return '<div class="confirm" role="alertdialog" aria-labelledby="confirm-text"><p id="confirm-text"><b>' + esc(c.text) + '</b></p><div class="row"><button type="button" class="btn btn-main btn-small" data-act="confirm-yes">' + esc(c.yes) + '</button><button type="button" class="btn btn-plain btn-small" data-act="confirm-no">Cancel</button></div></div>';
+    return '<div class="confirm" role="alertdialog" aria-labelledby="confirm-text"><p id="confirm-text"><b>' + esc(c.text).replace(/^([^?]*[?]) /, '$1</b> ') + (/[?] /.test(c.text) ? '' : '</b>') + '</p><div class="row"><button type="button" class="btn btn-main btn-small" data-act="confirm-yes">' + esc(c.yes) + '</button><button type="button" class="btn btn-plain btn-small" data-act="confirm-no">Cancel</button></div></div>';
   }
   function ask(text, yes, fn) {
-    state.confirm = { text: text, yes: yes, fn: fn };
+    hush();
+    state.confirm = { text: text, yes: yes, fn: fn, from: document.activeElement };
     $('confirm-slot').innerHTML = confirmHtml();
     var b = $('confirm-slot').querySelector('button');
-    if (b) b.focus();
-    $('confirm-slot').scrollIntoView({ block: 'nearest' });
+    if (b) b.focus({ preventScroll: true });
+  }
+  function cancelAsk() {
+    var from = state.confirm && state.confirm.from;
+    state.confirm = null;
+    $('confirm-slot').innerHTML = '';
+    if (from && document.contains(from)) from.focus({ preventScroll: true });
   }
 
   // ------------------------------------------------------------------ actions
@@ -1175,7 +1268,15 @@
     toast(res.error ? 'Could not read ' + name + ': ' + res.error : 'Read ' + name + ': ' + M.plural(info.added, 'idea') + ' added' + (info.capped ? ' (the tray is full: ' + M.fmtInt(info.capped) + ' more were left out)' : '') +
       (res.messages.length ? ', ' + M.plural(res.messages.length, 'note') + '.' : '.'));
     var rep = $('import-report');
-    if (rep) rep.scrollIntoView({ block: 'nearest' });
+    if (rep) rep.scrollIntoView({ block: 'start' });
+  }
+  function readIdeaFiles(files) {
+    var next = function () {
+      var f = files.shift();
+      if (!f) return;
+      readFile(f, function (text) { readBig(text, f.name, function () { readIdeasText(text, f.name); next(); }); });
+    };
+    if (files.length) ontoSample(next);
   }
   function reread() {
     var r = state.lastRead;
@@ -1202,7 +1303,9 @@
     var res = { name: 'typed in', rows: 1, ideas: [out.idea], messages: out.notes.map(function (n) { return { level: n.level, text: M.fieldLabel(n.field) + ': ' + n.text + '.' }; }) };
     var add = M.addIdeas(state.project, res, todayIso());
     state.lastRead = null;
+    Object.keys(state.typed).forEach(function (k) { if (/^t-/.test(k)) delete state.typed[k]; });
     refresh();
+    if ($('t-title')) $('t-title').focus();
     toast(add.added.length ? 'Added ' + add.added[0] + ' to the tray' + (res.messages.length ? ': ' + res.messages.map(function (m) { return m.text; }).join(' ') : '.') : 'That idea is already in the tray.');
   }
   function setSetting(key, raw) {
@@ -1237,14 +1340,15 @@
     if (t[2] !== null && t[2] < t[1]) t[2] = t[1];
     idea[key] = t;
   }
+  function focusCard(card) { var b = card.querySelector('[data-act="workings"]'); if (b) b.focus({ preventScroll: true }); }
   function act(el) {
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id'), p = state.project;
     switch (a) {
       case 'go': state.view = el.getAttribute('data-view'); renderView(); window.scrollTo(0, $('main').offsetTop - $('tabs').parentNode.offsetHeight); break;
       case 'own': startOwn(); break;
       case 'sample': loadProject(SAMPLES.projects.kettlewick, 'kettlewick'); toast('Back to the bakery sample.'); break;
-      case 'student': loadProject(SAMPLES.projects.marrowby, 'marrowby'); toast('Loaded the student workshop sample.'); break;
-      case 'try-messy': state.sample = 'kettlewick'; readIdeasText(SAMPLES.files['kettlewick-shop-workshop.csv'], 'kettlewick-shop-workshop.csv'); break;
+      case 'student': toStudent(); break;
+      case 'try-messy': ontoSample(function () { readIdeasText(SAMPLES.files['kettlewick-shop-workshop.csv'], 'kettlewick-shop-workshop.csv'); }); break;
       case 'try-file': readIdeasText(SAMPLES.files[el.getAttribute('data-name')], el.getAttribute('data-name')); break;
       case 'choose-ideas': $('file-ideas').click(); break;
       case 'toggle-paste': state.pasteOpen = !state.pasteOpen; renderView(); if (state.pasteOpen && $('paste-box')) $('paste-box').focus(); break;
@@ -1252,11 +1356,10 @@
       case 'read-paste': {
         var txt = $('paste-box') ? $('paste-box').value : '';
         if (!M.trim(txt)) { toast('Paste a table first.'); break; }
-        state.pasteOpen = false;
-        readIdeasText(txt, 'pasted table');
+        ontoSample(function () { state.pasteOpen = false; delete state.typed['paste-box']; readIdeasText(txt, 'pasted table'); });
         break;
       }
-      case 'add-typed': addTyped(); break;
+      case 'add-typed': ontoSample(addTyped); break;
       case 'reread': reread(); break;
       case 'copy-questions': copyText(SAMPLES.templates['form-questions.txt'], 'the form questions'); break;
       case 'dl-questions': download('form-questions.txt', SAMPLES.templates['form-questions.txt'], 'text/plain'); break;
@@ -1284,7 +1387,7 @@
         if (state.view !== 'score') { state.view = 'score'; state.open[id] = true; state.filterTeam = ''; }
         refresh();
         var card = $('rank-' + id);
-        if (card) card.scrollIntoView({ block: 'start' });
+        if (card) { card.scrollIntoView({ block: 'start' }); focusCard(card); }
         break;
       case 'cell': {
         state.cell = state.cell === id ? '' : id;
@@ -1292,11 +1395,18 @@
         $('tray-tip').innerHTML = tipHtml();
         break;
       }
+      case 'tray-all': {
+        state.trayAll = !state.trayAll;
+        document.querySelector('.seedtray').classList.toggle('all', state.trayAll);
+        el.setAttribute('aria-expanded', state.trayAll ? 'true' : 'false');
+        el.textContent = state.trayAll ? 'Show fewer' : 'Show the other ' + M.plural(document.querySelectorAll('.cell.later').length, 'idea');
+        break;
+      }
       case 'see-idea': {
         state.view = 'score'; state.open[id] = true; state.filterTeam = '';
         renderView();
         var seen = $('rank-' + id);
-        if (seen) seen.scrollIntoView({ block: 'start' });
+        if (seen) { seen.scrollIntoView({ block: 'start' }); focusCard(seen); }
         break;
       }
       case 'fold-charter': {
@@ -1355,8 +1465,8 @@
       case 'dl-scored': download(fileStem() + '-scored.csv', M.scoredCsv(state.analysis), 'text/csv'); break;
       case 'dl-portfolio': download(fileStem() + '-portfolio.csv', M.portfolioCsv(state.analysis), 'text/csv'); break;
       case 'dl-decisions': download(fileStem() + '-decisions.csv', M.decisionsCsv(p), 'text/csv'); break;
-      case 'confirm-yes': { var fn = state.confirm && state.confirm.fn; state.confirm = null; $('confirm-slot').innerHTML = ''; if (fn) fn(); break; }
-      case 'confirm-no': state.confirm = null; $('confirm-slot').innerHTML = ''; break;
+      case 'confirm-yes': { var fn = state.confirm && state.confirm.fn; cancelAsk(); if (fn) fn(); break; }
+      case 'confirm-no': cancelAsk(); break;
       default: break;
     }
   }
@@ -1378,6 +1488,11 @@
       toast('Logged the decision.');
     });
   }
+  function toStudent() {
+    // Looking at a sample leaves the copy kept in this browser alone, so only work on screen can be lost.
+    var go = function () { loadProject(SAMPLES.projects.marrowby, 'marrowby'); toast('Loaded the student workshop sample.'); };
+    if (state.sample) go(); else safely('Open the student workshop', go);
+  }
   function startOwn() {
     var go = function () {
       freshProject();
@@ -1389,7 +1504,7 @@
       toast('An empty project: drop your survey export into the seed tray, paste a table or type an idea.');
     };
     if (!state.sample && state.project.ideas.length) ask('Start an empty project? Save this one first if you want to keep it.', 'Start empty', go);
-    else go();
+    else safely('', go);
   }
   function onEvidenceText(text, name, kind) {
     var pl = M.findPilot(state.project, state.pilot);
@@ -1409,11 +1524,17 @@
     if (window.pageYOffset > top) window.scrollTo(0, top);
   }
   function wire() {
+    document.addEventListener('pointerdown', function () { pressing = true; }, true);
+    ['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, function () { pressing = false; if (waiting !== null) soon(); }, true); });
+    document.addEventListener('focusin', function () { if (waiting !== null && !pressing) settle(); });
+    // A button acts on the figures just typed, not on the ones before them.
+    document.addEventListener('click', function (e) { if (waiting !== null && e.target.closest('button')) settle(); }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && state.confirm) { e.preventDefault(); cancelAsk(); } });
     document.addEventListener('click', function (e) {
       var el = e.target.closest('[data-act]');
       if (el) { act(el); return; }
       var tab = e.target.closest('.tab');
-      if (tab) { state.view = tab.getAttribute('data-view'); state.confirm = null; renderView(); toViewTop(); }
+      if (tab) { state.view = tab.getAttribute('data-view'); state.confirm = null; hush(); renderView(); toViewTop(); }
     });
     $('tabs').addEventListener('keydown', function (e) {
       var order = ['ideas', 'score', 'pilots', 'evidence', 'how'], i = order.indexOf(state.view);
@@ -1424,26 +1545,26 @@
     });
     document.addEventListener('change', function (e) {
       var el = e.target, p = state.project;
-      if (el.hasAttribute('data-setting')) { setSetting(el.getAttribute('data-setting'), el.value); refresh(); return; }
+      if (el.hasAttribute('data-setting')) { setSetting(el.getAttribute('data-setting'), el.value); soon(); return; }
       if (el.hasAttribute('data-team-rate')) {
         var tv = parseFloat(el.value), team = el.getAttribute('data-team-rate');
         if (isFinite(tv) && tv >= 0) { var oth = p.settings.hourly.length - 1; p.settings.hourly.splice(Math.max(0, oth), 0, [team, Math.min(50000, M.rnd(tv * 100))]); }
-        refresh(); return;
+        soon(); return;
       }
-      if (el.hasAttribute('data-hourly')) { var v = parseFloat(el.value); if (isFinite(v) && v >= 0) p.settings.hourly[parseInt(el.getAttribute('data-hourly'), 10)][1] = Math.min(50000, M.rnd(v * 100)); refresh(); return; }
-      if (el.hasAttribute('data-tri')) { setTri(el.getAttribute('data-id'), el.getAttribute('data-tri'), parseInt(el.getAttribute('data-i'), 10), el.value); refresh(); return; }
-      if (el.hasAttribute('data-set')) { var idea = M.findIdea(p, el.getAttribute('data-id')); if (el.value === '') delete idea.set[el.getAttribute('data-set')]; else idea.set[el.getAttribute('data-set')] = parseInt(el.value, 10); refresh(); return; }
+      if (el.hasAttribute('data-hourly')) { var v = parseFloat(el.value); if (isFinite(v) && v >= 0) p.settings.hourly[parseInt(el.getAttribute('data-hourly'), 10)][1] = Math.min(50000, M.rnd(v * 100)); soon(); return; }
+      if (el.hasAttribute('data-tri')) { setTri(el.getAttribute('data-id'), el.getAttribute('data-tri'), parseInt(el.getAttribute('data-i'), 10), el.value); soon(); return; }
+      if (el.hasAttribute('data-set')) { var idea = M.findIdea(p, el.getAttribute('data-id')); if (el.value === '') delete idea.set[el.getAttribute('data-set')]; else idea.set[el.getAttribute('data-set')] = parseInt(el.value, 10); soon(); return; }
       if (el.hasAttribute('data-setnum')) {
         var i2 = M.findIdea(p, el.getAttribute('data-id')), key = el.getAttribute('data-setnum'), raw = String(el.value).trim();
         if (raw === '') delete i2.set[key];
         else { var n = parseFloat(raw); if (isFinite(n) && n >= 0) i2.set[key] = Math.min(1000000000, el.getAttribute('data-pence') === '1' ? M.rnd(n * 100) : M.rnd(n)); }
         if (key === 'target' || key === 'minimum' || key === 'adoptionMin') { if (i2.set[key] > 100) i2.set[key] = 100; }
         if (key === 'weeks' && i2.set.weeks === 0) i2.set.weeks = 1;
-        refresh(); return;
+        soon(); return;
       }
-      if (el.hasAttribute('data-measure')) { var im = M.findIdea(p, el.getAttribute('data-measure')); im.set.measure = el.value === 'sales' ? 'sales' : 'time'; refresh(); return; }
-      if (el.hasAttribute('data-setdate')) { var i3 = M.findIdea(p, el.getAttribute('data-id')); if (M.fromIso(el.value) === null) delete i3.set.start; else i3.set.start = el.value; refresh(); return; }
-      if (el.hasAttribute('data-idea-text')) { var i4 = M.findIdea(p, el.getAttribute('data-id')); i4[el.getAttribute('data-idea-text')] = M.squash(el.value); refresh(); return; }
+      if (el.hasAttribute('data-measure')) { var im = M.findIdea(p, el.getAttribute('data-measure')); im.set.measure = el.value === 'sales' ? 'sales' : 'time'; soon(); return; }
+      if (el.hasAttribute('data-setdate')) { var i3 = M.findIdea(p, el.getAttribute('data-id')); if (M.fromIso(el.value) === null) delete i3.set.start; else i3.set.start = el.value; soon(); return; }
+      if (el.hasAttribute('data-idea-text')) { var i4 = M.findIdea(p, el.getAttribute('data-id')); i4[el.getAttribute('data-idea-text')] = M.squash(el.value); soon(); return; }
       if (el.hasAttribute('data-round')) {
         var k = el.getAttribute('data-round'), r = p.round;
         if (k === 'name') r.name = M.squash(el.value) || 'Next round';
@@ -1451,7 +1572,7 @@
         else if (k === 'objective') r.objective = el.value === 'value' ? 'value' : 'score';
         else if (k === 'includeFlagged') r.includeFlagged = el.checked;
         else { var nv = parseFloat(el.value); if (isFinite(nv) && nv >= 0) r[k] = k === 'budget' ? M.rnd(nv * 100) : Math.min(k === 'maxPilots' ? 50 : 100000, M.rnd(nv)); }
-        refresh(); return;
+        soon(); return;
       }
       if (el.hasAttribute('data-dec')) {
         var pl = state.pilot, dd = state.decisionDraft[pl] || { verdict: state.analysis.verdicts[pl].verdict, by: '', note: '', date: todayIso() };
@@ -1464,6 +1585,7 @@
     });
     document.addEventListener('input', function (e) {
       var el = e.target;
+      if (/^(t-|mh-|paste-box$)/.test(el.id)) state.typed[el.id] = el.value;
       if (el.hasAttribute('data-dec')) {
         var pl = state.pilot, dd = state.decisionDraft[pl] || { verdict: state.analysis.verdicts[pl].verdict, by: '', note: '', date: todayIso() };
         dd[el.getAttribute('data-dec')] = el.value;
@@ -1473,12 +1595,7 @@
     $('file-ideas').addEventListener('change', function () {
       var files = Array.prototype.slice.call(this.files || []);
       this.value = '';
-      var next = function () {
-        var f = files.shift();
-        if (!f) return;
-        readFile(f, function (text) { readBig(text, f.name, function () { readIdeasText(text, f.name); next(); }); });
-      };
-      next();
+      readIdeaFiles(files);
     });
     $('file-ratings').addEventListener('change', function () {
       var files = Array.prototype.slice.call(this.files || []);
@@ -1493,24 +1610,34 @@
     $('file-project').addEventListener('change', function () {
       var f = this.files && this.files[0];
       this.value = '';
-      if (f) readFile(f, function (text) { if (loadProject(text, '')) toast('Opened ' + f.name + '.'); });
+      if (!f) return;
+      readFile(f, function (text) {
+        var open = function () { if (loadProject(text, '')) toast('Opened ' + f.name + '.'); };
+        // A file that is not a project says so without asking anything.
+        if (!M.readProject(text).project || text === loadLocal()) open(); else safely('Open ' + f.name, open);
+      });
     });
     window.addEventListener('afterprint', function () { document.body.classList.remove('print-charters'); });
-    $('org-name').addEventListener('change', function () { state.project.settings.org = M.squash(this.value).slice(0, 80); refresh(); });
+    $('org-name').addEventListener('change', function () { state.project.settings.org = M.squash(this.value).slice(0, 80); soon(); });
     $('hero-own').addEventListener('click', startOwn);
     $('hero-open').addEventListener('click', function () { $('file-project').click(); });
     $('open-project').addEventListener('click', function () { $('file-project').click(); });
-    $('hero-student').addEventListener('click', function () { loadProject(SAMPLES.projects.marrowby, 'marrowby'); toast('Loaded the student workshop sample.'); });
+    $('hero-student').addEventListener('click', toStudent);
     $('save-project').addEventListener('click', function () {
       M.takeSnapshot(state.project, state.analysis, state.today);
-      download(fileStem() + '-project.json', M.projectJson(state.project, state.today), 'application/json');
+      state.savedAs = M.projectJson(state.project, state.today);
+      download(fileStem() + '-project.json', state.savedAs, 'application/json');
+      saveLocal();
       renderView();
     });
     $('new-project').addEventListener('click', startOwn);
+    var carriesFiles = function (e) { return !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; };
     // Drag and drop onto any tray.
     document.addEventListener('dragover', function (e) {
       var t = e.target.closest && e.target.closest('[data-drop]');
-      if (t) { e.preventDefault(); t.classList.add('over'); }
+      // A file let go beside a tray must not make the browser leave the page to open it.
+      if (t || carriesFiles(e)) e.preventDefault();
+      if (t) t.classList.add('over');
     });
     document.addEventListener('dragleave', function (e) {
       var t = e.target.closest && e.target.closest('[data-drop]');
@@ -1518,13 +1645,12 @@
     });
     document.addEventListener('drop', function (e) {
       var t = e.target.closest && e.target.closest('[data-drop]');
-      if (!t) return;
+      if (!t) { if (carriesFiles(e)) { e.preventDefault(); toast('Drop the file on one of the dark trays, or use its button to choose it.'); } return; }
       e.preventDefault();
       t.classList.remove('over');
       var kind = t.getAttribute('data-drop'), files = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
       if (kind === 'ideas') {
-        var next = function () { var f = files.shift(); if (f) readFile(f, function (text) { readBig(text, f.name, function () { readIdeasText(text, f.name); next(); }); }); };
-        next();
+        readIdeaFiles(files);
       } else if (kind === 'ratings') readRatingsFiles(files);
       else if (files[0]) readFile(files[0], function (text) { onEvidenceText(text, files[0].name, kind); });
     });
@@ -1541,12 +1667,19 @@
   function start() {
     wire();
     loadProject(SAMPLES.projects.kettlewick, 'kettlewick');
-    var last = loadLocal();
-    if (last) {
-      var b = $('banner');
-      b.insertAdjacentHTML('beforeend', '<div class="row"><button type="button" class="btn btn-line btn-small" id="reopen-local">Reopen your last project from this browser</button></div>');
-      var btn = $('reopen-local');
-      if (btn) btn.addEventListener('click', function () { if (loadProject(last, '')) toast('Reopened your last project.'); });
+    // Someone coming back sees the way on to their own work first.
+    var held = heldProject();
+    if (held) {
+      $('hero-own').insertAdjacentHTML('beforebegin', '<button type="button" class="btn btn-main" id="reopen-local">Carry on with ' + esc(shortTitle(held.name, 30)) + '</button>');
+      $('hero-own').className = 'btn btn-line';
+      $('reopen-local').addEventListener('click', function () {
+        if (!loadProject(held.text, '')) return;
+        state.savedAs = '';
+        toast('Reopened ' + held.name + ', as you left it.');
+        $('hero-own').className = 'btn btn-main';
+        this.remove();
+        window.scrollTo(0, $('main').offsetTop - $('tabs').parentNode.offsetHeight);
+      });
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

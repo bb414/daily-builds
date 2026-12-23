@@ -1,8 +1,8 @@
 Fonts embedded in app/index.html (Latin subsets, from Fontsource packages):
-  Shrikhand 400; Asap 400, 500 and 700.
+  Rammetto One 400; Asap 400, 500 and 700.
 Each is licensed under the SIL Open Font License, Version 1.1. Copyright lines and the licence text follow.
 
-Copyright (c) 2015 Jonny Pinhorn (jonpinhorn.typedesign@gmail.com) [Shrikhand]
+Copyright 2011 The Rammetto Project Authors (https://github.com/googlefonts/RammettoFont), with Reserved Font Name Rammetto.
 Copyright 2018 The Asap Project Authors (https://github.com/Omnibus-Type/Asap)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

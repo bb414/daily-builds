@@ -495,6 +495,84 @@ class AppTest(unittest.TestCase):
                 page.click('#view-score details summary')
             self.assertEqual(page.evaluate(UNLABELLED), [], 'unlabelled controls on the %s view' % view)
 
+    # ---- Found by doing the whole job as a stranger.
+
+    def test_the_tray_names_every_idea(self):
+        for width in (1280, 768, 390, 320):
+            page = self.open(width=width, height=844)
+            cells = page.evaluate("""() => [...document.querySelectorAll('.cell[data-id]')].filter(c => c.offsetParent).map(c => {
+              const n = c.querySelector('.nm'), r = n.getBoundingClientRect(), b = c.getBoundingClientRect(), k = c.querySelector('b').getBoundingClientRect();
+              return [n.textContent, r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom && r.top >= k.bottom - 2, parseFloat(getComputedStyle(n).fontSize)]; })""")
+            self.assertGreaterEqual(len(cells), 12)
+            for name, inside, size in cells:
+                self.assertTrue(name and inside and size >= 12, '%s at %d' % (name, width))
+            if width < 641:
+                page.click('[data-act="tray-all"]')
+                self.assertEqual(page.locator('.cell[data-id]:visible').count(), 29)
+            page.close()
+
+    def test_a_press_straight_after_typing_a_figure_counts(self):
+        page = self.open()
+        self.tab(page, 'pilots')
+        page.fill('[data-round="capacity"]', '17')
+        page.click('.charter [data-act="agree"]')
+        self.assertEqual(page.locator('.confirm').count(), 1, 'the press was not lost to the redraw')
+        self.assertEqual(page.input_value('[data-round="capacity"]'), '17')
+        page.keyboard.press('Escape')
+        self.assertEqual(page.locator('.confirm').count(), 0)
+        self.assertEqual(page.evaluate("document.activeElement.getAttribute('data-act')"), 'agree', 'cancelling goes back to the button')
+
+    def test_the_keyboard_keeps_its_place_and_folds_stay_open(self):
+        page = self.open()
+        self.tab(page, 'score')
+        page.click('text=More settings')
+        page.fill('#s-week', '1000')
+        page.press('#s-week', 'Tab')
+        page.wait_for_timeout(100)
+        self.assertTrue(page.locator('#s-week').is_visible(), 'the settings stay unfolded')
+        self.assertEqual(page.evaluate('document.activeElement.id'), 's-gov')
+
+    def test_a_half_typed_idea_survives_a_redraw(self):
+        page = self.open()
+        page.click('#hero-own')
+        page.click('[data-act="toggle-type"]')
+        page.fill('#t-title', 'Kennel notes')
+        page.fill('#org-name', 'Fernhollow Vets')
+        page.press('#org-name', 'Tab')
+        self.tab(page, 'score')
+        self.tab(page, 'ideas')
+        self.assertEqual(page.input_value('#t-title'), 'Kennel notes')
+        page.click('[data-act="add-typed"]')
+        self.assertEqual(page.input_value('#t-title'), '')
+
+    def test_unsaved_ideas_are_not_replaced_without_asking(self):
+        page = self.open()
+        page.click('#hero-own')
+        page.click('[data-act="toggle-type"]')
+        page.fill('#t-title', 'Kennel notes')
+        page.click('[data-act="add-typed"]')
+        page.click('#hero-student')
+        self.assertIn('not saved to a file', page.inner_text('.confirm'))
+        page.click('[data-act="confirm-no"]')
+        self.assertIn('1 idea', page.inner_text('#tab-s-ideas'))
+        # Coming back later: the way on is first, and starting again asks before replacing what the browser kept.
+        page.reload()
+        page.click('#hero-own')
+        self.assertIn('kept in this browser', page.inner_text('.confirm'))
+        page.click('[data-act="confirm-no"]')
+        page.click('#reopen-local')
+        self.assertIn('1 idea', page.inner_text('#tab-s-ideas'))
+
+    def test_a_decision_against_the_rule_is_said_beside_the_stamp(self):
+        page = self.open()
+        self.tab(page, 'evidence')
+        page.select_option('#dec-v', 'stop')
+        page.fill('#dec-n', 'The tool is being withdrawn')
+        page.click('[data-act="decide"]')
+        page.click('[data-act="confirm-yes"]')
+        page.click('[data-act="pick-pilot"][data-id="I19"]')
+        self.assertIn('the decision logged was stop', page.inner_text('.verdict'))
+
 
 if __name__ == '__main__':
     unittest.main()

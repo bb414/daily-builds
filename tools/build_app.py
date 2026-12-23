@@ -18,7 +18,7 @@ DATA = os.path.join(ROOT, 'data')
 OUT = os.path.join(ROOT, 'app', 'index.html')
 
 FONTS = [
-    ('Shrikhand', 400, 'shrikhand-latin-400-normal.woff2'),
+    ('Rammetto One', 400, 'rammetto-one-latin-400-normal.woff2'),
     ('Asap', 400, 'asap-latin-400-normal.woff2'),
     ('Asap', 500, 'asap-latin-500-normal.woff2'),
     ('Asap', 700, 'asap-latin-700-normal.woff2'),
@@ -41,7 +41,7 @@ def read(path):
 
 
 def font_css():
-    rules = ['/* Fonts: Shrikhand and Asap (Latin subsets), each under the SIL Open Font License 1.1.'
+    rules = ['/* Fonts: Rammetto One and Asap (Latin subsets), each under the SIL Open Font License 1.1.'
              ' Embedded so the page works offline. Licence text: src/fonts/OFL.txt */']
     for family, weight, name in FONTS:
         with open(os.path.join(SRC, 'fonts', name), 'rb') as f:

@@ -6,13 +6,13 @@ Proof of value is a working tool for the person who has to decide which AI ideas
 
 It runs entirely in the browser (one HTML file, offline) and has a Python companion for folders of exports, quarterly reports and the "what would change this decision" questions.
 
-![The first screen: a potting bench by a window, with a seed tray holding one cell for each of 29 ideas; three have sprouted under yellow labels, one is under a glass cloche and one is in flower](docs/01-first-screen.png)
+![The first screen: a potting bench by a window, with a seed tray holding a named cell for each of 29 ideas; three have sprouted under yellow labels, one is under a glass cloche and one is in flower](docs/01-first-screen.png)
 
 ## Who it is for and the job
 
 AI strategy is often written after the pilots, and pilots stall because nobody agreed up front what a good result would look like: the benefit is "hard to measure", the return is unclear, and the pilot drifts on. This tool makes the team agree three things before anything starts (the baseline to measure, the success criteria, and the rule for stopping, extending or scaling) and then holds the pilot to them.
 
-The first screen is a seed tray with a cell for every idea, best first. Yellow labels mark the ideas that get planted this round; press any cell to see why it was or was not. The job then comes in four stages, one view each:
+The first screen is a seed tray with a named cell for every idea, best first. Yellow labels mark the ideas that get planted this round; press any cell to see why it was or was not. The job then comes in four stages, one view each:
 
 1. **Ideas.** Read the survey export, match its columns, tidy every answer, flag near-duplicates and ideas missing what scoring needs.
 2. **Scores.** Value from low, likely and high estimates; ease; time to first value; governance flags; a value against effort matrix and a ranked register with a reason for every rank.
