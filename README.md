@@ -8,7 +8,7 @@
 
 There are two parts, built on the same model:
 
-- **The browser app** (`app/index.html`). Sliders, six ready-made scenarios and five linked views of the model. One file, no installs, works offline, nothing leaves the page.
+- **The browser app** (`app/index.html`). Two circles you can drag, sliders, six ready-made scenarios and four follow-up charts. One file, no installs, works offline, nothing leaves the page.
 - **The Python companion** (`reliance_lab/`). The same model from the command line, plus a sweep across 3,888 combinations of assumptions with a CSV export and a self-contained HTML report of what drives the gain. Standard library only.
 
 ## Why it matters
@@ -32,15 +32,16 @@ start app\index.html       # Windows
 
 What you can do in it:
 
+- **Drag the circles.** Each circle's area is one side's accuracy and the overlap is how often both are right. Pull them apart, or pull a handle to resize one, and the answer moves with them. Every dot is one case in a hundred: filled if the pair gets it right, hollow if it gets it wrong.
+- **Pick a rule.** Choose whose answer to use when the two disagree, and watch which cases are kept and which are lost. The big number turns from red to black when the pair no longer beats both of its members.
 - **Set the assumptions.** Nine sliders: the person's and the AI's accuracy, error overlap, how much each side's confidence tells you (d', from 0 to 4), whether either side is overconfident, and the settings for two of the rules. Or start from one of six scenarios, from "two equals with honest confidence" to "a chatty assistant that always sounds sure".
-- **Compare the rules.** The headline tiles and a short explanation update as you move anything. "Where each rule's errors come from" splits every rule's mistakes into the three kinds, with a full table underneath.
-- **Look closer at one rule.** A grid of 100 typical cases shows how many are easy (both right), how many disagreements the rule settles correctly, and how many go wrong and why.
+- **Compare the rules.** The headline numbers and a short explanation update as you move anything. "Where each rule's errors come from" splits every rule's mistakes into the three kinds, with a full table underneath.
 - **See where pairing pays.** A map of every combination of the two accuracies shows where the chosen rule lets the pair beat both.
 - **Find the biggest lever.** Each assumption is nudged down and up in turn, and the chart ranks what helps most.
 - **Raise the bar.** The last chart shows team accuracy as the confidence bar for following the AI rises; click it to set the bar.
 - **Share a setup.** "Copy link to these settings" puts every setting in the address, so the same file opened with that link shows the same picture.
 
-It works on a phone as well as a desktop, every control can be used with a keyboard, and every control has a label for screen readers. The look borrows from Swiss poster design: a visible grid, thick black rules, Schibsted Grotesk type, and one colour per side (black for the person, blue for the AI, red for the pair).
+It works on a phone as well as a desktop, every setting can be changed with a keyboard (the sliders do everything dragging does), and every control has a label for screen readers. On a phone the follow-up charts start folded. The look borrows from Swiss poster design: thick black rules, Schibsted Grotesk type, and one colour per side (black for the person, blue for the AI, red for the pair).
 
 <img src="docs/phone.png" alt="The app on a phone" width="300">
 
@@ -101,11 +102,11 @@ The levers chart turns the same model into a "where should we invest?" question.
 
 | Part | Language | Roughly | What it does |
 |---|---|---|---|
-| `app/index.html` | HTML and CSS | 600 lines | Layout, the poster styling with its embedded fonts, responsive design |
+| `app/index.html` | HTML and CSS | 570 lines | Layout, the poster styling with its embedded fonts, responsive design |
 | | JavaScript (model block) | 340 lines | The reliance model; runs in the browser and in Node.js for tests |
-| | JavaScript (interface) | 730 lines | Sliders, scenarios, the five charts and settings links |
+| | JavaScript (interface) | 1,000 lines | The circles, sliders, scenarios, the four charts and settings links |
 | `reliance_lab/` | Python | 670 lines | The same model (tested to agree), a command-line report, and what a browser page does badly: a 3,888-scenario sweep with main effects, a CSV of every scenario and a self-contained HTML report |
-| `tests/` | Python and JavaScript | 680 lines | Unit tests for both, agreement tests between them, and browser tests of the app |
+| `tests/` | Python and JavaScript | 720 lines | Unit tests for both, agreement tests between them, and browser tests of the app |
 
 ## How it works
 
@@ -117,7 +118,7 @@ The levers chart turns the same model into a "where should we invest?" question.
 
 **The rules.** Because the signals are normally distributed, each rule's chance of following the AI when it is right, and when it is wrong, has an exact formula: a fixed rate; a confidence bar; comparing the two shown confidences; and the best possible rule, which weighs both signals with Bayes' rule and so cannot be beaten by any rule using the same information. Nothing is simulated, so the app updates instantly. A simulation in the tests checks every formula to within 0.6 points.
 
-**The views.** Errors by rule come straight from the formulas. The 100 typical cases round the expected counts so they add to exactly 100. The map evaluates the chosen rule on a 50 by 50 grid of accuracies. The levers nudge each assumption by a set step (five points of accuracy, 0.2 of overlap, 0.5 of d' or overconfidence) in each direction.
+**The views.** Errors by rule come straight from the formulas. The 100 typical cases round the expected counts so they add to exactly 100. The circles are drawn to scale: their areas are the two accuracies, and the distance between them is solved so that the overlap has the right area too. The map evaluates the chosen rule on a 50 by 50 grid of accuracies. The levers nudge each assumption by a set step (five points of accuracy, 0.2 of overlap, 0.5 of d' or overconfidence) in each direction.
 
 **Files.**
 

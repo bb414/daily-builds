@@ -24,19 +24,15 @@
   --muted: #5e5e5e;
   --line: #d6d6d6;
   --line-strong: #111111;
-  --grid: #ececec;
   --red: #da291c;
   --blue: #3a64a8;
   --accent: #111111;
-  --accent-ink: #ffffff;
-  --accent-soft: #f1f1f1;
   --focus: #da291c;
   --you: #111111;
   --ai: #3a64a8;
   --team: #da291c;
   --shared: #8c8c8c;
   --bad-ramp: #111111;
-  --agree: #e3e3e3;
   --rule: 6px;
   --gut: 24px;
 }
@@ -65,73 +61,68 @@ strong, b { font-weight: 700; }
 [tabindex="-1"]:focus { outline: none; }
 ::selection { background: var(--red); color: #fff; }
 
-/* ---------- header: a poster on a visible twelve-column grid ---------- */
-.top { position: relative; background: var(--bg); border-bottom: var(--rule) solid var(--ink); }
-.top .wrap {
-  display: flow-root; padding-top: 20px;
-  background-image:
-    linear-gradient(to right, var(--grid) 1px, transparent 1px),
-    linear-gradient(to left, var(--grid) 1px, transparent 1px);
-  background-size: calc(100% / 12) 100%, 100% 100%;
-  background-repeat: repeat-x, no-repeat;
-  background-origin: content-box;
-  background-clip: content-box;
-}
-.kicker {
-  display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0 0 28px; padding: 0;
-  list-style: none; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-}
-.kicker li { flex: 0 0 calc(100% / 6); padding-left: 0; }
-.kicker li:first-child { color: var(--red); }
-.masthead {
-  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end;
-  padding-bottom: 36px;
-}
-.brand { grid-column: 1 / span 8; grid-row: 1; }
-.brand h1 {
-  font-size: clamp(46px, 8.2vw, 100px); font-weight: 900; line-height: 0.86;
-  letter-spacing: -0.05em; word-spacing: 0.08em; margin: 0 0 0 -0.04em;
-}
-.tagline {
-  grid-column: 1 / span 6; grid-row: 2; align-self: start;
-  font-size: 1.125rem; line-height: 1.45; color: var(--ink-2); margin: 24px 0 0; max-width: 44ch;
-}
-.hero { grid-column: 9 / span 4; grid-row: 1 / span 2; width: 100%; height: auto; display: block; align-self: end; }
-.hero .hg { stroke: #d9d9d9; stroke-width: 1; shape-rendering: crispEdges; }
-.hero .ax { stroke: var(--ink); stroke-width: 1; shape-rendering: crispEdges; }
-.hero .c-person { fill: var(--ink); }
-.hero .c-ai { fill: var(--blue); }
-.hero .lens { fill: var(--red); }
-.hero .ctr { fill: #fff; }
-.hero text { font-family: var(--font); font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.hero .on-dark { fill: #fff; }
-.hero .lab { fill: var(--ink); }
-.hero .lab-red { fill: var(--red); }
-.hero .reg { stroke: var(--ink); stroke-width: 1; fill: none; }
-@media (prefers-reduced-motion: no-preference) {
-  .hero .c-person { animation: drift-l 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-  .hero .c-ai { animation: drift-r 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-  .hero .lens, .hero .on-lens { animation: show 0.4s ease-out 0.55s both; }
-}
-@keyframes drift-l { from { transform: translateX(-18px); } to { transform: none; } }
-@keyframes drift-r { from { transform: translateX(18px); } to { transform: none; } }
-@keyframes show { from { opacity: 0; } to { opacity: 1; } }
-
-.tabs { display: flex; gap: 0 16px; overflow-x: auto; margin: 0 0 calc(-1 * var(--rule)) -10px; counter-reset: tab; scrollbar-width: none; }
+/* ---------- header: the name, the two views, one heavy rule ---------- */
+.top { background: var(--bg); border-bottom: var(--rule) solid var(--ink); }
+.top .wrap { display: flex; align-items: flex-end; justify-content: space-between; gap: 0 24px; flex-wrap: wrap; }
+.brand { margin: 0; padding: 14px 0 12px; font-size: 1.375rem; font-weight: 900; line-height: 1.2; letter-spacing: -0.035em; }
+.tabs { display: flex; gap: 0 8px; margin: 0 -10px calc(-1 * var(--rule)) 0; }
 .tab {
   appearance: none; background: none; border: 0; border-bottom: var(--rule) solid transparent; border-radius: 0;
-  padding: 14px 10px 12px; font: 700 1rem/1.2 var(--font); color: var(--muted); cursor: pointer;
-  white-space: nowrap; counter-increment: tab; transition: color 0.15s;
-}
-.tab::before {
-  content: counter(tab, decimal-leading-zero) / ""; font-size: 0.75rem; letter-spacing: 0.04em;
-  margin-right: 10px; position: relative; top: -0.3em;
+  padding: 14px 10px 12px; font: 700 1rem/1.2 var(--font); color: var(--muted); cursor: pointer; min-height: 48px;
+  white-space: nowrap; transition: color 0.15s;
 }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--red); }
-.tab[aria-selected="true"]::before { color: var(--red); }
 .tab:hover { color: var(--ink); }
 .tab:focus-visible { outline-offset: -3px; }
-main.wrap { padding-top: 40px; padding-bottom: 72px; }
+
+/* ---------- the poster: one question, and the circles that answer it ---------- */
+.lead { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px; margin-bottom: 20px; }
+.lead h1 { grid-column: 1 / -1; font-size: clamp(50px, 7.15vw, 84px); font-weight: 900; line-height: 0.95; letter-spacing: -0.05em; word-spacing: 0.04em; margin: 0 0 16px -0.04em; text-wrap: balance; }
+.lead p { grid-column: 2 / -1; margin: 0; font-size: 1.125rem; line-height: 1.45; color: var(--ink-2); max-width: 70ch; }
+.figure { grid-area: figure; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 208px; column-gap: 32px; grid-template-areas: "rule rule" "circles tiles" "words words"; margin-bottom: 64px; }
+.rule-box { grid-area: rule; border-top: var(--rule) solid var(--ink); padding-top: 12px; }
+.rule-box legend { font-weight: 700; font-size: 1.0625rem; margin: 0 0 8px; }
+.rule-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 4px 28px; align-items: center; min-height: 54px; margin-top: 4px; }
+.rule-more p { margin: 0; font-size: 0.9375rem; line-height: 1.4; color: var(--ink-2); max-width: 60ch; }
+.rule-more .slider { margin: 0; }
+.rule-more .slider .hint { display: none; }
+
+.circles { grid-area: circles; min-width: 0; }
+.circles svg { display: block; width: 100%; height: auto; overflow: visible; -webkit-user-select: none; user-select: none; }
+.circles .c-person { fill: var(--ink); }
+.circles .c-ai { fill: var(--blue); }
+.circles .c-both { fill: var(--red); }
+.circles .grab { cursor: grab; touch-action: pan-y; }
+.circles .dragging .grab, .circles .dragging .knob { cursor: grabbing; }
+.circles .cell { stroke-width: 2.25; pointer-events: none; }
+.circles .cell.won { fill: #fff; stroke: #fff; }
+.circles .cell.lost { stroke: #fff; }
+.circles .cell.in-person { fill: var(--ink); }
+.circles .cell.in-ai { fill: var(--blue); }
+.circles .cell.none { fill: #fff; stroke: #6b6b6b; }
+.circles .leader { stroke: var(--ink); stroke-width: 1.5; }
+.circles .leader-halo { stroke: #fff; stroke-width: 5; }
+.circles text { font-family: var(--font); font-size: 15px; font-weight: 500; fill: var(--ink-2); pointer-events: none; }
+.circles .n { font-size: 40px; font-weight: 900; letter-spacing: -0.05em; }
+.circles .n-person { fill: var(--ink); }
+.circles .n-ai { fill: var(--blue); }
+.circles .n-both { fill: var(--red); }
+.circles .n-none { fill: #5e5e5e; }
+.circles .knob { cursor: ew-resize; touch-action: none; }
+.circles .knob .hit { fill: transparent; }
+.circles .knob .disc { fill: #fff; stroke: var(--ink); stroke-width: 3; }
+.circles .knob.k-ai .disc { stroke: var(--blue); }
+.circles .knob path { fill: none; stroke: var(--ink); stroke-width: 2.25; stroke-linecap: square; }
+.circles .knob.k-ai path { stroke: var(--blue); }
+.circles .knob:hover .disc { fill: #ececec; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 14px 0 0; font-size: 0.9375rem; color: var(--ink-2); }
+.key span { display: inline-flex; align-items: center; gap: 8px; }
+.key i { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--ink); }
+.key i.full { background: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .circles .cell { transition: cx 0.18s ease-out, cy 0.18s ease-out, fill 0.18s; }
+}
+main.wrap { padding-top: 20px; padding-bottom: 72px; }
 
 /* ---------- framing: rules, not boxes ---------- */
 .card { background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
@@ -145,29 +136,19 @@ main.wrap { padding-top: 40px; padding-bottom: 72px; }
 .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
 fieldset { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
 legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
-.hint { color: var(--muted); font-size: 0.8125rem; line-height: 1.45; }
+.hint { color: var(--muted); font-size: 0.9375rem; line-height: 1.4; }
 
-/* ---------- headline numbers ---------- */
-.tiles {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px; row-gap: 28px;
-  margin-bottom: 0;
-}
-.tile { border-top: var(--rule) solid var(--ink); padding: 12px 0 0; min-width: 0; }
-.tile .k {
-  font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.02em; color: var(--ink);
-  display: flex; align-items: center; gap: 8px;
-}
-.tile .v {
-  font-size: clamp(46px, 6.4vw, 84px); font-weight: 700; line-height: 0.92; letter-spacing: -0.05em;
-  margin: 14px 0 0 -0.03em; white-space: nowrap;
-}
-.tile .s { font-size: 0.8125rem; color: var(--ink-2); margin-top: 10px; line-height: 1.4; }
-.tile:nth-child(3) { background: var(--red); color: #fff; border-top-color: var(--red); padding: 12px 14px 16px; }
-.tile:nth-child(3) .k, .tile:nth-child(3) .s { color: #fff; }
-.tile:nth-child(3) .dot { background: #fff; }
-@media (max-width: 760px) {
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
-}
+/* ---------- headline numbers, stacked beside the circles ---------- */
+.tiles { grid-area: tiles; display: grid; align-content: space-between; gap: 14px; }
+.tile { border-top: 2px solid var(--ink); padding: 8px 0 0; min-width: 0; }
+.tile .k { font-size: 1rem; font-weight: 700; line-height: 1.25; display: flex; align-items: center; gap: 8px; }
+.tile .v { font-size: 2.75rem; font-weight: 700; line-height: 1; letter-spacing: -0.05em; margin: 6px 0 0 -0.03em; white-space: nowrap; }
+.tile .s { font-size: 0.9375rem; color: var(--ink-2); margin-top: 6px; line-height: 1.35; }
+/* The pair: red only while it beats both of its members */
+.tile.pair { border-top: 0; background: var(--ink); color: #fff; padding: 14px 14px 16px; margin: 0; transition: background 0.2s; }
+.tile.pair.win { background: var(--red); }
+.tile.pair .s { color: #fff; }
+.tile.pair .v { font-size: 3.6rem; font-weight: 900; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .dot.you { background: var(--you); }
 .dot.ai { background: var(--ai); }
@@ -177,37 +158,19 @@ legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
 /* ---------- model tab: an asymmetric four-column grid ---------- */
 .model-grid {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px; align-items: start;
-  grid-template-areas: "summary summary summary summary" "controls charts charts charts";
+  grid-template-areas: "controls figure figure figure" "controls charts charts charts"; grid-template-rows: auto 1fr;
 }
-.model-summary {
-  grid-area: summary; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px;
-  margin-bottom: 56px;
-}
-.model-summary .tiles { grid-column: 1 / -1; grid-row: 1; margin-bottom: 32px; }
-.model-summary > .card { grid-column: 2 / -1; grid-row: 2; border-top: 1px solid var(--ink); padding-top: 14px; }
-.model-summary::before {
-  content: "In short" / ""; grid-column: 1; grid-row: 2; border-top: 1px solid var(--ink); padding-top: 16px;
-  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--red);
-}
+.words { grid-area: words; margin-top: 26px; border-top: 1px solid var(--ink); padding-top: 16px; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px 32px; }
 .model-charts { grid-area: charts; min-width: 0; }
 .controls {
   grid-area: controls; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto;
-  border-top: var(--rule) solid var(--ink); padding: 16px 6px 20px 0; scrollbar-width: thin;
+  border-top: var(--rule) solid var(--ink); padding: 12px 8px 20px 0; scrollbar-width: thin;
 }
-@media (max-width: 900px) {
-  .model-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "summary" "controls" "charts"; }
-  .model-summary { grid-template-columns: minmax(0, 1fr); margin-bottom: 48px; }
-  .model-summary > .card { grid-column: 1; grid-row: 3; border-top: 0; padding-top: 6px; }
-  .model-summary::before { grid-column: 1; grid-row: 2; }
-  .controls { position: static; max-height: none; overflow: visible; margin-bottom: 56px; padding-right: 0; }
-}
-.controls h3 {
-  font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink);
-  margin: 26px 0 14px; padding-top: 8px; border-top: 2px solid var(--ink);
-}
-.controls h3:first-of-type { margin-top: 18px; }
-.slider { margin-bottom: 16px; }
-.slider label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 500; font-size: 0.9375rem; line-height: 1.3; }
+.controls h3 { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; margin: 18px 0 10px; padding-top: 10px; border-top: 2px solid var(--ink); }
+.controls .btn { width: 100%; text-align: left; }
+.strip { display: none; }
+.slider { margin-bottom: 14px; }
+.slider label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 500; font-size: 1rem; line-height: 1.3; }
 .slider output { color: var(--ink); font-weight: 700; white-space: nowrap; }
 .slider .hint { margin: 0; }
 
@@ -219,19 +182,18 @@ legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
 .slider input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--ink); }
 .slider input[type="range"]::-moz-range-track { height: 2px; background: var(--ink); }
 .slider input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -8px; border-radius: 50%;
+  -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -10px; border-radius: 50%;
   background: var(--thumb); border: 3px solid var(--thumb-ring); transition: transform 0.12s;
 }
 .slider input[type="range"]::-moz-range-thumb {
-  width: 12px; height: 12px; border-radius: 50%; background: var(--thumb); border: 3px solid var(--thumb-ring);
+  width: 16px; height: 16px; border-radius: 50%; background: var(--thumb); border: 3px solid var(--thumb-ring);
 }
 .slider input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.2); }
 .slider input[type="range"]:focus-visible { outline-offset: 0; }
 #s-ai, #s-aiSignal, #s-aiBias, #s-threshold { --thumb: var(--blue); --thumb-ring: var(--blue); }
 #s-overlap, #s-deferRate { --thumb: #fff; --thumb-ring: var(--ink); }
 
-.insight { font-size: 1.3125rem; line-height: 1.42; font-weight: 500; letter-spacing: -0.01em; margin-bottom: 0; max-width: 46em; }
-@media (max-width: 600px) { .insight { font-size: 1.125rem; } }
+.insight { font-size: 1.25rem; line-height: 1.42; font-weight: 500; letter-spacing: -0.01em; margin-bottom: 0; max-width: 46em; }
 
 /* ---------- chart sections ---------- */
 .model-charts { counter-reset: sec; }
@@ -239,13 +201,13 @@ legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
 .model-charts > .card:last-child { margin-bottom: 0; }
 .model-charts > .card::before {
   content: counter(sec, decimal-leading-zero) / ""; display: block; margin-bottom: 10px; padding-left: 34px;
-  font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.06em; color: var(--red); line-height: 16px;
+  font-size: 0.875rem; font-weight: 700; letter-spacing: 0.06em; color: var(--red); line-height: 16px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='16' viewBox='0 0 26 16'%3E%3Ccircle cx='8' cy='8' r='8' fill='%23111111'/%3E%3Ccircle cx='18' cy='8' r='8' fill='%233a64a8'/%3E%3Cpath d='M13 1.755A8 8 0 0 1 13 14.245A8 8 0 0 1 13 1.755Z' fill='%23da291c'/%3E%3C/svg%3E") no-repeat 0 0 / 26px 16px;
 }
 .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 6px; }
 .chart-head h3 { font-size: clamp(1.3rem, 2.4vw, 1.625rem); letter-spacing: -0.025em; margin: 0; }
 .chart-head .hint { font-weight: 500; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 0.8125rem; font-weight: 500; color: var(--ink-2); margin: 10px 0 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 0.9375rem; font-weight: 500; color: var(--ink-2); margin: 10px 0 12px; }
 .legend span { display: inline-flex; align-items: center; gap: 8px; }
 .sw { width: 12px; height: 12px; border-radius: 0; display: inline-block; flex: none; }
 .legend:has(+ #curve-chart) .sw { width: 22px; height: 3px; }
@@ -261,7 +223,7 @@ legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
 .chart { position: relative; width: 100%; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart text {
-  fill: var(--ink-2); font: 500 12px var(--font);
+  fill: var(--ink-2); font: 500 13.5px var(--font);
   paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round;
 }
 .chart .axis { stroke: var(--ink); stroke-width: 1.5; }
@@ -272,7 +234,7 @@ legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
 .tooltip {
   position: absolute; pointer-events: none; background: var(--ink); color: #fff;
   padding: 9px 12px 10px; border-radius: 0; border-left: 4px solid var(--red);
-  font-size: 0.8125rem; line-height: 1.45; max-width: 270px;
+  font-size: 0.9375rem; line-height: 1.4; max-width: 280px;
   opacity: 0; transition: opacity 0.1s; z-index: 5;
 }
 .tooltip.on { opacity: 1; }
@@ -280,7 +242,7 @@ legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
 details.numbers { margin-top: 14px; border-top: 1px solid var(--ink); }
 details.numbers summary {
   cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 10px;
-  padding: 10px 0; font-weight: 700; font-size: 0.875rem; letter-spacing: 0.02em; color: var(--ink);
+  padding: 10px 0; font-weight: 700; font-size: 1rem; color: var(--ink); min-height: 44px;
 }
 details.numbers summary::-webkit-details-marker { display: none; }
 details.numbers summary::before {
@@ -293,11 +255,11 @@ details.numbers[open] summary::before {
   background: linear-gradient(#fff, #fff) center / 8px 2px no-repeat, var(--ink);
 }
 .table-wrap { overflow-x: auto; }
-table.data { border-collapse: collapse; width: 100%; font-size: 0.8125rem; font-variant-numeric: tabular-nums; margin-top: 2px; }
+table.data { border-collapse: collapse; width: 100%; font-size: 0.9375rem; font-variant-numeric: tabular-nums; margin-top: 2px; }
 table.data th, table.data td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
 table.data th:first-child, table.data td:first-child { text-align: left; white-space: normal; padding-left: 0; min-width: 12em; }
 table.data thead th {
-  color: var(--ink); font-weight: 700; font-size: 0.6875rem; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ink); font-weight: 700; font-size: 0.875rem;
   border-bottom: 2px solid var(--ink); vertical-align: bottom; white-space: normal; min-width: 6.5em; line-height: 1.3;
 }
 table.data tbody th { font-weight: 500; }
@@ -305,18 +267,21 @@ table.data tbody tr:last-child th, table.data tbody tr:last-child td { border-bo
 .tag { display: inline-block; padding: 1px 8px; border-radius: 0; font-size: 0.8125rem; background: var(--surface-2); }
 
 /* rule picker: a row of ruled boxes */
-.seg-wrap { margin: 14px 0 18px; }
-.seg { display: flex; flex-wrap: wrap; gap: 0; padding: 0 2px 2px 0; }
+.seg-wrap { margin: 0; }
+.seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0 2px 2px 0; }
 .seg label { position: relative; cursor: pointer; margin: 0 -2px -2px 0; }
 .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .seg span {
-  display: block; padding: 9px 14px; font-size: 0.875rem; font-weight: 700; color: var(--ink);
-  border: 2px solid var(--ink); border-radius: 0; min-height: 40px; background: var(--bg); transition: background 0.12s, color 0.12s;
+  display: grid; align-items: center; height: 100%; padding: 8px 11px; font-size: 0.9375rem; line-height: 1.2; font-weight: 700; color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 0; min-height: 46px; background: var(--bg); transition: background 0.12s, color 0.12s;
 }
 .seg label:hover span { background: var(--surface-2); }
 .seg input:checked + span { background: var(--ink); color: #fff; }
 .seg input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; position: relative; z-index: 1; }
-.map-legend { display: flex; align-items: center; gap: 10px; font-size: 0.8125rem; font-weight: 500; color: var(--ink-2); margin: 12px 0 10px; }
+.map-legend { display: flex; align-items: center; gap: 10px; font-size: 0.9375rem; font-weight: 500; color: var(--ink-2); margin: 12px 0 10px; }
+.map-side { display: grid; grid-template-columns: minmax(0, 620px) minmax(0, 1fr); gap: 12px 24px; align-items: end; }
+.map-side p { margin: 0 0 46px; }
+@media (max-width: 1000px) { .map-side { grid-template-columns: minmax(0, 1fr); } .map-side p { margin: 0; } }
 .map-ramp {
   display: inline-block; width: 200px; height: 12px; border-radius: 0;
   background: linear-gradient(90deg, var(--bad-ramp), var(--surface-2) 50%, var(--team));
@@ -324,25 +289,30 @@ table.data tbody tr:last-child th, table.data tbody tr:last-child td { border-bo
 .chart canvas { position: absolute; display: block; }
 
 .preset { margin-bottom: 8px; }
-.preset label { display: block; font-weight: 700; font-size: 0.9375rem; margin-bottom: 8px; }
+.preset label { display: block; font-weight: 700; font-size: 1.0625rem; margin-bottom: 8px; }
 .select {
-  -webkit-appearance: none; appearance: none; font: 500 0.9375rem/1.3 var(--font); width: 100%;
+  -webkit-appearance: none; appearance: none; font: 500 1rem/1.3 var(--font); width: 100%;
   padding: 10px 38px 10px 12px; border-radius: 0; border: 2px solid var(--ink);
   background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1.5l6 6 6-6' fill='none' stroke='%23111111' stroke-width='2.2'/%3E%3C/svg%3E") no-repeat right 12px center / 14px 9px;
   color: var(--ink); min-height: 46px; cursor: pointer;
 }
 .select:hover { background-color: var(--surface-2); }
 
-/* the hundred cases: a dot matrix */
-.waffle-wrap { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; margin: 6px 0 16px; }
-.waffle { display: grid; grid-template-columns: repeat(10, 22px); gap: 4px; flex: none; }
-.waffle .cell { width: 22px; height: 22px; border-radius: 50%; display: block; }
-.waffle-legend { list-style: none; margin: 0; padding: 0; font-size: 0.9375rem; color: var(--ink-2); min-width: 0; flex: 1 1 220px; }
-.waffle-legend li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
-.waffle-legend li:first-child { border-top: 2px solid var(--ink); }
-.waffle-legend .sw { border-radius: 50%; width: 14px; height: 14px; }
-.waffle-legend b { color: var(--ink); min-width: 2.2ch; text-align: right; font-size: 1.125rem; }
 #waffle-text, #lever-note { max-width: 62ch; }
+#waffle-text { margin: 0; color: var(--ink-2); }
+
+/* folding parts: open on a desk, closed on a phone */
+.fold > summary { list-style: none; cursor: pointer; position: relative; padding-right: 34px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after {
+  content: "" / ""; position: absolute; right: 0; top: 4px; width: 22px; height: 22px; border-radius: 50%; background:
+    linear-gradient(#fff, #fff) center / 10px 2px no-repeat, linear-gradient(#fff, #fff) center / 2px 10px no-repeat, var(--red);
+}
+.fold[open] > summary::after { background: linear-gradient(#fff, #fff) center / 10px 2px no-repeat, var(--ink); }
+.fold:not([open]) > summary .hint { display: none; }
+.sub { border-top: 1px solid var(--ink); margin: 0 0 14px; }
+.sub > summary { font-weight: 700; padding: 11px 34px 11px 0; }
+.sub > summary::after { top: 12px; }
 
 /* ---------- how it works: hanging heads on the grid ---------- */
 .prose {
@@ -355,7 +325,7 @@ table.data tbody tr:last-child th, table.data tbody tr:last-child td { border-bo
   grid-column: 1; counter-increment: h2; margin: 56px 0 0; padding-top: 10px; border-top: var(--rule) solid var(--ink);
   font-size: 1.25rem; letter-spacing: -0.02em;
 }
-.prose > h2::before { content: counter(h2, decimal-leading-zero) / ""; display: block; font-size: 0.75rem; letter-spacing: 0.06em; color: var(--red); margin-bottom: 6px; }
+.prose > h2::before { content: counter(h2, decimal-leading-zero) / ""; display: block; font-size: 0.875rem; color: var(--red); margin-bottom: 6px; }
 .prose > h2 + * { margin-top: 56px; padding-top: 14px; border-top: 1px solid var(--ink); }
 .prose > h2:first-child, .prose > h2:first-child + * { margin-top: 0; }
 .prose > ul + p { margin-top: 0.75rem; }
@@ -365,7 +335,7 @@ table.data tbody tr:last-child th, table.data tbody tr:last-child td { border-bo
   border-top: var(--rule) solid var(--red); padding: 14px 0 0; margin: 24px 0 20px;
   font-size: 1.125rem; line-height: 1.5; font-weight: 500; background: none; border-radius: 0;
 }
-.callout strong { display: block; color: var(--red); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px; }
+.callout strong { display: block; color: var(--red); font-size: 1rem; margin-bottom: 4px; }
 @media (max-width: 760px) {
   .prose { grid-template-columns: minmax(0, 1fr); }
   .prose > *, .prose > h2 { grid-column: 1; }
@@ -374,7 +344,9 @@ table.data tbody tr:last-child th, table.data tbody tr:last-child td { border-bo
 }
 
 /* ---------- footer: a full-bleed black band ---------- */
-footer { background: var(--ink); color: #fff; font-size: 0.875rem; line-height: 1.5; padding: 36px 0 44px; border-top: var(--rule) solid var(--red); }
+#panel-about h1 { font-size: clamp(50px, 7.15vw, 84px); font-weight: 900; line-height: 0.95; letter-spacing: -0.05em; margin: 0 0 36px -0.04em; }
+
+footer { background: var(--ink); color: #fff; font-size: 0.9375rem; line-height: 1.5; padding: 36px 0 44px; border-top: var(--rule) solid var(--red); }
 footer .wrap { display: flex; align-items: center; gap: 20px; }
 footer .mark { flex: none; }
 footer .mark .m-person { fill: none; stroke: #fff; stroke-width: 1.5; }
@@ -382,23 +354,45 @@ footer .mark .m-ai { fill: var(--blue); }
 footer .mark .m-lens { fill: var(--red); }
 
 /* ---------- smaller screens ---------- */
+@media (max-width: 1080px) {
+  .figure { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rule" "circles" "tiles" "words"; }
+  .tiles { grid-template-columns: 1.4fr 1fr 1fr 1fr; margin-top: 22px; gap: 16px; }
+  .tile.pair { margin: 0; }
+  .tile.pair .v { font-size: 3.4rem; }
+  .words { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 900px) {
-  .brand { grid-column: 1 / -1; }
-  .tagline { grid-column: 1 / span 8; }
-  .hero { grid-column: 9 / span 4; grid-row: 1 / span 2; }
+  .lead p { grid-column: 1 / -1; }
+  .model-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "figure" "controls" "charts"; grid-template-rows: none; }
+  .figure { margin-bottom: 44px; }
+  .controls { position: static; max-height: none; overflow: visible; margin-bottom: 52px; padding-right: 0; }
+  .slider input[type="range"] { height: 44px; margin: 0; }
+  .rule-more .slider input[type="range"] { height: 44px; }
+  /* keeps the answer in sight while a slider further down is moved */
+  .strip { display: flex; justify-content: space-between; gap: 12px; position: sticky; bottom: 0; z-index: 3; margin: 12px calc(-1 * var(--gut)) 0; padding: 11px var(--gut); background: var(--ink); color: #fff; font-size: 0.9375rem; }
+  .strip.win { background: var(--red); }
 }
 @media (max-width: 640px) {
-  .top .wrap { background-size: calc(100% / 6) 100%, 100% 100%; }
-  .kicker { margin-bottom: 20px; }
-  .kicker li { flex-basis: 50%; }
-  .kicker li:nth-child(n+3) { display: none; }
-  .masthead { grid-template-columns: minmax(0, 1fr); padding-bottom: 24px; }
-  .brand, .tagline, .hero { grid-column: 1; }
-  .hero { grid-row: 1; width: 78%; justify-self: end; margin: 0 0 18px; }
-  .brand { grid-row: 2; }
-  .tagline { grid-row: 3; font-size: 1.0625rem; margin-top: 18px; }
-  .tabs { gap: 0 4px; }
-  main.wrap { padding-top: 28px; }
+  main.wrap { padding-top: 20px; }
+  .brand { padding: 10px 0; font-size: 1.1875rem; }
+  .tabs { gap: 0; }
+  .tab { padding: 14px 8px 10px; }
+  .lead { margin-bottom: 14px; }
+  .lead h1 { font-size: 3.2rem; margin-bottom: 12px; }
+  .lead p { font-size: 1rem; }
+  /* the picture first, then the rule that changes it */
+  .figure { grid-template-areas: "circles" "rule" "tiles" "words"; }
+  .circles .n { font-size: 30px; }
+  .rule-box { margin-top: 20px; }
+  .seg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rule-more { grid-template-columns: minmax(0, 1fr); min-height: 112px; align-content: start; margin-top: 10px; }
+  .tiles { grid-template-columns: 1fr 1fr; margin-top: 8px; }
+  .tile.pair { grid-column: 1 / -1; grid-row: 1; }
+  .tile.pair .v { font-size: 4.4rem; }
+  .tile:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .tile:last-child .v { margin: 0; font-size: 1.75rem; }
+  .model-charts > .card { margin-bottom: 36px; }
+  .insight { font-size: 1.125rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -409,39 +403,9 @@ footer .mark .m-lens { fill: var(--red); }
 <body>
 <header class="top">
   <div class="wrap">
-    <ul class="kicker" aria-hidden="true">
-      <li>Interactive model</li>
-      <li>Human review of AI</li>
-      <li>Yes or no decisions</li>
-      <li>Four reliance rules</li>
-      <li>Exact formulas</li>
-      <li>Works offline</li>
-    </ul>
-    <div class="masthead">
-      <div class="brand">
-        <h1>Reliance lab</h1>
-      </div>
-      <p class="tagline">When a person checks an AI's work, can the pair beat both of them? A model of human review that shows when it pays, which way of settling disagreements works, and what it would take.</p>
-      <svg class="hero" viewBox="0 0 440 264" aria-hidden="true" focusable="false">
-        <rect width="440" height="264" fill="#fff"></rect>
-        <g class="hg">
-          <path d="M0.5 0V264M44 0V264M88 0V264M132 0V264M176 0V264M220 0V264M264 0V264M308 0V264M352 0V264M396 0V264M439.5 0V264"></path>
-          <path d="M0 0.5H440M0 44H440M0 88H440M0 176H440M0 220H440M0 263.5H440"></path>
-        </g>
-        <path class="ax" d="M0 132H440"></path>
-        <circle class="c-person" cx="176" cy="132" r="80"></circle>
-        <circle class="c-ai" cx="264" cy="132" r="96"></circle>
-        <path class="lens" d="M204 57.06A80 80 0 0 1 204 206.94A96 96 0 0 1 204 57.06Z"></path>
-        <text class="on-dark" x="132" y="136" text-anchor="middle">Person</text>
-        <text class="on-dark on-lens" x="212" y="136" text-anchor="middle">Team</text>
-        <text class="on-dark" x="310" y="136" text-anchor="middle">AI</text>
-        <text class="lab" x="6" y="17">Fig. 1</text>
-        <path class="reg" d="M418 230V254M406 242H430"></path>
-        <circle class="reg" cx="418" cy="242" r="6"></circle>
-      </svg>
-    </div>
+    <p class="brand">Reliance lab</p>
     <div class="tabs" role="tablist" aria-label="Sections">
-      <button class="tab" role="tab" id="tab-model" aria-controls="panel-model" aria-selected="true">Explore the model</button>
+      <button class="tab" role="tab" id="tab-model" aria-controls="panel-model" aria-selected="true">The model</button>
       <button class="tab" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1">How it works</button>
     </div>
   </div>
@@ -450,11 +414,32 @@ footer .mark .m-lens { fill: var(--red); }
 <main class="wrap">
   <!-- EXPLORE THE MODEL -->
   <section id="panel-model" role="tabpanel" aria-labelledby="tab-model" tabindex="-1">
+    <div class="lead">
+      <h1>Does checking the AI help?</h1>
+      <p>A person and an AI each answer the same 100 yes or no questions. Where they disagree, a rule decides whose answer to use. The pair only beats both of them if that rule picks well.</p>
+    </div>
     <div class="model-grid">
-      <div class="model-summary">
+      <div class="figure">
+        <div class="circles">
+          <div id="circles"></div>
+          <p class="key"><span><i class="full"></i>The pair gets it right</span><span><i></i>The pair gets it wrong</span><span>Drag the circles or their handles</span></p>
+        </div>
+        <div class="rule-box">
+          <fieldset class="seg-wrap">
+            <legend>When they disagree, go with</legend>
+            <div class="seg" id="map-rule">
+              <label><input type="radio" name="mapRule" value="surer" checked><span>Whoever is surer</span></label>
+              <label><input type="radio" name="mapRule" value="threshold"><span>The AI when it is sure</span></label>
+              <label><input type="radio" name="mapRule" value="fixed"><span>The AI at a fixed rate</span></label>
+              <label><input type="radio" name="mapRule" value="optimal"><span>Best possible rule</span></label>
+            </div>
+          </fieldset>
+          <div class="rule-more"><p id="rule-line"></p><div id="sliders-c"></div></div>
+        </div>
         <div class="tiles" id="model-tiles"></div>
-        <div class="card">
+        <div class="words">
           <p class="insight" id="model-insight" aria-live="polite"></p>
+          <p id="waffle-text"></p>
         </div>
       </div>
       <form class="card controls" id="model-form" aria-label="Model assumptions">
@@ -463,17 +448,17 @@ footer .mark .m-lens { fill: var(--red); }
           <select id="preset" class="select"></select>
           <p class="hint" id="preset-hint"></p>
         </div>
-        <h3>The two of you</h3>
+        <h3>How often each is right</h3>
         <div id="sliders-a"></div>
-        <h3>Confidence</h3>
+        <h3>Knowing when they are right</h3>
         <div id="sliders-b"></div>
-        <h3>Rule settings</h3>
-        <div id="sliders-c"></div>
+        <details class="fold sub"><summary>Overconfidence</summary><div id="sliders-d"></div></details>
         <div class="btn-row">
           <button type="button" class="btn" id="reset-model">Reset to defaults</button>
           <button type="button" class="btn" id="copy-link">Copy link to these settings</button>
         </div>
         <p class="hint" id="link-status" aria-live="polite"></p>
+        <div class="strip" id="strip" aria-hidden="true"></div>
       </form>
       <div class="model-charts">
         <div class="card">
@@ -489,34 +474,17 @@ footer .mark .m-lens { fill: var(--red); }
             <div class="table-wrap"><table class="data" id="error-table"></table></div>
           </details>
         </div>
-        <div class="card">
-          <div class="chart-head"><h3>Look closer at one rule</h3><span class="hint">The next two charts use this rule too</span></div>
-          <fieldset class="seg-wrap">
-            <legend class="visually-hidden">Rule to look at</legend>
-            <div class="seg" id="map-rule">
-              <label><input type="radio" name="mapRule" value="surer" checked><span>Whoever is surer</span></label>
-              <label><input type="radio" name="mapRule" value="threshold"><span>Follow when sure</span></label>
-              <label><input type="radio" name="mapRule" value="fixed"><span>Fixed rate</span></label>
-              <label><input type="radio" name="mapRule" value="optimal"><span>Best possible</span></label>
-            </div>
-          </fieldset>
-          <div class="waffle-wrap">
-            <div class="waffle" id="waffle" role="img"></div>
-            <ul class="waffle-legend" id="waffle-legend"></ul>
-          </div>
-          <p id="waffle-text"></p>
-        </div>
-        <div class="card">
-          <div class="chart-head"><h3>Where can the pair beat both?</h3><span class="hint" id="map-rule-hint"></span></div>
+        <details class="card fold more" open>
+          <summary class="chart-head"><h3>Where can the pair beat both?</h3><span class="hint" id="map-rule-hint"></span></summary>
           <p class="hint">Every combination of the two accuracies, with the other settings as chosen.</p>
           <div class="map-legend" aria-hidden="true">
             <span id="map-min"></span><i class="map-ramp"></i><span id="map-max"></span>
           </div>
-          <div class="chart" id="map-chart"></div>
-          <p class="hint" id="map-note" aria-live="polite"></p>
-        </div>
-        <div class="card">
-          <div class="chart-head"><h3>Which lever matters most?</h3><span class="hint" id="lever-rule"></span></div>
+          <div class="map-side"><div class="chart" id="map-chart"></div>
+          <p class="hint" id="map-note" aria-live="polite"></p></div>
+        </details>
+        <details class="card fold more" open>
+          <summary class="chart-head"><h3>Which lever matters most?</h3><span class="hint" id="lever-rule"></span></summary>
           <p class="hint">Each assumption nudged down and up by a set step, everything else held where it is.</p>
           <div class="legend" aria-hidden="true">
             <span><i class="sw" style="background:var(--shared)"></i>Setting lowered</span>
@@ -524,9 +492,9 @@ footer .mark .m-lens { fill: var(--red); }
           </div>
           <div class="chart" id="lever-chart"></div>
           <p id="lever-note"></p>
-        </div>
-        <div class="card">
-          <div class="chart-head"><h3>Raising the bar for following the AI</h3><span class="hint">Rule: follow the AI when it sounds at least this sure</span></div>
+        </details>
+        <details class="card fold more" open>
+          <summary class="chart-head"><h3>Raising the bar for following the AI</h3><span class="hint">Rule: follow the AI when it sounds at least this sure</span></summary>
           <div class="legend" aria-hidden="true">
             <span><i class="sw" style="background:var(--team)"></i>Team accuracy</span>
             <span><i class="sw" style="background:var(--ai)"></i>AI alone</span>
@@ -534,13 +502,14 @@ footer .mark .m-lens { fill: var(--red); }
             <span><i class="sw" style="background:var(--shared)"></i>Best possible</span>
           </div>
           <div class="chart" id="curve-chart"></div>
-        </div>
+        </details>
       </div>
     </div>
   </section>
 
   <!-- HOW IT WORKS -->
   <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" tabindex="-1" hidden>
+    <h1>How it works</h1>
     <div class="card prose">
       <h2>Why this matters</h2>
       <p>The usual answer to "can we trust this AI?" is "a person will check it". Human oversight is written into the EU AI Act, whose Article 14 asks that people overseeing high-risk systems stay aware of the tendency to over-rely on the output, which it calls automation bias. But a reviewer only adds value if they know <em>when</em> to trust the AI. A reviewer who agrees with everything adds nothing, and one who overrules the AI too often makes things worse.</p>
@@ -566,7 +535,7 @@ footer .mark .m-lens { fill: var(--red); }
 
       <h2>How it is worked out</h2>
       <p>Each side has a hidden signal on every case that is higher, on average, when it is right; its shown confidence is a calibrated reading of that signal, shifted up if it is overconfident. Together with the two accuracies and the error overlap, this gives exact formulas for how often each rule follows the AI when the AI is right and when it is wrong. Nothing is simulated, so every chart updates instantly and the same inputs always give the same answer. The table under the first chart also shows each rule's rate of switching when it helped and holding firm when it mattered, the two measures of appropriate reliance from Schemmer and colleagues (2023).</p>
-      <p>The charts answer follow-up questions. "Look closer at one rule" turns the rates into 100 typical cases. The map shows, for every combination of the two accuracies, whether a rule lets the pair beat both. The levers chart nudges each assumption in turn to show what would help most: a more accurate model, more informative confidence, or a reviewer whose mistakes differ from the AI's. The last chart shows what happens as the bar for following the AI rises.</p>
+      <p>The charts answer follow-up questions. The dots in the circles turn the rates into 100 typical cases, and each circle's area is that side's accuracy. The map shows, for every combination of the two accuracies, whether a rule lets the pair beat both. The levers chart nudges each assumption in turn to show what would help most: a more accurate model, more informative confidence, or a reviewer whose mistakes differ from the AI's. The last chart shows what happens as the bar for following the AI rises.</p>
 
       <h2>Limits</h2>
       <ul>
@@ -1025,6 +994,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
   var modelParams = Object.assign({}, M.DEFAULTS);
   var modelSource = null;
+  var glide = false;
 
   function signalWord(v) {
     if (v === 0) return 'none';
@@ -1059,10 +1029,10 @@ if (typeof module !== 'undefined' && module.exports) {
     { key: 'humanSignal', group: 'b', label: 'How much the person’s confidence tells you', min: 0, max: 4, step: 0.1,
       fmt: function (v) { return v.toFixed(1) + ' (' + signalWord(v) + ')'; },
       hint: function () { return 'Does the person feel surer when they are right?'; } },
-    { key: 'aiBias', group: 'b', label: 'AI overconfidence', min: -2, max: 2, step: 0.1,
+    { key: 'aiBias', group: 'd', label: 'AI overconfidence', min: -2, max: 2, step: 0.1,
       fmt: function (v) { return (v > 0 ? '+' : (v < 0 ? '−' : '')) + Math.abs(v).toFixed(1); },
       hint: function (a) { return biasExample(a.params.aiBias); } },
-    { key: 'humanBias', group: 'b', label: 'Person’s overconfidence', min: -2, max: 2, step: 0.1,
+    { key: 'humanBias', group: 'd', label: 'Person’s overconfidence', min: -2, max: 2, step: 0.1,
       fmt: function (v) { return (v > 0 ? '+' : (v < 0 ? '−' : '')) + Math.abs(v).toFixed(1); },
       hint: function (a) { return biasExample(a.params.humanBias); } },
     { key: 'threshold', group: 'c', label: 'Confidence bar for following the AI', min: 0.5, max: 0.99, step: 0.01,
@@ -1098,6 +1068,7 @@ if (typeof module !== 'undefined' && module.exports) {
       modelParams = Object.assign({}, M.DEFAULTS, pr.params);
       modelSource = null;
       $('#preset-hint').textContent = pr.note;
+      glide = true;
       renderModel();
     });
   }
@@ -1132,7 +1103,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function buildSliders() {
     SLIDERS.forEach(function (s) {
-      var wrap = el('div', { class: 'slider' });
+      var wrap = el('div', { class: 'slider', id: 'w-' + s.key });
       var label = el('label', { for: 's-' + s.key });
       label.appendChild(el('span', {}, s.label));
       label.appendChild(el('output', { id: 'o-' + s.key, for: 's-' + s.key }));
@@ -1166,9 +1137,9 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   function tile(key, label, value, sub) {
-    var t = el('div', { class: 'tile' });
+    var t = el('div', { class: 'tile ' + key });
     var k = el('div', { class: 'k' });
-    k.appendChild(el('span', { class: 'dot ' + key, 'aria-hidden': 'true' }));
+    if (key === 'you' || key === 'ai') k.appendChild(el('span', { class: 'dot ' + key, 'aria-hidden': 'true' }));
     k.appendChild(document.createTextNode(label));
     t.appendChild(k);
     t.appendChild(el('div', { class: 'v' }, value));
@@ -1216,15 +1187,25 @@ if (typeof module !== 'undefined' && module.exports) {
     syncSliders(a);
     var tiles = $('#model-tiles');
     tiles.innerHTML = '';
+    var pair = a.policies[mapRule()];
+    var solo = a.params.ai === a.params.human ? 'either alone' : (a.params.ai > a.params.human ? 'the AI alone' : 'the person alone');
+    var wins = Math.round(pair.gain * 1000) > 0;
+    var verdict = Math.round(pair.gain * 1000) === 0 ? 'no better than ' + solo : pts(pair.gain) + ' on ' + solo;
+    tiles.appendChild(tile('pair' + (wins ? ' win' : ''), 'Together, by this rule', pct(pair.team, 1), verdict));
     tiles.appendChild(tile('you', 'Person alone', pct(a.params.human, 1)));
     tiles.appendChild(tile('ai', 'AI alone', pct(a.params.ai, 1)));
-    tiles.appendChild(tile('team', 'Best possible team', pct(a.ceiling, 1), pts(a.ceiling - a.best) + ' on the better one'));
-    tiles.appendChild(tile('shared', 'Both wrong', pct(a.cells.p00, 1), 'No rule can fix these'));
+    tiles.appendChild(tile('best', 'Best any rule could do', pct(a.ceiling, 1)));
+    var strip = $('#strip');
+    strip.className = 'strip' + (wins ? ' win' : '');
+    strip.innerHTML = '';
+    strip.appendChild(el('b', {}, 'Together ' + pct(pair.team, 1)));
+    strip.appendChild(el('span', {}, verdict));
+    showRule();
     $('#model-insight').textContent = (modelSource ? modelSource + ' ' : '') + insightText(a);
     if (panel.hidden) return;
     drawErrorChart(a);
     drawErrorTable(a);
-    drawWaffle(a);
+    drawCircles(a);
     drawMap(a);
     drawLevers(a);
     drawCurve(a);
@@ -1246,7 +1227,7 @@ if (typeof module !== 'undefined' && module.exports) {
     var W = Math.max(280, box.clientWidth || 600);
     var narrow = W < 560;
     var rows = M.POLICIES.map(function (k) { return a.policies[k]; });
-    var labelW = narrow ? 0 : 270;
+    var labelW = narrow ? 0 : 296;
     var rightPad = 86;
     var top = 40;
     var rowH = narrow ? 54 : 38;
@@ -1474,39 +1455,304 @@ if (typeof module !== 'undefined' && module.exports) {
     $('#lever-note').textContent = leverSummary(rows);
   }
 
-  var WAFFLE_GROUPS = [
-    { key: 'agreed', label: 'Agreed, both right', colour: 'var(--agree)', parts: ['agreedRight'] },
-    { key: 'settled', label: 'Disagreed, and the rule picked the right answer', colour: 'var(--team)', parts: ['switchedRight', 'heldFirm'] },
-    { key: 'over', label: 'Followed a wrong AI', colour: 'var(--ai)', parts: ['overRelied'] },
-    { key: 'under', label: 'Overrode a right AI', colour: 'var(--you)', parts: ['underRelied'] },
-    { key: 'both', label: 'Both wrong (no rule can fix)', colour: 'var(--shared)', parts: ['bothWrong'] }
-  ];
+  /* ---------- the circles ----------
+     Each circle's area is one side's accuracy and the overlap is how often both are right, all to one scale. Every
+     dot is one case in a hundred, so the dots sit at the same density everywhere, including outside the circles. */
 
-  function drawWaffle(a) {
+  var RULE_LINES = {
+    surer: 'Compare how sure each of them sounds, and take the surer answer.',
+    threshold: 'Take the AI’s answer only when its stated confidence clears a bar. Below it, keep the person’s.',
+    fixed: 'Hand a set share of disagreements to the AI, whatever either side says.',
+    optimal: 'Use everything both confidences reveal. No rule can do better, so this is the ceiling, not a habit people have.'
+  };
+  function showRule() {
     var rule = mapRule();
-    var c = M.per100(a.params, rule).counts;
-    var box = $('#waffle');
-    var legend = $('#waffle-legend');
-    box.innerHTML = '';
-    legend.innerHTML = '';
-    WAFFLE_GROUPS.forEach(function (g) {
-      var n = g.parts.reduce(function (sum, k) { return sum + c[k]; }, 0);
-      for (var i = 0; i < n; i++) box.appendChild(el('span', { class: 'cell', style: 'background:' + g.colour }));
-      var li = el('li');
-      li.appendChild(el('i', { class: 'sw', style: 'background:' + g.colour, 'aria-hidden': 'true' }));
-      li.appendChild(el('b', {}, String(n)));
-      li.appendChild(document.createTextNode(' ' + g.label));
-      legend.appendChild(li);
+    $('#rule-line').textContent = RULE_LINES[rule];
+    $('#w-threshold').hidden = rule !== 'threshold';
+    $('#w-deferRate').hidden = rule !== 'fixed';
+  }
+
+  var fig = null;
+  function buildCircles() {
+    var s = svgEl('svg', { id: 'waffle', role: 'img' });
+    fig = { svg: s, cells: [], spots: {}, now: null, frame: 0 };
+    fig.ai = svgEl('circle', { class: 'c-ai grab' }, s);
+    fig.person = svgEl('circle', { class: 'c-person grab' }, s);
+    fig.both = svgEl('path', { class: 'c-both grab' }, s);
+    fig.leaders = svgEl('g', {}, s);
+    var dots = svgEl('g', {}, s);
+    for (var i = 0; i < 100; i++) fig.cells.push(svgEl('circle', { class: 'cell' }, dots));
+    fig.words = svgEl('g', {}, s);
+    fig.knobs = ['person', 'ai'].map(function (who) {
+      var g = svgEl('g', { class: 'knob k-' + who }, s);
+      svgEl('circle', { class: 'hit', r: 24 }, g);
+      svgEl('circle', { class: 'disc', r: 12 }, g);
+      svgEl('path', { d: 'M-2 -4L-6 0L-2 4M2 -4L6 0L2 4' }, g);
+      return g;
     });
+    $('#circles').appendChild(s);
+
+    fig.knobs[0].addEventListener('pointerdown', function (e) { startDrag(e, 'human'); });
+    fig.knobs[1].addEventListener('pointerdown', function (e) { startDrag(e, 'ai'); });
+    fig.person.addEventListener('pointerdown', function (e) { startDrag(e, 'overlap', -1); });
+    fig.ai.addEventListener('pointerdown', function (e) { startDrag(e, 'overlap', 1); });
+    fig.both.addEventListener('pointerdown', function (e) {
+      startDrag(e, 'overlap', localPoint(e, s).x < (fig.now.cp + fig.now.ca) / 2 ? -1 : 1);
+    });
+  }
+
+  function overlapArea(d, r1, r2) {
+    if (d <= Math.abs(r1 - r2)) return Math.PI * Math.pow(Math.min(r1, r2), 2);
+    if (d >= r1 + r2) return 0;
+    var a1 = Math.acos(clamp((d * d + r1 * r1 - r2 * r2) / (2 * d * r1), -1, 1));
+    var a2 = Math.acos(clamp((d * d + r2 * r2 - r1 * r1) / (2 * d * r2), -1, 1));
+    return r1 * r1 * (a1 - Math.sin(2 * a1) / 2) + r2 * r2 * (a2 - Math.sin(2 * a2) / 2);
+  }
+
+  // Where the two circles go for a pair of accuracies and the share both get right.
+  function layout(h, a, p11) {
+    var W = Math.max(280, Math.floor($('#circles').clientWidth || 600));
+    var small = W < 480;
+    var S = small ? W * 0.6 : Math.min(304, W * 0.55);
+    var rp = S * Math.sqrt(h / Math.PI);
+    var ra = S * Math.sqrt(a / Math.PI);
+    var lo = Math.abs(rp - ra);
+    var hi = rp + ra;
+    for (var i = 0; i < 40; i++) {
+      var mid = (lo + hi) / 2;
+      if (overlapArea(mid, rp, ra) > p11 * S * S) lo = mid; else hi = mid;
+    }
+    var d = p11 <= 0 ? rp + ra : (lo + hi) / 2;
+    return { W: W, H: small ? Math.round(S * 0.86 + 216) : Math.round(S * 0.86 + 142), small: small, S: S, rp: rp, ra: ra, d: d,
+      cp: W / 2 - d / 2, ca: W / 2 + d / 2, cy: small ? 64 + S * 0.565 : 12 + S * 0.565 };
+  }
+  function layoutFor(p) { return layout(p.human, p.ai, M.jointCells(p.human, p.ai, p.overlap).p11); }
+
+  // Drag: find the setting that puts the circle's edge, or the circle itself, under the pointer.
+  function startDrag(e, key, side) {
+    if (e.button) return;
+    e.preventDefault();
+    var scale = fig.now.W / fig.svg.getBoundingClientRect().width;
+    var from = layoutFor(modelParams);
+    var x0 = e.clientX;
+    var target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    fig.svg.classList.add('dragging');
+    var range = SLIDERS.filter(function (s) { return s.key === key; })[0];
+    function place(g) { return key === 'human' ? g.cp - g.rp : (key === 'ai' ? g.ca + g.ra : side * g.d / 2); }
+    function move(ev) {
+      var want = place(from) + (ev.clientX - x0) * scale;
+      var best = modelParams[key];
+      var gap = Infinity;
+      for (var v = range.min; v <= range.max + 1e-9; v += range.step) {
+        var trial = Object.assign({}, modelParams);
+        trial[key] = Math.round(v * 100) / 100;
+        var off = Math.abs(place(layoutFor(trial)) - want) + Math.abs(trial[key] - modelParams[key]) * 1e-3;
+        if (off < gap) { gap = off; best = trial[key]; }
+      }
+      if (best !== modelParams[key]) {
+        modelParams[key] = best;
+        clearPreset();
+        renderModel();
+      }
+    }
+    function stop() {
+      fig.svg.classList.remove('dragging');
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', stop);
+      target.removeEventListener('pointercancel', stop);
+    }
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', stop);
+    target.addEventListener('pointercancel', stop);
+  }
+
+  // Spread n dots evenly through a region: settle them on the centres of equal patches of it.
+  function spread(g, region, n, r) {
+    if (!n) return [];
+    var step = Math.max(2.5, g.S / 60);
+    var pts2 = [];
+    var insets = [r * 1.25, r * 0.8, r * 0.4, 0];
+    for (var k = 0; k < insets.length && pts2.length < n * 3; k++) {
+      var m = insets[k];
+      pts2 = [];
+      for (var y = g.cy - Math.max(g.rp, g.ra); y <= g.cy + Math.max(g.rp, g.ra); y += step) {
+        for (var x = g.cp - g.rp - 2; x <= g.ca + g.ra + 2; x += step) {
+          var dp = g.rp - Math.hypot(x - g.cp, y - g.cy);
+          var da = g.ra - Math.hypot(x - g.ca, y - g.cy);
+          if ((region === 'both' && dp >= m && da >= m) || (region === 'person' && dp >= m && -da >= m) || (region === 'ai' && da >= m && -dp >= m)) pts2.push([x, y]);
+        }
+      }
+    }
+    if (pts2.length < n) {
+      var fx = region === 'person' ? g.cp - g.rp + 4 : (region === 'ai' ? g.ca + g.ra - 4 : (g.cp + g.ca) / 2);
+      while (pts2.length < n) pts2.push([fx, g.cy + pts2.length * 6]);
+    }
+    var c = [];
+    // Start as far apart as possible: each new dot goes where the nearest one so far is furthest away.
+    var near = pts2.map(function () { return Infinity; });
+    var next = 0;
+    for (var i = 0; i < n; i++) {
+      c.push(pts2[next].slice());
+      var far = -1;
+      for (var w = 0; w < pts2.length; w++) {
+        var gx = pts2[w][0] - c[i][0];
+        var gy = pts2[w][1] - c[i][1];
+        near[w] = Math.min(near[w], gx * gx + gy * gy);
+        if (near[w] > far) { far = near[w]; next = w; }
+      }
+    }
+    for (var it = 0; it < 10; it++) {
+      var sum = c.map(function () { return [0, 0, 0]; });
+      for (var q = 0; q < pts2.length; q++) {
+        var best = 0;
+        var bd = Infinity;
+        for (var j = 0; j < n; j++) {
+          var ex = pts2[q][0] - c[j][0];
+          var ey = pts2[q][1] - c[j][1];
+          var dd = ex * ex + ey * ey;
+          if (dd < bd) { bd = dd; best = j; }
+        }
+        sum[best][0] += pts2[q][0]; sum[best][1] += pts2[q][1]; sum[best][2] += 1;
+      }
+      c = c.map(function (old, j2) { return sum[j2][2] ? [sum[j2][0] / sum[j2][2], sum[j2][1] / sum[j2][2]] : old; });
+    }
+    return c.sort(function (u, v2) { return u[1] - v2[1]; });
+  }
+
+  // Cases both get wrong sit outside the circles, in the bottom right corner.
+  function outside(g, n, r) {
+    var out = [];
+    if (!n) return out;
+    var gap = g.S / 10;
+    var bottom = g.H - 66;
+    var cols;
+    if (g.small) {
+      cols = n > 32 ? 20 : 15;
+      gap = Math.min(gap, (g.W - 4) / cols);
+    } else {
+      var room = g.W - (g.ca + g.ra) - 6;
+      var tall = bottom - 70;
+      while (gap > 8 && Math.floor(room / gap) * Math.floor(tall / gap) < n) gap -= 0.5;
+      cols = Math.max(1, Math.floor(room / gap));
+      cols = Math.min(cols, Math.max(2, Math.ceil(Math.sqrt(n))));
+    }
+    for (var i = 0; i < n; i++) out.push([g.W - gap / 2 - (i % cols) * gap, bottom - r - 2 - Math.floor(i / cols) * gap]);
+    out.gap = gap;
+    return out;
+  }
+
+  function paintCircles(g) {
+    fig.now = g;
+    fig.svg.setAttribute('viewBox', '0 0 ' + g.W + ' ' + g.H);
+    fig.svg.setAttribute('width', g.W);
+    fig.svg.setAttribute('height', g.H);
+    [[fig.person, g.cp, g.rp], [fig.ai, g.ca, g.ra]].forEach(function (c) {
+      c[0].setAttribute('cx', c[1]); c[0].setAttribute('cy', g.cy); c[0].setAttribute('r', c[2]);
+    });
+    var path = '';
+    if (g.d <= Math.abs(g.rp - g.ra) + 0.01) {
+      var r = Math.min(g.rp, g.ra);
+      var x = g.rp < g.ra ? g.cp : g.ca;
+      path = 'M' + (x - r) + ' ' + g.cy + 'a' + r + ' ' + r + ' 0 1 0 ' + 2 * r + ' 0a' + r + ' ' + r + ' 0 1 0 ' + -2 * r + ' 0Z';
+    } else if (g.d < g.rp + g.ra) {
+      var u = (g.d * g.d + g.rp * g.rp - g.ra * g.ra) / (2 * g.d);
+      var h = Math.sqrt(Math.max(0, g.rp * g.rp - u * u));
+      var xx = g.cp + u;
+      path = 'M' + xx + ' ' + (g.cy - h) + 'A' + g.rp + ' ' + g.rp + ' 0 ' + (u < 0 ? 1 : 0) + ' 1 ' + xx + ' ' + (g.cy + h) +
+        'A' + g.ra + ' ' + g.ra + ' 0 ' + (g.d - u < 0 ? 1 : 0) + ' 1 ' + xx + ' ' + (g.cy - h) + 'Z';
+    }
+    fig.both.setAttribute('d', path);
+    fig.knobs[0].setAttribute('transform', 'translate(' + Math.max(14, g.cp - g.rp - 18) + ' ' + g.cy + ')');
+    fig.knobs[1].setAttribute('transform', 'translate(' + Math.min(g.W - 14, g.ca + g.ra + 18) + ' ' + g.cy + ')');
+
+    // Leaders from the corner labels to the edge of the part they name.
+    fig.leaders.innerHTML = '';
+    function leader(x1, y1, x2, y2) {
+      ['leader-halo', 'leader'].forEach(function (k) { svgEl('line', { x1: x1, y1: y1, x2: x2, y2: y2, class: k }, fig.leaders); });
+    }
+    var t = g.small ? 0.72 : 0.86;
+    leader(g.small ? 14 : 100, g.small ? 66 : 65, g.cp - g.rp * Math.cos(t), g.cy - g.rp * Math.sin(t));
+    leader(g.W - (g.small ? 14 : 106), g.small ? 66 : 65, g.ca + g.ra * Math.cos(t), g.cy - g.ra * Math.sin(t));
+    // On a phone a crowd of dots needs the room this one would cross.
+    if (path && !(g.small && fig.spots.none && fig.spots.none.length > 12)) {
+      // The lowest point of the overlap: where the circles cross, or the foot of the inner one.
+      var inner = g.d <= Math.abs(g.rp - g.ra) + 0.01;
+      var off = inner ? 0 : (g.d * g.d + g.rp * g.rp - g.ra * g.ra) / (2 * g.d);
+      var bx = inner ? (g.rp < g.ra ? g.cp : g.ca) : g.cp + off;
+      var by = g.cy + (inner ? Math.min(g.rp, g.ra) : Math.sqrt(Math.max(0, g.rp * g.rp - off * off)));
+      leader(g.small ? 14 : 62, g.H - (g.small ? 58 : 38), bx, by - 1);
+    }
+  }
+
+  function drawCircles(a) {
+    if (!fig) buildCircles();
+    var rule = mapRule();
+    var p = a.params;
+    var c = M.per100(p, rule).counts;
+    var g = layoutFor(p);
+    var counts = { both: c.agreedRight, person: c.heldFirm + c.overRelied, ai: c.switchedRight + c.underRelied, none: c.bothWrong };
+    var r = g.S * 0.027;
+
+    // Dots only need settling again when the circles or the counts change, not for every rule.
+    var key = [g.W, p.human, p.ai, a.cells.p11.toFixed(4), counts.both, counts.person, counts.ai].join();
+    if (fig.key !== key) {
+      fig.key = key;
+      ['both', 'person', 'ai'].forEach(function (k) { fig.spots[k] = spread(g, k, counts[k], r); });
+    }
+    fig.spots.none = outside(g, counts.none, r);
+    var i = 0;
+    [['both', counts.both], ['person', c.heldFirm], ['ai', c.switchedRight], ['none', 0]].forEach(function (part) {
+      fig.spots[part[0]].forEach(function (xy, k) {
+        var cell = fig.cells[i++];
+        cell.setAttribute('cx', xy[0].toFixed(1));
+        cell.setAttribute('cy', xy[1].toFixed(1));
+        cell.setAttribute('r', part[0] === 'none' ? Math.min(r, fig.spots.none.gap * 0.36).toFixed(1) : r.toFixed(1));
+        cell.setAttribute('class', 'cell ' + (part[0] === 'none' ? 'none' : (k < part[1] ? 'won' : 'lost in-' + part[0])));
+      });
+    });
+
+    fig.words.innerHTML = '';
+    function word(x, y, end, cls, n, line1, line2) {
+      var at = { 'text-anchor': end ? 'end' : 'start' };
+      svgText(fig.words, x, y, String(n), Object.assign({ class: 'n ' + cls }, at));
+      svgText(fig.words, x, y + (g.small ? 18 : 20), line1, at);
+      if (line2) svgText(fig.words, x, y + (g.small ? 35 : 39), line2, at);
+    }
+    var top = g.small ? 22 : 30;
+    word(0, top, false, 'n-person', counts.person, 'only the person right', counts.person ? c.heldFirm + ' kept, ' + c.overRelied + ' lost' : '');
+    word(g.W, top, true, 'n-ai', counts.ai, 'only the AI right', counts.ai ? c.switchedRight + ' used, ' + c.underRelied + ' lost' : '');
+    word(0, g.H - 26, false, 'n-both', counts.both, 'both right');
+    word(g.W, g.H - 26, true, 'n-none', counts.none, 'neither right');
+
+    // A scenario moves the circles across; a slider or a drag puts them straight where they belong.
+    cancelAnimationFrame(fig.frame);
+    var from = fig.now;
+    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!glide || calm || !from || from.W !== g.W) {
+      paintCircles(g);
+    } else {
+      var t0 = 0;
+      fig.frame = requestAnimationFrame(function step(now) {
+        t0 = t0 || now;
+        var k = Math.min(1, (now - t0) / 280);
+        var e = 1 - Math.pow(1 - k, 3);
+        var at = Object.assign({}, g);
+        ['rp', 'ra', 'd', 'cp', 'ca'].forEach(function (f) { at[f] = from[f] + (g[f] - from[f]) * e; });
+        paintCircles(at);
+        if (k < 1) fig.frame = requestAnimationFrame(step);
+      });
+    }
+    glide = false;
+
     var settled = c.switchedRight + c.heldFirm;
-    var text = 'Out of every 100 cases, with "' + M.POLICY_LABELS[rule].toLowerCase() + '": ' +
-      c.agreedRight + ' are easy, because both are right. ' +
-      settled + ' are disagreements the rule settles correctly (' + c.switchedRight + ' by switching to a right AI, ' +
-      c.heldFirm + ' by holding firm against a wrong one). ' +
-      c.overRelied + ' follow a wrong AI and ' + c.underRelied + ' overrule a right one. ' +
-      c.bothWrong + ' are wrong for both, which no rule can save. That makes ' + (c.agreedRight + settled) + ' right in all.';
+    var clash = counts.person + counts.ai;
+    var text = 'In 100 cases, ' + c.agreedRight + ' are easy because both are right. They disagree on ' + clash + ', and "' + M.POLICY_LABELS[rule].toLowerCase() +
+      '" settles ' + settled + ' of those correctly. ' + c.overRelied + (c.overRelied === 1 ? ' follows' : ' follow') + ' a wrong AI and ' + c.underRelied +
+      (c.underRelied === 1 ? ' overrules' : ' overrule') + ' a right one. ' + c.bothWrong + ' are wrong for both, which no rule can save. That makes ' +
+      (c.agreedRight + settled) + ' right in all.';
     $('#waffle-text').textContent = text;
-    box.setAttribute('aria-label', text);
+    fig.svg.setAttribute('aria-label', 'Two overlapping circles of cases, the person’s and the AI’s right answers. ' + text);
     $('#map-rule-hint').textContent = 'Rule: ' + M.POLICY_LABELS[rule].toLowerCase();
   }
 
@@ -1619,6 +1865,7 @@ if (typeof module !== 'undefined' && module.exports) {
     modelParams = Object.assign({}, M.DEFAULTS);
     modelSource = null;
     clearPreset();
+    glide = true;
     renderModel();
   });
 
@@ -1643,6 +1890,10 @@ if (typeof module !== 'undefined' && module.exports) {
       if (!$('#panel-model').hidden) renderModel();
     }, 120);
   });
+
+  // On a phone the follow-up charts start folded; each redraws at its real width when opened.
+  if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) $$('.more').forEach(function (d) { d.open = false; });
+  $$('.more').forEach(function (d) { d.addEventListener('toggle', function () { if (d.open) renderModel(); }); });
 
   buildPresets();
   buildSliders();

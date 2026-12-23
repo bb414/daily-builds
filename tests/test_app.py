@@ -56,6 +56,31 @@ class AppTests(unittest.TestCase):
         self.assertEqual(page.get_attribute("#s-aiSignal", "aria-valuetext"), "0.5 (weak)")
         self.assertEqual(self.problems, [])
 
+    def test_circles_show_the_outcome_and_can_be_dragged(self):
+        page = self.open()
+        self.assertEqual(page.locator("#waffle .cell.won").count(), 89)
+        self.assertEqual(page.locator("#waffle .cell.none").count(), 7)
+        areas = [page.locator(c).evaluate("e => e.r.baseVal.value ** 2") for c in (".c-person", ".c-ai")]
+        self.assertAlmostEqual(areas[0] / areas[1], 0.75 / 0.85, places=3)
+        box = page.locator(".c-ai").bounding_box()
+        x, y = box["x"] + box["width"] - 12, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 25, y, steps=4)
+        page.mouse.up()
+        self.assertLess(float(page.input_value("#s-overlap")), 0.2)
+        self.assertNotIn("88.9%", page.inner_text(".tile.pair"))
+        before = page.inner_text(".tile.pair")
+        box = page.locator(".knob.k-person .disc").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x - 12, y, steps=4)
+        page.mouse.up()
+        self.assertGreater(float(page.input_value("#s-human")), 0.75)
+        self.assertNotEqual(page.inner_text(".tile.pair"), before)
+        self.assertEqual(self.problems, [])
+
     def test_choosing_a_rule_updates_the_closer_look(self):
         page = self.open()
         page.check("input[name=mapRule][value=fixed]", force=True)
