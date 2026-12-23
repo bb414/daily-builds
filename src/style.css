@@ -331,3 +331,20 @@ body { padding-bottom: 60px; }
   .sheet { border-color: #000; background: none; break-inside: avoid-page; }
   .sheet-lead, .lede-result, .schedule th, .schedule td { color: #000; }
 }
+
+/* cells you can click to change */
+.cell { display: block; width: calc(100% + 12px); min-height: 26px; margin: -3px -6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 2px; background: none; text-align: left; cursor: text; }
+.cell:hover { border-color: var(--line-soft); }
+.cell.empty::after { content: 'blank'; color: transparent; }
+.cell.empty:hover::after, .cell.empty:focus-visible::after { color: var(--ink-2); }
+.cell.edited { box-shadow: inset 0 -2px 0 var(--ready); }
+.cell-input { width: 100%; min-width: 9em; min-height: 32px; padding: 3px 6px; border: 1.5px solid var(--ready); border-radius: 2px; background: var(--sheet-deep); }
+.own-files { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-soft); font-size: 14.5px; }
+.own-files p { margin: 0 0 8px; }
+.own-files ul { margin: 6px 0 0; padding-left: 18px; color: var(--ink-2); }
+
+/* slides */
+.page-pptx { container-type: inline-size; overflow: hidden; margin-bottom: 14px; }
+.pp-shape { position: absolute; display: flex; flex-direction: column; padding: .7cqw 1cqw; font-family: Arial, Helvetica, sans-serif; line-height: 1.15; }
+.pp-shape p { margin: 0; min-height: 0; }
+.pp-shape img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }

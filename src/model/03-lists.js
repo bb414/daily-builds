@@ -420,6 +420,14 @@ function cleanEmail(s) {
 }
 function validEmail(s) { return /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[a-z]{2,}$/i.test(s) && !/\.\./.test(s); }
 
+const PERSON_HEADERS = /^(player|member|student|pupil|child|guest|customer|client|volunteer|speaker|judge|delegate|employee|staff|staff member|candidate|applicant|winner|teacher|parent|tenant|patient|passenger|recipient|person|people|who|names|players|members|students|guests)$/;
+function readsLikeNames(values) {
+  const v = values.map((x) => tidySpaces(x || '')).filter(Boolean);
+  if (v.length < 2) return false;
+  const ok = v.filter((x) => /^\p{Lu}[\p{L}'’.-]*(?: [\p{L}][\p{L}'’.-]*){1,4}$/u.test(x) && x.split(' ').filter((w) => /^\p{Lu}/u.test(w)).length >= 2 && x.length < 45);
+  return ok.length >= v.length * 0.8 && new Set(v).size >= v.length * 0.6;
+}
+
 // Find the columns that hold people's names and emails, by header and contents.
 function roleColumns(list) {
   const byName = (re) => list.columns.find((c) => re.test(normHeader(c.name)));
@@ -427,9 +435,16 @@ function roleColumns(list) {
   const last = byName(/^(last name|lastname|surname|family name|last)$/);
   const full = byName(/^(full name|name|your name|participant|attendee|attendee name|contact name|display name|contact)$/) ||
     list.columns.find((c) => c.kind === 'name' && c !== first && c !== last && !/certificate|preferred|nick/.test(normHeader(c.name)));
+  let who = full;
+  if (!who && !first) {
+    // "Player", "Member", "Guest": a heading for a person, or a column that
+    // simply reads like people's names
+    who = byName(PERSON_HEADERS) || list.columns.find((c) => c.kind === 'text' && readsLikeNames(list.records.map((r) => r.values[c.name])));
+    if (who) who.kind = 'name';
+  }
   const email = list.columns.find((c) => c.kind === 'email');
   const stamp = byName(/^(timestamp|submitted|submitted at|submission date|created|created at|completion time|start time|date submitted|order date)$/);
-  return { first: first && first.name, last: last && last.name, full: full && full.name, email: email && email.name, stamp: stamp && stamp.name };
+  return { first: first && first.name, last: last && last.name, full: who && who.name, email: email && email.name, stamp: stamp && stamp.name };
 }
 
 function personLabel(p, roles) {
@@ -442,6 +457,24 @@ function personLabel(p, roles) {
   return `Row ${p.n}`;
 }
 
+// Columns where the same person, order or team turns up on several rows,
+// most likely first: the choices for "one letter for each".
+function groupChoices(list) {
+  const roles = roleColumns(list);
+  const out = [];
+  for (const c of list.columns) {
+    if (c.kind === 'date' || c.kind === 'money') continue;
+    const counts = {};
+    let filled = 0;
+    for (const r of list.records) { const v = tidySpaces(r.values[c.name]).toLowerCase(); if (v) { filled++; counts[v] = (counts[v] || 0) + 1; } }
+    const groups = Object.keys(counts).length;
+    if (filled < list.records.length * 0.8 || groups < 2 || groups === filled) continue;
+    const rank = c.name === roles.email ? 0 : c.name === roles.full ? 1 : /\b(id|no|number|ref|invoice|order|team)\b/.test(normHeader(c.name)) ? 2 : 3;
+    out.push({ column: c.name, groups, repeats: Object.values(counts).filter((n) => n > 1).length, rank });
+  }
+  return out.sort((a, b) => a.rank - b.rank);
+}
+
 function stampValue(s) {
   const d = parseDate(s, 'dmy');
   return d ? Date.UTC(d.y, d.m - 1, d.d, d.H || 0, d.M || 0, d.S || 0) : null;
@@ -449,6 +482,12 @@ function stampValue(s) {
 
 // Tidy a list for merging: spaces, name capitals, email addresses; then hold
 // back test entries and double sign-ups (keeping the latest answer).
+// Values typed over by the user, kept apart from the file: { row: { column: value } }.
+function applyEdits(list, edits) {
+  if (!edits || !Object.keys(edits).length) return list;
+  return Object.assign({}, list, { records: list.records.map((r) => (edits[r.n] ? { n: r.n, values: Object.assign({}, r.values, edits[r.n]) } : r)) });
+}
+
 function tidyPeople(list, settings) {
   settings = Object.assign({ tidyNames: true, tidyEmails: true, dropTests: true, dropDuplicates: true }, settings || {});
   const roles = roleColumns(list);
@@ -484,7 +523,22 @@ function tidyPeople(list, settings) {
       }
     }
   }
-  if (settings.dropDuplicates) {
+  if (settings.groupBy && list.columns.some((c) => c.name === settings.groupBy)) {
+    // one letter per person (or invoice, or team): later rows join the first
+    const heads = {};
+    for (const p of people) {
+      if (p.held) continue;
+      const key = foldAccents(p.values[settings.groupBy] || '').toLowerCase().replace(/[^a-z0-9@.]/g, '');
+      if (!key) { p.rows = [p.values]; continue; }
+      const head = heads[key];
+      if (!head) { heads[key] = p; p.rows = [Object.assign({}, p.values)]; continue; }
+      head.rows.push(Object.assign({}, p.values));
+      for (const col of list.columns) if (!head.values[col.name]) head.values[col.name] = p.values[col.name];
+      p.held = 'grouped';
+      p.keptRow = head.n;
+      p.heldNote = `goes in the same letter as row ${head.n}`;
+    }
+  } else if (settings.dropDuplicates) {
     const groups = {};
     for (const p of people) {
       if (p.held) continue;

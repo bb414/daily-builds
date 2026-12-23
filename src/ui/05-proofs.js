@@ -16,8 +16,7 @@ function canvasFont(font, size) {
 function drawPdfPerson(tpl, entry, page) {
   return async (ctx, scale, size) => {
     try { await document.fonts.load('700 20px Archivo'); await document.fonts.load('400 20px Archivo'); } catch (e) { /* fall back silently */ }
-    const vctx = M.valueContext(S.run, S.plan, entry.number);
-    const valueOf = (ref) => M.resolveValue(ref, entry.person, vctx);
+    const valueOf = M.personValue(S.run, S.plan, entry.person, entry.number);
     for (const b of (tpl.boxes || []).filter((x) => (x.page || 0) === page)) {
       const text = M.boxText(b, valueOf, columnsList());
       if (!text.trim()) continue;
@@ -44,6 +43,14 @@ function drawPdfPerson(tpl, entry, page) {
       }
     }
   };
+}
+
+// The same value function with every value marked, for highlighting.
+function markedValue(entry) {
+  const base = M.personValue(S.run, S.plan, entry.person, entry.number);
+  const f = (ref, row) => { const r = base(ref, row); return r.empty ? r : { text: MK.val + r.text + MK.end, empty: false }; };
+  f.rows = base.rows; f.columns = base.columns;
+  return f;
 }
 
 function proofDocx(tpl, entry) {
@@ -94,7 +101,8 @@ function renderA3(opts) {
   const docs = S.plan.templates.filter((t) => t.kind !== 'email');
   for (const t of docs) {
     const cell = h('div');
-    if (t.kind === 'docx') {
+    if (t.kind === 'pptx') cell.append(h('span.label', t.label), renderPptx(t, displayCtx(entry), `${t.label} for ${entry.person.label}`));
+    else if (t.kind === 'docx') {
       try { const r = proofDocx(t, entry); problems.push(...r.problems); cell.append(h('span.label', t.hasNext ? `${t.label}, the sheet this person is on` : t.label), r.node); } catch (err) { cell.append(h('div.error-box', `${t.label}: ${err.message}`)); }
     } else {
       const page = (t.boxes && t.boxes.length ? t.boxes[0].page || 0 : (t.form && t.form[0] ? t.form[0].page : 0));
@@ -107,8 +115,8 @@ function renderA3(opts) {
     const msg = M.emailFor(S.run, S.plan, entry);
     const cell = h('div', h('span.label', 'Email draft'));
     if (msg) {
-      const marked = M.renderEmail(emailTpl, (ref) => { const vctx = M.valueContext(S.run, S.plan, entry.number); const r = M.resolveValue(ref, entry.person, vctx); return r.empty ? r : { text: MK.val + r.text + MK.end, empty: false }; }, columnsList());
-      const files = entry.files.filter((f) => attachList(emailTpl).some((d) => d.id === f.template)).map((f) => f.name);
+      const marked = M.renderEmail(emailTpl, markedValue(entry), columnsList());
+      const files = entry.files.filter((f) => attachList(emailTpl).some((d) => d.id === f.template)).map((f) => f.name).concat(ownFilesFor(entry).map((f) => f.name));
       cell.append(emailCard({ to: msg.to || '(no address)', cc: msg.cc, subject: marked.subject, text: marked.text }, { label: `Email draft for ${entry.person.label}`, attachments: files }));
     }
     grid.append(cell);

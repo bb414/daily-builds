@@ -20,6 +20,7 @@ from xml.sax.saxutils import escape
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "samples")
 AWK = os.path.join(OUT, "awkward")
+MORE = os.path.join(OUT, "more")
 SEED = 20261223
 
 # ---------------------------------------------------------------- people
@@ -618,8 +619,96 @@ SPONSORS = [
 ]
 
 
+SUBS = [
+    ("Jo Harcastle", "jo.harcastle@players.example", "Annual subscription", "£65.00", "01/10/2026"),
+    ("Ravi Sandhu", "ravi.sandhu@players.example", "Annual subscription", "£65.00", "01/10/2026"),
+    ("Jo Harcastle", "jo.harcastle@players.example", "Match fee, away at Brackley Cross", "£8.00", "17/10/2026"),
+    ("Dan Whitcombe", "dan.whitcombe@players.example", "Match fee, away at Brackley Cross", "£8.00", "17/10/2026"),
+    ("Gareth Pryce", "", "Club shorts", "£18.50", "24/10/2026"),
+    ("Ravi Sandhu", "ravi.sandhu@players.example", "Match fee, home to Lower Wenham", "£8.00", "31/10/2026"),
+    ("Jo Harcastle", "jo.harcastle@players.example", "Tour deposit", "£120.00", "15/11/2026"),
+    ("Gareth Pryce", "", "Tour deposit", "£120.00", "15/11/2026"),
+    ("Gareth Pryce", "", "Match fee, home to Lower Wenham", "£8.00", "31/10/2026"),
+    ("Ifor Beynon", "ifor.beynon@players.example", "Match fee, home to Lower Wenham", "£8.00", "31/10/2026"),
+]
+
+
+def subs_letter(path):
+    """One letter per player, with a table row repeated for each thing they owe."""
+    def cell(width, *runs, align=None, shade=None):
+        tcpr = f'<w:tcW w:w="{width}" w:type="dxa"/>' + (f'<w:shd w:val="clear" w:color="auto" w:fill="{shade}"/>' if shade else "")
+        return f"<w:tc><w:tcPr>{tcpr}</w:tcPr>{para(*runs, after=60, before=60, align=align)}</w:tc>"
+    border = '<w:{0} w:val="single" w:sz="4" w:space="0" w:color="9DB2CF"/>'
+    borders = "".join(border.format(b) for b in ("top", "bottom", "insideH"))
+    head = "<w:tr>" + cell(4800, run("What for", bold=True), shade="E6EEF9") + cell(2100, run("Due", bold=True), shade="E6EEF9") + cell(2100, run("Amount", bold=True), align="right", shade="E6EEF9") + "</w:tr>"
+    line = "<w:tr>" + cell(4800, run("{{each}} {{Item}}")) + cell(2100, run("{{Due:d MMM"), run("M}}")) + cell(2100, run("{{Amount}}"), align="right") + "</w:tr>"
+    total = "<w:tr>" + cell(4800, run("Total", bold=True)) + cell(2100, run("")) + cell(2100, run("{{Total Amount}}", bold=True), align="right") + "</w:tr>"
+    table = f'<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>{borders}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4800"/><w:gridCol w:w="2100"/><w:gridCol w:w="2100"/></w:tblGrid>{head}{line}{total}</w:tbl>'
+    body = para(run("Fernhill Rugby Club", bold=True, colour="1B3A6B", size=30), after=300)
+    body += para(run("Hi {{First name}},"))
+    body += para(run("Here is what is still to pay on your account. Please settle it before the next home game."))
+    body += table + para(run("")) + para(run("Pay by bank transfer with your surname as the reference. If something here looks wrong, tell me at training."))
+    body += para(run("Huw Merrick", bold=True), after=0) + para(run("Club treasurer"))
+    return docx(path, body, title="Subs reminder")
+
+
+def badge_pptx(path):
+    """A one-slide name badge (90 x 55 mm) with the fields typed into the slide."""
+    ns = ('xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+          'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"')
+    w, h = 3240000, 1980000
+
+    def box(i, name, x, y, cx, cy, runs, algn="l", fill=None):
+        r = "".join(f'<a:r><a:rPr lang="en-GB" sz="{sz}" b="{int(b)}" dirty="0"><a:solidFill><a:srgbClr val="{c}"/></a:solidFill></a:rPr><a:t>{escape(t)}</a:t></a:r>' for t, sz, b, c in runs)
+        f = f'<a:solidFill><a:srgbClr val="{fill}"/></a:solidFill>' if fill else "<a:noFill/>"
+        text = f'<a:p><a:pPr algn="{algn}"/>{r}</a:p>' if runs else '<a:p><a:endParaRPr lang="en-GB"/></a:p>'
+        return (f'<p:sp><p:nvSpPr><p:cNvPr id="{i}" name="{name}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+                f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{f}</p:spPr><p:txBody><a:bodyPr wrap="square" anchor="ctr"><a:normAutofit/></a:bodyPr><a:lstStyle/>{text}</p:txBody></p:sp>')
+    tree = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
+    shapes = (box(2, "Band", 0, 0, w, 360000, [("Winter Case Cup 2026", 1000, True, "FFFFFF")], "ctr", "1B3A6B")
+              + box(3, "First", 90000, 420000, w - 180000, 700000, [("{{First", 3200, True, "1B3A6B"), (" name}}", 3200, True, "1B3A6B")], "ctr")
+              + box(4, "Full", 90000, 1080000, w - 180000, 340000, [("{{Full name}}", 1200, False, "333333")], "ctr")
+              + box(5, "Team", 90000, 1450000, w - 180000, 380000, [("{{Team name}}", 1400, True, "2A6F5A")], "ctr"))
+    head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    slide = f'{head}<p:sld {ns}><p:cSld><p:spTree>{tree}{shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'
+    layout = f'{head}<p:sldLayout {ns} type="blank" preserve="1"><p:cSld name="Blank"><p:spTree>{tree}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>'
+    master = (f'{head}<p:sldMaster {ns}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>{tree}</p:spTree></p:cSld>'
+              '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>'
+              '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>')
+    clr = "".join(f'<a:{n}><a:srgbClr val="{v}"/></a:{n}>' for n, v in (("dk1", "000000"), ("lt1", "FFFFFF"), ("dk2", "1B3A6B"), ("lt2", "E6EEF9"), ("accent1", "1B3A6B"), ("accent2", "2A6F5A"), ("accent3", "8A5AA8"), ("accent4", "B03A5B"), ("accent5", "3F7FB5"), ("accent6", "5B6B7F"), ("hlink", "1B3A6B"), ("folHlink", "5B6B7F")))
+    font = '<a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/>'
+    fills = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>' * 3
+    lines = '<a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>' * 3
+    effects = "<a:effectStyle><a:effectLst/></a:effectStyle>" * 3
+    theme = (f'{head}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Badge"><a:themeElements><a:clrScheme name="Badge">{clr}</a:clrScheme>'
+             f'<a:fontScheme name="Badge"><a:majorFont>{font}</a:majorFont><a:minorFont>{font}</a:minorFont></a:fontScheme>'
+             f'<a:fmtScheme name="Badge"><a:fillStyleLst>{fills}</a:fillStyleLst><a:lnStyleLst>{lines}</a:lnStyleLst><a:effectStyleLst>{effects}</a:effectStyleLst><a:bgFillStyleLst>{fills}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>')
+    pres = f'{head}<p:presentation {ns}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="{w}" cy="{h}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>'
+    rt = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+
+    def rels(*items):
+        return (f'{head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                + "".join(f'<Relationship Id="rId{i}" Type="{rt}{t}" Target="{target}"/>' for i, (t, target) in enumerate(items, 1)) + "</Relationships>")
+    ct = "application/vnd.openxmlformats-officedocument.presentationml."
+    types = (f'{head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+             f'<Override PartName="/ppt/presentation.xml" ContentType="{ct}presentation.main+xml"/><Override PartName="/ppt/slides/slide1.xml" ContentType="{ct}slide+xml"/>'
+             f'<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="{ct}slideLayout+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="{ct}slideMaster+xml"/>'
+             '<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>')
+    write_zip(path, [("[Content_Types].xml", types), ("_rels/.rels", rels(("officeDocument", "ppt/presentation.xml"))),
+                     ("ppt/presentation.xml", pres), ("ppt/_rels/presentation.xml.rels", rels(("slideMaster", "slideMasters/slideMaster1.xml"), ("slide", "slides/slide1.xml"), ("theme", "theme/theme1.xml"))),
+                     ("ppt/slides/slide1.xml", slide), ("ppt/slides/_rels/slide1.xml.rels", rels(("slideLayout", "../slideLayouts/slideLayout1.xml"))),
+                     ("ppt/slideLayouts/slideLayout1.xml", layout), ("ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels(("slideMaster", "../slideMasters/slideMaster1.xml"))),
+                     ("ppt/slideMasters/slideMaster1.xml", master), ("ppt/slideMasters/_rels/slideMaster1.xml.rels", rels(("slideLayout", "../slideLayouts/slideLayout1.xml"), ("theme", "../theme/theme1.xml"))),
+                     ("ppt/theme/theme1.xml", theme)])
+
+
 def main():
     os.makedirs(AWK, exist_ok=True)
+    os.makedirs(MORE, exist_ok=True)
+    with open(os.path.join(MORE, "rugby-subs-owed.csv"), "w", encoding="utf-8-sig", newline="") as f:
+        f.write(csv_text(["Player", "Email", "Item", "Amount", "Due"], SUBS))
+    subs_letter(os.path.join(MORE, "subs-reminder.docx"))
+    badge_pptx(os.path.join(MORE, "name-badge.pptx"))
     header, rows = signups()
     with open(os.path.join(OUT, "winter-case-cup-signups.csv"), "w", encoding="utf-8-sig", newline="") as f:
         f.write(csv_text(header, rows))

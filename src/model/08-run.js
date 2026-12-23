@@ -10,6 +10,7 @@ function fieldsOf(tpl, columns) {
   const key = columns.join('\u0001');
   if (tpl._scannedFor === key && tpl.fields) return tpl.fields;
   if (tpl.kind === 'docx') { tpl.knownColumns = columns; tpl.fields = scanFields(tpl); }
+  else if (tpl.kind === 'pptx') { tpl.knownColumns = columns; tpl.fields = scanPptx(tpl); }
   else if (tpl.kind === 'email') tpl.fields = scanTextFields([tpl.subject, tpl.to, tpl.cc, tpl.text, tpl.html], columns);
   else if (tpl.kind === 'pdf') {
     const fromBoxes = scanTextFields((tpl.boxes || []).map((b) => b.text), columns);
@@ -18,7 +19,7 @@ function fieldsOf(tpl, columns) {
       if (ff.type !== 'text' && ff.type !== 'checkbox' && ff.type !== 'dropdown' && ff.type !== 'radio') continue;
       const k = fieldKey(ff.name);
       if (fromBoxes.some((f) => f.key === k)) continue;
-      fromBoxes.push({ name: ff.name, key: k, count: 1, syntaxes: ['form'], snippets: [], parts: ['form'], formats: [], formField: true });
+      fromBoxes.push({ name: ff.name, key: k, count: 1, syntaxes: ['form'], snippets: [], parts: ['form'], formats: [], bare: true, formField: true });
     }
     tpl.fields = fromBoxes;
   }
@@ -31,10 +32,11 @@ function collectFields(templates, columns) {
   const byKey = {};
   for (const t of templates) {
     for (const f of fieldsOf(t, columns)) {
-      if (!byKey[f.key]) { byKey[f.key] = { name: f.name, key: f.key, templates: [], syntaxes: [], snippets: [], formats: [], count: 0, optional: true }; out.push(byKey[f.key]); }
+      if (!byKey[f.key]) { byKey[f.key] = { name: f.name, key: f.key, templates: [], syntaxes: [], snippets: [], formats: [], count: 0, optional: true, bare: false }; out.push(byKey[f.key]); }
       const g = byKey[f.key];
       g.templates.push(t.id);
       g.count += f.count;
+      if (f.bare) g.bare = true;
       for (const s of f.syntaxes) if (!g.syntaxes.includes(s)) g.syntaxes.push(s);
       for (const s of f.formats) if (!g.formats.includes(s)) g.formats.push(s);
       for (const s of f.snippets) if (g.snippets.length < 3) g.snippets.push(Object.assign({ template: t.id }, s));
@@ -43,26 +45,6 @@ function collectFields(templates, columns) {
     }
   }
   return out;
-}
-
-function hasFallbackEverywhere(field, templates) {
-  // a field counts as covered when every typed use of it has |fallback
-  let any = false;
-  for (const t of templates) {
-    const texts = t.kind === 'email' ? [t.subject, t.text] : t.kind === 'pdf' ? (t.boxes || []).map((b) => b.text) : [];
-    for (const s of texts) {
-      TYPED_FIELD.lastIndex = 0;
-      let m;
-      while ((m = TYPED_FIELD.exec(s || ''))) {
-        const ref = parseTypedField(m[1] || m[2] || m[3] || m[4] || '', 'braces');
-        if (ref.key !== field.key) continue;
-        any = true;
-        if (!ref.fallback) return false;
-      }
-    }
-    if (t.kind === 'docx' && t.fields.some((f) => f.key === field.key)) return false;
-  }
-  return any;
 }
 
 function fileSafe(s) {
@@ -90,8 +72,18 @@ function defaultSettings() {
     tidyNames: true, tidyEmails: true, dropTests: true, dropDuplicates: true,
     dateOrder: 'dmy', date: new Date().toISOString().slice(0, 10),
     pattern: '{{Name}} - {{Document}}', layout: 'by-document', attach: {}, emailFrom: '',
-    filter: null,
+    filter: null, groupBy: null,
   };
+}
+
+// How one person fills a field: (ref) for their own values, (ref, row) for
+// one of their rows inside a repeated {{each}} line.
+function personValue(run, plan, person, number) {
+  const vctx = valueContext(run, plan, number);
+  const value = (ref, row) => resolveValue(ref, person, vctx, row);
+  value.rows = () => (person ? person.rows || [person.values] : []);
+  value.columns = run.list.columns.map((c) => c.name);
+  return value;
 }
 
 function valueContext(run, plan, number) {
@@ -107,7 +99,7 @@ function planRun(run, opts) {
   const templates = (run.templates || []).filter((t) => t.use !== false);
   const fields = collectFields(templates, columns);
   const mapping = run.list ? matchFields(fields.map((f) => f.name), run.list, run.overrides) : {};
-  const plan = { mapping, fields, people: [], issues: [], counts: {}, templates };
+  const plan = { mapping, fields, people: [], issues: [], counts: {}, templates, roles: run.tidy ? run.tidy.roles : {} };
   if (!run.list) return plan;
   const roles = run.tidy.roles;
   const emailTpl = templates.find((t) => t.kind === 'email');
@@ -126,6 +118,9 @@ function planRun(run, opts) {
   }
   for (const t of templates) for (const n of t.notes || []) plan.issues.push({ level: 'info', code: 'template-note', text: n, template: t.id });
   for (const n of run.list.notes || []) plan.issues.push({ level: 'info', code: 'list-note', text: n });
+  const eachUsed = templates.some((t) => t.hasEach || (t.kind === 'email' && EACH.test(t.text)) || (t.boxes || []).some((b) => EACH.test(b.text || '')));
+  if (eachUsed && !settings.groupBy) plan.issues.push({ level: 'warn', code: 'each-ungrouped', text: 'A template repeats a line for {{each}} row, but everyone is getting one letter per row. Choose “One letter for each” on sheet A2 to put a person’s rows together.' });
+  plan.usesEach = eachUsed;
   // who is in
   const filter = settings.filter;
   let number = 0;
@@ -138,6 +133,7 @@ function planRun(run, opts) {
       const v = (p.values[filter.column] || '').trim();
       if (!filter.values.includes(v)) { included = false; reason = `not in the chosen group (${filter.column} is ${v || 'blank'})`; }
     }
+    if (included && settings.skip && alreadyDone(settings.skip, p, roles)) { included = false; reason = `already in ${settings.skip.name || 'the last run'}`; }
     const choice = run.include && run.include[p.id];
     if (choice === true) { included = true; reason = ''; }
     if (choice === false) { included = false; reason = 'left out by you'; }
@@ -152,17 +148,17 @@ function planRun(run, opts) {
           const m = mapping[f.key];
           if (m && !m.column && !m.derive && !m.orColumn && (m.fixed === undefined || m.fixed === null)) continue;
           if (f.optional) continue;
-          if (hasFallbackEverywhere(f, templates)) entry.issues.push({ level: 'info', code: 'fallback', field: f.name, text: `No ${f.name}, so the fallback wording is used.` });
+          if (!f.bare) entry.issues.push({ level: 'info', code: 'fallback', field: f.name, text: `No ${f.name}, so the fallback wording is used.` });
           else {
             const sn = f.snippets[0];
             entry.issues.push({ level: 'warn', code: 'blank', field: f.name, text: sn ? `No ${f.name}: “${sn.before}___${sn.after}”` : `No ${f.name}.`, snippet: sn });
           }
         }
       }
-      const valueOf = (ref) => resolveValue(ref, p, vctx);
+      const valueOf = personValue(run, plan, p, entry.number);
       for (const t of docTemplates) {
         if (t.kind === 'docx' && t.hasNext) continue;
-        entry.files.push({ template: t.id, name: fileNameFor(settings.pattern, p, valueOf, t.label || templateLabel(t.name), entry.number, t.kind === 'pdf' ? 'pdf' : 'docx', used[t.id]) });
+        entry.files.push({ template: t.id, name: fileNameFor(settings.pattern, p, valueOf, t.label || templateLabel(t.name), entry.number, t.kind, used[t.id]) });
       }
       if (emailTpl) {
         const msg = renderEmail(emailTpl, valueOf, columns);
@@ -183,7 +179,9 @@ function planRun(run, opts) {
   plan.counts = {
     rows: plan.people.length, included: inc.length,
     held: plan.people.filter((e) => !e.included).length,
+    skipped: plan.people.filter((e) => !e.included && /^already in /.test(e.reason)).length,
     heldTests: plan.people.filter((e) => !e.included && e.held === 'test').length,
+    grouped: plan.people.filter((e) => e.held === 'grouped').length,
     heldDuplicates: plan.people.filter((e) => !e.included && e.held === 'duplicate').length,
     emails: emailTpl ? inc.filter((e) => e.email && e.email.ok).length : 0,
     noEmail: emailTpl ? inc.filter((e) => !e.email || !e.email.ok).length : 0,
@@ -228,7 +226,8 @@ function mergeContext(run, plan, persons, numbers) {
   const notes = [];
   const columns = run.list ? run.list.columns.map((c) => c.name) : [];
   return {
-    value: (ref) => resolveValue(ref, persons[i] || null, valueContext(run, plan, numbers[i] || 0)),
+    value: (ref, row) => resolveValue(ref, persons[i] || null, valueContext(run, plan, numbers[i] || 0), row),
+    rows: () => (persons[i] ? persons[i].rows || [persons[i].values] : []),
     number: () => numbers[i] || 0,
     date: () => run.settings.date,
     next: () => { i++; },
@@ -254,10 +253,10 @@ function labelsPerSheet(tpl) {
   return count;
 }
 
-// Word outputs for a run: one file per person, the combined file, label sheets.
+// Word and PowerPoint outputs: one file per person, the combined file, label sheets.
 function docxForEntry(run, plan, tpl, entry) {
   const ctx = entryContext(run, plan, entry);
-  const bytes = mergeDocx(tpl, ctx);
+  const bytes = tpl.kind === 'pptx' ? mergePptx(tpl, ctx) : mergeDocx(tpl, ctx);
   return { bytes, notes: ctx.notes };
 }
 function combinedDocx(run, plan, tpl) {
@@ -271,7 +270,8 @@ function combinedDocx(run, plan, tpl) {
     }
     return { bytes: combineDocx(tpl, ctxs), sheets: ctxs.length, perSheet: per };
   }
-  return { bytes: combineDocx(tpl, inc.map((e) => entryContext(run, plan, e))) };
+  const ctxs = inc.map((e) => entryContext(run, plan, e));
+  return { bytes: tpl.kind === 'pptx' ? combinePptx(tpl, ctxs) : combineDocx(tpl, ctxs) };
 }
 
 // Anything that still looks like a placeholder after merging.
@@ -288,14 +288,77 @@ function emailFor(run, plan, entry) {
   const tpl = plan.templates.find((t) => t.kind === 'email');
   if (!tpl || !entry.included) return null;
   const columns = run.list.columns.map((c) => c.name);
-  const vctx = valueContext(run, plan, entry.number);
-  const msg = renderEmail(tpl, (ref) => resolveValue(ref, entry.person, vctx), columns);
+  const msg = renderEmail(tpl, personValue(run, plan, entry.person, entry.number), columns);
   if (!msg.to && run.tidy.roles.email) {
     msg.to = entry.person.values[run.tidy.roles.email] || '';
     msg.toName = entry.person.label !== msg.to ? entry.person.label : '';
   }
   if (run.settings.emailFrom) msg.from = run.settings.emailFrom;
   return msg;
+}
+
+// ---------------------------------------------------------------- the last run
+
+// Read a merge log from an earlier run: who it already made things for.
+function readLog(name, data) {
+  const list = buildList(readListFile(name, data).sheets[0].rows);
+  const col = (n) => (list.columns.find((c) => c.name.toLowerCase() === n) || {}).name;
+  const result = col('result'), who = col('name'), email = col('email');
+  if (!result || !who) throw userError(`${name} is not a merge log from this page (it needs Name and Result columns).`);
+  const done = list.records.filter((r) => /^(made|sent|draft)/i.test(r.values[result].trim()));
+  return {
+    name, count: done.length,
+    emails: Array.from(new Set(done.map((r) => (email ? r.values[email].trim().toLowerCase() : '')).filter(Boolean))),
+    names: Array.from(new Set(done.filter((r) => !email || !r.values[email].trim()).map((r) => plainName(r.values[who])))),
+  };
+}
+function plainName(s) { return foldAccents(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function alreadyDone(skip, p, roles) {
+  const email = roles.email ? (p.values[roles.email] || '').toLowerCase() : '';
+  if (email) return (skip.emails || []).includes(email);
+  return (skip.names || []).includes(plainName(p.label));
+}
+
+// ---------------------------------------------------------------- files that already exist
+
+// Match files (invoices, photos, tickets) to people by what the file is
+// called: a cell that names the file, the person's full name, their email, or
+// a value only they have, such as an invoice number.
+function matchFiles(names, plan, run) {
+  const inc = plan.people.filter((e) => e.included);
+  const cols = run.list.columns.map((c) => c.name);
+  const unique = {};
+  for (const c of cols) {
+    const counts = {};
+    for (const e of inc) { const v = plainName(e.person.values[c] || ''); if (v) counts[v] = (counts[v] || 0) + 1; }
+    unique[c] = (v) => counts[v] === 1;
+  }
+  const byPerson = {};
+  const unmatched = [];
+  for (const file of names) {
+    const stem = plainName(String(file).replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{1,5}$/i, ''));
+    const words = ' ' + stem + ' ';
+    const hits = [];
+    for (const e of inc) {
+      const v = e.person.values;
+      let why = '';
+      for (const c of cols) if (!why && v[c] && (v[c].trim().toLowerCase() === file.toLowerCase() || plainName(v[c].replace(/\.[a-z0-9]{1,5}$/i, '')) === stem && stem.length > 2)) why = `the ${c} column`;
+      const name = plainName(e.person.label);
+      const parts = name.split(' ').filter((w) => w.length > 1);
+      if (!why && parts.length > 1 && parts.every((w) => words.includes(' ' + w + ' '))) why = 'their name';
+      if (!why && parts.length > 1 && stem.replace(/ /g, '').includes(name.replace(/ /g, ''))) why = 'their name';
+      const email = plan.roles.email && v[plan.roles.email];
+      if (!why && email && words.includes(' ' + plainName(email.split('@')[0]) + ' ') && email.split('@')[0].length > 3) why = 'their email address';
+      if (!why) for (const c of cols) {
+        const t = plainName(v[c] || '');
+        if (t.length >= 4 && /\d/.test(t) && unique[c](t) && words.includes(' ' + t + ' ')) { why = `the ${c} column`; break; }
+      }
+      if (why) hits.push({ id: e.id, why });
+    }
+    if (hits.length === 1) (byPerson[hits[0].id] = byPerson[hits[0].id] || []).push({ file, why: hits[0].why });
+    else unmatched.push({ file, why: hits.length ? `fits ${hits.length} people` : 'fits nobody in this run' });
+  }
+  return { byPerson, unmatched, without: inc.filter((e) => !byPerson[e.id]).map((e) => e.id) };
 }
 
 // ---------------------------------------------------------------- CSV out
@@ -311,7 +374,7 @@ function mergeLogCsv(plan, made) {
   const rows = [['Row in list', 'Name', 'Email', 'Result', 'Why', 'Files', 'Email draft', 'Things to check']];
   for (const e of plan.people) {
     const m = made[e.id] || {};
-    rows.push([e.person.n, e.person.label, e.email ? e.email.to : '', e.included ? 'made' : 'left out', e.included ? '' : e.reason,
+    rows.push([e.person.n, e.person.label, e.email ? e.email.to : (plan.roles.email && e.person.values[plan.roles.email]) || '', e.included ? 'made' : 'left out', e.included ? '' : e.reason,
       (m.files || e.files.map((f) => f.name)).join('; '), m.email || '', e.issues.filter((i) => i.level !== 'info').map((i) => i.text).join(' | ')]);
   }
   return toCsv(rows);
@@ -334,7 +397,7 @@ function projectJson(state) {
     templates: state.templates.map((t) => ({ name: t.name, kind: t.kind, label: t.label || '', use: t.use !== false, data: t.bytes ? b64encode(t.bytes) : null,
       boxes: t.boxes || null, fontChoice: t.fontChoice || null, flatten: t.flatten !== false, email: t.kind === 'email' ? { subject: t.subject, to: t.to, cc: t.cc, bcc: t.bcc, replyTo: t.replyTo, text: t.text, html: t.html } : null })),
     fonts: (state.fonts || []).map(pack),
-    overrides: state.overrides || {}, settings: state.settings || {}, include: state.include || {},
+    overrides: state.overrides || {}, settings: state.settings || {}, include: state.include || {}, edits: state.edits || {},
   }, null, 1);
 }
 
@@ -347,7 +410,7 @@ function readProject(text) {
     listFile: unpack(j.list), sheet: j.sheet, headerRow: j.headerRow,
     templates: (j.templates || []).map((t) => ({ name: t.name, kind: t.kind, label: t.label, use: t.use, bytes: t.data ? b64decode(t.data) : null, boxes: t.boxes, fontChoice: t.fontChoice, flatten: t.flatten, email: t.email })),
     fonts: (j.fonts || []).map(unpack).filter(Boolean),
-    overrides: j.overrides || {}, settings: j.settings || {}, include: j.include || {}, saved: j.saved,
+    overrides: j.overrides || {}, settings: j.settings || {}, include: j.include || {}, edits: j.edits || {}, saved: j.saved,
   };
 }
 
@@ -372,7 +435,8 @@ function loadList(name, data, opts) {
   return list;
 }
 
-function makeRun(list, templates, settings, overrides, include) {
+function makeRun(list, templates, settings, overrides, include, edits) {
+  list = applyEdits(list, edits);
   const run = { list, templates: templates || [], settings: Object.assign(defaultSettings(), settings || {}), overrides: overrides || {}, include: include || {} };
   run.tidy = tidyPeople(list, run.settings);
   return run;
@@ -387,7 +451,7 @@ function fontLabel(font, fonts) {
   return f ? f.name.replace(/\.(ttf|otf)$/i, '') : 'chosen';
 }
 
-function boxText(box, valueOf, columns) { return fillText(box.text || '', valueOf, null, columns).text; }
+function boxText(box, valueOf, columns) { return fillText(eachLines(box.text || '', valueOf), valueOf, null, columns).text; }
 
 // Where each line of a box's text goes on the page, in PDF points from the
 // bottom left: centred in the box from top to bottom, aligned as chosen.
@@ -412,8 +476,7 @@ function checkPdfFits(run, plan, metricsFor, fonts) {
   for (const t of plan.templates.filter((x) => x.kind === 'pdf')) {
     const label = t.label || templateLabel(t.name);
     for (const e of plan.people.filter((x) => x.included)) {
-      const vctx = valueContext(run, plan, e.number);
-      const valueOf = (ref) => resolveValue(ref, e.person, vctx);
+      const valueOf = personValue(run, plan, e.person, e.number);
       for (const b of t.boxes || []) {
         const text = boxText(b, valueOf, columns);
         if (!text.trim()) continue;

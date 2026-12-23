@@ -14,6 +14,7 @@ function kindOf(name, bytes) {
   const ext = M.fileExt(name);
   if (['csv', 'tsv', 'xlsx', 'xlsm', 'ods', 'vcf', 'xls'].includes(ext)) return 'list';
   if (['docx', 'dotx', 'docm', 'dotm'].includes(ext)) return 'docx';
+  if (['pptx', 'potx'].includes(ext)) return 'pptx';
   if (ext === 'pdf') return 'pdf';
   if (['eml', 'html', 'htm', 'md', 'msg', 'oft'].includes(ext)) return 'email';
   if (['ttf', 'otf'].includes(ext)) return 'font';
@@ -115,9 +116,10 @@ async function intake(files) {
       if (f.kind === 'list') {
         S.list = M.loadList(f.name, f.bytes);
         S.listFile = { name: f.name, bytes: f.bytes };
-        S.include = {}; S.overrides = {}; S.settings.filter = null; S.showAll = false;
+        S.include = {}; S.overrides = {}; S.edits = {}; S.settings.filter = null; S.settings.groupBy = null; S.settings.skip = null; S.showAll = false;
         got.list = true;
-      } else if (f.kind === 'docx') newTemplates.push(M.readDocxTemplate(f.name, f.bytes));
+      } else if (f.kind === 'docx') newTemplates.push(Object.assign(M.readDocxTemplate(f.name, f.bytes), { bytes: f.bytes }));
+      else if (f.kind === 'pptx') newTemplates.push(Object.assign(M.readPptxTemplate(f.name, f.bytes), { bytes: f.bytes }));
       else if (f.kind === 'pdf') newTemplates.push(await readPdfTemplate(f.name, f.bytes));
       else if (f.kind === 'email') newTemplates.push(M.readEmailTemplate(f.name, f.bytes));
       else if (f.kind === 'font') {
@@ -150,6 +152,11 @@ async function intake(files) {
     if (got.list) S.sampleName = M.templateLabel(S.listFile.name);
   }
   recompute({ fresh: got.list });
+  if (S.plan && S.plan.usesEach && !S.settings.groupBy) {
+    // a template with {{each}} means one letter for several rows
+    const g = M.groupChoices(S.list).sort((x, y) => (y.repeats > 0) - (x.repeats > 0))[0];
+    if (g) { S.settings.groupBy = g.column; recompute({ fresh: got.list }); }
+  }
   showProblems(problems);
   if (got.list && !got.templates) say(`Read ${plural(S.list.records.length, 'row')} from ${S.listFile.name}.`);
   else if (got.templates) say(`Added ${plural(got.templates, 'template')}.`);
@@ -185,7 +192,7 @@ async function loadSample() {
   S.templates = [];
   for (const t of data.templates) {
     let tpl;
-    if (t.kind === 'docx') tpl = M.readDocxTemplate(t.file, file(t.file));
+    if (t.kind === 'docx') tpl = Object.assign(M.readDocxTemplate(t.file, file(t.file)), { bytes: file(t.file) });
     else if (t.kind === 'email') tpl = M.readEmailTemplate(t.file, file(t.file));
     else tpl = { kind: 'pdf', name: t.file, bytes: file(t.file), pages: t.pages, form: [], notes: [], boxes: t.boxes.map((b) => Object.assign({}, b)), flatten: true };
     addTemplate(tpl, t);
@@ -207,13 +214,14 @@ async function openProject(p) {
   }
   for (const t of p.templates) {
     let tpl;
-    if (t.kind === 'docx') tpl = M.readDocxTemplate(t.name, t.bytes);
+    if (t.kind === 'docx') tpl = Object.assign(M.readDocxTemplate(t.name, t.bytes), { bytes: t.bytes });
+    else if (t.kind === 'pptx') tpl = Object.assign(M.readPptxTemplate(t.name, t.bytes), { bytes: t.bytes });
     else if (t.kind === 'pdf') tpl = await readPdfTemplate(t.name, t.bytes, t);
     else tpl = emailFromSaved(t.email || {}, t.name);
     addTemplate(tpl, t);
     if (t.kind === 'email' && t.email && t.email.attach) tpl.attach = t.email.attach;
   }
-  S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings); S.include = p.include;
+  S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings); S.include = p.include; S.edits = p.edits;
   S.sample = false; S.made = null; S.checked = new Set(); S.current = 0; S.proofId = null;
   S.sampleName = p.listFile ? M.templateLabel(p.listFile.name) : 'Saved run';
   recompute({ fresh: true });
@@ -223,7 +231,7 @@ function projectBytes() {
   return M.utf8(M.projectJson({
     listFile: S.listFile, sheet: S.list && S.list.sheet, headerRow: S.headerRow,
     templates: S.templates.map((t) => Object.assign({}, t, { bytes: t.kind === 'email' ? null : t.bytes, email: t.kind === 'email' ? Object.assign({ attach: t.attach }, t) : null })),
-    fonts: S.fonts, overrides: S.overrides, settings: S.settings, include: S.include,
+    fonts: S.fonts, overrides: S.overrides, settings: S.settings, include: S.include, edits: S.edits,
   }));
 }
 

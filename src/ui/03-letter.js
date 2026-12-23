@@ -46,7 +46,7 @@ function displayCtx(entry) {
   }
   const base = M.entryContext(S.run, S.plan, entry);
   return Object.assign({}, base, {
-    value: (ref) => { const r = base.value(ref); return r.empty ? r : { text: (r.usedFallback ? MK.fb : MK.val) + r.text + MK.end, empty: false, usedFallback: r.usedFallback }; },
+    value: (ref, row) => { const r = base.value(ref, row); return r.empty ? r : { text: (r.usedFallback ? MK.fb : MK.val) + r.text + MK.end, empty: false, usedFallback: r.usedFallback }; },
   });
 }
 
@@ -171,12 +171,91 @@ function renderDocx(tpl, parts, opts) {
 }
 
 function docxTemplateView(tpl) {
-  let parts;
-  if (tpl.hasNext) {
-    // a label sheet: show the first sheet as it reads with the field names
-    parts = M.mergeDocxParts(tpl, displayCtx(null));
-  } else parts = M.mergeDocxParts(tpl, displayCtx(null));
-  return renderDocx(tpl, parts, { label: `${tpl.name}, with its fields marked` });
+  return renderDocx(tpl, M.mergeDocxParts(tpl, displayCtx(null)), { label: `${tpl.name}, with its fields marked` });
+}
+
+// ---------------------------------------------------------------- PowerPoint preview
+
+// A slide drawn well enough to proofread: boxes where they sit, text at its
+// size and colour, pictures and plain fills. Fancier effects are left out.
+function renderPptx(tpl, ctx, label) {
+  const relsOf = (path) => M.partRels(tpl.parts, path).list;
+  const next = (path, type) => (path && (relsOf(path).find((r) => r.type === type) || {}).full) || null;
+  const pt = (v) => +v / 12700;
+  const cq = (v) => `${((v / tpl.size.w) * 100).toFixed(3)}cqw`;
+  const wrap = h('div');
+  for (const path of tpl.slides.slice(0, 4)) {
+    const layout = next(path, 'slideLayout'), master = next(layout, 'slideMaster'), theme = next(master, 'theme');
+    const roots = [path, layout, master].map((p) => (p && tpl.parts[p] ? M.parseXml(p === path ? M.mergeSlide(tpl, path, ctx) : tpl.parts[p]) : null));
+    const scheme = {};
+    if (theme && tpl.parts[theme]) { const cs = M.findAll(M.parseXml(tpl.parts[theme]), 'a:clrScheme')[0]; for (const c of cs ? cs.c : []) if (c.n && c.c[0]) scheme[c.n.slice(2)] = M.attr(c.c[0], 'val') === 'windowText' ? '000000' : M.attr(c.c[0], 'val') === 'window' ? 'ffffff' : M.attr(c.c[0], 'val'); }
+    const alias = { bg1: 'lt1', tx1: 'dk1', bg2: 'lt2', tx2: 'dk2' };
+    const colour = (node) => {
+      const f = node && node.c.find((x) => x.n === 'a:solidFill');
+      const c = f && f.c.find((x) => x.n);
+      if (!c) return null;
+      const v = M.attr(c, 'val');
+      const hex = c.n === 'a:schemeClr' ? scheme[alias[v] || v] : v;
+      return /^[0-9a-f]{6}$/i.test(hex || '') ? '#' + hex : null;
+    };
+    const kid = (n, name) => (n && n.c ? n.c.find((x) => x.n === name) : null);
+    const paper = h('div.paper.page-pptx', { role: 'document', 'aria-label': label, style: { aspectRatio: `${tpl.size.w} / ${tpl.size.h}` } });
+    const media = (root, src, embed) => { const r = relsOf(src).find((x) => x.id === embed); return r && tpl.binary[r.full] ? URL.createObjectURL(new Blob([tpl.binary[r.full]], { type: `image/${/\.jpe?g$/i.test(r.full) ? 'jpeg' : /\.svg$/i.test(r.full) ? 'svg+xml' : 'png'}` })) : null; };
+    const place = (sp) => {
+      const pr = kid(sp, 'p:spPr');
+      let x = M.findAll(pr || { c: [] }, 'a:xfrm')[0];
+      const ph = M.findAll(sp, 'p:ph')[0];
+      if (!x && ph) for (const root of roots.slice(1)) {
+        if (x || !root) continue;
+        const twin = M.findAll(root, 'p:sp').find((s) => { const q = M.findAll(s, 'p:ph')[0]; return q && ((M.attr(ph, 'idx') && M.attr(q, 'idx') === M.attr(ph, 'idx')) || (M.attr(q, 'type') || 'body') === (M.attr(ph, 'type') || 'body')); });
+        x = twin && M.findAll(twin, 'a:xfrm')[0];
+      }
+      const off = kid(x, 'a:off'), ext = kid(x, 'a:ext');
+      if (!off || !ext) return null;
+      return { left: cq(pt(M.attr(off, 'x'))), top: cq(pt(M.attr(off, 'y'))), width: cq(pt(M.attr(ext, 'cx'))), height: cq(pt(M.attr(ext, 'cy'))), title: ph && /title/i.test(M.attr(ph, 'type') || '') };
+    };
+    [2, 1, 0].forEach((level) => {
+      const root = roots[level], src = [path, layout, master][level];
+      if (!root) return;
+      const bg = colour(M.findAll(root, 'p:bgPr')[0]);
+      if (bg) paper.style.background = bg;
+      for (const sp of M.findAll(root, 'p:sp').concat(M.findAll(root, 'p:pic'))) {
+        if (level && M.findAll(sp, 'p:ph').length) continue; // layouts only lend their fixed artwork
+        const at = place(sp);
+        if (!at) continue;
+        const box = h('div.pp-shape', { style: { left: at.left, top: at.top, width: at.width, height: at.height } });
+        const pr = kid(sp, 'p:spPr');
+        const fill = colour(pr);
+        if (fill) box.style.background = fill;
+        const line = kid(pr, 'a:ln');
+        if (colour(line)) box.style.border = `${cq(pt(M.attr(line, 'w') || 9525))} solid ${colour(line)}`;
+        const blip = M.findAll(sp, 'a:blip')[0];
+        if (blip) { const url = media(root, src, M.attr(blip, 'r:embed')); if (url) box.append(h('img', { src: url, alt: '' })); }
+        const body = kid(sp, 'p:txBody');
+        if (body) {
+          const anchor = M.attr(kid(body, 'a:bodyPr'), 'anchor') || (at.title ? 'ctr' : 't');
+          box.style.justifyContent = { ctr: 'center', b: 'flex-end' }[anchor] || 'flex-start';
+          for (const p of body.c.filter((x) => x.n === 'a:p')) {
+            const algn = M.attr(kid(p, 'a:pPr'), 'algn') || (at.title ? 'ctr' : 'l');
+            let html = '';
+            for (const r of p.c) {
+              if (r.n === 'a:br') html += '<br>';
+              if (r.n !== 'a:r') continue;
+              const rp = kid(r, 'a:rPr');
+              const css = [`font-size:${cq((+M.attr(rp, 'sz') || (at.title ? 4400 : 1800)) / 100)}`, `color:${colour(rp) || '#' + (scheme.dk1 || '000000')}`];
+              if (M.attr(rp, 'b') === '1') css.push('font-weight:700');
+              if (M.attr(rp, 'i') === '1') css.push('font-style:italic');
+              html += `<span style="${css.join(';')}">${M.escHtml(M.textOf(kid(r, 'a:t')))}</span>`;
+            }
+            box.append(h('p', { style: { textAlign: { ctr: 'center', r: 'right' }[algn] || 'left' }, html: markersToHtml(html) || '&nbsp;' }));
+          }
+        }
+        paper.append(box);
+      }
+    });
+    wrap.append(paper);
+  }
+  return wrap;
 }
 
 // ---------------------------------------------------------------- PDF pages
@@ -343,6 +422,27 @@ function attachList(tpl) {
   return docs.filter((d) => tpl.attach.includes(d.id));
 }
 
+// Files that already exist: one for each person, matched by file name, or the
+// same one for everybody.
+function ownFilesPanel() {
+  const pick = (label, handler) => h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, label,
+    h('input', { type: 'file', multiple: true, onchange: async (e) => { const out = []; for (const f of e.target.files) out.push({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) }); e.target.value = ''; handler(out); } }));
+  const m = S.ownMatch;
+  const got = m ? Object.keys(m.byPerson).length : 0;
+  return h('div.own-files',
+    h('p', 'Files you already have, such as invoices, tickets or photos, can go with the emails too.'),
+    h('div.tools-row', pick('A different file for each person', (fs) => { S.own = S.own.filter((x) => !fs.some((f) => f.name === x.name)).concat(fs); recompute(); say(`${Object.keys(S.ownMatch.byPerson).length} people matched to a file.`); }),
+      pick('The same file for everyone', (fs) => { S.shared = S.shared.filter((x) => !fs.some((f) => f.name === x.name)).concat(fs); recompute(); }),
+      S.own.length || S.shared.length ? h('button.btn.quiet', { type: 'button', onclick: () => { S.own = []; S.shared = []; recompute(); } }, 'Take them off') : null),
+    S.shared.length ? h('p', `With every email: ${S.shared.map((f) => f.name).join(', ')}.`) : null,
+    m ? h('p', `${plural(got, 'person has', 'people have')} a file of their own, matched by its name.${m.without.length ? ` ${plural(m.without.length, 'person has', 'people have')} none: ${m.without.slice(0, 5).map((id) => entryById(id).person.label).join(', ')}${m.without.length > 5 ? ' and more' : ''}.` : ''}`) : null,
+    m && m.unmatched.length ? h('ul', m.unmatched.slice(0, 12).map((u) => h('li', `${u.file} ${u.why}, so it is not sent to anyone.`))) : null);
+}
+function ownFilesFor(entry) {
+  const names = S.ownMatch && S.ownMatch.byPerson[entry.id] ? S.ownMatch.byPerson[entry.id].map((x) => x.file) : [];
+  return S.own.filter((f) => names.includes(f.name)).concat(S.shared);
+}
+
 function emailTemplateView(tpl) {
   const chip = (s) => String(s || '').replace(/\{\{\s*([^{}|:]+?)\s*(?:[:|][^{}]*)?\}\}|«([^»]+)»|<<([^<>]+)>>/g, (m, a, b, c) => MK.chip + (a || b || c) + MK.end);
   const wrap = h('div');
@@ -360,6 +460,7 @@ function emailTemplateView(tpl) {
     docs.length ? h('div', h('span', { style: { fontSize: '13.5px', color: 'var(--ink-2)' } }, 'Attach to each email: '),
       docs.map((d) => h('label.toggle', { style: { marginRight: '14px' } }, h('input', { type: 'checkbox', checked: !tpl.attach || tpl.attach.includes(d.id),
         onchange: (e) => { const now = new Set(tpl.attach || docs.map((x) => x.id)); if (e.target.checked) now.add(d.id); else now.delete(d.id); tpl.attach = Array.from(now); renderA1(); renderA4(); } }), `their ${d.label}`))) : null));
+  wrap.append(ownFilesPanel());
   return wrap;
 }
 function refreshEmailCard(tpl) {
@@ -376,15 +477,15 @@ function renderA1() {
   strip.replaceChildren();
   S.templates.forEach((t, i) => {
     const fields = t.fields ? t.fields.length : 0;
-    const meta = t.kind === 'pdf' ? `PDF, ${plural((t.boxes || []).length + (t.form || []).length, 'field')}` : t.kind === 'docx' ? `Word, ${plural(fields, 'field')}${t.hasNext ? ', labels' : ''}` : `email, ${plural(fields, 'field')}`;
+    const meta = t.kind === 'pdf' ? `PDF, ${plural((t.boxes || []).length + (t.form || []).length, 'field')}` : t.kind === 'docx' ? `Word, ${plural(fields, 'field')}${t.hasNext ? ', labels' : ''}` : t.kind === 'pptx' ? `slides, ${plural(fields, 'field')}` : `email, ${plural(fields, 'field')}`;
     strip.append(h('button.drawing', { type: 'button', role: 'listitem', class: `drawing ${t.kind}${t.use === false ? ' off' : ''}`, 'aria-current': i === S.current ? 'true' : 'false',
       onclick: () => { S.current = i; S.selBox = null; S.placing = false; renderA1(); } },
-    h('span.d-icon', { 'aria-hidden': 'true' }, t.kind === 'pdf' ? 'PDF' : t.kind === 'docx' ? 'DOC' : 'EML'),
+    h('span.d-icon', { 'aria-hidden': 'true' }, { pdf: 'PDF', docx: 'DOC', pptx: 'PPT', email: 'EML' }[t.kind]),
     h('span', h('span.d-name', t.label), h('span.d-meta', t.use === false ? 'not in this run' : meta))));
   });
   strip.append(h('label.drawing.add-drawing', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } },
-    h('span.d-icon', { 'aria-hidden': 'true' }, '+'), h('span', h('span.d-name', 'Add a template'), h('span.d-meta', 'Word, PDF or email')),
-    h('input', { type: 'file', multiple: true, accept: '.docx,.dotx,.docm,.pdf,.eml,.html,.htm,.md,.txt', onchange: (e) => { intake(Array.from(e.target.files)); e.target.value = ''; } })));
+    h('span.d-icon', { 'aria-hidden': 'true' }, '+'), h('span', h('span.d-name', 'Add a template'), h('span.d-meta', 'Word, PDF, slides or email')),
+    h('input', { type: 'file', multiple: true, accept: '.docx,.dotx,.docm,.pptx,.potx,.pdf,.eml,.html,.htm,.md,.txt', onchange: (e) => { intake(Array.from(e.target.files)); e.target.value = ''; } })));
 
   const board = $('#board-sheet');
   board.replaceChildren();
@@ -394,6 +495,7 @@ function renderA1() {
   } else {
     try {
       if (tpl.kind === 'docx') board.append(docxTemplateView(tpl));
+      else if (tpl.kind === 'pptx') board.append(renderPptx(tpl, displayCtx(null), `${tpl.name}, with its fields marked`));
       else if (tpl.kind === 'pdf') board.append(pdfTemplateView(tpl));
       else board.append(emailTemplateView(tpl));
     } catch (e) {

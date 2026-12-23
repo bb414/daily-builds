@@ -153,6 +153,7 @@ function parseTypedField(inner, syntax) {
   const colon = name.indexOf(':');
   if (colon >= 0) { format = name.slice(colon + 1).trim(); name = name.slice(0, colon); }
   name = name.replace(/\s+/g, ' ').trim();
+  if (/^each row$/i.test(name)) name = 'each';
   return { name, key: fieldKey(name), format, fallback, syntax };
 }
 
@@ -182,6 +183,7 @@ const VIRTUAL = {
   number: ['number', 'no', 'record number', 'record', 'certificate no', 'certificate number', 'ref', 'reference number', 'sequence', 'mergerec', 'mergeseq'],
   initials: ['initials'],
 };
+const COUNT_KEYS = ['count', 'how many', 'number of rows', 'number of items', 'rows', 'items'];
 const STOP = ['your', 'the', 'a', 'an', 'of', 'for', 'if', 'different', 'please', 'optional', 'on', 'to', 'be', 'used', 'as'];
 
 function synonymGroup(key) {
@@ -227,7 +229,8 @@ function matchFields(fieldNames, list, overrides) {
       if (s > bestScore) { best = col; bestScore = s; }
     }
     const vk = virtualKind(key);
-    if (best && bestScore >= 0.6 && !(vk && bestScore < 0.85)) {
+    const worked = /^(total|sum)( of)? /.test(key) || COUNT_KEYS.includes(key);
+    if (best && bestScore >= 0.6 && !((vk || worked) && bestScore < 0.9)) {
       const m = { field: name, column: best.name, how: bestScore === 1 ? 'same name' : bestScore >= 0.85 ? 'same meaning' : 'similar name', score: bestScore };
       // "Name for your certificate (if different)": fall back to the full name
       if (/\b(if different|if not|preferred|optional|nickname|known as)\b/.test(fieldKey(best.name)) || /if different|preferred/i.test(best.name)) {
@@ -237,15 +240,21 @@ function matchFields(fieldNames, list, overrides) {
       mapping[key] = m;
       continue;
     }
+    const sum = /^(?:total|sum)(?: of)? (.+)$/.exec(key);
+    if (sum) {
+      const col = list.columns.map((c) => ({ c, s: matchScore(sum[1], c.name) })).sort((a, b) => b.s - a.s)[0];
+      if (col && col.s >= 0.85) { mapping[key] = { field: name, derive: 'sum', from: col.c.name, how: `${col.c.name} added up over their rows` }; continue; }
+    }
+    if (COUNT_KEYS.includes(key)) { mapping[key] = { field: name, derive: 'count', how: 'how many rows they have' }; continue; }
     const group = synonymGroup(key);
-    if (group === 0 && (roles.full || roles.email)) mapping[key] = { field: name, derive: 'first-word', from: roles.full, how: roles.full ? `first word of ${roles.full}` : 'nothing to work it out from' };
+    if (group === 0 && roles.full) mapping[key] = { field: name, derive: 'first-word', from: roles.full, how: `first word of ${roles.full}` };
     else if (group === 1 && roles.full) mapping[key] = { field: name, derive: 'last-word', from: roles.full, how: `last word of ${roles.full}` };
-    else if (group === 2 && roles.first) mapping[key] = { field: name, derive: 'join-name', how: `${roles.first} and ${roles.last || ''}`.trim() };
+    else if (group === 2 && roles.first) mapping[key] = { field: name, derive: 'join-name', how: [roles.first, roles.last].filter(Boolean).join(' and ') };
+    else if (group === 2 && roles.full) mapping[key] = { field: name, column: roles.full, how: 'the column with people’s names', score: 0.8 };
     else if (vk === 'today') mapping[key] = { field: name, derive: 'today', how: 'the date of the run' };
     else if (vk === 'number') mapping[key] = { field: name, derive: 'number', how: 'a running number, 1, 2, 3' };
     else if (vk === 'initials') mapping[key] = { field: name, derive: 'initials', from: roles.full, how: 'initials of the name' };
     else mapping[key] = { field: name, column: null, how: 'no column matches' };
-    if (mapping[key].derive && mapping[key].from === undefined && mapping[key].derive !== 'join-name') delete mapping[key].from;
   }
   return mapping;
 }
@@ -299,11 +308,29 @@ function formatValue(raw, format, opts) {
 }
 
 // The value one person gives a field, after its column, format and fallback.
-function resolveValue(ref, person, ctx) {
+// Add up a column over a person's rows, keeping its currency sign.
+function sumColumn(rows, column) {
+  let total = 0, any = false, sign = '', pence = false;
+  for (const r of rows) {
+    const v = r[column] || '';
+    const n = parseNumber(v);
+    if (n === null) continue;
+    any = true;
+    total += n;
+    const s = /[£$€]/.exec(v);
+    if (s) sign = s[0];
+    if (n % 1) pence = true;
+  }
+  return any ? formatNumber(total, `${sign}#,##0${sign || pence ? '.00' : ''}`) : '';
+}
+
+// row is one of a person's several rows, inside a repeated {{each}} line.
+function resolveValue(ref, person, ctx, row) {
+  if (ref.key === 'each') return { text: '', empty: true, usedFallback: false };
   const m = ctx.mapping[ref.key] || { column: null };
   let raw = '';
   if (m.fixed !== undefined && m.fixed !== null) raw = m.fixed;
-  else if (m.column) raw = person ? person.values[m.column] || '' : '';
+  else if (m.column) raw = row ? row[m.column] || '' : person ? person.values[m.column] || '' : '';
   if (!raw && m.orColumn && person) raw = person.values[m.orColumn] || '';
   if (!raw && m.derive && person) {
     const roles = ctx.roles || {};
@@ -312,6 +339,8 @@ function resolveValue(ref, person, ctx) {
     else if (m.derive === 'join-name') raw = [person.values[roles.first], person.values[roles.last]].filter(Boolean).join(' ');
     else if (m.derive === 'initials') raw = initials(m.from ? person.values[m.from] : person.label);
   }
+  if (person && m.derive === 'sum') raw = sumColumn(person.rows || [person.values], m.from);
+  if (person && m.derive === 'count') raw = String((person.rows || [person.values]).length);
   if (m.derive === 'today') raw = ctx.date;
   if (m.derive === 'number') raw = String(ctx.number || 1);
   let text = formatValue(raw, ref.format, ctx);

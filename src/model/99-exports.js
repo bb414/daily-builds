@@ -6,12 +6,12 @@ return {
   parseXml, serializeXml, findAll, attr, textOf,
   // lists
   csvRows, sniffDelimiter, readListFile, buildList, pickSheet, tidyPeople, roleColumns, titleCaseName, cleanEmail, validEmail,
-  isTestName, columnKind, colLetter, loadList, makeRun, userError,
+  isTestName, columnKind, colLetter, loadList, makeRun, applyEdits, readLog, matchFiles, userError,
   // values and fields
   parseDate, formatDate, parseNumber, formatNumber, formatValue, parseTypedField, fieldKey, matchScore, matchFields,
-  resolveValue, firstWord, lastWord, initials, applyCase, ordinal,
+  resolveValue, personValue, sumColumn, groupChoices, firstWord, lastWord, initials, applyCase, ordinal,
   // templates
-  readDocxTemplate, scanFields, mergeDocx, mergeDocxParts, combineDocx, docxParagraphs, partText, labelsPerSheet,
+  readDocxTemplate, scanFields, mergeDocx, mergeDocxParts, combineDocx, docxParagraphs, partText, labelsPerSheet, readPptxTemplate, mergePptx, mergeSlide, combinePptx, pptxParagraphs, partRels,
   readEmailTemplate, renderEmail, fillText, buildEml, parseMime, mailtoLink, parseAddressList, qpEncode, encodeWord, escHtml,
   fontMetrics, helveticaMetrics, layoutText, textWidth, missingChars,
   // the run

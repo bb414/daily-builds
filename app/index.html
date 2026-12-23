@@ -347,6 +347,23 @@ body { padding-bottom: 60px; }
   .sheet-lead, .lede-result, .schedule th, .schedule td { color: #000; }
 }
 
+/* cells you can click to change */
+.cell { display: block; width: calc(100% + 12px); min-height: 26px; margin: -3px -6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 2px; background: none; text-align: left; cursor: text; }
+.cell:hover { border-color: var(--line-soft); }
+.cell.empty::after { content: 'blank'; color: transparent; }
+.cell.empty:hover::after, .cell.empty:focus-visible::after { color: var(--ink-2); }
+.cell.edited { box-shadow: inset 0 -2px 0 var(--ready); }
+.cell-input { width: 100%; min-width: 9em; min-height: 32px; padding: 3px 6px; border: 1.5px solid var(--ready); border-radius: 2px; background: var(--sheet-deep); }
+.own-files { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-soft); font-size: 14.5px; }
+.own-files p { margin: 0 0 8px; }
+.own-files ul { margin: 6px 0 0; padding-left: 18px; color: var(--ink-2); }
+
+/* slides */
+.page-pptx { container-type: inline-size; overflow: hidden; margin-bottom: 14px; }
+.pp-shape { position: absolute; display: flex; flex-direction: column; padding: .7cqw 1cqw; font-family: Arial, Helvetica, sans-serif; line-height: 1.15; }
+.pp-shape p { margin: 0; min-height: 0; }
+.pp-shape img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+
 </style>
 </head>
 <body>
@@ -365,8 +382,8 @@ body { padding-bottom: 60px; }
       <p class="lede-result" id="lede-result">On the invented sample, a case competition's sign-up sheet, it made 40 certificates and held back the 2 rows that would have gone wrong.</p>
       <div class="start">
         <label class="start-btn" for="pick-any">Start with your own letter and list</label>
-        <input id="pick-any" type="file" multiple class="visually-hidden" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.ods,.vcf,.docx,.dotx,.docm,.pdf,.eml,.html,.htm,.md,.ttf,.otf,.json">
-        <p class="start-note">Word, PDF or email template, plus a CSV, Excel or contacts file. Or drop them anywhere on this page. Nothing you open here is uploaded: the files never leave this device.</p>
+        <input id="pick-any" type="file" multiple class="visually-hidden" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.ods,.vcf,.docx,.dotx,.docm,.pptx,.potx,.pdf,.eml,.html,.htm,.md,.ttf,.otf,.json">
+        <p class="start-note">Word, PowerPoint, PDF or email template, plus a CSV, Excel or contacts file. Or drop them anywhere on this page. Nothing you open here is uploaded: the files never leave this device.</p>
       </div>
     </div>
   </section>
@@ -1449,6 +1466,14 @@ function cleanEmail(s) {
 }
 function validEmail(s) { return /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[a-z]{2,}$/i.test(s) && !/\.\./.test(s); }
 
+const PERSON_HEADERS = /^(player|member|student|pupil|child|guest|customer|client|volunteer|speaker|judge|delegate|employee|staff|staff member|candidate|applicant|winner|teacher|parent|tenant|patient|passenger|recipient|person|people|who|names|players|members|students|guests)$/;
+function readsLikeNames(values) {
+  const v = values.map((x) => tidySpaces(x || '')).filter(Boolean);
+  if (v.length < 2) return false;
+  const ok = v.filter((x) => /^\p{Lu}[\p{L}'’.-]*(?: [\p{L}][\p{L}'’.-]*){1,4}$/u.test(x) && x.split(' ').filter((w) => /^\p{Lu}/u.test(w)).length >= 2 && x.length < 45);
+  return ok.length >= v.length * 0.8 && new Set(v).size >= v.length * 0.6;
+}
+
 // Find the columns that hold people's names and emails, by header and contents.
 function roleColumns(list) {
   const byName = (re) => list.columns.find((c) => re.test(normHeader(c.name)));
@@ -1456,9 +1481,16 @@ function roleColumns(list) {
   const last = byName(/^(last name|lastname|surname|family name|last)$/);
   const full = byName(/^(full name|name|your name|participant|attendee|attendee name|contact name|display name|contact)$/) ||
     list.columns.find((c) => c.kind === 'name' && c !== first && c !== last && !/certificate|preferred|nick/.test(normHeader(c.name)));
+  let who = full;
+  if (!who && !first) {
+    // "Player", "Member", "Guest": a heading for a person, or a column that
+    // simply reads like people's names
+    who = byName(PERSON_HEADERS) || list.columns.find((c) => c.kind === 'text' && readsLikeNames(list.records.map((r) => r.values[c.name])));
+    if (who) who.kind = 'name';
+  }
   const email = list.columns.find((c) => c.kind === 'email');
   const stamp = byName(/^(timestamp|submitted|submitted at|submission date|created|created at|completion time|start time|date submitted|order date)$/);
-  return { first: first && first.name, last: last && last.name, full: full && full.name, email: email && email.name, stamp: stamp && stamp.name };
+  return { first: first && first.name, last: last && last.name, full: who && who.name, email: email && email.name, stamp: stamp && stamp.name };
 }
 
 function personLabel(p, roles) {
@@ -1471,6 +1503,24 @@ function personLabel(p, roles) {
   return `Row ${p.n}`;
 }
 
+// Columns where the same person, order or team turns up on several rows,
+// most likely first: the choices for "one letter for each".
+function groupChoices(list) {
+  const roles = roleColumns(list);
+  const out = [];
+  for (const c of list.columns) {
+    if (c.kind === 'date' || c.kind === 'money') continue;
+    const counts = {};
+    let filled = 0;
+    for (const r of list.records) { const v = tidySpaces(r.values[c.name]).toLowerCase(); if (v) { filled++; counts[v] = (counts[v] || 0) + 1; } }
+    const groups = Object.keys(counts).length;
+    if (filled < list.records.length * 0.8 || groups < 2 || groups === filled) continue;
+    const rank = c.name === roles.email ? 0 : c.name === roles.full ? 1 : /\b(id|no|number|ref|invoice|order|team)\b/.test(normHeader(c.name)) ? 2 : 3;
+    out.push({ column: c.name, groups, repeats: Object.values(counts).filter((n) => n > 1).length, rank });
+  }
+  return out.sort((a, b) => a.rank - b.rank);
+}
+
 function stampValue(s) {
   const d = parseDate(s, 'dmy');
   return d ? Date.UTC(d.y, d.m - 1, d.d, d.H || 0, d.M || 0, d.S || 0) : null;
@@ -1478,6 +1528,12 @@ function stampValue(s) {
 
 // Tidy a list for merging: spaces, name capitals, email addresses; then hold
 // back test entries and double sign-ups (keeping the latest answer).
+// Values typed over by the user, kept apart from the file: { row: { column: value } }.
+function applyEdits(list, edits) {
+  if (!edits || !Object.keys(edits).length) return list;
+  return Object.assign({}, list, { records: list.records.map((r) => (edits[r.n] ? { n: r.n, values: Object.assign({}, r.values, edits[r.n]) } : r)) });
+}
+
 function tidyPeople(list, settings) {
   settings = Object.assign({ tidyNames: true, tidyEmails: true, dropTests: true, dropDuplicates: true }, settings || {});
   const roles = roleColumns(list);
@@ -1513,7 +1569,22 @@ function tidyPeople(list, settings) {
       }
     }
   }
-  if (settings.dropDuplicates) {
+  if (settings.groupBy && list.columns.some((c) => c.name === settings.groupBy)) {
+    // one letter per person (or invoice, or team): later rows join the first
+    const heads = {};
+    for (const p of people) {
+      if (p.held) continue;
+      const key = foldAccents(p.values[settings.groupBy] || '').toLowerCase().replace(/[^a-z0-9@.]/g, '');
+      if (!key) { p.rows = [p.values]; continue; }
+      const head = heads[key];
+      if (!head) { heads[key] = p; p.rows = [Object.assign({}, p.values)]; continue; }
+      head.rows.push(Object.assign({}, p.values));
+      for (const col of list.columns) if (!head.values[col.name]) head.values[col.name] = p.values[col.name];
+      p.held = 'grouped';
+      p.keptRow = head.n;
+      p.heldNote = `goes in the same letter as row ${head.n}`;
+    }
+  } else if (settings.dropDuplicates) {
     const groups = {};
     for (const p of people) {
       if (p.held) continue;
@@ -1701,6 +1772,7 @@ function parseTypedField(inner, syntax) {
   const colon = name.indexOf(':');
   if (colon >= 0) { format = name.slice(colon + 1).trim(); name = name.slice(0, colon); }
   name = name.replace(/\s+/g, ' ').trim();
+  if (/^each row$/i.test(name)) name = 'each';
   return { name, key: fieldKey(name), format, fallback, syntax };
 }
 
@@ -1730,6 +1802,7 @@ const VIRTUAL = {
   number: ['number', 'no', 'record number', 'record', 'certificate no', 'certificate number', 'ref', 'reference number', 'sequence', 'mergerec', 'mergeseq'],
   initials: ['initials'],
 };
+const COUNT_KEYS = ['count', 'how many', 'number of rows', 'number of items', 'rows', 'items'];
 const STOP = ['your', 'the', 'a', 'an', 'of', 'for', 'if', 'different', 'please', 'optional', 'on', 'to', 'be', 'used', 'as'];
 
 function synonymGroup(key) {
@@ -1775,7 +1848,8 @@ function matchFields(fieldNames, list, overrides) {
       if (s > bestScore) { best = col; bestScore = s; }
     }
     const vk = virtualKind(key);
-    if (best && bestScore >= 0.6 && !(vk && bestScore < 0.85)) {
+    const worked = /^(total|sum)( of)? /.test(key) || COUNT_KEYS.includes(key);
+    if (best && bestScore >= 0.6 && !((vk || worked) && bestScore < 0.9)) {
       const m = { field: name, column: best.name, how: bestScore === 1 ? 'same name' : bestScore >= 0.85 ? 'same meaning' : 'similar name', score: bestScore };
       // "Name for your certificate (if different)": fall back to the full name
       if (/\b(if different|if not|preferred|optional|nickname|known as)\b/.test(fieldKey(best.name)) || /if different|preferred/i.test(best.name)) {
@@ -1785,15 +1859,21 @@ function matchFields(fieldNames, list, overrides) {
       mapping[key] = m;
       continue;
     }
+    const sum = /^(?:total|sum)(?: of)? (.+)$/.exec(key);
+    if (sum) {
+      const col = list.columns.map((c) => ({ c, s: matchScore(sum[1], c.name) })).sort((a, b) => b.s - a.s)[0];
+      if (col && col.s >= 0.85) { mapping[key] = { field: name, derive: 'sum', from: col.c.name, how: `${col.c.name} added up over their rows` }; continue; }
+    }
+    if (COUNT_KEYS.includes(key)) { mapping[key] = { field: name, derive: 'count', how: 'how many rows they have' }; continue; }
     const group = synonymGroup(key);
-    if (group === 0 && (roles.full || roles.email)) mapping[key] = { field: name, derive: 'first-word', from: roles.full, how: roles.full ? `first word of ${roles.full}` : 'nothing to work it out from' };
+    if (group === 0 && roles.full) mapping[key] = { field: name, derive: 'first-word', from: roles.full, how: `first word of ${roles.full}` };
     else if (group === 1 && roles.full) mapping[key] = { field: name, derive: 'last-word', from: roles.full, how: `last word of ${roles.full}` };
-    else if (group === 2 && roles.first) mapping[key] = { field: name, derive: 'join-name', how: `${roles.first} and ${roles.last || ''}`.trim() };
+    else if (group === 2 && roles.first) mapping[key] = { field: name, derive: 'join-name', how: [roles.first, roles.last].filter(Boolean).join(' and ') };
+    else if (group === 2 && roles.full) mapping[key] = { field: name, column: roles.full, how: 'the column with people’s names', score: 0.8 };
     else if (vk === 'today') mapping[key] = { field: name, derive: 'today', how: 'the date of the run' };
     else if (vk === 'number') mapping[key] = { field: name, derive: 'number', how: 'a running number, 1, 2, 3' };
     else if (vk === 'initials') mapping[key] = { field: name, derive: 'initials', from: roles.full, how: 'initials of the name' };
     else mapping[key] = { field: name, column: null, how: 'no column matches' };
-    if (mapping[key].derive && mapping[key].from === undefined && mapping[key].derive !== 'join-name') delete mapping[key].from;
   }
   return mapping;
 }
@@ -1847,11 +1927,29 @@ function formatValue(raw, format, opts) {
 }
 
 // The value one person gives a field, after its column, format and fallback.
-function resolveValue(ref, person, ctx) {
+// Add up a column over a person's rows, keeping its currency sign.
+function sumColumn(rows, column) {
+  let total = 0, any = false, sign = '', pence = false;
+  for (const r of rows) {
+    const v = r[column] || '';
+    const n = parseNumber(v);
+    if (n === null) continue;
+    any = true;
+    total += n;
+    const s = /[£$€]/.exec(v);
+    if (s) sign = s[0];
+    if (n % 1) pence = true;
+  }
+  return any ? formatNumber(total, `${sign}#,##0${sign || pence ? '.00' : ''}`) : '';
+}
+
+// row is one of a person's several rows, inside a repeated {{each}} line.
+function resolveValue(ref, person, ctx, row) {
+  if (ref.key === 'each') return { text: '', empty: true, usedFallback: false };
   const m = ctx.mapping[ref.key] || { column: null };
   let raw = '';
   if (m.fixed !== undefined && m.fixed !== null) raw = m.fixed;
-  else if (m.column) raw = person ? person.values[m.column] || '' : '';
+  else if (m.column) raw = row ? row[m.column] || '' : person ? person.values[m.column] || '' : '';
   if (!raw && m.orColumn && person) raw = person.values[m.orColumn] || '';
   if (!raw && m.derive && person) {
     const roles = ctx.roles || {};
@@ -1860,6 +1958,8 @@ function resolveValue(ref, person, ctx) {
     else if (m.derive === 'join-name') raw = [person.values[roles.first], person.values[roles.last]].filter(Boolean).join(' ');
     else if (m.derive === 'initials') raw = initials(m.from ? person.values[m.from] : person.label);
   }
+  if (person && m.derive === 'sum') raw = sumColumn(person.rows || [person.values], m.from);
+  if (person && m.derive === 'count') raw = String((person.rows || [person.values]).length);
   if (m.derive === 'today') raw = ctx.date;
   if (m.derive === 'number') raw = String(ctx.number || 1);
   let text = formatValue(raw, ref.format, ctx);
@@ -1872,6 +1972,7 @@ function resolveValue(ref, person, ctx) {
 // ==== 05-docx.js
 // ---------------------------------------------------------------- Word (.docx) templates
 
+const EACH = /\{\{\s*each(?: row)?\s*\}\}|«\s*each(?: row)?\s*»/i;
 const INLINE_CONTAINERS = ['w:hyperlink', 'w:smartTag', 'w:customXml', 'w:ins', 'w:moveTo', 'w:bdo', 'w:dir', 'w:fldSimple'];
 const KEEP_FIELDS = /^(PAGE|NUMPAGES|SECTIONPAGES|SECTION|TOC|TC|REF|PAGEREF|HYPERLINK|SEQ|STYLEREF|NOTEREF|INCLUDEPICTURE|SYMBOL|EQ|AUTHOR|TITLE|FILENAME|DOCPROPERTY|CREATEDATE|SAVEDATE|PRINTDATE|INDEX|XE|LISTNUM|AUTONUM|AUTONUMLGL|AUTONUMOUT|BARCODE|DISPLAYBARCODE|FORMTEXT|FORMCHECKBOX|FORMDROPDOWN|USERNAME|USERINITIALS|USERADDRESS|ADVANCE|GOTOBUTTON|MACROBUTTON|PRINT|QUOTE|=)$/;
 
@@ -2170,6 +2271,22 @@ function textSegments(tokens) {
   return { segs, text };
 }
 
+// Put a value where a placeholder was, however many runs it was spread over.
+// The value takes the look of the run the placeholder started in.
+function replaceAcross(segs, start, end, value, set) {
+  const first = segs.findIndex((s) => start >= s.start && start < s.start + s.text.length);
+  if (first < 0) return -1;
+  let last = first;
+  while (last + 1 < segs.length && segs[last + 1].start < end) last++;
+  for (let k = last; k >= first; k--) {
+    const seg = segs[k];
+    const before = seg.text.slice(0, Math.max(0, start - seg.start)), after = seg.text.slice(Math.min(seg.text.length, end - seg.start));
+    seg.text = k === first ? before + value + after : after;
+    set(seg, seg.text);
+  }
+  return first;
+}
+
 function setSegText(seg, value) {
   seg.node.c = value ? [value] : [];
   if (/^\s|\s$|  /.test(value)) setAttr(seg.node, 'xml:space', 'preserve');
@@ -2194,8 +2311,35 @@ function hasVisibleContent(node) {
     findAll(node, 'w:footnoteReference').length || findAll(node, 'w:endnoteReference').length;
 }
 
+// A table row (or a line on its own) holding {{each}} is repeated for every
+// row the person has in the list, then filled from that row.
+function expandEach(root, ctx) {
+  const rows = ctx.rows && ctx.rows();
+  if (!rows) return;
+  (function walk(node) {
+    if (!node.c) return;
+    for (let i = 0; i < node.c.length; i++) {
+      const x = node.c[i];
+      if (!isEl(x)) continue;
+      const isRow = x.n === 'w:tr' && !findAll(x, 'w:tbl').length;
+      if ((isRow || x.n === 'w:p') && EACH.test(findAll(x, 'w:t').map(textOf).join(''))) {
+        const copies = rows.map((row) => {
+          const holder = el('#document', [], [clone(x)]);
+          const drops = [];
+          processPart(holder, Object.assign({}, ctx, { rows: null, value: (ref) => ctx.value(ref, row), dropParagraph: (p) => drops.push(p) }));
+          dropParagraphs(holder, drops.filter((p) => p !== holder.c[0]));
+          return holder.c[0];
+        });
+        node.c.splice(i, 1, ...copies);
+        i += copies.length - 1;
+      } else walk(x);
+    }
+  })(root);
+}
+
 // Fill (or, with ctx.scan, just find) every field in one XML part.
 function processPart(root, ctx) {
+  if (!ctx.scan) expandEach(root, ctx);
   // content controls named after a column
   for (const sdt of findAll(root, 'w:sdt')) {
     const pr = child(sdt, 'w:sdtPr');
@@ -2279,17 +2423,8 @@ function processPart(root, ctx) {
       const r = ctx.value(x.ref);
       fieldCount++;
       if (r.empty) emptyCount++;
-      const first = segs.findIndex((s) => x.start >= s.start && x.start < s.start + s.text.length);
-      let last = first;
-      while (last + 1 < segs.length && segs[last + 1].start < x.end) last++;
+      const first = replaceAcross(segs, x.start, x.end, r.text, setSegText);
       if (first < 0) continue;
-      for (let s = last; s >= first; s--) {
-        const seg = segs[s];
-        const a = Math.max(0, x.start - seg.start), b = Math.min(seg.text.length, x.end - seg.start);
-        const keepBefore = seg.text.slice(0, a), keepAfter = seg.text.slice(b);
-        seg.text = s === first ? keepBefore + r.text + keepAfter : keepAfter;
-        setSegText(seg, seg.text);
-      }
       if (r.text.includes('\n')) splitBreaks(segs[first].run);
     }
     // spaces left either side of an empty field
@@ -2425,7 +2560,7 @@ function readDocxTemplate(name, bytes) {
   if (!parts[mainPath]) {
     if (zip.damaged) throw userError(`${name} is cut short or damaged: the letter itself is missing from it. If it came from a download or an email, save it again from there.`);
     if (zipGet(zip, 'xl/workbook.xml')) throw userError(`${name} is an Excel workbook, so it goes in as the list rather than the letter.`);
-    if (zipGet(zip, 'ppt/presentation.xml')) throw userError(`${name} is a PowerPoint file. Save the slide as a PDF and use that, or put the text in a Word document.`);
+    if (zipGet(zip, 'ppt/presentation.xml')) throw userError(`${name} is a PowerPoint file. Bring it in with its .pptx ending.`);
     throw userError(`${name} is not a Word document this page can read.`);
   }
   if (zip.damaged) {
@@ -2446,16 +2581,18 @@ function readDocxTemplate(name, bytes) {
   return tpl;
 }
 
-// List the fields a template uses, where, and what is around them.
-function scanFields(tpl) {
-  const found = [];
+// Gathers the fields a template uses, once each, with where they are, what is
+// around them and whether every use has its own fallback wording.
+function fieldCollector(tpl) {
   const byKey = {};
-  let hasNext = false, hasIf = false;
+  tpl.hasEach = false;
   const add = (ref, snippet, part, extra) => {
     if (!ref.key) return;
-    if (!byKey[ref.key]) { byKey[ref.key] = { name: ref.name, key: ref.key, count: 0, syntaxes: [], snippets: [], parts: [], formats: [] }; found.push(byKey[ref.key]); }
+    if (ref.key === 'each') { tpl.hasEach = true; return; }
+    if (!byKey[ref.key]) { byKey[ref.key] = { name: ref.name, key: ref.key, count: 0, syntaxes: [], snippets: [], parts: [], formats: [], bare: false }; add.list.push(byKey[ref.key]); }
     const f = byKey[ref.key];
     f.count++;
+    if (!ref.fallback) f.bare = true;
     if (!f.syntaxes.includes(ref.syntax)) f.syntaxes.push(ref.syntax);
     if (ref.format && !f.formats.includes(ref.format)) f.formats.push(ref.format);
     if (snippet && f.snippets.length < 3) f.snippets.push(snippet);
@@ -2463,6 +2600,14 @@ function scanFields(tpl) {
     if (extra) Object.assign(f, extra);
     if (!extra || !extra.conditional) f.plain = true;
   };
+  add.list = [];
+  return add;
+}
+
+// List the fields a template uses, where, and what is around them.
+function scanFields(tpl) {
+  let hasNext = false, hasIf = false;
+  const add = fieldCollector(tpl);
   for (const path of [tpl.mainPath].concat(tpl.related)) {
     const root = parseXml(tpl.parts[path]);
     const label = /header/.test(path) ? 'header' : /footer/.test(path) ? 'footer' : /footnotes|endnotes/.test(path) ? 'notes' : 'body';
@@ -2497,7 +2642,7 @@ function scanFields(tpl) {
   }
   tpl.hasNext = hasNext;
   tpl.hasIf = hasIf;
-  return found;
+  return add.list;
 }
 
 // ---------------------------------------------------------------- filling a template
@@ -2698,6 +2843,174 @@ function partText(xml) {
   return findAll(doc, 'w:p').map((p) => findAll(p, 'w:r').map(runText).join(''));
 }
 
+// ==== 055-pptx.js
+// ---------------------------------------------------------------- PowerPoint (.pptx) templates
+//
+// Certificates and name badges are often designed as slides. Placeholders are
+// typed into the text; each person gets their own filled copy of the slides.
+
+function pptxSegments(p) {
+  const segs = [];
+  let text = '';
+  for (const r of p.c) {
+    if (isEl(r, 'a:r')) for (const t of children(r, 'a:t')) { const s = textOf(t); segs.push({ node: t, run: r, start: text.length, text: s }); text += s; }
+    else if (isEl(r, 'a:br') || isEl(r, 'a:fld')) text += '\u0002';
+  }
+  return { segs, text };
+}
+
+function processSlide(root, ctx) {
+  const rows = !ctx.scan && ctx.rows && ctx.rows();
+  if (rows) {
+    (function walk(node) {
+      if (!node.c) return;
+      for (let i = 0; i < node.c.length; i++) {
+        const x = node.c[i];
+        if (!isEl(x)) continue;
+        if ((x.n === 'a:tr' || x.n === 'a:p') && EACH.test(findAll(x, 'a:t').map(textOf).join(''))) {
+          const copies = rows.map((row) => {
+            const holder = el('#document', [], [clone(x)]);
+            processSlide(holder, Object.assign({}, ctx, { rows: null, value: (ref) => ctx.value(ref, row) }));
+            return holder.c[0];
+          });
+          node.c.splice(i, 1, ...copies);
+          i += copies.length - 1;
+        } else walk(x);
+      }
+    })(root);
+  }
+  for (const p of findAll(root, 'a:p')) {
+    const { segs, text } = pptxSegments(p);
+    const matches = [];
+    let m, empties = 0;
+    TYPED_FIELD.lastIndex = 0;
+    while ((m = TYPED_FIELD.exec(text))) {
+      const syntax = m[1] !== undefined ? 'braces' : m[2] !== undefined ? 'guillemets' : m[3] !== undefined ? 'angle' : 'square';
+      const ref = parseTypedField(m[1] || m[2] || m[3] || m[4], syntax);
+      if (syntax === 'square' && !ctx.isKnown(ref.name)) continue;
+      matches.push({ start: m.index, end: m.index + m[0].length, ref });
+      if (ctx.scan) ctx.found(ref, contextSnippet(text, m.index, m.index + m[0].length));
+    }
+    if (ctx.scan) continue;
+    for (let k = matches.length - 1; k >= 0; k--) {
+      const x = matches[k];
+      const r = ctx.value(x.ref);
+      if (r.empty) empties++;
+      replaceAcross(segs, x.start, x.end, r.text, (seg, v) => { seg.node.c = v ? [v] : []; });
+    }
+    if (empties) {
+      let prevSpace = true;
+      for (const s of segs) {
+        const t = s.text.replace(/ {2,}/g, ' ').replace(prevSpace ? /^ +/ : /^$/, '');
+        if (t !== s.text) { s.text = t; s.node.c = t ? [t] : []; }
+        if (t) prevSpace = / $/.test(t);
+      }
+    }
+    // line breaks inside a value become PowerPoint's own
+    for (const s of segs) {
+      if (!s.text.includes('\n')) continue;
+      const rPr = child(s.run, 'a:rPr');
+      const pieces = s.text.split('\n');
+      const out = [];
+      pieces.forEach((piece, i) => {
+        if (i) out.push(el('a:br', [], rPr ? [clone(rPr)] : []));
+        out.push(el('a:r', [], (rPr ? [clone(rPr)] : []).concat([el('a:t', [], piece ? [piece] : [])])));
+      });
+      p.c.splice(p.c.indexOf(s.run), 1, ...out);
+    }
+  }
+}
+
+function readPptxTemplate(name, bytes) {
+  let zip;
+  try { zip = readZip(bytes); } catch (e) {
+    throw userError(e.code === 'encrypted' ? `${name} is password-protected. Remove the password in PowerPoint and save a copy.` : `${name} could not be opened as a PowerPoint file (${e.message}).`);
+  }
+  const parts = {}, binary = {};
+  for (const e of zip.entries) { if (/\.(xml|rels)$/i.test(e.name)) parts[e.name] = fromUtf8(e.data); else binary[e.name] = e.data; }
+  const mainPath = 'ppt/presentation.xml';
+  if (!parts[mainPath]) throw userError(zip.damaged ? `${name} is cut short or damaged. Save it again from where it came from.` : `${name} is not a PowerPoint file this page can read.`);
+  if (zip.damaged) throw userError(`${name} is cut short or damaged: parts of the slides are missing. Save it again from where it came from.`);
+  const rels = partRels(parts, mainPath);
+  const pres = parseXml(parts[mainPath]);
+  const slides = findAll(pres, 'p:sldId').map((s) => (rels.list.find((r) => r.id === attr(s, 'r:id')) || {}).full).filter((p) => p && parts[p]);
+  if (!slides.length) throw userError(`${name} has no slides in it.`);
+  const sz = findAll(pres, 'p:sldSz')[0];
+  const tpl = { kind: 'pptx', name, parts, binary, mainPath, slides, notes: [], size: { w: sz ? +attr(sz, 'cx') / 12700 : 720, h: sz ? +attr(sz, 'cy') / 12700 : 540 } };
+  if (slides.length > 1) tpl.notes.push(`Everyone gets all ${slides.length} slides. Take out any that are not part of the certificate or badge.`);
+  tpl.fields = scanPptx(tpl);
+  return tpl;
+}
+
+function scanPptx(tpl) {
+  const add = fieldCollector(tpl);
+  for (const path of tpl.slides) {
+    processSlide(parseXml(tpl.parts[path]), {
+      scan: true, isKnown: (n) => !!tpl.knownColumns && tpl.knownColumns.some((c) => matchScore(n, c) >= 0.6),
+      found: (ref, snippet) => add(ref, snippet, 'slide'),
+    });
+  }
+  return add.list;
+}
+
+function mergeSlide(tpl, path, ctx) {
+  const root = parseXml(tpl.parts[path]);
+  processSlide(root, ctx);
+  return serializeXml(root);
+}
+
+function mergePptx(tpl, ctx) {
+  const parts = Object.assign({}, tpl.parts);
+  for (const path of tpl.slides) parts[path] = mergeSlide(tpl, path, ctx);
+  return packDocx(tpl, parts);
+}
+
+// One deck with everyone's slides in order. The template's slides become the
+// first person's; the rest are added as new slides sharing its pictures.
+function combinePptx(tpl, contexts) {
+  const parts = Object.assign({}, tpl.parts);
+  const pres = parseXml(parts[tpl.mainPath]);
+  const list = findAll(pres, 'p:sldIdLst')[0];
+  const rels = partRels(parts, tpl.mainPath);
+  const relRoot = parseXml(parts[rels.path]);
+  const relList = findAll(relRoot, 'Relationships')[0];
+  const ct = parseXml(parts['[Content_Types].xml']);
+  const types = findAll(ct, 'Types')[0];
+  let nextId = Math.max(256, ...findAll(list, 'p:sldId').map((s) => +attr(s, 'id'))) + 1;
+  // sections name slides by id, which would no longer add up
+  (function walk(n) { if (!n.c) return; n.c = n.c.filter((x) => !(isEl(x, 'p:ext') && findAll(x, 'p14:sectionLst').length)); n.c.forEach(walk); })(pres);
+  contexts.forEach((ctx, i) => {
+    tpl.slides.forEach((path, s) => {
+      if (i === 0) { parts[path] = mergeSlide(tpl, path, ctx); return; }
+      const file = `ppt/slides/slide-p${i + 1}-${s + 1}.xml`;
+      parts[file] = mergeSlide(tpl, path, ctx);
+      const own = path.replace(/([^/]*)$/, '_rels/$1.rels');
+      if (tpl.parts[own]) {
+        const r = parseXml(tpl.parts[own]);
+        const holder = findAll(r, 'Relationships')[0];
+        holder.c = holder.c.filter((x) => !(isEl(x, 'Relationship') && /\/(notesSlide|comments)$/.test(attr(x, 'Type') || '')));
+        parts[file.replace(/([^/]*)$/, '_rels/$1.rels')] = serializeXml(r);
+      }
+      const id = `rIdYnh${i + 1}x${s + 1}`;
+      relList.c.push(el('Relationship', [['Id', id], ['Type', `${DOC_REL}/slide`], ['Target', file.replace(/^ppt\//, '')]]));
+      types.c.push(el('Override', [['PartName', '/' + file], ['ContentType', 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml']]));
+      list.c.push(el('p:sldId', [['id', String(nextId++)], ['r:id', id]]));
+    });
+  });
+  parts[tpl.mainPath] = serializeXml(pres);
+  parts[rels.path] = serializeXml(relRoot);
+  parts['[Content_Types].xml'] = serializeXml(ct);
+  return packDocx(tpl, parts);
+}
+
+// The text of each slide's paragraphs, for checks.
+function pptxParagraphs(bytes) {
+  const zip = readZip(bytes);
+  const out = [];
+  for (const e of zip.entries) if (/^ppt\/slides\/[^/]+\.xml$/.test(e.name)) for (const p of findAll(parseXml(fromUtf8(e.data)), 'a:p')) out.push(findAll(p, 'a:t').map(textOf).join(''));
+  return out;
+}
+
 // ==== 06-email.js
 // ---------------------------------------------------------------- email templates
 
@@ -2826,9 +3139,16 @@ function readEmailTemplate(name, data) {
   return tpl;
 }
 
+// Repeat each line that holds {{each}} for every row a person has.
+function eachLines(text, value) {
+  if (!value.rows || !EACH.test(text || '')) return text;
+  const rows = value.rows();
+  return String(text).split('\n').map((line) => (EACH.test(line)
+    ? rows.map((row) => fillText(line, (ref) => value(ref, row), null, value.columns).text.replace(/ {2,}/g, ' ').replace(/^( *[-*•]) +/, '$1 ').replace(/^ +(?=\S)/, '')).join('\n') : line)).join('\n');
+}
+
 function scanTextFields(texts, knownColumns) {
-  const found = [];
-  const byKey = {};
+  const add = fieldCollector({});
   for (const t of texts) {
     if (!t) continue;
     TYPED_FIELD.lastIndex = 0;
@@ -2837,15 +3157,10 @@ function scanTextFields(texts, knownColumns) {
       const syntax = m[1] !== undefined ? 'braces' : m[2] !== undefined ? 'guillemets' : m[3] !== undefined ? 'angle' : 'square';
       const ref = parseTypedField(m[1] || m[2] || m[3] || m[4], syntax);
       if (syntax === 'square' && !(knownColumns && knownColumns.some((c) => matchScore(ref.name, c) >= 0.6))) continue;
-      if (!byKey[ref.key]) { byKey[ref.key] = { name: ref.name, key: ref.key, count: 0, syntaxes: [], snippets: [], parts: ['email'], formats: [] }; found.push(byKey[ref.key]); }
-      const f = byKey[ref.key];
-      f.count++;
-      if (!f.syntaxes.includes(syntax)) f.syntaxes.push(syntax);
-      if (ref.format && !f.formats.includes(ref.format)) f.formats.push(ref.format);
-      if (f.snippets.length < 3) f.snippets.push(contextSnippet(t, m.index, m.index + m[0].length));
+      add(ref, contextSnippet(t, m.index, m.index + m[0].length), 'email');
     }
   }
-  return found;
+  return add.list;
 }
 
 // Fill typed placeholders in a piece of text. escape is applied to values
@@ -2868,7 +3183,7 @@ function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt
 
 function renderEmail(tpl, value, knownColumns) {
   const subject = fillText(tpl.subject, value, null, knownColumns);
-  const text = fillText(tpl.text, value, null, knownColumns);
+  const text = fillText(eachLines(tpl.text, value), value, null, knownColumns);
   const html = tpl.html ? fillText(tpl.html, value, escHtml, knownColumns) : null;
   const to = fillText(tpl.to, value, null, knownColumns);
   const cc = fillText(tpl.cc, value, null, knownColumns);
@@ -3158,6 +3473,7 @@ function fieldsOf(tpl, columns) {
   const key = columns.join('\u0001');
   if (tpl._scannedFor === key && tpl.fields) return tpl.fields;
   if (tpl.kind === 'docx') { tpl.knownColumns = columns; tpl.fields = scanFields(tpl); }
+  else if (tpl.kind === 'pptx') { tpl.knownColumns = columns; tpl.fields = scanPptx(tpl); }
   else if (tpl.kind === 'email') tpl.fields = scanTextFields([tpl.subject, tpl.to, tpl.cc, tpl.text, tpl.html], columns);
   else if (tpl.kind === 'pdf') {
     const fromBoxes = scanTextFields((tpl.boxes || []).map((b) => b.text), columns);
@@ -3166,7 +3482,7 @@ function fieldsOf(tpl, columns) {
       if (ff.type !== 'text' && ff.type !== 'checkbox' && ff.type !== 'dropdown' && ff.type !== 'radio') continue;
       const k = fieldKey(ff.name);
       if (fromBoxes.some((f) => f.key === k)) continue;
-      fromBoxes.push({ name: ff.name, key: k, count: 1, syntaxes: ['form'], snippets: [], parts: ['form'], formats: [], formField: true });
+      fromBoxes.push({ name: ff.name, key: k, count: 1, syntaxes: ['form'], snippets: [], parts: ['form'], formats: [], bare: true, formField: true });
     }
     tpl.fields = fromBoxes;
   }
@@ -3179,10 +3495,11 @@ function collectFields(templates, columns) {
   const byKey = {};
   for (const t of templates) {
     for (const f of fieldsOf(t, columns)) {
-      if (!byKey[f.key]) { byKey[f.key] = { name: f.name, key: f.key, templates: [], syntaxes: [], snippets: [], formats: [], count: 0, optional: true }; out.push(byKey[f.key]); }
+      if (!byKey[f.key]) { byKey[f.key] = { name: f.name, key: f.key, templates: [], syntaxes: [], snippets: [], formats: [], count: 0, optional: true, bare: false }; out.push(byKey[f.key]); }
       const g = byKey[f.key];
       g.templates.push(t.id);
       g.count += f.count;
+      if (f.bare) g.bare = true;
       for (const s of f.syntaxes) if (!g.syntaxes.includes(s)) g.syntaxes.push(s);
       for (const s of f.formats) if (!g.formats.includes(s)) g.formats.push(s);
       for (const s of f.snippets) if (g.snippets.length < 3) g.snippets.push(Object.assign({ template: t.id }, s));
@@ -3191,26 +3508,6 @@ function collectFields(templates, columns) {
     }
   }
   return out;
-}
-
-function hasFallbackEverywhere(field, templates) {
-  // a field counts as covered when every typed use of it has |fallback
-  let any = false;
-  for (const t of templates) {
-    const texts = t.kind === 'email' ? [t.subject, t.text] : t.kind === 'pdf' ? (t.boxes || []).map((b) => b.text) : [];
-    for (const s of texts) {
-      TYPED_FIELD.lastIndex = 0;
-      let m;
-      while ((m = TYPED_FIELD.exec(s || ''))) {
-        const ref = parseTypedField(m[1] || m[2] || m[3] || m[4] || '', 'braces');
-        if (ref.key !== field.key) continue;
-        any = true;
-        if (!ref.fallback) return false;
-      }
-    }
-    if (t.kind === 'docx' && t.fields.some((f) => f.key === field.key)) return false;
-  }
-  return any;
 }
 
 function fileSafe(s) {
@@ -3238,8 +3535,18 @@ function defaultSettings() {
     tidyNames: true, tidyEmails: true, dropTests: true, dropDuplicates: true,
     dateOrder: 'dmy', date: new Date().toISOString().slice(0, 10),
     pattern: '{{Name}} - {{Document}}', layout: 'by-document', attach: {}, emailFrom: '',
-    filter: null,
+    filter: null, groupBy: null,
   };
+}
+
+// How one person fills a field: (ref) for their own values, (ref, row) for
+// one of their rows inside a repeated {{each}} line.
+function personValue(run, plan, person, number) {
+  const vctx = valueContext(run, plan, number);
+  const value = (ref, row) => resolveValue(ref, person, vctx, row);
+  value.rows = () => (person ? person.rows || [person.values] : []);
+  value.columns = run.list.columns.map((c) => c.name);
+  return value;
 }
 
 function valueContext(run, plan, number) {
@@ -3255,7 +3562,7 @@ function planRun(run, opts) {
   const templates = (run.templates || []).filter((t) => t.use !== false);
   const fields = collectFields(templates, columns);
   const mapping = run.list ? matchFields(fields.map((f) => f.name), run.list, run.overrides) : {};
-  const plan = { mapping, fields, people: [], issues: [], counts: {}, templates };
+  const plan = { mapping, fields, people: [], issues: [], counts: {}, templates, roles: run.tidy ? run.tidy.roles : {} };
   if (!run.list) return plan;
   const roles = run.tidy.roles;
   const emailTpl = templates.find((t) => t.kind === 'email');
@@ -3274,6 +3581,9 @@ function planRun(run, opts) {
   }
   for (const t of templates) for (const n of t.notes || []) plan.issues.push({ level: 'info', code: 'template-note', text: n, template: t.id });
   for (const n of run.list.notes || []) plan.issues.push({ level: 'info', code: 'list-note', text: n });
+  const eachUsed = templates.some((t) => t.hasEach || (t.kind === 'email' && EACH.test(t.text)) || (t.boxes || []).some((b) => EACH.test(b.text || '')));
+  if (eachUsed && !settings.groupBy) plan.issues.push({ level: 'warn', code: 'each-ungrouped', text: 'A template repeats a line for {{each}} row, but everyone is getting one letter per row. Choose “One letter for each” on sheet A2 to put a person’s rows together.' });
+  plan.usesEach = eachUsed;
   // who is in
   const filter = settings.filter;
   let number = 0;
@@ -3286,6 +3596,7 @@ function planRun(run, opts) {
       const v = (p.values[filter.column] || '').trim();
       if (!filter.values.includes(v)) { included = false; reason = `not in the chosen group (${filter.column} is ${v || 'blank'})`; }
     }
+    if (included && settings.skip && alreadyDone(settings.skip, p, roles)) { included = false; reason = `already in ${settings.skip.name || 'the last run'}`; }
     const choice = run.include && run.include[p.id];
     if (choice === true) { included = true; reason = ''; }
     if (choice === false) { included = false; reason = 'left out by you'; }
@@ -3300,17 +3611,17 @@ function planRun(run, opts) {
           const m = mapping[f.key];
           if (m && !m.column && !m.derive && !m.orColumn && (m.fixed === undefined || m.fixed === null)) continue;
           if (f.optional) continue;
-          if (hasFallbackEverywhere(f, templates)) entry.issues.push({ level: 'info', code: 'fallback', field: f.name, text: `No ${f.name}, so the fallback wording is used.` });
+          if (!f.bare) entry.issues.push({ level: 'info', code: 'fallback', field: f.name, text: `No ${f.name}, so the fallback wording is used.` });
           else {
             const sn = f.snippets[0];
             entry.issues.push({ level: 'warn', code: 'blank', field: f.name, text: sn ? `No ${f.name}: “${sn.before}___${sn.after}”` : `No ${f.name}.`, snippet: sn });
           }
         }
       }
-      const valueOf = (ref) => resolveValue(ref, p, vctx);
+      const valueOf = personValue(run, plan, p, entry.number);
       for (const t of docTemplates) {
         if (t.kind === 'docx' && t.hasNext) continue;
-        entry.files.push({ template: t.id, name: fileNameFor(settings.pattern, p, valueOf, t.label || templateLabel(t.name), entry.number, t.kind === 'pdf' ? 'pdf' : 'docx', used[t.id]) });
+        entry.files.push({ template: t.id, name: fileNameFor(settings.pattern, p, valueOf, t.label || templateLabel(t.name), entry.number, t.kind, used[t.id]) });
       }
       if (emailTpl) {
         const msg = renderEmail(emailTpl, valueOf, columns);
@@ -3331,7 +3642,9 @@ function planRun(run, opts) {
   plan.counts = {
     rows: plan.people.length, included: inc.length,
     held: plan.people.filter((e) => !e.included).length,
+    skipped: plan.people.filter((e) => !e.included && /^already in /.test(e.reason)).length,
     heldTests: plan.people.filter((e) => !e.included && e.held === 'test').length,
+    grouped: plan.people.filter((e) => e.held === 'grouped').length,
     heldDuplicates: plan.people.filter((e) => !e.included && e.held === 'duplicate').length,
     emails: emailTpl ? inc.filter((e) => e.email && e.email.ok).length : 0,
     noEmail: emailTpl ? inc.filter((e) => !e.email || !e.email.ok).length : 0,
@@ -3376,7 +3689,8 @@ function mergeContext(run, plan, persons, numbers) {
   const notes = [];
   const columns = run.list ? run.list.columns.map((c) => c.name) : [];
   return {
-    value: (ref) => resolveValue(ref, persons[i] || null, valueContext(run, plan, numbers[i] || 0)),
+    value: (ref, row) => resolveValue(ref, persons[i] || null, valueContext(run, plan, numbers[i] || 0), row),
+    rows: () => (persons[i] ? persons[i].rows || [persons[i].values] : []),
     number: () => numbers[i] || 0,
     date: () => run.settings.date,
     next: () => { i++; },
@@ -3402,10 +3716,10 @@ function labelsPerSheet(tpl) {
   return count;
 }
 
-// Word outputs for a run: one file per person, the combined file, label sheets.
+// Word and PowerPoint outputs: one file per person, the combined file, label sheets.
 function docxForEntry(run, plan, tpl, entry) {
   const ctx = entryContext(run, plan, entry);
-  const bytes = mergeDocx(tpl, ctx);
+  const bytes = tpl.kind === 'pptx' ? mergePptx(tpl, ctx) : mergeDocx(tpl, ctx);
   return { bytes, notes: ctx.notes };
 }
 function combinedDocx(run, plan, tpl) {
@@ -3419,7 +3733,8 @@ function combinedDocx(run, plan, tpl) {
     }
     return { bytes: combineDocx(tpl, ctxs), sheets: ctxs.length, perSheet: per };
   }
-  return { bytes: combineDocx(tpl, inc.map((e) => entryContext(run, plan, e))) };
+  const ctxs = inc.map((e) => entryContext(run, plan, e));
+  return { bytes: tpl.kind === 'pptx' ? combinePptx(tpl, ctxs) : combineDocx(tpl, ctxs) };
 }
 
 // Anything that still looks like a placeholder after merging.
@@ -3436,14 +3751,77 @@ function emailFor(run, plan, entry) {
   const tpl = plan.templates.find((t) => t.kind === 'email');
   if (!tpl || !entry.included) return null;
   const columns = run.list.columns.map((c) => c.name);
-  const vctx = valueContext(run, plan, entry.number);
-  const msg = renderEmail(tpl, (ref) => resolveValue(ref, entry.person, vctx), columns);
+  const msg = renderEmail(tpl, personValue(run, plan, entry.person, entry.number), columns);
   if (!msg.to && run.tidy.roles.email) {
     msg.to = entry.person.values[run.tidy.roles.email] || '';
     msg.toName = entry.person.label !== msg.to ? entry.person.label : '';
   }
   if (run.settings.emailFrom) msg.from = run.settings.emailFrom;
   return msg;
+}
+
+// ---------------------------------------------------------------- the last run
+
+// Read a merge log from an earlier run: who it already made things for.
+function readLog(name, data) {
+  const list = buildList(readListFile(name, data).sheets[0].rows);
+  const col = (n) => (list.columns.find((c) => c.name.toLowerCase() === n) || {}).name;
+  const result = col('result'), who = col('name'), email = col('email');
+  if (!result || !who) throw userError(`${name} is not a merge log from this page (it needs Name and Result columns).`);
+  const done = list.records.filter((r) => /^(made|sent|draft)/i.test(r.values[result].trim()));
+  return {
+    name, count: done.length,
+    emails: Array.from(new Set(done.map((r) => (email ? r.values[email].trim().toLowerCase() : '')).filter(Boolean))),
+    names: Array.from(new Set(done.filter((r) => !email || !r.values[email].trim()).map((r) => plainName(r.values[who])))),
+  };
+}
+function plainName(s) { return foldAccents(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function alreadyDone(skip, p, roles) {
+  const email = roles.email ? (p.values[roles.email] || '').toLowerCase() : '';
+  if (email) return (skip.emails || []).includes(email);
+  return (skip.names || []).includes(plainName(p.label));
+}
+
+// ---------------------------------------------------------------- files that already exist
+
+// Match files (invoices, photos, tickets) to people by what the file is
+// called: a cell that names the file, the person's full name, their email, or
+// a value only they have, such as an invoice number.
+function matchFiles(names, plan, run) {
+  const inc = plan.people.filter((e) => e.included);
+  const cols = run.list.columns.map((c) => c.name);
+  const unique = {};
+  for (const c of cols) {
+    const counts = {};
+    for (const e of inc) { const v = plainName(e.person.values[c] || ''); if (v) counts[v] = (counts[v] || 0) + 1; }
+    unique[c] = (v) => counts[v] === 1;
+  }
+  const byPerson = {};
+  const unmatched = [];
+  for (const file of names) {
+    const stem = plainName(String(file).replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{1,5}$/i, ''));
+    const words = ' ' + stem + ' ';
+    const hits = [];
+    for (const e of inc) {
+      const v = e.person.values;
+      let why = '';
+      for (const c of cols) if (!why && v[c] && (v[c].trim().toLowerCase() === file.toLowerCase() || plainName(v[c].replace(/\.[a-z0-9]{1,5}$/i, '')) === stem && stem.length > 2)) why = `the ${c} column`;
+      const name = plainName(e.person.label);
+      const parts = name.split(' ').filter((w) => w.length > 1);
+      if (!why && parts.length > 1 && parts.every((w) => words.includes(' ' + w + ' '))) why = 'their name';
+      if (!why && parts.length > 1 && stem.replace(/ /g, '').includes(name.replace(/ /g, ''))) why = 'their name';
+      const email = plan.roles.email && v[plan.roles.email];
+      if (!why && email && words.includes(' ' + plainName(email.split('@')[0]) + ' ') && email.split('@')[0].length > 3) why = 'their email address';
+      if (!why) for (const c of cols) {
+        const t = plainName(v[c] || '');
+        if (t.length >= 4 && /\d/.test(t) && unique[c](t) && words.includes(' ' + t + ' ')) { why = `the ${c} column`; break; }
+      }
+      if (why) hits.push({ id: e.id, why });
+    }
+    if (hits.length === 1) (byPerson[hits[0].id] = byPerson[hits[0].id] || []).push({ file, why: hits[0].why });
+    else unmatched.push({ file, why: hits.length ? `fits ${hits.length} people` : 'fits nobody in this run' });
+  }
+  return { byPerson, unmatched, without: inc.filter((e) => !byPerson[e.id]).map((e) => e.id) };
 }
 
 // ---------------------------------------------------------------- CSV out
@@ -3459,7 +3837,7 @@ function mergeLogCsv(plan, made) {
   const rows = [['Row in list', 'Name', 'Email', 'Result', 'Why', 'Files', 'Email draft', 'Things to check']];
   for (const e of plan.people) {
     const m = made[e.id] || {};
-    rows.push([e.person.n, e.person.label, e.email ? e.email.to : '', e.included ? 'made' : 'left out', e.included ? '' : e.reason,
+    rows.push([e.person.n, e.person.label, e.email ? e.email.to : (plan.roles.email && e.person.values[plan.roles.email]) || '', e.included ? 'made' : 'left out', e.included ? '' : e.reason,
       (m.files || e.files.map((f) => f.name)).join('; '), m.email || '', e.issues.filter((i) => i.level !== 'info').map((i) => i.text).join(' | ')]);
   }
   return toCsv(rows);
@@ -3482,7 +3860,7 @@ function projectJson(state) {
     templates: state.templates.map((t) => ({ name: t.name, kind: t.kind, label: t.label || '', use: t.use !== false, data: t.bytes ? b64encode(t.bytes) : null,
       boxes: t.boxes || null, fontChoice: t.fontChoice || null, flatten: t.flatten !== false, email: t.kind === 'email' ? { subject: t.subject, to: t.to, cc: t.cc, bcc: t.bcc, replyTo: t.replyTo, text: t.text, html: t.html } : null })),
     fonts: (state.fonts || []).map(pack),
-    overrides: state.overrides || {}, settings: state.settings || {}, include: state.include || {},
+    overrides: state.overrides || {}, settings: state.settings || {}, include: state.include || {}, edits: state.edits || {},
   }, null, 1);
 }
 
@@ -3495,7 +3873,7 @@ function readProject(text) {
     listFile: unpack(j.list), sheet: j.sheet, headerRow: j.headerRow,
     templates: (j.templates || []).map((t) => ({ name: t.name, kind: t.kind, label: t.label, use: t.use, bytes: t.data ? b64decode(t.data) : null, boxes: t.boxes, fontChoice: t.fontChoice, flatten: t.flatten, email: t.email })),
     fonts: (j.fonts || []).map(unpack).filter(Boolean),
-    overrides: j.overrides || {}, settings: j.settings || {}, include: j.include || {}, saved: j.saved,
+    overrides: j.overrides || {}, settings: j.settings || {}, include: j.include || {}, edits: j.edits || {}, saved: j.saved,
   };
 }
 
@@ -3520,7 +3898,8 @@ function loadList(name, data, opts) {
   return list;
 }
 
-function makeRun(list, templates, settings, overrides, include) {
+function makeRun(list, templates, settings, overrides, include, edits) {
+  list = applyEdits(list, edits);
   const run = { list, templates: templates || [], settings: Object.assign(defaultSettings(), settings || {}), overrides: overrides || {}, include: include || {} };
   run.tidy = tidyPeople(list, run.settings);
   return run;
@@ -3535,7 +3914,7 @@ function fontLabel(font, fonts) {
   return f ? f.name.replace(/\.(ttf|otf)$/i, '') : 'chosen';
 }
 
-function boxText(box, valueOf, columns) { return fillText(box.text || '', valueOf, null, columns).text; }
+function boxText(box, valueOf, columns) { return fillText(eachLines(box.text || '', valueOf), valueOf, null, columns).text; }
 
 // Where each line of a box's text goes on the page, in PDF points from the
 // bottom left: centred in the box from top to bottom, aligned as chosen.
@@ -3560,8 +3939,7 @@ function checkPdfFits(run, plan, metricsFor, fonts) {
   for (const t of plan.templates.filter((x) => x.kind === 'pdf')) {
     const label = t.label || templateLabel(t.name);
     for (const e of plan.people.filter((x) => x.included)) {
-      const vctx = valueContext(run, plan, e.number);
-      const valueOf = (ref) => resolveValue(ref, e.person, vctx);
+      const valueOf = personValue(run, plan, e.person, e.number);
       for (const b of t.boxes || []) {
         const text = boxText(b, valueOf, columns);
         if (!text.trim()) continue;
@@ -3604,12 +3982,12 @@ return {
   parseXml, serializeXml, findAll, attr, textOf,
   // lists
   csvRows, sniffDelimiter, readListFile, buildList, pickSheet, tidyPeople, roleColumns, titleCaseName, cleanEmail, validEmail,
-  isTestName, columnKind, colLetter, loadList, makeRun, userError,
+  isTestName, columnKind, colLetter, loadList, makeRun, applyEdits, readLog, matchFiles, userError,
   // values and fields
   parseDate, formatDate, parseNumber, formatNumber, formatValue, parseTypedField, fieldKey, matchScore, matchFields,
-  resolveValue, firstWord, lastWord, initials, applyCase, ordinal,
+  resolveValue, personValue, sumColumn, groupChoices, firstWord, lastWord, initials, applyCase, ordinal,
   // templates
-  readDocxTemplate, scanFields, mergeDocx, mergeDocxParts, combineDocx, docxParagraphs, partText, labelsPerSheet,
+  readDocxTemplate, scanFields, mergeDocx, mergeDocxParts, combineDocx, docxParagraphs, partText, labelsPerSheet, readPptxTemplate, mergePptx, mergeSlide, combinePptx, pptxParagraphs, partRels,
   readEmailTemplate, renderEmail, fillText, buildEml, parseMime, mailtoLink, parseAddressList, qpEncode, encodeWord, escHtml,
   fontMetrics, helveticaMetrics, layoutText, textWidth, missingChars,
   // the run
@@ -3703,7 +4081,8 @@ function lib(name) {
 const S = {
   listFile: null, list: null, sheet: null, headerRow: null,
   templates: [], fonts: [], metrics: {},
-  overrides: {}, settings: M.defaultSettings(), include: {},
+  overrides: {}, settings: M.defaultSettings(), include: {}, edits: {},
+  own: [], ownMatch: null, shared: [],
   run: null, plan: null,
   current: 0, selBox: null, placing: false,
   proofId: null, checked: new Set(), showAll: false,
@@ -3723,8 +4102,9 @@ function metricsFor(font) {
 function recompute(opts) {
   opts = opts || {};
   if (!S.list) { S.run = null; S.plan = null; renderAll(opts); return; }
-  S.run = M.makeRun(S.list, S.templates, S.settings, S.overrides, S.include);
+  S.run = M.makeRun(S.list, S.templates, S.settings, S.overrides, S.include, S.edits);
   S.plan = M.planRun(S.run);
+  S.ownMatch = S.own.length ? M.matchFiles(S.own.map((f) => f.name), S.plan, S.run) : null;
   if (S.metrics.archivo) M.checkPdfFits(S.run, S.plan, metricsFor, S.fonts);
   const inc = S.plan.people.filter((e) => e.included);
   if (S.proofId === null || !inc.some((e) => e.id === S.proofId)) S.proofId = S.plan.proof[0] ? S.plan.proof[0].id : inc[0] ? inc[0].id : null;
@@ -3764,6 +4144,7 @@ function kindOf(name, bytes) {
   const ext = M.fileExt(name);
   if (['csv', 'tsv', 'xlsx', 'xlsm', 'ods', 'vcf', 'xls'].includes(ext)) return 'list';
   if (['docx', 'dotx', 'docm', 'dotm'].includes(ext)) return 'docx';
+  if (['pptx', 'potx'].includes(ext)) return 'pptx';
   if (ext === 'pdf') return 'pdf';
   if (['eml', 'html', 'htm', 'md', 'msg', 'oft'].includes(ext)) return 'email';
   if (['ttf', 'otf'].includes(ext)) return 'font';
@@ -3865,9 +4246,10 @@ async function intake(files) {
       if (f.kind === 'list') {
         S.list = M.loadList(f.name, f.bytes);
         S.listFile = { name: f.name, bytes: f.bytes };
-        S.include = {}; S.overrides = {}; S.settings.filter = null; S.showAll = false;
+        S.include = {}; S.overrides = {}; S.edits = {}; S.settings.filter = null; S.settings.groupBy = null; S.settings.skip = null; S.showAll = false;
         got.list = true;
-      } else if (f.kind === 'docx') newTemplates.push(M.readDocxTemplate(f.name, f.bytes));
+      } else if (f.kind === 'docx') newTemplates.push(Object.assign(M.readDocxTemplate(f.name, f.bytes), { bytes: f.bytes }));
+      else if (f.kind === 'pptx') newTemplates.push(Object.assign(M.readPptxTemplate(f.name, f.bytes), { bytes: f.bytes }));
       else if (f.kind === 'pdf') newTemplates.push(await readPdfTemplate(f.name, f.bytes));
       else if (f.kind === 'email') newTemplates.push(M.readEmailTemplate(f.name, f.bytes));
       else if (f.kind === 'font') {
@@ -3900,6 +4282,11 @@ async function intake(files) {
     if (got.list) S.sampleName = M.templateLabel(S.listFile.name);
   }
   recompute({ fresh: got.list });
+  if (S.plan && S.plan.usesEach && !S.settings.groupBy) {
+    // a template with {{each}} means one letter for several rows
+    const g = M.groupChoices(S.list).sort((x, y) => (y.repeats > 0) - (x.repeats > 0))[0];
+    if (g) { S.settings.groupBy = g.column; recompute({ fresh: got.list }); }
+  }
   showProblems(problems);
   if (got.list && !got.templates) say(`Read ${plural(S.list.records.length, 'row')} from ${S.listFile.name}.`);
   else if (got.templates) say(`Added ${plural(got.templates, 'template')}.`);
@@ -3935,7 +4322,7 @@ async function loadSample() {
   S.templates = [];
   for (const t of data.templates) {
     let tpl;
-    if (t.kind === 'docx') tpl = M.readDocxTemplate(t.file, file(t.file));
+    if (t.kind === 'docx') tpl = Object.assign(M.readDocxTemplate(t.file, file(t.file)), { bytes: file(t.file) });
     else if (t.kind === 'email') tpl = M.readEmailTemplate(t.file, file(t.file));
     else tpl = { kind: 'pdf', name: t.file, bytes: file(t.file), pages: t.pages, form: [], notes: [], boxes: t.boxes.map((b) => Object.assign({}, b)), flatten: true };
     addTemplate(tpl, t);
@@ -3957,13 +4344,14 @@ async function openProject(p) {
   }
   for (const t of p.templates) {
     let tpl;
-    if (t.kind === 'docx') tpl = M.readDocxTemplate(t.name, t.bytes);
+    if (t.kind === 'docx') tpl = Object.assign(M.readDocxTemplate(t.name, t.bytes), { bytes: t.bytes });
+    else if (t.kind === 'pptx') tpl = Object.assign(M.readPptxTemplate(t.name, t.bytes), { bytes: t.bytes });
     else if (t.kind === 'pdf') tpl = await readPdfTemplate(t.name, t.bytes, t);
     else tpl = emailFromSaved(t.email || {}, t.name);
     addTemplate(tpl, t);
     if (t.kind === 'email' && t.email && t.email.attach) tpl.attach = t.email.attach;
   }
-  S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings); S.include = p.include;
+  S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings); S.include = p.include; S.edits = p.edits;
   S.sample = false; S.made = null; S.checked = new Set(); S.current = 0; S.proofId = null;
   S.sampleName = p.listFile ? M.templateLabel(p.listFile.name) : 'Saved run';
   recompute({ fresh: true });
@@ -3973,7 +4361,7 @@ function projectBytes() {
   return M.utf8(M.projectJson({
     listFile: S.listFile, sheet: S.list && S.list.sheet, headerRow: S.headerRow,
     templates: S.templates.map((t) => Object.assign({}, t, { bytes: t.kind === 'email' ? null : t.bytes, email: t.kind === 'email' ? Object.assign({ attach: t.attach }, t) : null })),
-    fonts: S.fonts, overrides: S.overrides, settings: S.settings, include: S.include,
+    fonts: S.fonts, overrides: S.overrides, settings: S.settings, include: S.include, edits: S.edits,
   }));
 }
 
@@ -4047,7 +4435,7 @@ function displayCtx(entry) {
   }
   const base = M.entryContext(S.run, S.plan, entry);
   return Object.assign({}, base, {
-    value: (ref) => { const r = base.value(ref); return r.empty ? r : { text: (r.usedFallback ? MK.fb : MK.val) + r.text + MK.end, empty: false, usedFallback: r.usedFallback }; },
+    value: (ref, row) => { const r = base.value(ref, row); return r.empty ? r : { text: (r.usedFallback ? MK.fb : MK.val) + r.text + MK.end, empty: false, usedFallback: r.usedFallback }; },
   });
 }
 
@@ -4172,12 +4560,91 @@ function renderDocx(tpl, parts, opts) {
 }
 
 function docxTemplateView(tpl) {
-  let parts;
-  if (tpl.hasNext) {
-    // a label sheet: show the first sheet as it reads with the field names
-    parts = M.mergeDocxParts(tpl, displayCtx(null));
-  } else parts = M.mergeDocxParts(tpl, displayCtx(null));
-  return renderDocx(tpl, parts, { label: `${tpl.name}, with its fields marked` });
+  return renderDocx(tpl, M.mergeDocxParts(tpl, displayCtx(null)), { label: `${tpl.name}, with its fields marked` });
+}
+
+// ---------------------------------------------------------------- PowerPoint preview
+
+// A slide drawn well enough to proofread: boxes where they sit, text at its
+// size and colour, pictures and plain fills. Fancier effects are left out.
+function renderPptx(tpl, ctx, label) {
+  const relsOf = (path) => M.partRels(tpl.parts, path).list;
+  const next = (path, type) => (path && (relsOf(path).find((r) => r.type === type) || {}).full) || null;
+  const pt = (v) => +v / 12700;
+  const cq = (v) => `${((v / tpl.size.w) * 100).toFixed(3)}cqw`;
+  const wrap = h('div');
+  for (const path of tpl.slides.slice(0, 4)) {
+    const layout = next(path, 'slideLayout'), master = next(layout, 'slideMaster'), theme = next(master, 'theme');
+    const roots = [path, layout, master].map((p) => (p && tpl.parts[p] ? M.parseXml(p === path ? M.mergeSlide(tpl, path, ctx) : tpl.parts[p]) : null));
+    const scheme = {};
+    if (theme && tpl.parts[theme]) { const cs = M.findAll(M.parseXml(tpl.parts[theme]), 'a:clrScheme')[0]; for (const c of cs ? cs.c : []) if (c.n && c.c[0]) scheme[c.n.slice(2)] = M.attr(c.c[0], 'val') === 'windowText' ? '000000' : M.attr(c.c[0], 'val') === 'window' ? 'ffffff' : M.attr(c.c[0], 'val'); }
+    const alias = { bg1: 'lt1', tx1: 'dk1', bg2: 'lt2', tx2: 'dk2' };
+    const colour = (node) => {
+      const f = node && node.c.find((x) => x.n === 'a:solidFill');
+      const c = f && f.c.find((x) => x.n);
+      if (!c) return null;
+      const v = M.attr(c, 'val');
+      const hex = c.n === 'a:schemeClr' ? scheme[alias[v] || v] : v;
+      return /^[0-9a-f]{6}$/i.test(hex || '') ? '#' + hex : null;
+    };
+    const kid = (n, name) => (n && n.c ? n.c.find((x) => x.n === name) : null);
+    const paper = h('div.paper.page-pptx', { role: 'document', 'aria-label': label, style: { aspectRatio: `${tpl.size.w} / ${tpl.size.h}` } });
+    const media = (root, src, embed) => { const r = relsOf(src).find((x) => x.id === embed); return r && tpl.binary[r.full] ? URL.createObjectURL(new Blob([tpl.binary[r.full]], { type: `image/${/\.jpe?g$/i.test(r.full) ? 'jpeg' : /\.svg$/i.test(r.full) ? 'svg+xml' : 'png'}` })) : null; };
+    const place = (sp) => {
+      const pr = kid(sp, 'p:spPr');
+      let x = M.findAll(pr || { c: [] }, 'a:xfrm')[0];
+      const ph = M.findAll(sp, 'p:ph')[0];
+      if (!x && ph) for (const root of roots.slice(1)) {
+        if (x || !root) continue;
+        const twin = M.findAll(root, 'p:sp').find((s) => { const q = M.findAll(s, 'p:ph')[0]; return q && ((M.attr(ph, 'idx') && M.attr(q, 'idx') === M.attr(ph, 'idx')) || (M.attr(q, 'type') || 'body') === (M.attr(ph, 'type') || 'body')); });
+        x = twin && M.findAll(twin, 'a:xfrm')[0];
+      }
+      const off = kid(x, 'a:off'), ext = kid(x, 'a:ext');
+      if (!off || !ext) return null;
+      return { left: cq(pt(M.attr(off, 'x'))), top: cq(pt(M.attr(off, 'y'))), width: cq(pt(M.attr(ext, 'cx'))), height: cq(pt(M.attr(ext, 'cy'))), title: ph && /title/i.test(M.attr(ph, 'type') || '') };
+    };
+    [2, 1, 0].forEach((level) => {
+      const root = roots[level], src = [path, layout, master][level];
+      if (!root) return;
+      const bg = colour(M.findAll(root, 'p:bgPr')[0]);
+      if (bg) paper.style.background = bg;
+      for (const sp of M.findAll(root, 'p:sp').concat(M.findAll(root, 'p:pic'))) {
+        if (level && M.findAll(sp, 'p:ph').length) continue; // layouts only lend their fixed artwork
+        const at = place(sp);
+        if (!at) continue;
+        const box = h('div.pp-shape', { style: { left: at.left, top: at.top, width: at.width, height: at.height } });
+        const pr = kid(sp, 'p:spPr');
+        const fill = colour(pr);
+        if (fill) box.style.background = fill;
+        const line = kid(pr, 'a:ln');
+        if (colour(line)) box.style.border = `${cq(pt(M.attr(line, 'w') || 9525))} solid ${colour(line)}`;
+        const blip = M.findAll(sp, 'a:blip')[0];
+        if (blip) { const url = media(root, src, M.attr(blip, 'r:embed')); if (url) box.append(h('img', { src: url, alt: '' })); }
+        const body = kid(sp, 'p:txBody');
+        if (body) {
+          const anchor = M.attr(kid(body, 'a:bodyPr'), 'anchor') || (at.title ? 'ctr' : 't');
+          box.style.justifyContent = { ctr: 'center', b: 'flex-end' }[anchor] || 'flex-start';
+          for (const p of body.c.filter((x) => x.n === 'a:p')) {
+            const algn = M.attr(kid(p, 'a:pPr'), 'algn') || (at.title ? 'ctr' : 'l');
+            let html = '';
+            for (const r of p.c) {
+              if (r.n === 'a:br') html += '<br>';
+              if (r.n !== 'a:r') continue;
+              const rp = kid(r, 'a:rPr');
+              const css = [`font-size:${cq((+M.attr(rp, 'sz') || (at.title ? 4400 : 1800)) / 100)}`, `color:${colour(rp) || '#' + (scheme.dk1 || '000000')}`];
+              if (M.attr(rp, 'b') === '1') css.push('font-weight:700');
+              if (M.attr(rp, 'i') === '1') css.push('font-style:italic');
+              html += `<span style="${css.join(';')}">${M.escHtml(M.textOf(kid(r, 'a:t')))}</span>`;
+            }
+            box.append(h('p', { style: { textAlign: { ctr: 'center', r: 'right' }[algn] || 'left' }, html: markersToHtml(html) || '&nbsp;' }));
+          }
+        }
+        paper.append(box);
+      }
+    });
+    wrap.append(paper);
+  }
+  return wrap;
 }
 
 // ---------------------------------------------------------------- PDF pages
@@ -4344,6 +4811,27 @@ function attachList(tpl) {
   return docs.filter((d) => tpl.attach.includes(d.id));
 }
 
+// Files that already exist: one for each person, matched by file name, or the
+// same one for everybody.
+function ownFilesPanel() {
+  const pick = (label, handler) => h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, label,
+    h('input', { type: 'file', multiple: true, onchange: async (e) => { const out = []; for (const f of e.target.files) out.push({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) }); e.target.value = ''; handler(out); } }));
+  const m = S.ownMatch;
+  const got = m ? Object.keys(m.byPerson).length : 0;
+  return h('div.own-files',
+    h('p', 'Files you already have, such as invoices, tickets or photos, can go with the emails too.'),
+    h('div.tools-row', pick('A different file for each person', (fs) => { S.own = S.own.filter((x) => !fs.some((f) => f.name === x.name)).concat(fs); recompute(); say(`${Object.keys(S.ownMatch.byPerson).length} people matched to a file.`); }),
+      pick('The same file for everyone', (fs) => { S.shared = S.shared.filter((x) => !fs.some((f) => f.name === x.name)).concat(fs); recompute(); }),
+      S.own.length || S.shared.length ? h('button.btn.quiet', { type: 'button', onclick: () => { S.own = []; S.shared = []; recompute(); } }, 'Take them off') : null),
+    S.shared.length ? h('p', `With every email: ${S.shared.map((f) => f.name).join(', ')}.`) : null,
+    m ? h('p', `${plural(got, 'person has', 'people have')} a file of their own, matched by its name.${m.without.length ? ` ${plural(m.without.length, 'person has', 'people have')} none: ${m.without.slice(0, 5).map((id) => entryById(id).person.label).join(', ')}${m.without.length > 5 ? ' and more' : ''}.` : ''}`) : null,
+    m && m.unmatched.length ? h('ul', m.unmatched.slice(0, 12).map((u) => h('li', `${u.file} ${u.why}, so it is not sent to anyone.`))) : null);
+}
+function ownFilesFor(entry) {
+  const names = S.ownMatch && S.ownMatch.byPerson[entry.id] ? S.ownMatch.byPerson[entry.id].map((x) => x.file) : [];
+  return S.own.filter((f) => names.includes(f.name)).concat(S.shared);
+}
+
 function emailTemplateView(tpl) {
   const chip = (s) => String(s || '').replace(/\{\{\s*([^{}|:]+?)\s*(?:[:|][^{}]*)?\}\}|«([^»]+)»|<<([^<>]+)>>/g, (m, a, b, c) => MK.chip + (a || b || c) + MK.end);
   const wrap = h('div');
@@ -4361,6 +4849,7 @@ function emailTemplateView(tpl) {
     docs.length ? h('div', h('span', { style: { fontSize: '13.5px', color: 'var(--ink-2)' } }, 'Attach to each email: '),
       docs.map((d) => h('label.toggle', { style: { marginRight: '14px' } }, h('input', { type: 'checkbox', checked: !tpl.attach || tpl.attach.includes(d.id),
         onchange: (e) => { const now = new Set(tpl.attach || docs.map((x) => x.id)); if (e.target.checked) now.add(d.id); else now.delete(d.id); tpl.attach = Array.from(now); renderA1(); renderA4(); } }), `their ${d.label}`))) : null));
+  wrap.append(ownFilesPanel());
   return wrap;
 }
 function refreshEmailCard(tpl) {
@@ -4377,15 +4866,15 @@ function renderA1() {
   strip.replaceChildren();
   S.templates.forEach((t, i) => {
     const fields = t.fields ? t.fields.length : 0;
-    const meta = t.kind === 'pdf' ? `PDF, ${plural((t.boxes || []).length + (t.form || []).length, 'field')}` : t.kind === 'docx' ? `Word, ${plural(fields, 'field')}${t.hasNext ? ', labels' : ''}` : `email, ${plural(fields, 'field')}`;
+    const meta = t.kind === 'pdf' ? `PDF, ${plural((t.boxes || []).length + (t.form || []).length, 'field')}` : t.kind === 'docx' ? `Word, ${plural(fields, 'field')}${t.hasNext ? ', labels' : ''}` : t.kind === 'pptx' ? `slides, ${plural(fields, 'field')}` : `email, ${plural(fields, 'field')}`;
     strip.append(h('button.drawing', { type: 'button', role: 'listitem', class: `drawing ${t.kind}${t.use === false ? ' off' : ''}`, 'aria-current': i === S.current ? 'true' : 'false',
       onclick: () => { S.current = i; S.selBox = null; S.placing = false; renderA1(); } },
-    h('span.d-icon', { 'aria-hidden': 'true' }, t.kind === 'pdf' ? 'PDF' : t.kind === 'docx' ? 'DOC' : 'EML'),
+    h('span.d-icon', { 'aria-hidden': 'true' }, { pdf: 'PDF', docx: 'DOC', pptx: 'PPT', email: 'EML' }[t.kind]),
     h('span', h('span.d-name', t.label), h('span.d-meta', t.use === false ? 'not in this run' : meta))));
   });
   strip.append(h('label.drawing.add-drawing', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } },
-    h('span.d-icon', { 'aria-hidden': 'true' }, '+'), h('span', h('span.d-name', 'Add a template'), h('span.d-meta', 'Word, PDF or email')),
-    h('input', { type: 'file', multiple: true, accept: '.docx,.dotx,.docm,.pdf,.eml,.html,.htm,.md,.txt', onchange: (e) => { intake(Array.from(e.target.files)); e.target.value = ''; } })));
+    h('span.d-icon', { 'aria-hidden': 'true' }, '+'), h('span', h('span.d-name', 'Add a template'), h('span.d-meta', 'Word, PDF, slides or email')),
+    h('input', { type: 'file', multiple: true, accept: '.docx,.dotx,.docm,.pptx,.potx,.pdf,.eml,.html,.htm,.md,.txt', onchange: (e) => { intake(Array.from(e.target.files)); e.target.value = ''; } })));
 
   const board = $('#board-sheet');
   board.replaceChildren();
@@ -4395,6 +4884,7 @@ function renderA1() {
   } else {
     try {
       if (tpl.kind === 'docx') board.append(docxTemplateView(tpl));
+      else if (tpl.kind === 'pptx') board.append(renderPptx(tpl, displayCtx(null), `${tpl.name}, with its fields marked`));
       else if (tpl.kind === 'pdf') board.append(pdfTemplateView(tpl));
       else board.append(emailTemplateView(tpl));
     } catch (e) {
@@ -4574,7 +5064,8 @@ function tidyNotes() {
   if (spaces) notes.push({ cls: 'info', text: `Extra spaces taken out of ${plural(spaces, 'row')}.` });
   const emails = run.tidy.changes.filter((c) => c.why === 'email').length;
   if (emails) notes.push({ cls: 'info', text: `${plural(emails, 'email address', 'email addresses')} cleaned up (spaces, capitals or a "mailto:" in front).` });
-  for (const e of plan.people.filter((x) => !x.included)) notes.push({ cls: 'held', text: `Row ${e.person.n}, ${e.person.label}: ${e.reason}.` });
+  if (plan.counts.grouped) notes.push({ cls: 'info', text: `${plural(plan.counts.grouped, 'row')} put together with the same ${S.settings.groupBy}: one letter each, ${plan.counts.included} in all.` });
+  for (const e of plan.people.filter((x) => !x.included && x.held !== 'grouped')) notes.push({ cls: 'held', text: `Row ${e.person.n}, ${e.person.label}: ${e.reason}.` });
   for (const e of plan.people.filter((x) => x.included && x.issues.some((i) => i.code === 'no-email' || i.code === 'bad-email'))) {
     notes.push({ cls: 'held', text: `Row ${e.person.n}, ${e.person.label}: ${e.issues.find((i) => i.code === 'no-email' || i.code === 'bad-email').text}` });
   }
@@ -4606,6 +5097,20 @@ function renderA2(opts) {
   const tog = (key, label) => h('label.toggle', h('input', { type: 'checkbox', checked: S.settings[key] !== false, onchange: (e) => { S.settings[key] = e.target.checked; recompute(); } }), label);
   toggles.append(tog('tidyNames', 'Fix names typed in capitals'), tog('dropTests', 'Hold back test entries'), tog('dropDuplicates', 'Hold back double sign-ups'));
   left.append(toggles);
+  const groups = M.groupChoices(list);
+  if (groups.length) {
+    left.append(h('div.tools-row', h('label', { for: 'group-by' }, 'One letter for each'),
+      h('select#group-by', { onchange: (e) => { S.settings.groupBy = e.target.value || null; S.include = {}; recompute(); } },
+        h('option', { value: '' }, 'row'), groups.map((g) => h('option', { value: g.column, selected: S.settings.groupBy === g.column }, `${g.column} (${g.groups})`))),
+      S.settings.groupBy ? h('span.place-hint', 'Put {{each}} in a table row or line to repeat it for each of their rows. {{Total Amount}} adds a column up.') : null));
+  }
+  const last = S.settings.skip;
+  left.append(h('div.tools-row', h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, 'Only people new since a merge log',
+    h('input', { type: 'file', accept: '.csv', onchange: async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { S.settings.skip = M.readLog(f.name, new Uint8Array(await f.arrayBuffer())); recompute(); say(`${S.plan.counts.skipped} already done, ${S.plan.counts.included} new.`); } catch (err) { showProblems([err.message]); }
+    } })),
+    last ? [h('span', `${plural(plan.counts.skipped, 'person', 'people')} already in ${last.name}`), h('button.btn.quiet', { type: 'button', onclick: () => { S.settings.skip = null; recompute(); } }, 'Include them again')] : null));
   // a group: only people where a column has a value
   const filter = S.settings.filter || {};
   const groupCols = list.columns.filter((c) => { const vals = new Set(list.records.map((r) => (r.values[c.name] || '').trim())); return vals.size > 1 && vals.size <= 12; });
@@ -4626,7 +5131,7 @@ function renderA2(opts) {
   const roles = run.tidy.roles;
   const extra = usedColumns();
   const table = h('table.schedule');
-  table.append(h('caption', `${plural(plan.counts.included, 'person', 'people')} in this run, ${plural(plan.counts.held, 'row')} left out. Untick anyone to leave them out.`));
+  table.append(h('caption', `${plural(plan.counts.included, 'person', 'people')} in this run, ${plural(plan.counts.held, 'row')} left out. Untick anyone to leave them out, or click a value to change it.`));
   table.append(h('thead', h('tr', h('th', { scope: 'col' }, 'In'), h('th', { scope: 'col' }, 'Row'), h('th', { scope: 'col' }, 'Name'), roles.email ? h('th', { scope: 'col' }, roles.email) : null,
     extra.map((c) => h('th', { scope: 'col' }, c)), h('th', { scope: 'col' }, 'Status'))));
   const tbody = h('tbody');
@@ -4638,12 +5143,12 @@ function renderA2(opts) {
     const status = !e.included ? h('span.status.warn', e.reason) : warn.length ? h('span.status.warn', warn.map((w) => w.text).join(' ')) : h('span.status.ok', tidied.length ? 'ready, name tidied' : 'ready');
     const nameCol = roles.full || roles.first;
     const was = nameCol && p.original[nameCol] && p.original[nameCol].trim() !== p.values[nameCol] && p.original[nameCol].replace(/\s+/g, ' ').trim() !== p.values[nameCol] ? h('span.was', p.original[nameCol].trim()) : null;
-    const tr = h('tr', { class: `${e.included ? '' : 'out'}${e.held ? ' held' : ''}${S.proofId === e.id ? ' focus' : ''}`, 'data-id': e.id, 'data-held': e.held || '' },
+    const tr = h('tr', { class: `${e.included ? '' : 'out'}${e.held && e.held !== 'grouped' ? ' held' : ''}${S.proofId === e.id ? ' focus' : ''}`, 'data-id': e.id, 'data-held': e.held || '' },
       h('td.inc', h('input', { type: 'checkbox', checked: e.included, 'aria-label': `Include ${p.label}`, onchange: (ev) => { S.include[e.id] = ev.target.checked; recompute({ keepRows: true }); } })),
       h('td.num', String(p.n)),
-      h('td.who', p.label, was),
-      roles.email ? h('td', p.values[roles.email] ? p.values[roles.email].split(/(?=@)/).flatMap((x, i) => (i ? [h('wbr'), x] : [x])) : h('span.status.warn', 'none')) : null,
-      extra.map((c) => h('td', p.values[c] || '')),
+      h('td.who', nameCol && p.label === p.values[nameCol] ? editable(p, nameCol) : p.label, was),
+      roles.email ? h('td', editable(p, roles.email)) : null,
+      extra.map((c) => h('td', editable(p, c))),
       h('td', status));
     if (opts.fresh && !REDUCED && idx < 18) { tr.classList.add('row-in'); tr.style.setProperty('--delay', `${idx * 22}ms`); }
     tbody.append(tr);
@@ -4652,6 +5157,28 @@ function renderA2(opts) {
   wrap.append(table);
   if (rows.length < plan.people.length) wrap.append(h('button.more-rows', { type: 'button', onclick: () => { S.showAll = true; renderA2({}); } }, `Show all ${plan.people.length} rows`));
   requestAnimationFrame(markHeldRows);
+}
+
+// A cell that turns into a text box when clicked; the change is kept with the
+// run and the file itself is left alone.
+function editable(p, col) {
+  const v = p.values[col] || '';
+  const btn = h('button.cell', { type: 'button', class: `cell${v ? '' : ' empty'}${S.edits[p.n] && col in S.edits[p.n] ? ' edited' : ''}`, 'aria-label': `${col} for ${p.label}: ${v || 'blank'}. Change it`, onclick: () => {
+    const input = h('input.cell-input', { type: 'text', value: v, 'aria-label': `${col} for ${p.label}` });
+    let done = false;
+    const finish = (keep) => {
+      if (done) return;
+      done = true;
+      if (keep && input.value !== v) { (S.edits[p.n] = S.edits[p.n] || {})[col] = input.value; recompute(); say(`${col} changed for row ${p.n}.`); } else input.replaceWith(btn);
+      const again = $(`tr[data-id="${p.id}"] .cell`);
+      if (again) again.focus();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
+    input.addEventListener('blur', () => finish(true));
+    btn.replaceWith(input);
+    input.focus(); input.select();
+  } }, v ? v.split(/(?=@)/).flatMap((x, i) => (i ? [h('wbr'), x] : [x])) : '');
+  return btn;
 }
 
 // Red pencil: a revision cloud round each row held back, and one note.
@@ -4734,8 +5261,7 @@ function canvasFont(font, size) {
 function drawPdfPerson(tpl, entry, page) {
   return async (ctx, scale, size) => {
     try { await document.fonts.load('700 20px Archivo'); await document.fonts.load('400 20px Archivo'); } catch (e) { /* fall back silently */ }
-    const vctx = M.valueContext(S.run, S.plan, entry.number);
-    const valueOf = (ref) => M.resolveValue(ref, entry.person, vctx);
+    const valueOf = M.personValue(S.run, S.plan, entry.person, entry.number);
     for (const b of (tpl.boxes || []).filter((x) => (x.page || 0) === page)) {
       const text = M.boxText(b, valueOf, columnsList());
       if (!text.trim()) continue;
@@ -4762,6 +5288,14 @@ function drawPdfPerson(tpl, entry, page) {
       }
     }
   };
+}
+
+// The same value function with every value marked, for highlighting.
+function markedValue(entry) {
+  const base = M.personValue(S.run, S.plan, entry.person, entry.number);
+  const f = (ref, row) => { const r = base(ref, row); return r.empty ? r : { text: MK.val + r.text + MK.end, empty: false }; };
+  f.rows = base.rows; f.columns = base.columns;
+  return f;
 }
 
 function proofDocx(tpl, entry) {
@@ -4812,7 +5346,8 @@ function renderA3(opts) {
   const docs = S.plan.templates.filter((t) => t.kind !== 'email');
   for (const t of docs) {
     const cell = h('div');
-    if (t.kind === 'docx') {
+    if (t.kind === 'pptx') cell.append(h('span.label', t.label), renderPptx(t, displayCtx(entry), `${t.label} for ${entry.person.label}`));
+    else if (t.kind === 'docx') {
       try { const r = proofDocx(t, entry); problems.push(...r.problems); cell.append(h('span.label', t.hasNext ? `${t.label}, the sheet this person is on` : t.label), r.node); } catch (err) { cell.append(h('div.error-box', `${t.label}: ${err.message}`)); }
     } else {
       const page = (t.boxes && t.boxes.length ? t.boxes[0].page || 0 : (t.form && t.form[0] ? t.form[0].page : 0));
@@ -4825,8 +5360,8 @@ function renderA3(opts) {
     const msg = M.emailFor(S.run, S.plan, entry);
     const cell = h('div', h('span.label', 'Email draft'));
     if (msg) {
-      const marked = M.renderEmail(emailTpl, (ref) => { const vctx = M.valueContext(S.run, S.plan, entry.number); const r = M.resolveValue(ref, entry.person, vctx); return r.empty ? r : { text: MK.val + r.text + MK.end, empty: false }; }, columnsList());
-      const files = entry.files.filter((f) => attachList(emailTpl).some((d) => d.id === f.template)).map((f) => f.name);
+      const marked = M.renderEmail(emailTpl, markedValue(entry), columnsList());
+      const files = entry.files.filter((f) => attachList(emailTpl).some((d) => d.id === f.template)).map((f) => f.name).concat(ownFilesFor(entry).map((f) => f.name));
       cell.append(emailCard({ to: msg.to || '(no address)', cc: msg.cc, subject: marked.subject, text: marked.text }, { label: `Email draft for ${entry.person.label}`, attachments: files }));
     }
     grid.append(cell);
@@ -4851,6 +5386,7 @@ function renderA3(opts) {
 // ==== 06-dispatch.js
 // ---------------------------------------------------------------- A4: making the files
 
+const KIND = { pdf: 'PDF', docx: 'Word file', pptx: 'PowerPoint deck' };
 function docTemplates() { return S.plan ? S.plan.templates.filter((t) => t.kind !== 'email') : []; }
 function emailTemplate() { return S.plan ? S.plan.templates.find((t) => t.kind === 'email') : null; }
 function pluralLabel(t, n) { const l = t.label; return n === 1 ? l : /s$/i.test(l) ? l : l + 's'; }
@@ -4870,12 +5406,12 @@ function renderA4() {
     h('input', { type: 'checkbox', checked: !!o[key] && !disabled, disabled: !!disabled, onchange: (e) => { o[key] = e.target.checked; store('outputs', o); renderA4(); } }),
     h('b', title), h('span', detail), extra || null);
   const fs = h('fieldset.outputs', h('legend', 'What to make'));
-  fs.append(opt('perPerson', 'A file for each person', perPerson.length ? `${perPerson.map((t) => `${n} ${pluralLabel(t, n)}`).join(' and ')}, named after each person` : 'No Word or PDF template in this run.', !perPerson.length,
+  fs.append(opt('perPerson', 'A file for each person', perPerson.length ? `${perPerson.map((t) => `${n} ${pluralLabel(t, n)}`).join(' and ')}, named after each person` : 'No Word, PDF or slide template in this run.', !perPerson.length,
     perPerson.length ? h('div.out-sub', h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout !== 'by-person', onchange: () => { S.settings.layout = 'by-document'; store('layout', 'by-document'); } }), 'a folder for each document'),
       h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout === 'by-person', onchange: () => { S.settings.layout = 'by-person'; store('layout', 'by-person'); } }), 'a folder for each person')) : null));
-  fs.append(opt('combined', 'Everyone in one file', docs.length ? docs.map((t) => t.hasNext ? `the ${t.label} sheets` : `one ${t.kind === 'pdf' ? 'PDF' : 'Word file'} with all ${n} ${pluralLabel(t, n)}`).join(', ') + ', ready to print' : 'No Word or PDF template in this run.', !docs.length));
+  fs.append(opt('combined', 'Everyone in one file', docs.length ? docs.map((t) => t.hasNext ? `the ${t.label} sheets` : `one ${KIND[t.kind]} with all ${n} ${pluralLabel(t, n)}`).join(', ') + ', ready to print' : 'No Word, PDF or slide template in this run.', !docs.length));
   const okEmails = inc.filter((e) => e.email && e.email.ok).length;
-  const attachNames = em ? attachList(em).map((d) => d.label) : [];
+  const attachNames = em ? attachList(em).map((d) => d.label).concat(S.own.length ? ['own file'] : [], S.shared.length ? [S.shared.map((f) => f.name).join(' and ')] : []) : [];
   fs.append(opt('emails', 'Email drafts', em ? `${plural(okEmails, 'draft')} (.eml)${attachNames.length ? `, each with that person’s ${attachNames.join(' and ')} attached` : ''}${n - okEmails ? `; ${words(n - okEmails)} without a working address ${n - okEmails === 1 ? 'gets' : 'get'} none` : ''}` : 'Add an email template on sheet A1 to make drafts.', !em,
     em ? h('div.out-sub', h('label', { for: 'from-addr' }, 'From (optional)'), h('input#from-addr', { type: 'text', value: S.settings.emailFrom || '', placeholder: 'Society <you@example.org>', style: { minWidth: '16em', minHeight: '36px', padding: '4px 8px', border: '1.5px solid var(--line-soft)', background: 'var(--sheet-deep)', borderRadius: '3px' }, onchange: (e) => { S.settings.emailFrom = e.target.value.trim(); store('emailFrom', S.settings.emailFrom); } })) : null));
   fs.append(opt('log', 'A merge log', 'a spreadsheet of who got what, who was left out and why', false));
@@ -4928,8 +5464,7 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes) {
     return f;
   };
   const pages = doc.getPages();
-  const vctx = M.valueContext(S.run, S.plan, entry.number);
-  const valueOf = (ref) => M.resolveValue(ref, entry.person, vctx);
+  const valueOf = M.personValue(S.run, S.plan, entry.person, entry.number);
   for (const b of tpl.boxes || []) {
     const page = pages[b.page || 0];
     if (!page) continue;
@@ -4999,10 +5534,10 @@ async function makeFiles() {
       for (const t of perPerson) {
         const f = e.files.find((x) => x.template === t.id);
         let data;
-        if (t.kind === 'docx') {
+        if (t.kind !== 'pdf') {
           const r = M.docxForEntry(S.run, S.plan, t, e);
           data = r.bytes;
-          const left = M.leftovers(M.docxParagraphs(data));
+          const left = M.leftovers(t.kind === 'pptx' ? M.pptxParagraphs(data) : M.docxParagraphs(data));
           if (left.length) made.problems.push(`${e.person.label}'s ${t.label} still says ${left.join(', ')}.`);
         } else {
           const doc = await personalPdf(t, e, PDFLib, fontBytes);
@@ -5018,11 +5553,11 @@ async function makeFiles() {
     if (o.combined) {
       for (const t of docs) {
         let data, name;
-        if (t.kind === 'docx') {
+        if (t.kind !== 'pdf') {
           const r = M.combinedDocx(S.run, S.plan, t);
           data = r.bytes;
-          name = t.hasNext ? `${M.fileSafe(t.label)} - ${plural(r.sheets, 'sheet')}.docx` : `Everyone - ${M.fileSafe(pluralLabel(t, 2))}.docx`;
-          made.combined.push(t.hasNext ? `${t.label}: ${plural(r.sheets, 'sheet')} of ${r.perSheet}` : `one Word file with all ${inc.length} ${pluralLabel(t, inc.length)}`);
+          name = t.hasNext ? `${M.fileSafe(t.label)} - ${plural(r.sheets, 'sheet')}.docx` : `Everyone - ${M.fileSafe(pluralLabel(t, 2))}.${t.kind}`;
+          made.combined.push(t.hasNext ? `${t.label}: ${plural(r.sheets, 'sheet')} of ${r.perSheet}` : `one ${KIND[t.kind]} with all ${inc.length} ${pluralLabel(t, inc.length)}`);
         } else {
           const out = await PDFLib.PDFDocument.create();
           for (const e of inc) {
@@ -5048,9 +5583,9 @@ async function makeFiles() {
         await step(`Email draft for ${e.person.label}`);
         if (!e.email || !e.email.ok) continue;
         const msg = M.emailFor(S.run, S.plan, e);
-        const attachments = (personal[e.id] || []).filter((x) => want.includes(x.template)).map((x) => ({ name: x.name, data: x.data }));
+        const attachments = (personal[e.id] || []).filter((x) => want.includes(x.template)).map((x) => ({ name: x.name, data: x.data })).concat(ownFilesFor(e));
         const eml = M.buildEml(msg, attachments);
-        let base = M.fileSafe(`${e.person.label} - ${msg.subject}`).slice(0, 80) || `Email ${e.number}`;
+        const base = M.fileSafe(e.person.label) || `Email ${e.number}`;
         let name = base + '.eml', k = 2;
         while (used.has(name.toLowerCase())) name = `${base} ${k++}.eml`;
         used.add(name.toLowerCase());
@@ -5101,7 +5636,7 @@ function showDone(made) {
   host.replaceChildren();
   const docs = docTemplates();
   const lines = [];
-  for (const t of docs) if (made.counts[t.id]) lines.push(`${made.counts[t.id]} ${pluralLabel(t, made.counts[t.id])} (${t.kind === 'pdf' ? 'PDF' : 'Word'}), one per person`);
+  for (const t of docs) if (made.counts[t.id]) lines.push(`${made.counts[t.id]} ${pluralLabel(t, made.counts[t.id])} (${KIND[t.kind].replace(' file', '')}), one per person`);
   for (const c of made.combined) lines.push(c);
   if (made.emails) lines.push(`${plural(made.emails, 'email draft')}, attachments included`);
   const box = h('div.done',
@@ -5109,7 +5644,7 @@ function showDone(made) {
     h('ul', lines.map((l) => h('li', l))),
     made.problems.length ? h('div.error-box', h('b', 'Check these before sending: '), made.problems.map((p) => h('div', p))) : null,
     h('p', h('a.btn', { href: made.url, download: made.zipName }, `Save ${made.zipName} again`), h('span.place-hint', ` ${sizeText(made.size)}, made in ${made.seconds.toFixed(1)} seconds`)),
-    made.emails ? h('p.next', 'To send the drafts: in Outlook on Windows, double-click one and it opens as a new message with its attachment, ready to send. In Apple Mail, open it and choose Message, then Send Again. In Thunderbird, open it and choose Edit as New Message. Gmail and Outlook on the web cannot open drafts from files; the Python companion can put them straight into your Drafts folder instead.') : null,
+    made.emails ? h('p.next', 'To send the drafts: in classic Outlook on Windows, double-click one and it opens as a new message with its attachment, ready to send. In Apple Mail, open it and choose Message, then Send Again. In Thunderbird, open it and choose Edit as New Message. Gmail and Outlook on the web cannot open drafts from files; the Python companion can put them straight into your Drafts folder instead.') : null,
     h('p.next', 'Unzip it, look through one or two files, and keep the merge log with the event’s papers.'));
   host.append(box);
 }

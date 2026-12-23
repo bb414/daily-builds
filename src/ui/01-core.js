@@ -75,7 +75,8 @@ function lib(name) {
 const S = {
   listFile: null, list: null, sheet: null, headerRow: null,
   templates: [], fonts: [], metrics: {},
-  overrides: {}, settings: M.defaultSettings(), include: {},
+  overrides: {}, settings: M.defaultSettings(), include: {}, edits: {},
+  own: [], ownMatch: null, shared: [],
   run: null, plan: null,
   current: 0, selBox: null, placing: false,
   proofId: null, checked: new Set(), showAll: false,
@@ -95,8 +96,9 @@ function metricsFor(font) {
 function recompute(opts) {
   opts = opts || {};
   if (!S.list) { S.run = null; S.plan = null; renderAll(opts); return; }
-  S.run = M.makeRun(S.list, S.templates, S.settings, S.overrides, S.include);
+  S.run = M.makeRun(S.list, S.templates, S.settings, S.overrides, S.include, S.edits);
   S.plan = M.planRun(S.run);
+  S.ownMatch = S.own.length ? M.matchFiles(S.own.map((f) => f.name), S.plan, S.run) : null;
   if (S.metrics.archivo) M.checkPdfFits(S.run, S.plan, metricsFor, S.fonts);
   const inc = S.plan.people.filter((e) => e.included);
   if (S.proofId === null || !inc.some((e) => e.id === S.proofId)) S.proofId = S.plan.proof[0] ? S.plan.proof[0].id : inc[0] ? inc[0].id : null;

@@ -1,5 +1,6 @@
 // ---------------------------------------------------------------- Word (.docx) templates
 
+const EACH = /\{\{\s*each(?: row)?\s*\}\}|«\s*each(?: row)?\s*»/i;
 const INLINE_CONTAINERS = ['w:hyperlink', 'w:smartTag', 'w:customXml', 'w:ins', 'w:moveTo', 'w:bdo', 'w:dir', 'w:fldSimple'];
 const KEEP_FIELDS = /^(PAGE|NUMPAGES|SECTIONPAGES|SECTION|TOC|TC|REF|PAGEREF|HYPERLINK|SEQ|STYLEREF|NOTEREF|INCLUDEPICTURE|SYMBOL|EQ|AUTHOR|TITLE|FILENAME|DOCPROPERTY|CREATEDATE|SAVEDATE|PRINTDATE|INDEX|XE|LISTNUM|AUTONUM|AUTONUMLGL|AUTONUMOUT|BARCODE|DISPLAYBARCODE|FORMTEXT|FORMCHECKBOX|FORMDROPDOWN|USERNAME|USERINITIALS|USERADDRESS|ADVANCE|GOTOBUTTON|MACROBUTTON|PRINT|QUOTE|=)$/;
 
@@ -298,6 +299,22 @@ function textSegments(tokens) {
   return { segs, text };
 }
 
+// Put a value where a placeholder was, however many runs it was spread over.
+// The value takes the look of the run the placeholder started in.
+function replaceAcross(segs, start, end, value, set) {
+  const first = segs.findIndex((s) => start >= s.start && start < s.start + s.text.length);
+  if (first < 0) return -1;
+  let last = first;
+  while (last + 1 < segs.length && segs[last + 1].start < end) last++;
+  for (let k = last; k >= first; k--) {
+    const seg = segs[k];
+    const before = seg.text.slice(0, Math.max(0, start - seg.start)), after = seg.text.slice(Math.min(seg.text.length, end - seg.start));
+    seg.text = k === first ? before + value + after : after;
+    set(seg, seg.text);
+  }
+  return first;
+}
+
 function setSegText(seg, value) {
   seg.node.c = value ? [value] : [];
   if (/^\s|\s$|  /.test(value)) setAttr(seg.node, 'xml:space', 'preserve');
@@ -322,8 +339,35 @@ function hasVisibleContent(node) {
     findAll(node, 'w:footnoteReference').length || findAll(node, 'w:endnoteReference').length;
 }
 
+// A table row (or a line on its own) holding {{each}} is repeated for every
+// row the person has in the list, then filled from that row.
+function expandEach(root, ctx) {
+  const rows = ctx.rows && ctx.rows();
+  if (!rows) return;
+  (function walk(node) {
+    if (!node.c) return;
+    for (let i = 0; i < node.c.length; i++) {
+      const x = node.c[i];
+      if (!isEl(x)) continue;
+      const isRow = x.n === 'w:tr' && !findAll(x, 'w:tbl').length;
+      if ((isRow || x.n === 'w:p') && EACH.test(findAll(x, 'w:t').map(textOf).join(''))) {
+        const copies = rows.map((row) => {
+          const holder = el('#document', [], [clone(x)]);
+          const drops = [];
+          processPart(holder, Object.assign({}, ctx, { rows: null, value: (ref) => ctx.value(ref, row), dropParagraph: (p) => drops.push(p) }));
+          dropParagraphs(holder, drops.filter((p) => p !== holder.c[0]));
+          return holder.c[0];
+        });
+        node.c.splice(i, 1, ...copies);
+        i += copies.length - 1;
+      } else walk(x);
+    }
+  })(root);
+}
+
 // Fill (or, with ctx.scan, just find) every field in one XML part.
 function processPart(root, ctx) {
+  if (!ctx.scan) expandEach(root, ctx);
   // content controls named after a column
   for (const sdt of findAll(root, 'w:sdt')) {
     const pr = child(sdt, 'w:sdtPr');
@@ -407,17 +451,8 @@ function processPart(root, ctx) {
       const r = ctx.value(x.ref);
       fieldCount++;
       if (r.empty) emptyCount++;
-      const first = segs.findIndex((s) => x.start >= s.start && x.start < s.start + s.text.length);
-      let last = first;
-      while (last + 1 < segs.length && segs[last + 1].start < x.end) last++;
+      const first = replaceAcross(segs, x.start, x.end, r.text, setSegText);
       if (first < 0) continue;
-      for (let s = last; s >= first; s--) {
-        const seg = segs[s];
-        const a = Math.max(0, x.start - seg.start), b = Math.min(seg.text.length, x.end - seg.start);
-        const keepBefore = seg.text.slice(0, a), keepAfter = seg.text.slice(b);
-        seg.text = s === first ? keepBefore + r.text + keepAfter : keepAfter;
-        setSegText(seg, seg.text);
-      }
       if (r.text.includes('\n')) splitBreaks(segs[first].run);
     }
     // spaces left either side of an empty field
@@ -553,7 +588,7 @@ function readDocxTemplate(name, bytes) {
   if (!parts[mainPath]) {
     if (zip.damaged) throw userError(`${name} is cut short or damaged: the letter itself is missing from it. If it came from a download or an email, save it again from there.`);
     if (zipGet(zip, 'xl/workbook.xml')) throw userError(`${name} is an Excel workbook, so it goes in as the list rather than the letter.`);
-    if (zipGet(zip, 'ppt/presentation.xml')) throw userError(`${name} is a PowerPoint file. Save the slide as a PDF and use that, or put the text in a Word document.`);
+    if (zipGet(zip, 'ppt/presentation.xml')) throw userError(`${name} is a PowerPoint file. Bring it in with its .pptx ending.`);
     throw userError(`${name} is not a Word document this page can read.`);
   }
   if (zip.damaged) {
@@ -574,16 +609,18 @@ function readDocxTemplate(name, bytes) {
   return tpl;
 }
 
-// List the fields a template uses, where, and what is around them.
-function scanFields(tpl) {
-  const found = [];
+// Gathers the fields a template uses, once each, with where they are, what is
+// around them and whether every use has its own fallback wording.
+function fieldCollector(tpl) {
   const byKey = {};
-  let hasNext = false, hasIf = false;
+  tpl.hasEach = false;
   const add = (ref, snippet, part, extra) => {
     if (!ref.key) return;
-    if (!byKey[ref.key]) { byKey[ref.key] = { name: ref.name, key: ref.key, count: 0, syntaxes: [], snippets: [], parts: [], formats: [] }; found.push(byKey[ref.key]); }
+    if (ref.key === 'each') { tpl.hasEach = true; return; }
+    if (!byKey[ref.key]) { byKey[ref.key] = { name: ref.name, key: ref.key, count: 0, syntaxes: [], snippets: [], parts: [], formats: [], bare: false }; add.list.push(byKey[ref.key]); }
     const f = byKey[ref.key];
     f.count++;
+    if (!ref.fallback) f.bare = true;
     if (!f.syntaxes.includes(ref.syntax)) f.syntaxes.push(ref.syntax);
     if (ref.format && !f.formats.includes(ref.format)) f.formats.push(ref.format);
     if (snippet && f.snippets.length < 3) f.snippets.push(snippet);
@@ -591,6 +628,14 @@ function scanFields(tpl) {
     if (extra) Object.assign(f, extra);
     if (!extra || !extra.conditional) f.plain = true;
   };
+  add.list = [];
+  return add;
+}
+
+// List the fields a template uses, where, and what is around them.
+function scanFields(tpl) {
+  let hasNext = false, hasIf = false;
+  const add = fieldCollector(tpl);
   for (const path of [tpl.mainPath].concat(tpl.related)) {
     const root = parseXml(tpl.parts[path]);
     const label = /header/.test(path) ? 'header' : /footer/.test(path) ? 'footer' : /footnotes|endnotes/.test(path) ? 'notes' : 'body';
@@ -625,7 +670,7 @@ function scanFields(tpl) {
   }
   tpl.hasNext = hasNext;
   tpl.hasIf = hasIf;
-  return found;
+  return add.list;
 }
 
 // ---------------------------------------------------------------- filling a template

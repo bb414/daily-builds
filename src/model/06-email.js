@@ -125,9 +125,16 @@ function readEmailTemplate(name, data) {
   return tpl;
 }
 
+// Repeat each line that holds {{each}} for every row a person has.
+function eachLines(text, value) {
+  if (!value.rows || !EACH.test(text || '')) return text;
+  const rows = value.rows();
+  return String(text).split('\n').map((line) => (EACH.test(line)
+    ? rows.map((row) => fillText(line, (ref) => value(ref, row), null, value.columns).text.replace(/ {2,}/g, ' ').replace(/^( *[-*•]) +/, '$1 ').replace(/^ +(?=\S)/, '')).join('\n') : line)).join('\n');
+}
+
 function scanTextFields(texts, knownColumns) {
-  const found = [];
-  const byKey = {};
+  const add = fieldCollector({});
   for (const t of texts) {
     if (!t) continue;
     TYPED_FIELD.lastIndex = 0;
@@ -136,15 +143,10 @@ function scanTextFields(texts, knownColumns) {
       const syntax = m[1] !== undefined ? 'braces' : m[2] !== undefined ? 'guillemets' : m[3] !== undefined ? 'angle' : 'square';
       const ref = parseTypedField(m[1] || m[2] || m[3] || m[4], syntax);
       if (syntax === 'square' && !(knownColumns && knownColumns.some((c) => matchScore(ref.name, c) >= 0.6))) continue;
-      if (!byKey[ref.key]) { byKey[ref.key] = { name: ref.name, key: ref.key, count: 0, syntaxes: [], snippets: [], parts: ['email'], formats: [] }; found.push(byKey[ref.key]); }
-      const f = byKey[ref.key];
-      f.count++;
-      if (!f.syntaxes.includes(syntax)) f.syntaxes.push(syntax);
-      if (ref.format && !f.formats.includes(ref.format)) f.formats.push(ref.format);
-      if (f.snippets.length < 3) f.snippets.push(contextSnippet(t, m.index, m.index + m[0].length));
+      add(ref, contextSnippet(t, m.index, m.index + m[0].length), 'email');
     }
   }
-  return found;
+  return add.list;
 }
 
 // Fill typed placeholders in a piece of text. escape is applied to values
@@ -167,7 +169,7 @@ function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt
 
 function renderEmail(tpl, value, knownColumns) {
   const subject = fillText(tpl.subject, value, null, knownColumns);
-  const text = fillText(tpl.text, value, null, knownColumns);
+  const text = fillText(eachLines(tpl.text, value), value, null, knownColumns);
   const html = tpl.html ? fillText(tpl.html, value, escHtml, knownColumns) : null;
   const to = fillText(tpl.to, value, null, knownColumns);
   const cc = fillText(tpl.cc, value, null, knownColumns);

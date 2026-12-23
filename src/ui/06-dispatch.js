@@ -1,5 +1,6 @@
 // ---------------------------------------------------------------- A4: making the files
 
+const KIND = { pdf: 'PDF', docx: 'Word file', pptx: 'PowerPoint deck' };
 function docTemplates() { return S.plan ? S.plan.templates.filter((t) => t.kind !== 'email') : []; }
 function emailTemplate() { return S.plan ? S.plan.templates.find((t) => t.kind === 'email') : null; }
 function pluralLabel(t, n) { const l = t.label; return n === 1 ? l : /s$/i.test(l) ? l : l + 's'; }
@@ -19,12 +20,12 @@ function renderA4() {
     h('input', { type: 'checkbox', checked: !!o[key] && !disabled, disabled: !!disabled, onchange: (e) => { o[key] = e.target.checked; store('outputs', o); renderA4(); } }),
     h('b', title), h('span', detail), extra || null);
   const fs = h('fieldset.outputs', h('legend', 'What to make'));
-  fs.append(opt('perPerson', 'A file for each person', perPerson.length ? `${perPerson.map((t) => `${n} ${pluralLabel(t, n)}`).join(' and ')}, named after each person` : 'No Word or PDF template in this run.', !perPerson.length,
+  fs.append(opt('perPerson', 'A file for each person', perPerson.length ? `${perPerson.map((t) => `${n} ${pluralLabel(t, n)}`).join(' and ')}, named after each person` : 'No Word, PDF or slide template in this run.', !perPerson.length,
     perPerson.length ? h('div.out-sub', h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout !== 'by-person', onchange: () => { S.settings.layout = 'by-document'; store('layout', 'by-document'); } }), 'a folder for each document'),
       h('label.toggle', h('input', { type: 'radio', name: 'layout', checked: S.settings.layout === 'by-person', onchange: () => { S.settings.layout = 'by-person'; store('layout', 'by-person'); } }), 'a folder for each person')) : null));
-  fs.append(opt('combined', 'Everyone in one file', docs.length ? docs.map((t) => t.hasNext ? `the ${t.label} sheets` : `one ${t.kind === 'pdf' ? 'PDF' : 'Word file'} with all ${n} ${pluralLabel(t, n)}`).join(', ') + ', ready to print' : 'No Word or PDF template in this run.', !docs.length));
+  fs.append(opt('combined', 'Everyone in one file', docs.length ? docs.map((t) => t.hasNext ? `the ${t.label} sheets` : `one ${KIND[t.kind]} with all ${n} ${pluralLabel(t, n)}`).join(', ') + ', ready to print' : 'No Word, PDF or slide template in this run.', !docs.length));
   const okEmails = inc.filter((e) => e.email && e.email.ok).length;
-  const attachNames = em ? attachList(em).map((d) => d.label) : [];
+  const attachNames = em ? attachList(em).map((d) => d.label).concat(S.own.length ? ['own file'] : [], S.shared.length ? [S.shared.map((f) => f.name).join(' and ')] : []) : [];
   fs.append(opt('emails', 'Email drafts', em ? `${plural(okEmails, 'draft')} (.eml)${attachNames.length ? `, each with that person’s ${attachNames.join(' and ')} attached` : ''}${n - okEmails ? `; ${words(n - okEmails)} without a working address ${n - okEmails === 1 ? 'gets' : 'get'} none` : ''}` : 'Add an email template on sheet A1 to make drafts.', !em,
     em ? h('div.out-sub', h('label', { for: 'from-addr' }, 'From (optional)'), h('input#from-addr', { type: 'text', value: S.settings.emailFrom || '', placeholder: 'Society <you@example.org>', style: { minWidth: '16em', minHeight: '36px', padding: '4px 8px', border: '1.5px solid var(--line-soft)', background: 'var(--sheet-deep)', borderRadius: '3px' }, onchange: (e) => { S.settings.emailFrom = e.target.value.trim(); store('emailFrom', S.settings.emailFrom); } })) : null));
   fs.append(opt('log', 'A merge log', 'a spreadsheet of who got what, who was left out and why', false));
@@ -77,8 +78,7 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes) {
     return f;
   };
   const pages = doc.getPages();
-  const vctx = M.valueContext(S.run, S.plan, entry.number);
-  const valueOf = (ref) => M.resolveValue(ref, entry.person, vctx);
+  const valueOf = M.personValue(S.run, S.plan, entry.person, entry.number);
   for (const b of tpl.boxes || []) {
     const page = pages[b.page || 0];
     if (!page) continue;
@@ -148,10 +148,10 @@ async function makeFiles() {
       for (const t of perPerson) {
         const f = e.files.find((x) => x.template === t.id);
         let data;
-        if (t.kind === 'docx') {
+        if (t.kind !== 'pdf') {
           const r = M.docxForEntry(S.run, S.plan, t, e);
           data = r.bytes;
-          const left = M.leftovers(M.docxParagraphs(data));
+          const left = M.leftovers(t.kind === 'pptx' ? M.pptxParagraphs(data) : M.docxParagraphs(data));
           if (left.length) made.problems.push(`${e.person.label}'s ${t.label} still says ${left.join(', ')}.`);
         } else {
           const doc = await personalPdf(t, e, PDFLib, fontBytes);
@@ -167,11 +167,11 @@ async function makeFiles() {
     if (o.combined) {
       for (const t of docs) {
         let data, name;
-        if (t.kind === 'docx') {
+        if (t.kind !== 'pdf') {
           const r = M.combinedDocx(S.run, S.plan, t);
           data = r.bytes;
-          name = t.hasNext ? `${M.fileSafe(t.label)} - ${plural(r.sheets, 'sheet')}.docx` : `Everyone - ${M.fileSafe(pluralLabel(t, 2))}.docx`;
-          made.combined.push(t.hasNext ? `${t.label}: ${plural(r.sheets, 'sheet')} of ${r.perSheet}` : `one Word file with all ${inc.length} ${pluralLabel(t, inc.length)}`);
+          name = t.hasNext ? `${M.fileSafe(t.label)} - ${plural(r.sheets, 'sheet')}.docx` : `Everyone - ${M.fileSafe(pluralLabel(t, 2))}.${t.kind}`;
+          made.combined.push(t.hasNext ? `${t.label}: ${plural(r.sheets, 'sheet')} of ${r.perSheet}` : `one ${KIND[t.kind]} with all ${inc.length} ${pluralLabel(t, inc.length)}`);
         } else {
           const out = await PDFLib.PDFDocument.create();
           for (const e of inc) {
@@ -197,9 +197,9 @@ async function makeFiles() {
         await step(`Email draft for ${e.person.label}`);
         if (!e.email || !e.email.ok) continue;
         const msg = M.emailFor(S.run, S.plan, e);
-        const attachments = (personal[e.id] || []).filter((x) => want.includes(x.template)).map((x) => ({ name: x.name, data: x.data }));
+        const attachments = (personal[e.id] || []).filter((x) => want.includes(x.template)).map((x) => ({ name: x.name, data: x.data })).concat(ownFilesFor(e));
         const eml = M.buildEml(msg, attachments);
-        let base = M.fileSafe(`${e.person.label} - ${msg.subject}`).slice(0, 80) || `Email ${e.number}`;
+        const base = M.fileSafe(e.person.label) || `Email ${e.number}`;
         let name = base + '.eml', k = 2;
         while (used.has(name.toLowerCase())) name = `${base} ${k++}.eml`;
         used.add(name.toLowerCase());
@@ -250,7 +250,7 @@ function showDone(made) {
   host.replaceChildren();
   const docs = docTemplates();
   const lines = [];
-  for (const t of docs) if (made.counts[t.id]) lines.push(`${made.counts[t.id]} ${pluralLabel(t, made.counts[t.id])} (${t.kind === 'pdf' ? 'PDF' : 'Word'}), one per person`);
+  for (const t of docs) if (made.counts[t.id]) lines.push(`${made.counts[t.id]} ${pluralLabel(t, made.counts[t.id])} (${KIND[t.kind].replace(' file', '')}), one per person`);
   for (const c of made.combined) lines.push(c);
   if (made.emails) lines.push(`${plural(made.emails, 'email draft')}, attachments included`);
   const box = h('div.done',
@@ -258,7 +258,7 @@ function showDone(made) {
     h('ul', lines.map((l) => h('li', l))),
     made.problems.length ? h('div.error-box', h('b', 'Check these before sending: '), made.problems.map((p) => h('div', p))) : null,
     h('p', h('a.btn', { href: made.url, download: made.zipName }, `Save ${made.zipName} again`), h('span.place-hint', ` ${sizeText(made.size)}, made in ${made.seconds.toFixed(1)} seconds`)),
-    made.emails ? h('p.next', 'To send the drafts: in Outlook on Windows, double-click one and it opens as a new message with its attachment, ready to send. In Apple Mail, open it and choose Message, then Send Again. In Thunderbird, open it and choose Edit as New Message. Gmail and Outlook on the web cannot open drafts from files; the Python companion can put them straight into your Drafts folder instead.') : null,
+    made.emails ? h('p.next', 'To send the drafts: in classic Outlook on Windows, double-click one and it opens as a new message with its attachment, ready to send. In Apple Mail, open it and choose Message, then Send Again. In Thunderbird, open it and choose Edit as New Message. Gmail and Outlook on the web cannot open drafts from files; the Python companion can put them straight into your Drafts folder instead.') : null,
     h('p.next', 'Unzip it, look through one or two files, and keep the merge log with the event’s papers.'));
   host.append(box);
 }

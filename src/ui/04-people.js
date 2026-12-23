@@ -22,7 +22,8 @@ function tidyNotes() {
   if (spaces) notes.push({ cls: 'info', text: `Extra spaces taken out of ${plural(spaces, 'row')}.` });
   const emails = run.tidy.changes.filter((c) => c.why === 'email').length;
   if (emails) notes.push({ cls: 'info', text: `${plural(emails, 'email address', 'email addresses')} cleaned up (spaces, capitals or a "mailto:" in front).` });
-  for (const e of plan.people.filter((x) => !x.included)) notes.push({ cls: 'held', text: `Row ${e.person.n}, ${e.person.label}: ${e.reason}.` });
+  if (plan.counts.grouped) notes.push({ cls: 'info', text: `${plural(plan.counts.grouped, 'row')} put together with the same ${S.settings.groupBy}: one letter each, ${plan.counts.included} in all.` });
+  for (const e of plan.people.filter((x) => !x.included && x.held !== 'grouped')) notes.push({ cls: 'held', text: `Row ${e.person.n}, ${e.person.label}: ${e.reason}.` });
   for (const e of plan.people.filter((x) => x.included && x.issues.some((i) => i.code === 'no-email' || i.code === 'bad-email'))) {
     notes.push({ cls: 'held', text: `Row ${e.person.n}, ${e.person.label}: ${e.issues.find((i) => i.code === 'no-email' || i.code === 'bad-email').text}` });
   }
@@ -54,6 +55,20 @@ function renderA2(opts) {
   const tog = (key, label) => h('label.toggle', h('input', { type: 'checkbox', checked: S.settings[key] !== false, onchange: (e) => { S.settings[key] = e.target.checked; recompute(); } }), label);
   toggles.append(tog('tidyNames', 'Fix names typed in capitals'), tog('dropTests', 'Hold back test entries'), tog('dropDuplicates', 'Hold back double sign-ups'));
   left.append(toggles);
+  const groups = M.groupChoices(list);
+  if (groups.length) {
+    left.append(h('div.tools-row', h('label', { for: 'group-by' }, 'One letter for each'),
+      h('select#group-by', { onchange: (e) => { S.settings.groupBy = e.target.value || null; S.include = {}; recompute(); } },
+        h('option', { value: '' }, 'row'), groups.map((g) => h('option', { value: g.column, selected: S.settings.groupBy === g.column }, `${g.column} (${g.groups})`))),
+      S.settings.groupBy ? h('span.place-hint', 'Put {{each}} in a table row or line to repeat it for each of their rows. {{Total Amount}} adds a column up.') : null));
+  }
+  const last = S.settings.skip;
+  left.append(h('div.tools-row', h('label.btn.quiet', { tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } }, 'Only people new since a merge log',
+    h('input', { type: 'file', accept: '.csv', onchange: async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { S.settings.skip = M.readLog(f.name, new Uint8Array(await f.arrayBuffer())); recompute(); say(`${S.plan.counts.skipped} already done, ${S.plan.counts.included} new.`); } catch (err) { showProblems([err.message]); }
+    } })),
+    last ? [h('span', `${plural(plan.counts.skipped, 'person', 'people')} already in ${last.name}`), h('button.btn.quiet', { type: 'button', onclick: () => { S.settings.skip = null; recompute(); } }, 'Include them again')] : null));
   // a group: only people where a column has a value
   const filter = S.settings.filter || {};
   const groupCols = list.columns.filter((c) => { const vals = new Set(list.records.map((r) => (r.values[c.name] || '').trim())); return vals.size > 1 && vals.size <= 12; });
@@ -74,7 +89,7 @@ function renderA2(opts) {
   const roles = run.tidy.roles;
   const extra = usedColumns();
   const table = h('table.schedule');
-  table.append(h('caption', `${plural(plan.counts.included, 'person', 'people')} in this run, ${plural(plan.counts.held, 'row')} left out. Untick anyone to leave them out.`));
+  table.append(h('caption', `${plural(plan.counts.included, 'person', 'people')} in this run, ${plural(plan.counts.held, 'row')} left out. Untick anyone to leave them out, or click a value to change it.`));
   table.append(h('thead', h('tr', h('th', { scope: 'col' }, 'In'), h('th', { scope: 'col' }, 'Row'), h('th', { scope: 'col' }, 'Name'), roles.email ? h('th', { scope: 'col' }, roles.email) : null,
     extra.map((c) => h('th', { scope: 'col' }, c)), h('th', { scope: 'col' }, 'Status'))));
   const tbody = h('tbody');
@@ -86,12 +101,12 @@ function renderA2(opts) {
     const status = !e.included ? h('span.status.warn', e.reason) : warn.length ? h('span.status.warn', warn.map((w) => w.text).join(' ')) : h('span.status.ok', tidied.length ? 'ready, name tidied' : 'ready');
     const nameCol = roles.full || roles.first;
     const was = nameCol && p.original[nameCol] && p.original[nameCol].trim() !== p.values[nameCol] && p.original[nameCol].replace(/\s+/g, ' ').trim() !== p.values[nameCol] ? h('span.was', p.original[nameCol].trim()) : null;
-    const tr = h('tr', { class: `${e.included ? '' : 'out'}${e.held ? ' held' : ''}${S.proofId === e.id ? ' focus' : ''}`, 'data-id': e.id, 'data-held': e.held || '' },
+    const tr = h('tr', { class: `${e.included ? '' : 'out'}${e.held && e.held !== 'grouped' ? ' held' : ''}${S.proofId === e.id ? ' focus' : ''}`, 'data-id': e.id, 'data-held': e.held || '' },
       h('td.inc', h('input', { type: 'checkbox', checked: e.included, 'aria-label': `Include ${p.label}`, onchange: (ev) => { S.include[e.id] = ev.target.checked; recompute({ keepRows: true }); } })),
       h('td.num', String(p.n)),
-      h('td.who', p.label, was),
-      roles.email ? h('td', p.values[roles.email] ? p.values[roles.email].split(/(?=@)/).flatMap((x, i) => (i ? [h('wbr'), x] : [x])) : h('span.status.warn', 'none')) : null,
-      extra.map((c) => h('td', p.values[c] || '')),
+      h('td.who', nameCol && p.label === p.values[nameCol] ? editable(p, nameCol) : p.label, was),
+      roles.email ? h('td', editable(p, roles.email)) : null,
+      extra.map((c) => h('td', editable(p, c))),
       h('td', status));
     if (opts.fresh && !REDUCED && idx < 18) { tr.classList.add('row-in'); tr.style.setProperty('--delay', `${idx * 22}ms`); }
     tbody.append(tr);
@@ -100,6 +115,28 @@ function renderA2(opts) {
   wrap.append(table);
   if (rows.length < plan.people.length) wrap.append(h('button.more-rows', { type: 'button', onclick: () => { S.showAll = true; renderA2({}); } }, `Show all ${plan.people.length} rows`));
   requestAnimationFrame(markHeldRows);
+}
+
+// A cell that turns into a text box when clicked; the change is kept with the
+// run and the file itself is left alone.
+function editable(p, col) {
+  const v = p.values[col] || '';
+  const btn = h('button.cell', { type: 'button', class: `cell${v ? '' : ' empty'}${S.edits[p.n] && col in S.edits[p.n] ? ' edited' : ''}`, 'aria-label': `${col} for ${p.label}: ${v || 'blank'}. Change it`, onclick: () => {
+    const input = h('input.cell-input', { type: 'text', value: v, 'aria-label': `${col} for ${p.label}` });
+    let done = false;
+    const finish = (keep) => {
+      if (done) return;
+      done = true;
+      if (keep && input.value !== v) { (S.edits[p.n] = S.edits[p.n] || {})[col] = input.value; recompute(); say(`${col} changed for row ${p.n}.`); } else input.replaceWith(btn);
+      const again = $(`tr[data-id="${p.id}"] .cell`);
+      if (again) again.focus();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
+    input.addEventListener('blur', () => finish(true));
+    btn.replaceWith(input);
+    input.focus(); input.select();
+  } }, v ? v.split(/(?=@)/).flatMap((x, i) => (i ? [h('wbr'), x] : [x])) : '');
+  return btn;
 }
 
 // Red pencil: a revision cloud round each row held back, and one note.

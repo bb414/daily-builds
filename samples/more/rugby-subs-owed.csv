@@ -1,0 +1,11 @@
+﻿Player,Email,Item,Amount,Due
+Jo Harcastle,jo.harcastle@players.example,Annual subscription,£65.00,01/10/2026
+Ravi Sandhu,ravi.sandhu@players.example,Annual subscription,£65.00,01/10/2026
+Jo Harcastle,jo.harcastle@players.example,"Match fee, away at Brackley Cross",£8.00,17/10/2026
+Dan Whitcombe,dan.whitcombe@players.example,"Match fee, away at Brackley Cross",£8.00,17/10/2026
+Gareth Pryce,,Club shorts,£18.50,24/10/2026
+Ravi Sandhu,ravi.sandhu@players.example,"Match fee, home to Lower Wenham",£8.00,31/10/2026
+Jo Harcastle,jo.harcastle@players.example,Tour deposit,£120.00,15/11/2026
+Gareth Pryce,,Tour deposit,£120.00,15/11/2026
+Gareth Pryce,,"Match fee, home to Lower Wenham",£8.00,31/10/2026
+Ifor Beynon,ifor.beynon@players.example,"Match fee, home to Lower Wenham",£8.00,31/10/2026
