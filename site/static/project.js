@@ -14,6 +14,7 @@
       document.getElementById('panel-' + t.getAttribute('data-tab')).hidden = !on;
       if (on && focus) t.focus();
     });
+    document.querySelector('.tool').setAttribute('data-tab', key);
   }
 
   tabs.forEach(function (t, i) {
@@ -30,8 +31,17 @@
       try { history.replaceState(null, '', '#' + keys[j]); } catch (err) { /* local files */ }
     });
   });
-  show(location.hash.replace('#', ''));
-  window.addEventListener('hashchange', function () { show(location.hash.replace('#', '')); });
+  // The address names a tab, or a heading inside one.
+  function follow() {
+    var id = decodeURIComponent(location.hash.replace('#', ''));
+    var spot = id && keys.indexOf(id) < 0 && document.getElementById(id);
+    var panel = spot && spot.closest('.tab-panel');
+    show(panel ? panel.id.replace('panel-', '') : id);
+    if (panel) spot.scrollIntoView({ behavior: 'instant' });
+  }
+  follow();
+  window.addEventListener('hashchange', follow);
+  window.addEventListener('load', function () { if (location.hash) follow(); });      // the page is its full height now
 
   // The tour shows one screenshot at a time once scripts are running.
   var tour = document.querySelector('.tour');

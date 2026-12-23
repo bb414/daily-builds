@@ -287,15 +287,23 @@ LINK_RE = re.compile(r"<a\s+([^>]*?)href=\"([^\"]*)\"([^>]*)>(.*?)</a>", re.S)
 IMG_RE = re.compile(r"<img\s+[^>]*?src=\"([^\"]*)\"[^>]*>", re.S)
 
 
-def render_markdown(text, published, page_map, drop_lead=None, source=None):
+def heading_id(text, sep="-"):
+    """The id GitHub gives a heading, so links to a section of the README work here too."""
+    return re.sub(r"[^\w\- ]", "", text.lower()).strip().replace(" ", sep)
+
+
+def render_markdown(text, published, page_map, drop_lead=None, source=None, anchors=False):
     """Render and rewrite links so every link works on the site.
 
     Published files and pages stay. When the repository is public, `source`
     ({"url", "branch", "files"}) sends links to code and other files to GitHub;
     otherwise they become plain text. The title is dropped (the page shows its
     own), and so is a bold opening line that repeats the tagline shown above it."""
-    body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"], output_format="html")
-    body = re.sub(r"<h1>.*?</h1>\s*", "", body, count=1, flags=re.S)
+    # Markdown inside a centred <div>, which GitHub renders, needs asking for here.
+    text = re.sub(r"^<div(?![^>]*\bmarkdown=)([^>]*)>", r'<div markdown="1"\1>', text, flags=re.M)
+    body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists", "md_in_html"] + (["toc"] if anchors else []),
+                             extension_configs={"toc": {"slugify": heading_id}} if anchors else {}, output_format="html")
+    body = re.sub(r"<h1[^>]*>.*?</h1>\s*", "", body, count=1, flags=re.S)
     if drop_lead:
         lead = re.match(r"\s*<p><strong>(.*?)</strong></p>\s*", body, re.S)
         if lead and html.unescape(re.sub(r"<[^>]+>", "", lead.group(1))).strip() == drop_lead.rstrip("\u2026").strip():
@@ -336,8 +344,11 @@ def render_markdown(text, published, page_map, drop_lead=None, source=None):
             return tag if "loading=" in tag else tag.replace("<img ", '<img loading="lazy" ', 1)
         return ""
 
-    body = LINK_RE.sub(link, body)
     body = IMG_RE.sub(img, body)
+    body = LINK_RE.sub(link, body)
+    # A badge that was only a picture from elsewhere leaves an empty link behind: drop it.
+    body = re.sub(r'<(a|span)\b[^>]*>\s*</\1>', "", body)
+    body = re.sub(r"<p>\s*</p>\s*", "", body)
     body = body.replace("<table>", '<div class="table-scroll"><table>').replace("</table>", "</table></div>")
     return body
 
@@ -388,11 +399,18 @@ def read_branch(row, kind, out, config, cache=None):
     source = ({"url": repo["url"].rstrip("/"), "branch": row["branch"], "files": set(files)}
               if repo.get("public") and repo.get("url") else None)
 
-    shot = first_image(readme_text, published)
+    # Pictures kept in this folder stand in for a branch that has none of its own.
+    own = config.get("pictures", {}).get(row["branch"], [])
+    if any(p.startswith("docs/") and p.lower().endswith(IMAGE_EXT) for p in published):
+        own = []
+    for item in own:
+        os.makedirs(os.path.join(dest, "pictures"), exist_ok=True)
+        shutil.copyfile(os.path.join(HERE, item["file"]), os.path.join(dest, "pictures", os.path.basename(item["file"])))
+    shot = "pictures/" + os.path.basename(own[0]["file"]) if own else first_image(readme_text, published)
     thumb = None
     if shot:
         target = os.path.join(dest, "thumb.jpg")
-        thumb_cache = os.path.join(cache, "thumb-v1-%s.jpg" % blob_id(ref, shot)) if cache else None
+        thumb_cache = os.path.join(cache, "thumb-v1-%s.jpg" % blob_id(ref, shot)) if cache and not own else None
         if thumb_cache and os.path.exists(thumb_cache):
             shutil.copyfile(thumb_cache, target)
             made = True
@@ -401,14 +419,15 @@ def read_branch(row, kind, out, config, cache=None):
             if made and thumb_cache:
                 shutil.copyfile(target, thumb_cache)
         thumb = "%s/%s/%s" % (kind["dir"], slug, "thumb.jpg" if made else shot)
-    paint, ink = paint_for(os.path.join(dest, "thumb.jpg"), slug)
+    chosen = config.get("paints", {}).get(row["branch"])
+    paint, ink = legible(rgb_of(chosen)) if chosen else paint_for(os.path.join(dest, "thumb.jpg"), slug)
 
     line = tagline(readme_text, row["what"], config.get("taglines", {}).get(row["branch"]))
     caps = image_captions(readme_text)
     shown = [m.group(1) or m.group(2) for m in re.finditer(r"!\[[^\]]*\]\(([^)\s]+)\)|<img[^>]+src=\"([^\"]+)\"", readme_text)]
     order = [x.lstrip("./") for x in shown if x.lstrip("./") in published and x.lower().endswith(IMAGE_EXT)]
     order += sorted(x for x in published if x.startswith("docs/") and x.lower().endswith(IMAGE_EXT) and x not in order)
-    shots = []
+    shots = [("pictures/" + os.path.basename(item["file"]), item["caption"]) for item in own]
     for x in order:
         if x not in [pair[0] for pair in shots]:
             shots.append((x, caption_for(x, caps)))
@@ -416,9 +435,9 @@ def read_branch(row, kind, out, config, cache=None):
         "kind": kind["key"], "slug": slug, "branch": row["branch"], "date": row["date"], "name": strip_md(row["name"]),
         "what": strip_md(row["what"]), "stack": strip_md(row["stack"]), "tagline": line,
         "url": "%s/%s/index.html" % (kind["dir"], slug), "app": app, "shot": shot, "thumb": thumb, "paint": paint, "ink": ink,
-        "findings": bool(findings_text), "shots": shots,
+        "findings": bool(findings_text), "shots": shots, "online": config.get("goesOnline", {}).get(row["branch"], ""),
         "code": "%s/tree/%s" % (source["url"], row["branch"]) if source else None,
-        "_readme": render_markdown(readme_text, published, page_map, line, source) if readme_text else "",
+        "_readme": render_markdown(readme_text, published, page_map, line, source, True) if readme_text else "",
         "_findings": render_markdown(findings_text, published, page_map, None, source) if findings_text else "",
     }
 
@@ -575,7 +594,8 @@ def paint_for(thumb, slug):
         group[3] += weight
     best = max(hues.values(), key=lambda g: g[3])
     if best[3] < 12:                    # a black and white page: paint the hut in its ink
-        return legible(min((rgb for _n, rgb in seen), key=luminance))
+        ink = min((rgb for _n, rgb in seen), key=luminance)
+        return legible(tuple(max(c, floor) for c, floor in zip(ink, (38, 46, 52))))  # never so black that its boards vanish
     return legible(tuple(round(c / best[3]) for c in best[:3]))
 
 
@@ -662,6 +682,7 @@ def page(title, body, depth, description, config, current="", kind="plain"):
 <link rel="preload" href="%(up)sstatic/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="%(up)sstatic/style.css">
 <link rel="icon" href="%(up)sstatic/icon.svg" type="image/svg+xml">
+<script>document.documentElement.className = "js";</script>
 </head>
 <body class="%(kind)s-page">
 <a class="skip" href="#main">Skip to the content</a>
@@ -755,17 +776,23 @@ def event_html(p, cls="event"):
     return '<span class="%s"><span>%s</span>%s</span>' % (cls, esc(text), badge)
 
 
-def work_html(p, up=""):
-    """A larger project in a list."""
+def work_html(p, up="", full=False):
+    """A larger project in a list. On the Projects page it says more and shows more of its screens."""
+    folder = up + os.path.dirname(p["url"])
+    rest = [x for x, _cap in p["shots"] if x != p["shot"]]
+    more = rest[::max(1, len(rest) // 3)][:3] if full else []        # spread through the tour, not three alike
+    more = '<span class="w-more">%s</span>' % "".join('<img src="%s/%s" alt="" loading="lazy">' % (esc(folder), esc(x)) for x in more) if more else ""
+    go = '<span class="w-go">%s %s</span>' % ("Try it" if p["app"] else "See the screens" if p["shots"] else "Read about it", ARROW) if full else ""
     if p.get("shot"):
         pic = '<span class="w-pic"><img src="%s%s/%s" alt="" loading="lazy"></span>' % (up, esc(os.path.dirname(p["url"])), esc(p["shot"]))
     else:
         pic = '<span class="w-pic blank" aria-hidden="true"><span>%s</span></span>' % esc(p["name"])
     return ('<li class="work"%(paint)s><a href="%(up)s%(url)s">%(pic)s<span class="w-body">%(event)s'
             '<span class="w-title">%(name)s</span><span class="w-tag">%(tag)s</span>'
-            '<span class="w-meta"><time datetime="%(date)s">%(nice)s</time><span>%(stack)s</span></span></span></a></li>') % {
+            '<span class="w-meta"><time datetime="%(date)s">%(nice)s</time><span>%(stack)s</span></span>%(go)s</span>%(more)s</a></li>') % {
+        "go": go, "more": more,
         "up": up, "url": esc(p["url"]), "pic": pic, "paint": painted(p), "event": event_html(p, "event w-event"),
-        "name": esc(p["name"]), "tag": esc(p["tagline"]), "date": esc(p["date"]), "nice": esc(fmt_date(p["date"])),
+        "name": esc(p["name"]), "tag": esc(p["what"].rstrip(".") + "." if full else p["tagline"]), "date": esc(p["date"]), "nice": esc(fmt_date(p["date"])),
         "stack": esc(p["stack"])}
 
 
@@ -780,7 +807,7 @@ def write_entry(out, p, newer, older, cats, config):
         panels.append('<section class="tab-panel" role="tabpanel" id="panel-%s" aria-labelledby="tab-%s" tabindex="0">%s</section>' % (key, key, body))
 
     if p["app"]:
-        fine = ("Everything runs on your device with synthetic data. Nothing you enter is sent anywhere." if is_build
+        fine = (p["online"] or "Runs on your device. Nothing you put into it is sent anywhere." if is_build
                 else "The app runs in your browser, served from this site.")
         add("try", "Try it", (
             '<div class="stage"><div class="frame">'
@@ -804,7 +831,7 @@ def write_entry(out, p, newer, older, cats, config):
     add("how", "How it works", '<div class="wrap read-grid"><article class="prose">%s</article>%s</div>' % (p["_readme"], aside))
     if p["findings"]:
         add("findings", "Findings", '<div class="wrap read-grid"><article class="prose">%s</article>%s</div>' % (p["_findings"], aside))
-    if p["shots"]:
+    if p["shots"]:              # with no app to run, the pictures come first
         steps = []
         n = len(p["shots"])
         for i, (path, cap) in enumerate(p["shots"]):
@@ -817,6 +844,9 @@ def write_entry(out, p, newer, older, cats, config):
             '<div class="tour-nav" hidden><button type="button" class="btn" data-move="-1">Previous</button>'
             '<span class="tour-pos" aria-live="polite"></span><button type="button" class="btn" data-move="1">Next</button></div></div></div>') % (
                 intro, "".join(steps)))
+        if not p["app"]:
+            tabs.insert(0, tabs.pop())
+            panels.insert(0, panels.pop())
 
     if is_build:
         crumbs = '<a href="%sindex.html#category=%s">%s</a>' % (up, esc(p["category"]), esc(topic_name(cats, p["category"])))
@@ -828,9 +858,11 @@ def write_entry(out, p, newer, older, cats, config):
         event = event_html(p, "event p-event")
     if p.get("code"):
         meta += '<a href="%s" target="_blank" rel="noopener">Code %s</a>' % (esc(p["code"]), EXTERNAL)
-    head = ('<section class="tool-head"><div class="wide"><p class="p-meta">%s</p>%s<div class="name-row"><h1>%s</h1><p class="lede">%s</p></div></div></section>') % (
-        meta, event, esc(p["name"]), esc(p["tagline"]))
     full = ('<a class="full" href="%s" target="_blank" rel="noopener">Full screen %s</a>' % (esc(p["app"]), EXTERNAL)) if p["app"] else ""
+    # The tool introduces itself, so its name here takes one line and everything else shares the row of tabs.
+    meta = '<p class="p-meta">%s</p>' % meta
+    head = '<section class="tool-head"><div class="wide">%s%s<div class="name-row"><h1>%s</h1><p class="lede">%s</p>%s%s</div></div></section>' % (
+        "" if p["app"] else meta, "" if p["app"] else event, esc(p["name"]), esc(p["tagline"]), event if p["app"] else "", full)
     word = "build" if is_build else "project"
 
     def neighbour(q, cls, label):
@@ -841,8 +873,8 @@ def write_entry(out, p, newer, older, cats, config):
     nav += neighbour(older, "older", "Previous") if older else ""
     nav += "</nav>"
     note = config["projectNote"] if is_build else config.get("projectsNote", "")
-    body = ('<div class="tool"%s>' % painted(p) + head +
-            '<div class="tabs-row"><div class="wide"><div class="tabs" role="tablist" aria-label="%s">%s</div>%s</div></div>' % (esc(p["name"]), "".join(tabs), full) +
+    body = ('<div class="tool%s"%s>' % (" has-app" if p["app"] else "", painted(p)) + head +
+            '<div class="tabs-row"><div class="wide"><div class="tabs" role="tablist" aria-label="%s">%s</div>%s</div></div>' % (esc(p["name"]), "".join(tabs), meta if p["app"] else "") +
             "".join(panels) + '</div><div class="wrap">%s%s</div>' % ('<p class="note">%s</p>' % esc(note) if note else "", nav) +
             '<script src="%sstatic/project.js"></script>' % up)
     current = "builds" if is_build else "projects"
@@ -914,20 +946,21 @@ def write_index(out, projects, larger, cats, config):
             featured.append(p)
     grid, day_no = year_grid(projects, config)
     data = [{"n": p["number"], "date": p["date"], "name": p["name"], "tag": p["tagline"], "what": p["what"], "theme": p["theme"],
-             "cat": p["category"], "needs": p["needs"], "url": p["url"], "thumb": p["thumb"], "c": p["paint"], "on": p["ink"]} for p in projects]
+             "cat": p["category"], "find": config.get("searchWords", {}).get(p["branch"], ""), "needs": p["needs"], "url": p["url"], "thumb": p["thumb"], "c": p["paint"], "on": p["ink"]} for p in projects]
 
     needs = [(n, sum(1 for p in projects if n["id"] in p["needs"])) for n in config.get("needs", [])]
     chips = "".join('<a class="need" href="#need=%s" data-need="%s">%s</a>' % (esc(n["id"]), esc(n["id"]), esc(n["label"])) for n, k in needs if k)
     search = ('<label class="search">%s<span class="sr-only">%s</span><input type="search" class="q" id="%s" placeholder="%s" autocomplete="off"></label>')
-    front = ('<section class="scene hero" id="front">%(sky)s<div class="wrap"><h1>%(title)s</h1>'
-             '<form class="finder" role="search" action="#archive"><p class="ask"><span>%(n)s to try in your browser.</span> What do you need to do?</p>'
+    front = ('<section class="scene hero" id="front">%(sky)s<div class="wrap"><div class="title-row"><h1>%(title)s</h1>%(intro)s</div>'
+             '<form class="finder" role="search" action="#archive"><p class="ask"><span id="said">%(n)s to try in your browser.</span> <b>What do you need to do?</b></p>'
              '%(search)s<div class="needs" role="group" aria-label="What do you need to do?">%(chips)s</div></form></div>'
-             '<div class="promenade"><div class="strip" id="strip" tabindex="0" role="region" aria-label="Daily builds, newest first. Scroll sideways for more.">'
+             '<div class="promenade"><div class="strip" id="strip" tabindex="0" role="region" aria-label="Daily builds, newest first. Scroll sideways, or use the arrow keys, for more.">'
              '<ol class="huts" id="huts" data-front="%(front)d">%(huts)s%(all)s</ol></div></div>%(rail)s'
-             '<div class="walk" hidden><button type="button" data-walk="-1" aria-label="Walk back">%(arrow)s</button>'
+             '<div class="walk" hidden><span class="walk-hint" aria-hidden="true">Arrow keys walk along</span><button type="button" data-walk="-1" aria-label="Walk back">%(arrow)s</button>'
              '<button type="button" data-walk="1" aria-label="Walk on">%(arrow)s</button></div></section>') % {
-        "sky": SKY, "title": esc(config["title"]), "n": "%d small %s" % (len(projects), "project" if len(projects) == 1 else "projects"),
-        "search": search % (SEARCH, "Search the builds", "q", "Try subtitles, payslip or EU AI Act"), "chips": chips, "front": FRONT_HUTS,
+        "sky": SKY, "title": esc(config["title"]),
+        "intro": '<p class="intro">%s <a href="about.html">About me</a></p>' % esc(config["intro"]) if config.get("intro") else "", "n": "%d small %s" % (len(projects), "project" if len(projects) == 1 else "projects"),
+        "search": search % (SEARCH, "Search the builds", "q", "Try sign a PDF, or payslip"), "chips": chips, "front": FRONT_HUTS,
         "huts": "".join(hut_html(p, i < 5) for i, p in enumerate(projects[:FRONT_HUTS])), "rail": RAILINGS, "arrow": ARROW,
         "all": '<li class="hut-all"><a href="#archive">All %d, as a list %s</a></li>' % (len(projects), ARROW) if len(projects) > FRONT_HUTS else ""}
 
@@ -974,17 +1007,18 @@ def write_index(out, projects, larger, cats, config):
     script = ('<script type="application/json" id="data">%s</script><script type="application/json" id="cats">%s</script>'
               '<script src="static/site.js"></script>') % (json.dumps(data).replace("</", "<\\/"), json.dumps(cat_data).replace("</", "<\\/"))
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(page("%s: %s" % (config["name"], config["title"]), front + start + archive + works + challenge + script,
+        f.write(page("%s: %s" % (config["name"], config["title"]), front + start + works + archive + challenge + script,
                      0, config["tagline"], config, "builds", "home"))
 
 
 def write_projects(out, larger, config):
     """The Projects page: larger projects and hackathon entries, kept apart from the daily builds."""
     if larger:
-        listing = '<ol class="works">%s</ol>' % "".join(work_html(p) for p in larger)
+        listing = '<ol class="works">%s</ol>' % "".join(work_html(p, full=True) for p in larger)
     else:
         listing = '<p class="empty-note">%s</p>' % esc(config.get("projectsEmpty", "Larger projects and hackathon work will appear here."))
-    body = scene_head("Projects", config.get("projectsIntro", "")) + '<div class="wrap"><div class="listing">%s</div></div>' % listing
+    body = scene_head("Projects", config.get("projectsIntro", "")) + ('<div class="wrap"><div class="listing">%s</div>'
+            '<p class="onward"><a class="text-link" href="index.html">The daily builds %s</a></p></div>') % (listing, ARROW)
     with open(os.path.join(out, "projects.html"), "w", encoding="utf-8") as f:
         f.write(page("Projects | %s" % config["name"], body, 0, config.get("projectsIntro") or config["tagline"], config, "projects"))
 
@@ -1017,9 +1051,10 @@ def write_about(out, projects, cats, config):
     topics = "".join('<li><a href="index.html#category=%s">%s</a><span>%d</span></li>' % (esc(c["id"]), esc(c["name"]), counts[c["id"]])
                      for c in cats.values() if counts.get(c["id"]))
     body = scene_head(config.get("aboutTitle", "About")) + (
-            '<div class="wrap read-grid"><article class="prose">%s<h2>How I make them</h2><p>%s</p></article>'
+            '<div class="wrap read-grid"><article class="prose">%s<h2>How I make them</h2><p>%s</p>%s</article>'
             '<aside class="facts"><h2 class="facts-title">Topics so far</h2><ul class="topic-list">%s</ul></aside></div>') % (
-        paras, esc(config["how"]), topics)
+        paras, esc(config["how"]), '<p class="about-links"><a class="text-link" href="projects.html">Larger projects %s</a>%s</p>' % (ARROW, "".join(
+            '<a class="text-link" href="%s" target="_blank" rel="noopener">%s %s</a>' % (esc(l["url"]), esc(l["label"]), EXTERNAL) for l in config.get("links", []))), topics)
     with open(os.path.join(out, "about.html"), "w", encoding="utf-8") as f:
         f.write(page("About | %s" % config["name"], body, 0, config["tagline"], config, "about"))
 

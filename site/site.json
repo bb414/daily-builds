@@ -1,8 +1,9 @@
 {
   "name": "Benjamin Brighton",
   "title": "One new project every day",
+  "intro": "I'm Benjamin Brighton, a final-year Business and Management with Legal Studies student at the University of Sussex.",
   "tagline": "Small projects on the questions I keep coming back to: why AI stalls at the pilot stage, fintech, markets, retail, carbon and more. Practice, not polish.",
-  "how": "Each project starts with a question or a job drawn from my research, my work and my business. Every idea is mine: I decide the question, the angle and what each project should do, and use AI tools to write the code. The apps run in your browser, work offline and open on sample data; the newer tools also take your own, which never leaves your device.",
+  "how": "Each project starts with a question or a job drawn from my research, my work and my business. Every idea is mine: I decide the question, the angle and what each project should do, and use AI tools to write the code. The apps run in your browser and work offline, with invented samples to look at; the newer tools also take your own files, which stay on your device. Three can look something up online, and only when you press the button.",
   "about": [
     "I'm a final-year Business and Management with Legal Studies student at the University of Sussex. One question runs through most of what I do: why does AI so often stall at the pilot stage, in companies and in people's everyday lives?",
     "The ideas come from my own experience: interviewing senior executives about AI transformation as a research associate, building AI tools and CRM reports in a global sales team, and growing a confectionery business I co-founded from an online shop to ten outlets. Each project takes one of those questions, turns it into a small tool you can try and writes up what it shows.",
@@ -19,11 +20,16 @@
       "url": "https://github.com/bb414"
     }
   ],
-  "footer": "One new project every day. Nothing confidential, everything runs in your browser.",
-  "projectNote": "The app above runs entirely in your browser and opens on sample data. Anything you load into it stays on your device. The full source code, including any companion version and its tests, is on GitHub.",
-  "projectsIntro": "Bigger pieces of work and hackathon entries, kept apart from the daily builds.",
+  "footer": "One new project every day. Nothing confidential, and every daily build runs in your browser.",
+  "projectNote": "The app above runs in your browser, and anything you load into it stays on your device. The people, companies and figures in its samples are invented. The full source code, including any companion version and its tests, is on GitHub.",
+  "goesOnline": {
+    "build/2026-12-04-section-104": "Runs on your device. It goes online only if you press the button for the Bank of England's daily rates, and then sends a currency and the years, never a trade.",
+    "build/2026-11-28-checked-by-me": "Runs on your device. It goes online only if you press the button to look up DOIs at Crossref, and then sends only the DOIs, never your text.",
+    "build/2026-11-25-clean-hours": "Runs on your device. It goes online only if you press the button for Great Britain's carbon forecast, and then sends only the time now."
+  },
+  "projectsIntro": "Bigger pieces of work, made for hackathons and challenges.",
   "projectsEmpty": "Larger projects and hackathon work will appear here.",
-  "projectsNote": "Where a project has an app above, it runs in your browser from this site. The project's branch on GitHub holds its code and write-up.",
+  "projectsNote": "The project's branch on GitHub holds its code and write-up.",
   "featured": [
     "build/2026-11-25-missing-minutes",
     "build/2026-11-24-pilot-purgatory-simulator",
@@ -302,12 +308,70 @@
     "build/2026-11-28-round-trips": "Get an honest trade journal from your own fills.",
     "build/2026-11-28-still-paying": "Find every subscription in your own bank export.",
     "project/compass": "An onboarding assistant for new starters: mentor, tutor and compliance record in one.",
-    "project/claim-guard": "Check a video for copyright problems before you post it, and fix the flagged seconds."
+    "project/claim-guard": "Check a video for copyright problems before you post it, and fix the flagged seconds.",
+    "build/2026-11-27-load-bearing": "Can a training warning light really keep a rugby squad fit?",
+    "build/2026-11-26-quiet-cartel": "Can pricing algorithms learn to keep prices high unprompted?",
+    "build/2026-11-25-missing-minutes": "Your AI saved 20 minutes a case. Did customers hear any sooner?",
+    "build/2026-11-25-assurance-mix": "How much AI assurance is enough, and what is the cheapest way?",
+    "build/2026-11-25-what-would-it-take": "Turned down by an algorithm? See what would change its answer.",
+    "build/2026-11-25-mislabelled": "How wrong is your budgeting app on day one?",
+    "build/2026-11-25-clean-hours": "When should AI jobs run to cut the most carbon?",
+    "build/2026-11-24-save-or-sink": "Does automatic saving help students, or push them overdrawn?",
+    "build/2026-11-24-ai-act-triage": "Where does an AI system sit under the EU AI Act?",
+    "build/2026-11-24-champion-seeding": "Where should the first champions of a new AI tool sit?",
+    "build/2026-11-24-range-finder": "Size a market in honest ranges, and see what to check first.",
+    "build/2026-11-24-leaderboard-luck": "How much of a trading challenge leaderboard is skill?",
+    "build/2026-11-24-markdown-ladder": "When should a shop cut the price of stock about to expire?",
+    "build/2026-11-24-ai-reliance-lab": "Does leaning on AI advice wear away your own judgement?",
+    "build/2026-11-24-second-opinion": "Spot the scams, and see how well you use an AI checker's advice."
   },
   "yearLength": 365,
   "repo": {
     "url": "https://github.com/bb414/daily-builds",
     "public": true
   },
-  "aboutTitle": "Practice, not polish"
+  "aboutTitle": "Practice, not polish",
+  "searchWords": {
+    "build/2026-12-22-carbon-copy": "open winmail.dat outlook msg eml mbox attachment email backup",
+    "build/2026-12-21-carried-forward": "bank statement convert pdf to excel csv spreadsheet accounts bookkeeping",
+    "build/2026-12-20-putting-you-through": "transfer contacts phone numbers address book vcard iphone android duplicates",
+    "build/2026-12-19-nothing-underneath": "redact black out hide remove cover personal details pdf word excel screenshot",
+    "build/2026-12-18-on-cue": "subtitles captions srt sync film video garbled",
+    "build/2026-12-16-quiet-zone": "qr code wifi link poster label",
+    "build/2026-12-15-one-pdf-please": "merge combine join compress shrink reorder pdf files pages application upload",
+    "build/2026-12-14-travel-light": "compress resize shrink convert photos pictures images heic jpg location metadata",
+    "build/2026-12-13-dotted-line": "sign signature initial date fill pdf contract tenancy agreement consent form offer letter document",
+    "build/2026-12-12-paid-right": "payslip payslips wages pay tax code national insurance holiday pay job",
+    "build/2026-12-11-hacek": "flashcards vocabulary words learn language",
+    "build/2026-12-10-what-moved": "crm pipeline deals forecast sales meeting",
+    "build/2026-12-09-in-their-words": "interview transcripts coding themes dissertation qualitative research",
+    "build/2026-12-04-section-104": "capital gains tax shares funds crypto tax return",
+    "build/2026-12-02-final-call": "masters university application deadline scholarship reference",
+    "build/2026-12-01-ghost-deck": "slides presentation powerpoint deck review",
+    "build/2026-11-30-selection-night": "pick rugby team squad availability",
+    "build/2026-11-29-fair-hearing": "competition judges draw scores hackathon society",
+    "build/2026-11-28-checked-by-me": "essay assignment references citations ai declaration check",
+    "build/2026-11-28-exam-season": "revision plan timetable study exams",
+    "build/2026-11-28-round-trips": "trading journal trades",
+    "build/2026-11-28-still-paying": "subscriptions direct debits cancel bank budget"
+  },
+  "paints": {
+    "project/compass": "#ee5a3c"
+  },
+  "pictures": {
+    "project/compass": [
+      {
+        "file": "pictures/compass/1-supervisor.png",
+        "caption": "The supervisor's view, with invented sample people. Tasks done and quiz scores are kept apart: Daniel has ticked off every task and still scores 46%"
+      },
+      {
+        "file": "pictures/compass/2-quiz.png",
+        "caption": "A quiz for a new starter, one question at a time"
+      },
+      {
+        "file": "pictures/compass/3-profile.png",
+        "caption": "A new starter's profile: their role, their setup tasks and the systems they use"
+      }
+    ]
+  }
 }

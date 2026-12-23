@@ -12,7 +12,7 @@ Larger projects and hackathon entries have their own table at the end of the mai
 | 2026-03-14 | Steer Clear | One sentence on what it does | Pfizer hackathon (winner) | Python, React | [project/steer-clear](https://github.com/bb414/daily-builds/tree/project/steer-clear) |
 ```
 
-The builder reads a project branch exactly as it reads a build branch: the README, the screenshots in `docs/`, the app if there is one at `app/index.html` (or another `.html` file in `app/`, otherwise visitors get the tour) and FINDINGS.md. The Event column is shown above the project's name, with a Winner badge when it contains the word "winner"; a trailing "(winner)" is folded into the badge. Projects are not numbered and stay out of the daily count, the index, the list by month and the calendar. Each one gets a page at `project/<name>/`, and the home page shows the three newest below the index. Until the table has a row, the Projects page says that larger projects and hackathon work will appear there.
+The builder reads a project branch exactly as it reads a build branch: the README, the screenshots in `docs/`, the app if there is one at `app/index.html` (or another `.html` file in `app/`, otherwise visitors get the tour) and FINDINGS.md. The Event column is shown above the project's name, with a Winner badge when it contains the word "winner"; a trailing "(winner)" is folded into the badge. Projects are not numbered and stay out of the daily count, the index, the list by month and the calendar. Each one gets a page at `project/<name>/`, and the home page shows the three newest above the index. The Projects page gives each one its full sentence from the table and up to three more of its screens; with no app to run, a project's own page opens on the tour. Until the table has a row, the Projects page says that larger projects and hackathon work will appear there.
 
 The site publishes the apps, screenshots, example outputs and write-ups, and links to the source code on GitHub rather than copying it.
 
@@ -32,12 +32,16 @@ Because the repository is public, every project page has a "View the code" butto
 
 Everything you might want to edit is in `site.json`:
 
+- `intro`: who you are, in one sentence, beside the headline on the home page.
 - `name`, `title`, `tagline`, `how`, `about`, `footer`, `projectNote`: the words on the site. `aboutTitle` is the headline of the about page.
 - `projectsIntro`, `projectsEmpty`, `projectsNote`: the words on the Projects page, the line it shows while there are no larger projects, and the note at the foot of each project page.
-- `links`: links shown on the about page (add LinkedIn, for example).
+- `goesOnline`: the exact words shown under a tool that can look something up online. Every other build says that nothing put into it is sent anywhere, so add a line here for any new tool that makes a request.
+- `links`: links shown on the about page and in the footer (add LinkedIn, for example).
 - `featured`: up to three build branches shown under "Three to start with". Change these to your favourites.
 - `needs`: the buttons under the headline on the home page. A build appears under every need whose keywords appear in its Theme.
 - `categories`: the topics. A project goes in the first topic whose keywords appear in its Theme in the index, so new themes sort themselves.
+- `searchWords`: other words people might type for a build ("merge" for One PDF, please).
+- `pictures` and `paints`: screenshots kept in `site/pictures`, and a hut colour, for a branch with no screenshots of its own.
 - `categoryOverrides`: put a project in a different topic, for example `"build/2026-11-24-range-finder": "consulting"`.
 - `taglines`: replace a project's one-line hook (about 60 characters fits a hut without being cut), for example `"build/2026-11-24-ai-act-triage": "Where does your AI system sit under the EU AI Act?"`.
 
@@ -45,9 +49,11 @@ Everything you might want to edit is in `site.json`:
 
 A seafront. Every build is a painted beach hut with its own screenshot for doors, standing on a promenade with the downs behind and turquoise railings in front, lit from the upper left. The page starts in the sky and ends at the sea. The headline and names are set in Paytone One and everything else in Instrument Sans, both bundled in `static/fonts` with their SIL Open Font License in `OFL.txt`, so the site makes no outside requests.
 
-Each hut is painted with the strongest colour in its own screenshot, nudged until dark or white lettering reads on it at 4.5 to 1 or better. The same paint is used on the project's own page, in the list when you point at a row, and in the year at the foot of the home page. Nobody has to choose a colour: `paint_for()` in `build_site.py` does it, so a new build turns up already painted.
+Each hut is painted with the strongest colour in its own screenshot, nudged until dark or white lettering reads on it at 4.5 to 1 or better. The same paint is used on the project's own page, in the list when you point at a row, and in the year at the foot of the home page. Nobody has to choose a colour (though `paints` can): `paint_for()` in `build_site.py` does it, so a new build turns up already painted.
 
-The home page opens with the title, a search box and a row of plain needs ("Fix or send a file", "Sort out money"). Both filter the huts on the front as you type or press, and the full list further down with them. The list has a topic filter, sorting and a view as rows of huts. A project's page puts its name on its own paint with the working app straight underneath, across the whole width.
+The home page opens with the title, a search box and a row of plain needs ("Fix or send a file", "Sort out money"). Both filter the huts on the front as you type or press, and the full list further down with them. The search ignores little words and endings, so "I need to sign a PDF" works, puts the best match first, and shows the closest builds when nothing has every word. The list has a topic filter, sorting and a view as rows of huts. A project's page puts its name on its own paint in two slim rows, about 145 pixels with the site's own bar, with the working app straight underneath, across the whole width.
+
+The front can be walked with a thumb, a trackpad or sideways wheel (Shift and the wheel on a plain mouse), by pulling it with the mouse, with the two buttons, or from the keyboard: it is one stop, the arrow keys, Home and End move from hut to hut, and Tab goes on past it. An ordinary downward wheel always scrolls the page. With scripts off the huts keep a scroll bar, and the search and filters are not shown.
 
 As you scroll or walk along the front, the hills, clouds and railings move at different speeds. That is switched off for visitors who ask their system for reduced motion, and nothing waits for it to appear. Every page works at phone width without sideways scrolling.
 

@@ -17,6 +17,9 @@
   var strip = document.getElementById('strip');
   var huts = document.getElementById('huts');
   var walk = document.querySelector('.walk');
+  var ways = walk.querySelectorAll('button');
+  var said = document.getElementById('said');
+  var opening = said.textContent;
   var FRONT = Number(huts.getAttribute('data-front')) || 24;
   var ROOF = (document.querySelector('.h-roof') || { outerHTML: '' }).outerHTML;
   var still = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -65,18 +68,49 @@
       '<span class="h-name">' + esc(p.name) + '</span><span class="h-tag">' + esc(p.tag) + '</span></span></a></li>';
   }
 
-  // Every word must appear somewhere in the build's name, hook, summary, theme or topic.
-  function matches(p, words) {
-    if (!words.length) return true;
-    var hay = (p.name + ' ' + p.tag + ' ' + p.what + ' ' + p.theme + ' ' + topicName(p.cat) + ' no. ' + pad(p.n)).toLowerCase();
-    return words.every(function (w) { return hay.indexOf(w) >= 0; });
+  // People type what they want to do ("I need to sign a PDF"), so little words are ignored, endings and accents do not
+  // matter, a word only matches from its start ("sign" does not find "design"), and the closest builds come first.
+  var LITTLE = ' i im a an the my me to need want would like how do can you your of for in on with and or it is this some please help '.split(' ');
+  function plain(s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f'\u2019]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function wordsOf(q) {
+    var all = plain(q).split(' ').filter(Boolean);
+    var telling = all.filter(function (w) { return LITTLE.indexOf(w) < 0; });
+    return (telling.length ? telling : all).map(function (w) {
+      return w.length > 6 ? w.replace(/(ing|s)$/, '') : w.length > 3 ? w.replace(/([^s])s$/, '$1') : w;
+    });
   }
+  builds.forEach(function (p) {
+    p.hay = [[8, p.name + ' no ' + p.n + ' ' + pad(p.n)], [5, p.tag], [4, p.find], [2, p.theme + ' ' + topicName(p.cat)], [1, p.what]]
+      .map(function (f) { return [f[0], ' ' + plain(f[1])]; });
+  });
+  function score(p, words) {
+    var hit = 0, sum = 0;
+    words.forEach(function (w) {
+      var best = 0;
+      p.hay.forEach(function (f) { if (f[1].indexOf(' ' + w) >= 0) best += f[0]; });
+      if (best) hit += 1;
+      sum += best;
+    });
+    return { hit: hit, sum: sum };
+  }
+  var near = false;                 // true when nothing has every word and the closest builds are shown instead
 
   function filtered() {
-    var words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
-    var out = builds.filter(function (p) { return (!state.cat || p.cat === state.cat) && (!state.need || p.needs.indexOf(state.need) >= 0) && matches(p, words); });
-    if (state.sort === 'old') out = out.slice().reverse();
-    else if (state.sort === 'az') out = out.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'en-GB'); });
+    var words = wordsOf(state.q);
+    var out = builds.filter(function (p) { return (!state.cat || p.cat === state.cat) && (!state.need || p.needs.indexOf(state.need) >= 0); });
+    near = false;
+    if (words.length) {
+      var scored = out.map(function (p) { return { p: p, s: score(p, words) }; });
+      var all = scored.filter(function (x) { return x.s.hit === words.length; });
+      if (!all.length && words.length > 1) {
+        all = scored.filter(function (x) { return x.s.hit * 2 >= words.length && x.s.sum > 3; });
+        near = all.length > 0;
+      }
+      out = all.sort(function (a, b) { return b.s.hit - a.s.hit || b.s.sum - a.s.sum || b.p.n - a.p.n; }).map(function (x) { return x.p; });
+      if (state.sort === 'old') out.sort(function (a, b) { return a.n - b.n; });
+    }
+    else if (state.sort === 'old') out = out.slice().reverse();
+    if (state.sort === 'az') out = out.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'en-GB'); });
     return out;
   }
 
@@ -90,6 +124,9 @@
     var n = found.length;
     var total = builds.length + (builds.length === 1 ? ' build' : ' builds');
     count.textContent = n === builds.length ? total : n + ' of ' + total;
+    var filtering = state.q || state.need || state.cat;
+    said.textContent = !filtering ? opening : near ? 'Nothing has all of those words. The closest:' : n === 0 ? 'Nothing matches that yet.' : n + (n === 1 ? ' project for that.' : ' projects for that.');
+    sort.options[0].textContent = state.q ? 'Best match first' : 'Newest first';
     empty.hidden = n > 0;
     more.hidden = n <= state.shown;
     more.textContent = 'Show more (' + Math.max(0, n - state.shown) + ' more)';
@@ -112,6 +149,7 @@
     huts.innerHTML = shown.length ? shown.map(hut).join('') + all
       : '<li class="hut shut">' + ROOF + '<span class="h-front"><span class="h-name">Nothing here yet</span>' +
         '<span>No build matches that. Try another word.</span><button type="button" class="clear">Show them all</button></span></li>';
+    oneStop();
     huts.classList.remove('moved');
     void huts.offsetWidth;
     huts.classList.add('moved');
@@ -123,8 +161,8 @@
   function walked() {
     var room = strip.scrollWidth - strip.clientWidth;
     walk.hidden = room < 8;
-    walk.children[0].disabled = strip.scrollLeft < 8;
-    walk.children[1].disabled = strip.scrollLeft > room - 8;
+    ways[0].disabled = strip.scrollLeft < 8;
+    ways[1].disabled = strip.scrollLeft > room - 8;
     drift();
   }
   var due = false;
@@ -139,8 +177,53 @@
   }
   walk.addEventListener('click', function (e) {
     var b = e.target.closest('[data-walk]');
-    if (b) strip.scrollBy({ left: Number(b.getAttribute('data-walk')) * strip.clientWidth * 0.75, behavior: still.matches ? 'auto' : 'smooth' });
+    if (!b) return;
+    var step = pitch(), whole = Math.max(1, Math.floor(strip.clientWidth * 0.8 / step));
+    walkTo((Math.round(strip.scrollLeft / step) + Number(b.getAttribute('data-walk')) * whole) * step);
   });
+  function pitch() { return huts.children.length > 1 ? huts.children[1].offsetLeft - huts.children[0].offsetLeft : strip.clientWidth; }
+  function walkTo(x) { strip.scrollTo({ left: x, behavior: still.matches ? 'auto' : 'smooth' }); }
+
+  // From the keyboard the front is one stop: arrow keys walk from hut to hut, Tab moves on past it.
+  function links() { return Array.prototype.slice.call(huts.querySelectorAll('a, button')); }
+  function oneStop() {
+    strip.removeAttribute('tabindex');
+    links().forEach(function (a, i) { a.tabIndex = i ? -1 : 0; });
+  }
+  strip.addEventListener('keydown', function (e) {
+    var all = links(), i = all.indexOf(document.activeElement);
+    if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+    var j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : null;
+    if (j === null) return;
+    e.preventDefault();
+    if (all[j]) all[j].focus({ preventScroll: true });
+  });
+  strip.addEventListener('focusin', function (e) {
+    var all = links(), i = all.indexOf(e.target);
+    if (i < 0) return;
+    all.forEach(function (a, k) { a.tabIndex = k === i ? 0 : -1; });
+    var box = all[i].getBoundingClientRect(), edge = strip.getBoundingClientRect(), room = Math.min(60, edge.width * 0.08);
+    if (box.left < edge.left + room / 2 || box.right > edge.right - room) walkTo((i - Math.floor((strip.clientWidth / pitch() - 1) / 2)) * pitch());
+  });
+
+  // A mouse can also take hold of the front and pull it along. A pull is not a press on a hut.
+  var grip = null, pulled = false;
+  strip.addEventListener('pointerdown', function (e) {
+    pulled = false;
+    if (e.pointerType === 'mouse' && e.button === 0) grip = { x: e.clientX, left: strip.scrollLeft };
+  });
+  window.addEventListener('pointermove', function (e) {
+    if (!grip) return;
+    if (!pulled && Math.abs(e.clientX - grip.x) < 6) return;
+    pulled = true;
+    strip.classList.add('held');
+    strip.scrollLeft = grip.left - (e.clientX - grip.x);
+  });
+  ['pointerup', 'pointercancel', 'blur'].forEach(function (k) {
+    window.addEventListener(k, function () { grip = null; strip.classList.remove('held'); });
+  });
+  strip.addEventListener('dragstart', function (e) { e.preventDefault(); });
+  strip.addEventListener('click', function (e) { if (pulled) { e.preventDefault(); pulled = false; } }, true);
   strip.addEventListener('scroll', walked, { passive: true });
   window.addEventListener('scroll', drift, { passive: true });
   window.addEventListener('resize', walked);
@@ -231,5 +314,6 @@
   }
   window.addEventListener('hashchange', applyHash);
   if (!applyHash()) render();
+  oneStop();
   walked();
 })();

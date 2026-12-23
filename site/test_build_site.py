@@ -289,6 +289,46 @@ class Categories(unittest.TestCase):
         self.assertEqual(B.categorise("Innovation management", "build/x", cfg), "markets")
 
 
+class WriteUps(unittest.TestCase):
+    def test_markdown_inside_a_centred_block_is_rendered(self):
+        text = "<div align=\"center\">\n\n# Title\n\n**Bold** claim. [![Badge](https://img.example/x.svg)](package.json)\n\n</div>\n\n## How it was built\n\nSee [above](#how-it-was-built).\n"
+        out = B.render_markdown(text, set(), {}, anchors=True)
+        self.assertIn("<strong>Bold</strong> claim.", out)
+        self.assertNotIn("**", out)
+        self.assertNotIn("<h1", out)
+        self.assertNotIn("img.example", out)
+        self.assertNotIn("<span class=\"was-link\"></span>", out)
+        self.assertIn('<h2 id="how-it-was-built">', out)
+        self.assertIn('href="#how-it-was-built"', out)
+
+    def test_words_and_pictures_in_the_settings_belong_to_real_projects(self):
+        with open(os.path.join(B.ROOT, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        known = {r["branch"] for r in B.parse_table(readme) + B.parse_projects_table(readme)}
+        for key in ("taglines", "searchWords", "goesOnline", "pictures", "paints"):
+            self.assertEqual(set(CONFIG.get(key, {})) - known, set(), key)
+        for items in CONFIG["pictures"].values():
+            for item in items:
+                self.assertTrue(os.path.exists(os.path.join(B.HERE, item["file"])), item["file"])
+                self.assertTrue(item["caption"])
+
+    def test_a_tool_that_can_go_online_says_so(self):
+        p = {"kind": "build", "slug": "x", "branch": "build/x", "date": "2026-01-02", "name": "X", "what": "Does x", "stack": "HTML", "tagline": "Does x",
+             "url": "projects/x/index.html", "app": "app/index.html", "paint": "#0f7f78", "ink": "#ffffff", "findings": False, "shots": [], "code": None,
+             "number": 1, "category": "other", "_readme": "", "_findings": ""}
+        cats = {"other": {"name": "Other"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "projects", "x"))
+            pages = []
+            for online in ("", "It goes online only if you ask."):
+                B.write_entry(tmp, dict(p, online=online), None, None, cats, CONFIG)
+                with open(os.path.join(tmp, "projects", "x", "index.html"), encoding="utf-8") as f:
+                    pages.append(f.read())
+        self.assertIn("Nothing you put into it is sent anywhere.", pages[0])
+        self.assertIn("It goes online only if you ask.", pages[1])
+        self.assertNotIn("Nothing you put into it is sent anywhere.", pages[1])
+
+
 class Paint(unittest.TestCase):
     def test_lettering_reads_on_every_paint(self):
         for rgb in [(r, g, b) for r in range(0, 256, 51) for g in range(0, 256, 51) for b in range(0, 256, 51)]:
