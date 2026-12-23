@@ -11,7 +11,7 @@ There are two ways to use it, built on the same model:
 - **The browser app** (`app/index.html`). Double-click it: no installs, no internet connection, nothing sent anywhere.
 - **The Python companion** (`missing_minutes/`). Command-line reports, ranked options, parameter sweeps to CSV, robustness checks and a shareable HTML report. Standard library only, and it gives the same numbers as the app.
 
-![The app for the home insurance claims example: the pilot's 20 minutes become 1.1 hours off the end-to-end time](docs/app.png)
+![The app for the home insurance claims example: the pilot's 20 minutes become 1.1 hours off the end-to-end time, and a conveyor shows the cases waiting at each of the six steps, with the queue at the AI's step nearly gone](docs/app.png)
 
 ## Why it matters
 
@@ -36,6 +36,7 @@ start app\index.html       # Windows
 
 What you can do in it:
 
+- **Watch the conveyor**: each step is a station, and the boxes in front of it are the cases waiting there on average under your settings. Dashed boxes have gone since the AI arrived, red ones are new, and a red lamp marks the busiest step.
 - **Pick an example process** (home insurance claims, small business loans, customer complaints) or build your own of up to eight steps. A step can be a team working cases first come, first served; a meeting or run on set weekdays (a credit committee, a payment run); or a wait on someone outside the team (a repairer's quote, a customer's documents). A team or a meeting can send a share of cases back to an earlier step, as a quality check does.
 - **Set up the AI**: which step it helps with, how much hands-on time it saves, how many cases it is used on, how long checking its work takes, how often it is wrong and how many of its errors a later check catches.
 - **Read the headline**: the pilot's promise, the change in end-to-end time, and how many end-to-end minutes each minute saved at the desk is worth, with a check against 10 runs of different luck.
@@ -47,7 +48,7 @@ What you can do in it:
 - **See what moves the answer**: a tornado of five assumptions, each set lower and higher.
 - **Save, open and share setups** as a JSON file or a link. Saved files also run in the Python companion.
 
-It works on a phone as well as a desktop, and every control can be used with a keyboard. It is dressed as a factory floor: concrete and hazard tape, riveted steel control panels, numbered stations with stencilled plates, waiting time drawn as parcels queueing on a conveyor, and the headline and lead times on a clocking-in card. The header shows parcels piling up at the station after the sped-up one. Type is Barlow and Barlow Condensed, embedded in the file (licence in `app/FONT-LICENCE.txt`).
+It works on a phone as well as a desktop, and every control can be used with a keyboard. It is dressed as a factory: a safety-yellow hall with the conveyor running through it, a black control desk for the settings, and a mint clocking-in card for the headline. On a phone the line runs down the page, and the longer sections fold away with their answer still showing. Type is Barlow and Barlow Condensed, embedded in the file (licence in `app/FONT-LICENCE.txt`).
 
 <img src="docs/phone.png" alt="The headline on a phone" width="300">
 
@@ -97,12 +98,12 @@ The agreement tests run the app's model in Node.js and check it matches the Pyth
 | Part | Language | Lines (roughly) | What it does |
 |------|----------|-----------------|--------------|
 | `app/index.html` model block | JavaScript | 725 | The simulation, the decomposition, options, banking, robustness, the tornado and the queueing theory |
-| `app/index.html` interface | HTML, CSS, JavaScript | 1,250 | Controls, step editor, charts, styling and header illustration, save, open and share |
+| `app/index.html` interface | HTML, CSS, JavaScript | 1,170 | The conveyor, controls, step editor, charts and styling, save, open and share |
 | `missing_minutes/model.py` | Python | 880 | A line-for-line port of the model block, giving the same numbers |
 | `missing_minutes/cli.py`, `report.py` and the two package files | Python | 550 | Command line, text reports, CSV exports and the HTML report |
-| `tests/` | Python and JavaScript | 900 | Unit tests, agreement tests and browser tests |
+| `tests/` | Python and JavaScript | 920 | Unit tests, agreement tests and browser tests |
 
-In all, about 1,970 lines of HTML, CSS and JavaScript and about 1,430 lines of Python, plus the tests.
+In all, about 1,890 lines of HTML, CSS and JavaScript and about 1,430 lines of Python, plus the tests.
 
 The browser app is the version anyone can open and use. The Python companion is for what a browser is less suited to: batch sweeps, ranked options and robustness runs written to CSV, a report file to attach to an email, and running a process definition kept under version control.
 

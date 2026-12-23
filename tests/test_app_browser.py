@@ -60,6 +60,32 @@ class BrowserApp(unittest.TestCase):
         self.assertEqual(self.errors, [])
         page.close()
 
+    def test_the_conveyor_shows_the_result_for_the_current_settings(self):
+        for width in (1280, 390):
+            page = self.open(width)
+            self.assertEqual(page.locator("#conveyor .stn").count(), 6)
+            self.assertIn("1.1 h sooner", page.inner_text("#result"))
+            self.assertIn("Assess claim", page.inner_text("#conveyor .stn.is-ai"))
+            self.assertIn("was 1.2 h", page.inner_text("#conveyor .stn.is-ai"))
+            self.assertIn("Quality check", page.inner_text("#conveyor .stn.busiest"))
+            self.assertGreater(page.locator("#conveyor .stn.is-ai .box.gone").count(), 0)
+            page.select_option("#preset", "complaints")
+            page.wait_for_function("document.querySelector('#result').innerText.includes('35 min later')")
+            self.assertIn("Team leader sign-off", page.inner_text("#conveyor .stn.busiest"))
+            self.assertGreater(page.locator("#conveyor .stn.busiest .box.extra").count(), 0)
+            page.fill("#arrivals", "0")
+            page.wait_for_selector(".line-msg")
+            self.assertEqual(self.errors, [])
+            page.close()
+
+    def test_phone_controls_are_big_enough_for_a_thumb(self):
+        page = self.open(390)
+        page.click("#steps-edit summary")
+        small = page.evaluate("""() => Array.from(document.querySelectorAll('button, select, summary, input[type=number], input[type=range]'))
+            .map(e => [e.id || e.textContent.slice(0, 30), e.getBoundingClientRect()]).filter(x => x[1].width > 0 && x[1].height < 44).map(x => x[0])""")
+        self.assertEqual(small, [])
+        page.close()
+
     def test_invalid_input_shows_a_message(self):
         page = self.open()
         page.fill("#arrivals", "0")
