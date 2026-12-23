@@ -176,9 +176,19 @@ input[type=range]::-moz-range-thumb{width:34px;height:34px;border:0;border-radiu
 .seed .btn:hover{background:var(--paper-ink);color:#fff}
 
 /* ------------------------------------------------------------ the sections, along a taxiway */
-section.block{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:20px 44px;padding:52px 0;border-top:1px solid var(--rule);position:relative}
+section.block{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px 44px;padding:38px 0;border-top:1px solid var(--rule);position:relative}
 section.block::before{content:"";position:absolute;left:0;top:-4px;width:100%;height:7px;background:radial-gradient(circle at 4px 3.5px,var(--amber) 0 2.6px,transparent 3.2px) 0 0/52px 7px repeat-x}
-section.block.wide{grid-template-columns:minmax(0,1fr)}
+section.block.wide,.pair section.block{grid-template-columns:minmax(0,1fr)}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 44px}
+.pair section.block{align-content:start}
+.gist{display:none}
+/* on a phone each heading folds its section; the line under it still gives the answer */
+.fold-btn{appearance:none;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:44px;padding:0}
+.fold-btn::after{content:"";flex:none;width:10px;height:10px;margin:0 6px 0 4px;border:solid var(--amber);border-width:0 3px 3px 0;transform:rotate(45deg)}
+.fold-btn[aria-expanded="true"]::after{transform:translateY(4px) rotate(225deg)}
+.shut .show,.shut .say p:not(.gist){display:none}
+.shut .gist{display:block;margin:0}
+.toast .btn{display:block;width:100%;margin-top:8px}
 .sign{display:flex;align-items:flex-start;gap:14px;margin-bottom:14px}
 .sign-pict{flex:none;width:42px;height:42px;display:grid;place-items:center;background:var(--amber);color:#111;border-radius:4px}
 .sign-pict svg{width:27px;height:27px;fill:currentColor}
@@ -235,8 +245,12 @@ table.data{border-collapse:collapse;width:100%;font-size:1rem;margin-top:22px}
   .tabs,.tab:first-child{border-radius:14px 14px 0 0}
   .tab:first-child{border-top-right-radius:0}
   .groups{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  section.block,.lanes{grid-template-columns:minmax(0,1fr)}
-  section.block{padding:40px 0}
+  section.block,.lanes,.pair{grid-template-columns:minmax(0,1fr)}
+  section.block{padding:32px 0}
+  .pass-stub{display:grid;grid-template-columns:1fr 1fr}
+  .pass-stub .route,.pass-stub .toast{grid-column:1/-1;margin:0}
+  .pass-stub .route span{display:inline;margin-right:8px}
+  .pass-stub .route span+span,.pass-stub .route span:last-of-type{margin-left:14px}
   .fids th,.fids td{padding-left:14px;padding-right:14px}
 }
 @media (max-width:640px){
@@ -272,7 +286,10 @@ table.data{border-collapse:collapse;width:100%;font-size:1rem;margin-top:22px}
   .groups{grid-template-columns:minmax(0,1fr)}
   .group summary{border-bottom-width:1px}
   .preset{flex-wrap:wrap}.preset select{flex:1}
-  .sign h2{font-size:1.375rem}
+  .sign h2{font-size:1.25rem;flex:1;min-width:0;padding-top:0;align-self:center}
+  .sign{gap:12px}.shut .sign{margin-bottom:6px}
+  section.block{padding:20px 0;gap:10px}
+  .pass-stub{padding:18px 16px}
   .data{font-size:.9375rem}
   .data td.r{white-space:normal;text-wrap:balance}
   .data td.r,.data th.r{padding-left:10px}
@@ -341,8 +358,9 @@ table.data{border-collapse:collapse;width:100%;font-size:1rem;margin-top:22px}
 
   <section class="block wide" aria-labelledby="h-flights" style="border-top:0;margin-top:20px">
     <div class="flights-top"><div class="say"><div class="sign"><span class="sign-pict" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#p-depart"/></svg></span><h2 id="h-flights">Every flight, quarter by quarter</h2></div>
-      <p id="sample-label">One line for each plane above, in a single sample portfolio. The board averages all the simulated portfolios.</p></div></div>
-    <div class="lanes">
+      <p id="sample-label">One line for each plane above, in a single sample portfolio. The board averages all the simulated portfolios.</p>
+      <p class="gist">When each plane above took off, and how it ended.</p></div></div>
+    <div class="show"><div class="lanes">
       <div data-org="a"><div class="lane-head"><span class="gate" aria-hidden="true">A</span><h3 id="name-a">Organisation A</h3><span class="lane-sub" id="preset-name-a"></span></div>
         <svg class="lane-svg" id="lanes-a" role="img" aria-labelledby="lanes-a-title"><title id="lanes-a-title">Sample portfolio for organisation A</title></svg></div>
       <div data-org="b"><div class="lane-head"><span class="gate" aria-hidden="true">B</span><h3 id="name-b">Organisation B</h3><span class="lane-sub" id="preset-name-b"></span></div>
@@ -354,34 +372,40 @@ table.data{border-collapse:collapse;width:100%;font-size:1rem;margin-top:22px}
     <span><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="#f7f9fd"/></svg>Went live</span>
     <span><svg width="14" height="14"><path d="M3 3L11 11M11 3L3 11" stroke="#f07f6c" stroke-width="2.4"/></svg>Stopped</span>
     <span><svg width="26" height="10"><defs><linearGradient id="fade-legend"><stop offset="0" stop-color="#ffbe3d"/><stop offset="1" stop-color="#ffbe3d" stop-opacity=".15"/></linearGradient></defs><rect width="26" height="10" fill="url(#fade-legend)"/></svg>Still stuck at the end</span>
-  </div>
+  </div></div>
   </section>
 
   <section class="block" aria-labelledby="h-outcomes">
     <div class="say"><div class="sign"><span class="sign-pict" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#p-arrive"/></svg></span><h2 id="h-outcomes">Where the pilots end up</h2></div>
-      <p>Share of all pilots launched, averaged over every simulated portfolio.</p></div>
+      <p>Share of all pilots launched, averaged over every simulated portfolio.</p>
+      <p class="gist" id="gist-outcomes"></p></div>
     <div class="show">
       <svg class="chart" id="chart-outcomes" role="img" aria-label="Outcome mix for each organisation"></svg>
       <div class="key" id="key-outcomes"></div>
-      <details class="rules figures" id="figures" open><summary>The figures behind it</summary><table class="data" id="table-summary"></table></details>
+      <details class="rules figures" id="figures"><summary>The figures behind it</summary><table class="data" id="table-summary"></table></details>
     </div>
   </section>
 
+  <div class="pair">
   <section class="block" aria-labelledby="h-time">
     <div class="say"><div class="sign"><span class="sign-pict" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#p-clock"/></svg></span><h2 id="h-time">Net value over time</h2></div>
-      <p>Benefit captured from pilots in production, minus everything spent on pilots and on taking them live.</p></div>
+      <p>Benefit captured from pilots in production, minus everything spent on pilots and on taking them live.</p>
+      <p class="gist" id="gist-time"></p></div>
     <div class="show"><svg class="chart" id="chart-time" role="img" aria-label="Cumulative net value by quarter"></svg></div>
   </section>
 
   <section class="block" aria-labelledby="h-stall">
     <div class="say"><div class="sign"><span class="sign-pict" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#p-barrier"/></svg></span><h2 id="h-stall">Why pilots stall</h2></div>
-      <p>Every pilot that was stopped or got stuck is traced back to the main thing that held it back.</p></div>
+      <p>Every pilot that was stopped or got stuck is traced back to the main thing that held it back.</p>
+      <p class="gist" id="gist-stall"></p></div>
     <div class="show"><svg class="chart" id="chart-barriers" role="img" aria-label="Main barrier for stalled pilots"></svg></div>
   </section>
+  </div>
 
   <section class="block" aria-labelledby="h-fix">
     <div class="say"><div class="sign"><span class="sign-pict" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#p-transfer"/></svg></span><h2 id="h-fix">Which single change helps organisation A most?</h2></div>
-      <p id="fix-intro">Each bar switches on one practice for organisation A and leaves everything else as it is.</p></div>
+      <p id="fix-intro">Each bar switches on one practice for organisation A and leaves everything else as it is.</p>
+      <p class="gist" id="gist-fix"></p></div>
     <div class="show" id="fix-show"><svg class="chart" id="chart-levers" role="img" aria-label="Change in net value from each single change"></svg></div>
   </section>
 
@@ -396,7 +420,8 @@ table.data{border-collapse:collapse;width:100%;font-size:1rem;margin-top:22px}
   </section>
 
   <section class="block" aria-labelledby="h-method">
-    <div class="say"><div class="sign"><span class="sign-pict" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#p-info"/></svg></span><h2 id="h-method">How the model works</h2></div></div>
+    <div class="say"><div class="sign"><span class="sign-pict" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#p-info"/></svg></span><h2 id="h-method">How the model works</h2></div>
+      <p class="gist">Every number is an illustrative assumption, not data from real organisations.</p></div>
     <div class="show">
       <p>Each pilot has hidden true traits: the annual value it would deliver once live, how measurable that value is, how complex it is to integrate, how long it takes to show results, and what it costs to run each quarter. Roughly one idea in five is genuinely worth scaling under the default assumptions.</p>
       <details class="rules"><summary>The rules every pilot follows</summary>
@@ -756,6 +781,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
   // ---------------------------------------------------------------- state
   var state = freshState();
   var sample = 0;
+  var mine = {}; // your own settings for each organisation, kept while a preset is tried
 
   function freshState() {
     return {
@@ -826,8 +852,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
       panel.innerHTML = html;
       panel.querySelector("select").addEventListener("change", function (e) {
         var v = e.target.value;
+        if (state[side].preset === "custom") mine[side] = PP.extend(state[side].org, {});
         state[side].preset = v;
         if (v !== "custom") state[side].org = presetOrg(v);
+        else if (mine[side]) state[side].org = PP.extend(mine[side], {}); // back to your own settings
         renderPanels(); schedule();
         document.getElementById("preset-" + side).focus({ preventScroll: true });
       });
@@ -862,6 +890,45 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
       });
     });
   }
+
+  // On a phone the headings below the settings become buttons that fold their sections away. The
+  // value over time starts open. On a wider screen the headings are plain and everything shows.
+  function setupFolds() {
+    var phone = window.matchMedia ? window.matchMedia("(max-width: 640px)") : { matches: false }, open = { "h-time": true };
+    var heads = ["h-flights", "h-outcomes", "h-time", "h-stall", "h-fix", "h-method"].map(function (id) { return document.getElementById(id); });
+    function apply() {
+      heads.forEach(function (h) {
+        var section = h.closest("section"), words = h.textContent;
+        h.textContent = words;
+        section.classList.toggle("shut", phone.matches && !open[h.id]);
+        if (!phone.matches) return;
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.className = "fold-btn"; btn.textContent = words;
+        btn.setAttribute("aria-expanded", open[h.id] ? "true" : "false");
+        btn.addEventListener("click", function () {
+          open[h.id] = !open[h.id];
+          btn.setAttribute("aria-expanded", open[h.id] ? "true" : "false");
+          section.classList.toggle("shut", !open[h.id]);
+          if (open[h.id]) redrawCharts(); // a folded chart has no width to draw to
+        });
+        h.textContent = ""; h.appendChild(btn);
+      });
+    }
+    apply();
+    if (phone.addEventListener) phone.addEventListener("change", function () { apply(); redrawCharts(); });
+  }
+
+  // One line per folded section, so its answer is there without opening it.
+  function writeGists(sa, sb) {
+    var say = function (id, text) { document.getElementById("gist-" + id).textContent = text; };
+    var top = function (s) { return PP.BARRIERS.slice().sort(function (x, y) { return s.barrierShare[y] - s.barrierShare[x]; })[0]; };
+    var ta = top(sa), tb = top(sb), shareA = sa.barrierShare[ta], shareB = sb.barrierShare[tb];
+    say("outcomes", "Went live: " + pct(sa.outcomeShare[PP.SCALED]) + " of A's pilots, " + pct(sb.outcomeShare[PP.SCALED]) + " of B's.");
+    say("time", "After " + state.quarters + " quarters: A " + money(sa.netValue.mean) + ", B " + money(sb.netValue.mean) + ".");
+    say("stall", !shareA && !shareB ? "No pilot stalled." : ta === tb && shareA && shareB ? "Mostly " + barrierWords(ta) + ": " + pct(shareA) + " in A, " + pct(shareB) + " in B."
+      : (shareA ? "A: mostly " + barrierWords(ta) + " (" + pct(shareA) + ")." : "A: no pilot stalled.") + " " + (shareB ? "B: mostly " + barrierWords(tb) + " (" + pct(shareB) + ")." : "B: no pilot stalled."));
+  }
+  function barrierWords(b) { return b.charAt(0).toLowerCase() + b.slice(1); }
 
   function setupTabs() {
     var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
@@ -1020,7 +1087,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
   }
 
   function drawBarriers(el, sums) {
-    var W = chartWidth(el), stacked = W < 560, labelW = stacked ? 0 : 200, labelH = stacked ? 24 : 0, barH = 19, inner = 3, groupGap = 18, n = sums.length;
+    var W = chartWidth(el), stacked = W < 480, labelW = stacked ? 0 : 200, labelH = stacked ? 24 : 0, barH = 19, inner = 3, groupGap = 18, n = sums.length;
     var groupH = n * barH + (n - 1) * inner, H = PP.BARRIERS.length * (groupH + groupGap + labelH);
     svgSize(el, W, H);
     var top = 0.0001; sums.forEach(function (s) { PP.BARRIERS.forEach(function (b) { top = Math.max(top, s.sum.barrierShare[b]); }); });
@@ -1226,7 +1293,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
         pl.orbit = null; pl.size = Math.min((small ? 19 : 40) * (0.78 + 0.34 * near), st * 1.12);
         pl.to = { x: X(edge + (c + 0.5) * st), y: y, a: s.dir > 0 ? 122 : 238 };
       });
-      var put = function (t, y) { t.setAttribute("x", cx.toFixed(1)); t.setAttribute("y", y.toFixed(1)); };
+      var put = function (t, y) {
+        var reach = t.getComputedTextLength() / 2 + (small ? 9 : 20);
+        t.setAttribute("x", clamp(cx, reach, Math.max(reach, W - reach)).toFixed(1)); t.setAttribute("y", y.toFixed(1));
+      };
       put(s.skyLabel, top - (small ? 17 : 27)); put(s.gateLabel, sky + ground * (small ? 0.28 : 0.27)); put(s.liveLabel, H - (small ? 7 : 12));
     });
   }
@@ -1304,6 +1374,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
     clearTimeout(timer);
     document.getElementById("results").setAttribute("aria-busy", "true");
     timer = setTimeout(compute, 140);
+    if (document.getElementById("undo")) document.getElementById("toast").textContent = "";
     resetRobustness();
   }
 
@@ -1322,6 +1393,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
     drawBoard(sa, sb);
     setScene(samples, q);
     lede(sa, sb);
+    writeGists(sa, sb);
     drawOutcomes(document.getElementById("chart-outcomes"), sums);
     summaryTable(sums);
     drawTimeline(document.getElementById("chart-time"), sums, q);
@@ -1345,6 +1417,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
 
   function describeBestLever(effects) {
     var best = effects[0];
+    document.getElementById("gist-fix").textContent = best.netValueChange > 0 ? best.lever + ": " + signedMoney(best.netValueChange) + "." : "None of them adds value on its own here.";
     document.getElementById("fix-intro").textContent = best.netValueChange > 0
       ? "Each bar switches on one practice for organisation A and leaves everything else as it is. The biggest single gain comes from: " + best.lever.toLowerCase() + " (" + signedMoney(best.netValueChange) + ")." +
         (best.scaledChange < -0.5 ? " It actually takes fewer pilots live; the gain comes from no longer paying for pilots that were never going to make it." : "")
@@ -1415,7 +1488,22 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
     } catch (e) { toast("That link could not be read, so the default setup is shown."); state = freshState(); }
     sanitise();
   }
-  function toast(msg) { var t = document.getElementById("toast"); t.textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(function () { t.textContent = ""; }, 5000); }
+  function toast(msg, undo) {
+    var t = document.getElementById("toast"); t.textContent = msg; clearTimeout(toast.t);
+    if (!undo) { toast.t = setTimeout(function () { t.textContent = ""; }, 5000); return; }
+    var btn = document.createElement("button"); btn.type = "button"; btn.className = "btn"; btn.id = "undo"; btn.textContent = "Undo reset";
+    btn.addEventListener("click", undo); t.appendChild(btn);
+  }
+  function reset() {
+    var before = JSON.stringify(state), had = { sample: sample, mine: mine };
+    state = freshState(); sample = 0; mine = {}; renderPanels(); compute();
+    if (JSON.stringify(state) === before) return toast("Back to the default setup.");
+    toast("Back to the default setup.", function () {
+      state = JSON.parse(before); sample = had.sample; mine = had.mine; renderPanels(); compute();
+      document.getElementById("reset").focus({ preventScroll: true });
+      toast("Your setup is back.");
+    });
+  }
 
   function copyLink() {
     writeHash();
@@ -1434,7 +1522,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
   // ---------------------------------------------------------------- start
   // A different shared link pasted into an open tab only changes the hash, so listen for it.
   // (writeHash uses replaceState, which does not fire this event.)
-  window.addEventListener("hashchange", function () { state = freshState(); readHash(); sample = 0; renderPanels(); compute(); });
+  window.addEventListener("hashchange", function () { state = freshState(); readHash(); sample = 0; mine = {}; renderPanels(); compute(); });
   readHash();
   setupTabs();
   renderPanels();
@@ -1443,7 +1531,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
     if (window.innerWidth === lastWidth) return;
     lastWidth = window.innerWidth; clearTimeout(resizeTimer); resizeTimer = setTimeout(redrawCharts, 150);
   });
-  if (window.matchMedia && window.matchMedia("(max-width: 640px)").matches) document.getElementById("figures").open = false;
+  setupFolds();
   document.getElementById("play").addEventListener("click", togglePlay);
   document.getElementById("scrub").addEventListener("input", function (e) { stopPlaying(); showQuarter(Number(e.target.value)); });
   document.addEventListener("visibilitychange", wake);
@@ -1455,7 +1543,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = PP;
   document.getElementById("resample").addEventListener("click", function () { sample = (sample + 1) % 1000; compute(); });
   document.getElementById("run-robust").addEventListener("click", runRobustness);
   document.getElementById("copy-link").addEventListener("click", copyLink);
-  document.getElementById("reset").addEventListener("click", function () { state = freshState(); sample = 0; renderPanels(); compute(); toast("Back to the default setup."); });
+  document.getElementById("reset").addEventListener("click", reset);
   compute();
 })();
 </script>

@@ -35,13 +35,13 @@ What you can do in it:
 - **See the difference at a glance.** Each plane at the airport is one pilot in a sample portfolio, organisation A on the left and B on the right. Parked planes went live, amber ones are stuck circling, and crossed ones were stopped. The board below gives the averages over every simulated portfolio.
 - **Watch it happen.** "Watch 3 years" plays the portfolio quarter by quarter, and you can drag the slider to any quarter. "Another sample" draws a different portfolio.
 - **Follow individual pilots.** Further down, each pilot is one line: hatched while it is being built, solid once it is producing evidence, ending in a dot when it goes live, a cross when it is stopped, or fading off the edge if it is still stuck when time runs out.
-- **Change how each organisation works.** The boarding pass holds ten settings per organisation, from how many ideas are screened out to whether freed budget is reused. Its tabs repeat each result, so you can see what a change does. Start from the "Pilots first" or "Strategy first" preset and adjust.
+- **Change how each organisation works.** The boarding pass holds ten settings per organisation, from how many ideas are screened out to whether freed budget is reused. Its tabs repeat each result, so you can see what a change does. Start from the "Pilots first" or "Strategy first" preset and adjust. Choosing "Custom" again brings your own settings back after trying a preset, and a reset can be undone.
 - **Change the world they both face.** How valuable a typical pilot is, how uneven values are, what going live costs, how noisy the evidence is, and the time horizon.
 - **Read the results.** Where pilots end up, cumulative net value over time with payback quarters, why pilots stall, and which single change would help organisation A most.
 - **Stress-test the answer.** "Test against 11 scenarios" re-runs everything under different assumptions and shows which conclusions survive.
 - **Share a setup.** "Copy link to this setup" puts every setting in the link, so anyone opening the file with it sees exactly the same thing.
 
-It works on a phone as well as a desktop, and every control can be used with a keyboard.
+It works on a phone as well as a desktop, and every control can be used with a keyboard. On a phone, most of the detailed sections start folded, each with its answer in one line.
 
 ## Run the Python version
 
@@ -57,7 +57,8 @@ python -m pilot_purgatory --robustness --html report.html
 # More portfolios, a longer horizon, a different seed
 python -m pilot_purgatory --runs 2000 --quarters 16 --seed 7
 
-# Run all the tests (the app tests need Node.js and are skipped without it)
+# Run all the tests (the app tests need Node.js, the browser tests need Playwright with
+# Chromium, and each set is skipped without them)
 python -m unittest discover -s tests
 ```
 
@@ -128,10 +129,10 @@ At the end, a pilot still running after at least a year counts as **stuck in pil
 | Part | Language | What it does | Roughly |
 |---|---|---|---|
 | Browser app model | JavaScript | The pilots, quarters and Monte Carlo runs, inside `app/index.html` | 270 lines |
-| Browser app interface | JavaScript | The airport and its planes, sliders, tabs, pilot lanes, charts, robustness check, share links | 770 lines |
-| Browser app styling and layout | CSS, HTML and SVG | Airport and departures-board look: layout, embedded B612 fonts, colours, airport illustration, phone layout | 420 lines |
+| Browser app interface | JavaScript | The airport and its planes, sliders, tabs, pilot lanes, charts, robustness check, share links | 840 lines |
+| Browser app styling and layout | CSS, HTML and SVG | Airport and departures-board look: layout, embedded B612 fonts, colours, airport illustration, phone layout | 440 lines |
 | Python package | Python (standard library only) | The same model, plus command-line reports, the robustness check and HTML export | 1,080 lines |
-| Tests | Python | Tests for the Python model, plus tests that run the app's JavaScript model in Node.js and check it agrees | 570 lines |
+| Tests | Python | Tests for the Python model, plus tests that run the app's JavaScript model in Node.js and check it agrees, and browser tests | 720 lines |
 
 The two versions never call each other: the app does all its calculating in the browser, and the Python package runs on its own. The model logic exists once in each language, and the tests keep the two in step.
 
@@ -186,6 +187,7 @@ pilot_purgatory/
 tests/
   test_pilot_purgatory.py   tests for the Python model and reports
   test_app.py               runs the app's JavaScript model and checks it against Python
+  test_browser.py           uses the app in a headless browser, on a desktop and a phone
 examples/         pre-generated HTML report
 docs/             screenshots used in this README
 ```
