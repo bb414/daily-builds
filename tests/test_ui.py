@@ -64,6 +64,83 @@ class PageTest(unittest.TestCase):
         self.assertEqual(page.locator('#lamps .lamp.lit').count(), 0)
         self.assertEqual(self.errors, [])
 
+    def drag_plug(self, page, dest, touch, wobble=None):
+        """Carries the red plug to a line out by finger or mouse; returns the lines showing on the way."""
+        mid = """s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; }"""
+        x, y, _ = page.evaluate(mid, '#plug')
+        tall = page.evaluate("document.getElementById('panel').offsetHeight")
+        cdp = page.context.new_cdp_session(page) if touch else None
+
+        def finger(kind, px, py):
+            if touch:
+                cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': px, 'y': py}]})
+            else:
+                page.mouse.move(px, py)
+                if kind != 'touchMove':
+                    (page.mouse.down if kind == 'touchStart' else page.mouse.up)()
+
+        finger('touchStart', x, y)
+        if wobble:
+            finger('touchMove', x - wobble, y)
+            finger('touchEnd', x - wobble, y)
+            page.wait_for_timeout(60)
+            return []
+        for k in range(1, 5):
+            finger('touchMove', x - 10 * k, y - 4 * k)
+        page.wait_for_function("document.getElementById('panel').classList.contains('choosing')", timeout=3000)
+        self.assertEqual(page.evaluate("document.getElementById('panel').offsetHeight"), tall)
+        showing = page.evaluate("[...document.querySelectorAll('[data-out]')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.left >= 0 && r.right <= innerWidth; }).length")
+        tx, ty, _ = page.evaluate(mid, '[data-out="%s"]' % dest)
+        for k in range(1, 7):
+            finger('touchMove', x - 40 + (tx - x + 40) * k / 6, y - 16 + (ty - y + 16) * k / 6)
+        page.wait_for_function("d => (document.querySelector('.jackbox.near') || document.body).getAttribute('data-dest') === d", arg=dest, timeout=3000)
+        finger('touchEnd', tx, ty)
+        page.wait_for_function("!document.getElementById('plug').classList.contains('held')", timeout=3000)
+        page.wait_for_timeout(60)
+        return showing
+
+    def test_the_plug_can_be_carried_to_any_line_by_finger_or_mouse(self):
+        for width, touch in ((320, True), (390, True), (768, True), (1100, True), (1280, False)):
+            with self.subTest(width=width, touch=touch):
+                page = self.open(width=width, has_touch=touch, is_mobile=touch)
+                tall = page.evaluate("document.getElementById('panel').offsetHeight")
+                for dest in ('outlook', 'oldphone', 'android', 'iphone'):
+                    self.assertEqual(self.drag_plug(page, dest, touch), 6)
+                    self.assertEqual(page.evaluate('window.PuttingYouThrough.state.dest'), dest)
+                    self.assertIn('Plugged into', page.inner_text('#toast'))
+                    # and the plug sits on its new line
+                    gap = page.evaluate("""d => { const c = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+                        const a = c(document.getElementById('plug')), b = c(document.querySelector('[data-out="' + d + '"]')); return Math.hypot(a[0] - b[0], a[1] - b[1]); }""", dest)
+                    self.assertLess(gap, 2)
+                self.assertEqual(page.evaluate("document.getElementById('panel').offsetHeight"), tall)
+                self.assertFalse(page.evaluate("document.getElementById('panel').classList.contains('choosing')"))
+                self.assertEqual(self.errors, [])
+
+    def test_a_shaky_press_on_the_plug_moves_nothing(self):
+        page = self.open(width=390, has_touch=True, is_mobile=True)
+        self.drag_plug(page, '', True, wobble=20)
+        self.assertEqual(page.evaluate('window.PuttingYouThrough.state.dest'), 'iphone')
+        self.drag_plug(page, '', True, wobble=6)
+        self.assertEqual(page.evaluate('window.PuttingYouThrough.state.view'), 'put')
+
+    def test_unplugging_can_be_undone_and_a_bad_file_says_so(self):
+        page = self.open()
+        page.click('#tab-lines')
+        page.locator('[data-act="remove-file"]').first.click()
+        self.assertIn('Unplugged old-android-contacts.vcf', page.inner_text('#toast'))
+        self.assertEqual(page.evaluate('window.PuttingYouThrough.state.files.length'), 3)
+        page.click('#toast [data-act="undo"]')
+        self.assertIn('168 people out', page.inner_text('#c-out'))
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = os.path.join(tmp, 'holiday.docx')
+            with open(bad, 'wb') as fh:
+                fh.write(b'PK\x03\x04nope')
+            page.set_input_files('#file-input', [bad])
+            page.wait_for_function("/Could not read holiday.docx/.test(document.getElementById('toast').textContent)")
+        self.assertNotIn('Put 0 people', page.inner_text('#first'))
+        self.assertIn('Plug in your own contacts', page.inner_text('#first'))
+        self.assertEqual(self.errors, [])
+
     def test_everyone_search_and_detail(self):
         page = self.open()
         page.click('#tab-everyone')

@@ -442,13 +442,20 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   .lamps { justify-content: flex-start; }
   /* one line out shows here, the one in use; the rest are under Put through */
   .board .outs .jackbox[aria-pressed="false"] { display: none; }
+  /* pick the plug up and the lines out take the place of the lines in, so there is somewhere to put it */
+  .choosing .ins { visibility: hidden; }
+  .choosing .cords { overflow: hidden; }
+  .choosing .outs-wrap { position: absolute; left: 0; right: 0; top: 0; width: auto; }
+  .choosing .outs-wrap .field-title { width: auto; margin-left: 0; text-align: left; }
+  .board .choosing .outs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .board .choosing .outs .jackbox, .board .choosing .outs .jackbox[aria-pressed="false"] { display: flex; width: auto; }
   .plug-hint { display: none; }
   .calls, .lines-top, .put { grid-template-columns: 1fr; }
   .queue { order: 2; }
 }
 @media (max-width: 640px) {
   .hall { padding: 14px 16px 14px; gap: 12px; }
-  .plate { font-size: 47px; white-space: nowrap; }
+  .plate { font-size: min(47px, 12vw); white-space: nowrap; }
   .tagline { font-size: 15px; margin-top: 8px; }
   .first { margin-top: 10px; }
   .first .key { flex: 1 1 100%; }
@@ -472,7 +479,11 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   .board .jack { width: 42px; height: 42px; }
   .board .jack::before { inset: 11px; }
   .field-title { font-size: 15px; margin-bottom: 6px; }
-  .outs-wrap { width: 56px; }
+  .ins { flex: 1; min-width: 0; }
+  .ins .jackbox { flex: 0 1 56px; min-width: 42px; }
+  .outs-wrap { width: 56px; flex: none; }
+  .board .choosing .outs .desig { padding: 3px 2px; }
+  .choosing .ins { margin-right: 64px; }
   .outs-wrap .field-title { width: 110px; margin-left: -54px; text-align: right; }
   .jacks.many .jackbox { width: 44px; }
   .plug { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
@@ -511,6 +522,10 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   .dests { display: grid; grid-template-columns: repeat(3, 1fr); }
   .dests .jackbox { width: auto; }
   .foot { padding: 16px; }
+}
+
+@media (max-width: 360px) {
+  .ins .jackbox .desig { padding: 3px 0 3px 4px; }
 }
 
 /* ----------------------------------------------------------------- print */
@@ -3214,7 +3229,8 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       var people = added.filter(function (f) { return f !== 'board'; });
       var n = people.reduce(function (a, f) { return a + f.result.contacts.length; }, 0);
       var bad = people.filter(function (f) { return f.result.failed; }).length;
-      if (people.length) toast('Plugged in ' + plural(people.length, 'file') + ': ' + plural(n, 'contact') + ' read' + (bad ? ', ' + bad + ' could not be read (see Lines in)' : '') + '.');
+      if (people.length && bad === people.length) toast('Could not read ' + (bad === 1 ? esc(people[0].name) : 'any of the ' + bad + ' files') + ': see why under Lines in.');
+      else if (people.length) toast('Plugged in ' + plural(people.length, 'file') + ': ' + plural(n, 'contact') + ' read' + (bad ? ', ' + bad + ' could not be read (see Lines in)' : '') + '.');
       showView(bad || !S.queue.length ? 'lines' : 'doubles');
     }
   }
@@ -3313,7 +3329,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     $('#in-jacks').className = 'jacks' + (S.files.length > 4 ? ' many' : '') + (S.files.length > 6 ? ' crowd' : '');
     var destNow = M.DESTINATIONS.filter(function (d) { return d.id === S.dest; })[0];
     var goBtn = function (cls) { return '<button class="key ' + cls + '" type="button" data-act="tab" data-tab="put">Put ' + plural(S.book.summary.people, 'person', 'people') + ' through to ' + esc(destNow.label) + '</button>'; };
-    $('#first').innerHTML = S.sample || !S.files.length ? '<button class="key red" type="button" data-act="pick-files">Plug in your own contacts</button>' + (S.files.length ? goBtn('ghost') : '') : goBtn('red');
+    $('#first').innerHTML = S.sample || !S.book.summary.people ? '<button class="key red" type="button" data-act="pick-files">Plug in your own contacts</button>' + (S.book.summary.people ? goBtn('ghost') : '') : goBtn('red');
     var sm = S.book.summary;
     $('#c-in').innerHTML = counterHTML(sm.cards, 'cards in');
     $('#c-out').innerHTML = counterHTML(sm.people, 'people out');
@@ -3327,7 +3343,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     $('#out-jacks').innerHTML = M.DESTINATIONS.slice(0, 6).map(function (d) {
       var on = S.dest === d.id;
       return '<button class="jackbox" type="button" data-act="dest" data-dest="' + d.id + '" aria-pressed="' + on + '" aria-label="Put through to ' + esc(d.label) + '">' +
-        '<span class="jack" data-out="' + d.id + '"></span><span class="desig">' + esc(d.label) + '</span>' + (d.id === 'oldphone' ? tapeSVG() : '') + '</button>';
+        '<span class="jack" data-out="' + d.id + '"></span><span class="desig">' + esc(d.label).replace('Spreadsheet', 'Spread&shy;sheet') + '</span>' + (d.id === 'oldphone' ? tapeSVG() : '') + '</button>';
     }).join('');
     $('#out-jacks').querySelectorAll('.jackbox').forEach(function (b) { b.style.position = 'relative'; });
     S.fresh = false;
@@ -3347,10 +3363,12 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   }
 
   var lastCords = '';
-  function drawCords(held) {
-    var svg = $('#cords'), board = $('#panel'), plug = $('#plug');
+  var inHand = null;
+  function drawCords() {
+    var svg = $('#cords'), board = $('#panel'), plug = $('#plug'), held = inHand;
     if (!svg || !board) return;
-    held = held && held.x !== undefined ? held : null;
+    // on a phone the lines in step aside while you choose, and their cords come up from below
+    var choosing = board.classList.contains('choosing') && getComputedStyle(board.querySelector('.ins')).visibility === 'hidden';
     var bb = board.getBoundingClientRect(), target = board.querySelector('[data-out="' + S.dest + '"]');
     if (!target || !S.files.some(function (f) { return !f.skip && !f.result.failed; })) { svg.innerHTML = ''; plug.hidden = true; $('#plug-hint').hidden = true; return; }
     var tb = target.getBoundingClientRect(), tx = tb.left + tb.width / 2 - bb.left, ty = tb.top + tb.height / 2 - bb.top;
@@ -3360,13 +3378,14 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     Array.prototype.slice.call(jacks, 0, 8).forEach(function (j, i) {
       var f = fileOf(j.getAttribute('data-jack'));
       if (!f || f.skip || f.result.failed) return;
-      var r = j.getBoundingClientRect(), x = r.left + r.width / 2 - bb.left, y = r.top + r.height / 2 - bb.top;
+      var r = j.getBoundingClientRect(), x = r.left + r.width / 2 - bb.left, y = choosing ? H : r.top + r.height / 2 - bb.top;
       var low = Math.min(Math.max(y, ty), H - 30), bottom = H - 12 - i * (small ? 7 : 13), sag = low + (bottom - low) / 0.75;
-      var d = 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + ' C' + x.toFixed(1) + ' ' + sag.toFixed(1) + ' ' + tx.toFixed(1) + ' ' + sag.toFixed(1) + ' ' + tx.toFixed(1) + ' ' + ty.toFixed(1);
+      var d = 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + ' C' + x.toFixed(1) + ' ' + (choosing ? H - 60 : sag).toFixed(1) + ' ' + tx.toFixed(1) + ' ' + sag.toFixed(1) + ' ' + tx.toFixed(1) + ' ' + ty.toFixed(1);
       var len = Math.round(Math.abs(tx - x) + 2 * (sag - Math.min(y, ty)) + 40);
       paths += '<path class="cord" d="' + d + '" fill="none" stroke="rgba(12,18,12,.34)" stroke-width="' + (small ? 5 : 9) + '" transform="translate(5,7)" stroke-linecap="round" style="--len:' + len + ';--d:' + (i * 0.07).toFixed(2) + 's"/>' +
         '<path class="cord" d="' + d + '" fill="none" stroke="' + f.colour + '" stroke-width="' + (small ? 5 : 9) + '" stroke-linecap="round" style="--len:' + len + ';--d:' + (i * 0.07).toFixed(2) + 's"/>' +
         '<path class="cord shine" d="' + d + '" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="' + (small ? 1.4 : 2.2) + '" stroke-linecap="round" transform="translate(-1.6,-1.6)" style="--len:' + len + ';--d:' + (i * 0.07).toFixed(2) + 's"/>';
+      if (choosing) return;
       var cr = small ? 11 : 17;
       caps += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (cr + 2) + '" fill="#e2c97c"/><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + cr + '" fill="' + f.colour + '"/><circle cx="' + (x - cr * 0.3).toFixed(1) + '" cy="' + (y - cr * 0.35).toFixed(1) + '" r="' + (cr * 0.3).toFixed(1) + '" fill="#fff" opacity=".4"/>';
     });
@@ -3389,26 +3408,32 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       });
       return best;
     }
+    // a shaky press is not a move to whichever line happened to be under the finger
+    function landing(e) { return drag.far < 28 ? null : nearest(e.clientX, e.clientY); }
     function mark(j) { panel.querySelectorAll('.jackbox.near').forEach(function (n) { n.classList.remove('near'); }); if (j) j.parentNode.classList.add('near'); }
-    plug.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, moved: false }; try { plug.setPointerCapture(e.pointerId); } catch (err) { /* the drag still works without it */ } e.preventDefault(); });
+    plug.addEventListener('pointerdown', function (e) {
+      if (drag || e.button) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, far: 0, slack: e.pointerType === 'mouse' ? 5 : 12 }; try { plug.setPointerCapture(e.pointerId); } catch (err) { /* the drag still works without it */ } e.preventDefault();
+    });
     plug.addEventListener('pointermove', function (e) {
-      if (!drag) return;
-      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
-      drag.moved = true; plug.classList.add('held');
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.far = Math.max(drag.far, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
+      if (!drag.moved && drag.far < drag.slack) return;
+      if (!drag.moved) { drag.moved = true; plug.classList.add('held'); panel.classList.add('choosing'); }
       var b = panel.getBoundingClientRect();
-      drawCords({ x: Math.max(24, Math.min(b.width - 24, e.clientX - b.left)), y: Math.max(24, Math.min(b.height - 24, e.clientY - b.top)) });
-      mark(nearest(e.clientX, e.clientY));
+      inHand = { x: Math.max(24, Math.min(b.width - 24, e.clientX - b.left)), y: Math.max(24, Math.min(b.height - 24, e.clientY - b.top)) };
+      drawCords(); mark(landing(e));
     });
     function drop(e, cancelled) {
-      if (!drag) return;
-      var moved = drag.moved, j = !cancelled && moved ? nearest(e.clientX, e.clientY) : null;
-      drag = null; plug.classList.remove('held'); mark(null);
+      if (!drag || e.pointerId !== drag.id) return;
+      var moved = drag.moved, j = !cancelled && moved ? landing(e) : null;
+      drag = null; inHand = null; plug.classList.remove('held'); panel.classList.remove('choosing'); mark(null);
       if (!moved) { if (!cancelled) showView('put', { scroll: true }); return; }
       if (j && j.getAttribute('data-out') !== S.dest) {
         S.dest = j.getAttribute('data-out'); S.exported = null; store('dest', S.dest);
         lastCords = S.dest + '|' + S.files.map(function (f) { return f.id + (f.skip ? 's' : ''); }).join(',');
         renderBoard(); if (S.view === 'put' || S.view === 'check') renderView(S.view);
-        toast('Plugged into ' + esc(j.parentNode.textContent.trim()) + '. <button class="key small" type="button" data-act="tab" data-tab="put">Put them through</button>');
+        toast('Plugged into ' + esc(j.parentNode.textContent.replace(/\u00ad/g, '').trim()) + '. <button class="key small" type="button" data-act="tab" data-tab="put">Put them through</button>');
       } else drawCords();
     }
     plug.addEventListener('pointerup', function (e) { drop(e, false); });
@@ -4149,10 +4174,11 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       if (cur && cur.action === 'apart') delete S.decisions[id]; else S.decisions[id] = { action: 'apart', out: [] };
       rebuild(); toast(cur && cur.action === 'apart' ? 'Put back together.' : 'Kept apart.', b4);
     }
-    else if (act === 'undo') { if (S.undo) { restore(S.undo); S.undo = null; $('#toast').hidden = true; rebuild(); } }
+    else if (act === 'undo') { if (S.undo) { if (S.undo.files) { S.files = S.undo.files; restore(S.undo.snap); } else restore(S.undo); S.undo = null; $('#toast').hidden = true; rebuild(); } }
     else if (act === 'remove-file') {
+      var gone = fileOf(id), had = S.files.slice(), b9 = snapshot();
       S.files = S.files.filter(function (f) { return f.id !== id; });
-      rebuild(); if (!S.files.length) showView('lines');
+      rebuild(); toast('Unplugged ' + esc(gone.name) + '.', { snap: b9, files: had }); if (!S.files.length) showView('lines');
     }
     else if (act === 'set-country') { var f1 = fileOf(id); f1.country = t.getAttribute('data-country'); rebuild(); }
     else if (act === 'read-paste') {
