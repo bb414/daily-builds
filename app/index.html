@@ -131,6 +131,7 @@ p { margin: 0 0 .7em; }
 #liveSay { margin: 0 0 10px; font-size: 1rem; }
 #liveSay:empty { display: none; }
 #liveSay strong { display: block; font: 400 2.7rem/.98 var(--display); letter-spacing: .015em; color: var(--sun); margin-bottom: 8px; }
+.live-err { display: block; margin-bottom: 10px; padding-left: 12px; border-left: 4px solid #ffb3c8; }
 .live-chart-col { min-width: 0; }
 #liveChart { margin-top: 4px; }
 #liveChart.asking .wait { animation: breathe 1.2s ease-in-out infinite alternate; }
@@ -211,11 +212,10 @@ button, label.button {
 }
 button:hover, label.button:hover { background: var(--text); color: var(--surface); border-color: var(--text); }
 button:active, label.button:active { transform: translateY(2px); }
-button:disabled { cursor: progress; }
 button.go { background: var(--sun); color: var(--ink); border-color: var(--sun); font-size: 1.45rem; min-height: 52px; box-shadow: 0 5px 0 #b98f00; }
 button.go:hover { background: #ffe875; color: var(--ink); border-color: #ffe875; }
 button.go:active { transform: translateY(4px); box-shadow: 0 1px 0 #b98f00; }
-button.go:disabled { background: #e6d68c; border-color: #e6d68c; box-shadow: 0 5px 0 #8f7a2c; }
+button.go[aria-disabled], button.go[aria-disabled]:hover { cursor: progress; background: #e6d68c; border-color: #e6d68c; box-shadow: 0 5px 0 #8f7a2c; }
 :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 input[type="file"]:focus-visible + label.button { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -223,6 +223,8 @@ aside.controls .btn-row { margin-top: 16px; gap: 8px; }
 aside.controls .btn-row > * { flex: 1 1 0; padding-inline: 6px; font-size: 1.15rem; white-space: nowrap; }
 #fileMsg, #jobsMsg { margin: 10px 0 0; color: var(--text); }
 #fileMsg:empty, #jobsMsg:empty { display: none; }
+#undoJobs { margin-top: 10px; }
+#undoJobs[hidden] { display: none; }
 
 /* ---------- the answer, printed straight on the sky ---------- */
 .headline { display: flex; flex-direction: column; }
@@ -410,6 +412,12 @@ footer.foot { position: relative; background: #050718; color: #dbe3ff; font-size
   .job-in .name, .job-in .check { grid-column: 1 / -1; }
   .job .check button { margin-left: auto; }
   .jobs-panel .btn-row > * { flex: 1 1 calc(50% - 5px); padding-inline: 6px; }
+}
+@media (max-width: 370px) {
+  .bar .wrap { gap: 2px; }
+  .clock { font-size: 1.3rem; min-width: 4.3rem; gap: 5px; }
+  .bar a { padding: 0 6px; font-size: .9rem; }
+  .tonight h2 { font-size: 2.3rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -709,6 +717,7 @@ footer.foot { position: relative; background: #050718; color: #dbe3ff; font-size
               <label class="button" for="loadCsv">Load jobs CSV</label>
             </div>
             <p class="hint" id="jobsMsg"></p>
+            <button type="button" id="undoJobs" hidden>Undo</button>
             <div class="job-results">
               <h3>Results by job for the highlighted scheduler</h3>
               <div class="table-scroll"><table id="jobTable"></table></div>
@@ -1637,6 +1646,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     $('week').value = state.week;
     $('week').addEventListener('input', function () { state.week = Number(this.value); updateOutputs(); renderWeek(); });
     $('addJob').addEventListener('click', function () {
+      if (jobsBefore) keepJobs(null);
+      jobsMsg('');
       state.jobs.push({ name: 'New job', mw: 2, hours: 6, everyDays: 7, firstDay: 0, releaseHour: 9, window: 48, pausable: true });
       buildJobs(); schedule();
       var boxes = document.querySelectorAll('.job');
@@ -1644,7 +1655,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
       var inp = boxes[boxes.length - 1].querySelector('input');
       inp.focus(); inp.select();
     });
-    $('resetJobs').addEventListener('click', function () { state.jobs = clone(M.DEFAULT_JOBS); buildJobs(); schedule(); });
+    $('resetJobs').addEventListener('click', function () {
+      keepJobs(copyJobs(), 'the reset'); state.jobs = clone(M.DEFAULT_JOBS); buildJobs(); schedule();
+      jobsMsg('Back to the example jobs.');
+    });
     $('policyNotes').innerHTML = M.POLICIES.map(function (p) { return '<li><strong>' + esc(p.label) + '.</strong> ' + esc(p.about) + '</li>'; }).join('');
     updateOutputs();
   }
@@ -1696,9 +1710,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     return s === 0 ? 'No slack: this job runs as soon as it is ready.' : 'Slack after scaling: ' + s + ' hour' + (s === 1 ? '' : 's') + '.';
   }
 
+  // Removing, resetting or loading replaces work, so each can be taken back until the next change.
+  var jobsBefore = null;
+  function copyJobs() { return state.jobs.map(function (j) { return Object.assign({}, j); }); }
+  function keepJobs(before, what) { jobsBefore = before; $('undoJobs').hidden = !before; if (before) $('undoJobs').textContent = 'Undo ' + what; }
+  $('undoJobs').addEventListener('click', function () {
+    if (!jobsBefore) return;
+    state.jobs = jobsBefore; keepJobs(null);
+    buildJobs(); schedule();
+    jobsMsg('Your jobs are back as they were.');
+    $('addJob').focus();
+  });
+
   $('jobs').addEventListener('input', function (e) {
     var el = e.target, box = el.closest('.job');
     if (!box || !el.dataset.k) return;
+    if (jobsBefore) { keepJobs(null); jobsMsg(''); }
     var j = state.jobs[Number(box.dataset.i)];
     if (el.dataset.k === 'name') j.name = el.value;
     else if (el.dataset.k === 'pausable') j.pausable = el.checked;
@@ -1710,8 +1737,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
   $('jobs').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-remove]');
     if (!b) return;
-    state.jobs.splice(Number(b.dataset.remove), 1);
-    buildJobs(); schedule();
+    var before = copyJobs(), gone = state.jobs.splice(Number(b.dataset.remove), 1)[0];
+    buildJobs(); schedule(); keepJobs(before, 'the removal');
+    jobsMsg('Removed ' + (gone.name || 'the job') + '.');
     $('addJob').focus();
   });
 
@@ -2083,7 +2111,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     $('runTable').innerHTML = '<caption class="visually-hidden">This run under each scheduler</caption>' + h + '</tbody>';
   }
   // --- the real grid ---
-  var live = null, liveBusy = false;
+  var live = null, liveBusy = false, liveAt = 0, liveErr = '', liveSaid = '';
   function londonTime(ms, day) {
     return new Date(ms).toLocaleString('en-GB', day ? { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' } : { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
   }
@@ -2091,7 +2119,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     if (liveBusy) return;
     liveBusy = true;
     var btn = $('liveBtn'), now = Date.now(), stop = window.AbortController ? new AbortController() : null;
-    btn.disabled = true; btn.textContent = 'Asking\u2026'; $('liveChart').classList.add('asking');
+    btn.setAttribute('aria-disabled', 'true'); btn.textContent = 'Asking\u2026'; $('liveChart').classList.add('asking');
     var late = setTimeout(function () { if (stop) stop.abort(); }, 15000);
     fetch(M.liveUrl(now), { credentials: 'omit', referrerPolicy: 'no-referrer', signal: stop ? stop.signal : undefined }).then(function (r) {
       if (!r.ok) throw new Error('refused');
@@ -2099,12 +2127,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     }).then(function (data) {
       var slots = M.liveSlots(data, now);
       if (slots.length < 2) throw new Error('empty');
-      live = slots; renderLive();
+      live = slots; liveAt = now; liveErr = '';
       btn.textContent = 'Refresh the forecast';
     }).catch(function () {
-      $('liveSay').textContent = 'The real forecast could not be fetched. Check your connection and try again; everything else here works without it.';
+      liveErr = live ? 'The forecast could not be refreshed. This is still the one fetched at ' + londonTime(liveAt) + '.'
+        : 'The real forecast could not be fetched. Check your connection and try again; everything else here works without it.';
       btn.textContent = 'Try again';
-    }).then(function () { clearTimeout(late); liveBusy = false; btn.disabled = false; $('liveChart').classList.remove('asking'); });
+    }).then(function () {
+      clearTimeout(late); liveBusy = false; btn.removeAttribute('aria-disabled'); $('liveChart').classList.remove('asking');
+      renderLive();
+      // on a small screen the answer can land below the fold
+      if ($('liveSay').getBoundingClientRect().top > window.innerHeight - 90) $('liveSay').scrollIntoView({ block: 'center' });
+    });
   }
   // The strip of sky under the bars: night, dawn, day or dusk by the clock in London.
   function skyAt(h) { return h < 5 || h >= 21 ? '#1a2054' : h < 7 ? '#8d6bb0' : h < 9 ? '#cfc6ee' : h < 17 ? '#78c3ee' : h < 19 ? '#dba3cf' : '#6a4f9c'; }
@@ -2132,32 +2166,44 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     s += '<text x="' + (F.x0 + F.x1) / 2 + '" y="' + (F.y0 / 2 + 30) + '" text-anchor="middle" style="font-size:' + (F.W < 480 ? 14 : 16) + 'px">Press the button and the forecast lands here.</text></g>';
     box.innerHTML = s + F.sky + '</svg>';
   }
+  // Said once: redrawing the page must not read the same answer out again.
+  function sayLive(html) { if (html !== liveSaid) { liveSaid = html; $('liveSay').innerHTML = html; } }
+  function hoursOf(n) { return n === 1 ? '1 hour' : n + ' hours'; }
   function renderLive() {
-    if (!live) { renderLiveEmpty(); return; }
-    var hours = Number($('liveHours').value), w = M.liveWindow(live, hours), say = $('liveSay');
-    if (!w) say.textContent = 'The forecast is too short for a job that long.';
-    else {
-      var cut = w.now.avg > 0 ? (w.now.avg - w.best.avg) / w.now.avg : 0;
-      say.innerHTML = (w.best.start === 0 || cut < 0.01 ? '<strong>Start now.</strong> No later ' + (hours === 1 ? 'hour' : hours + ' hours') + ' in the forecast ' + (hours === 1 ? 'is' : 'are') + ' noticeably cleaner on average (' + Math.round(w.now.avg) + ' g per kWh).'
-        : '<strong>Start at ' + esc(londonTime(w.best.from, true)) + '.</strong> Those ' + (hours === 1 ? '60 minutes' : hours + ' hours') + ' average ' + Math.round(w.best.avg) + ' g of CO\u2082 per kWh, against ' + Math.round(w.now.avg) + ' g starting now: ' + Math.round(cut * 100) + '% lower.') +
-        ' That is the <em>reported</em> saving. The forecast gives average intensity only, so it cannot say which plant would answer, or what the real saving is.';
+    var err = liveErr ? '<span class="live-err">' + esc(liveErr) + '</span>' : '';
+    // a page left open: drop the half-hours that have passed since the forecast was fetched
+    if (live) live = live.filter(function (p) { return p.to > Date.now(); });
+    if (!live || !live.length) {
+      live = null; $('liveMore').hidden = true;
+      sayLive(err); renderLiveEmpty(); return;
     }
+    var hours = Number($('liveHours').value), w = M.liveWindow(live, hours), covers = live.length / 2, pick = null, text;
+    if (!w) text = '<strong>Too short to say.</strong> The forecast covers only the next ' + hoursOf(covers) + ', and your job runs for ' + hoursOf(hours) + '. ' + (covers >= 1 ? 'Pick a shorter job, or refresh later.' : 'Refresh later.');
+    else {
+      var cut = w.now.avg > 0 ? (w.now.avg - w.best.avg) / w.now.avg : 0, stay = w.best.start === 0 || cut < 0.01;
+      pick = stay ? w.now : w.best;
+      text = stay ? '<strong>Start now.</strong> No later ' + (hours === 1 ? 'hour' : hours + ' hours') + ' in the forecast ' + (hours === 1 ? 'is' : 'are') + ' noticeably cleaner on average (' + Math.round(w.now.avg) + ' g per kWh). The forecast gives average intensity only: the <em>reported</em> figure, not which plant would answer.'
+        : '<strong>Start at ' + esc(londonTime(w.best.from, true)) + '.</strong> Those ' + (hours === 1 ? '60 minutes' : hours + ' hours') + ' average ' + Math.round(w.best.avg) + ' g of CO\u2082 per kWh, against ' + Math.round(w.now.avg) + ' g starting now: ' + Math.round(cut * 100) + '% lower.' +
+          ' That is the <em>reported</em> saving. The forecast gives average intensity only, so it cannot say which plant would answer, or what the real saving is.';
+      if (covers < 36) text += ' The forecast covers only the next ' + hoursOf(covers) + ', so a cleaner time may come later.';
+    }
+    sayLive(err + text);
     var box = $('liveChart'), F = liveFrame(box, live.map(function (p) { return p.from; })), bw = F.bw;
     var top = Math.max.apply(null, live.map(function (s) { return s.g; })), tk = ticks(0, Math.max(50, top), 4), hi = Math.max(tk[tk.length - 1], top, 50);
     var y = function (v) { return F.y0 - (F.y0 - F.y1) * v / hi; };
     var s = svgOpen(F.W, F.H, 'Forecast carbon intensity in Great Britain for the next ' + Math.round(live.length / 2) + ' hours');
     tk.forEach(function (t) { s += '<line class="axis-line" x1="' + F.x0 + '" x2="' + F.x1 + '" y1="' + y(t) + '" y2="' + y(t) + '"/><text x="' + (F.x0 - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + t + '</text>'; });
     live.forEach(function (p, i) {
-      var on = w && i >= w.best.start && i < w.best.start + w.half;
-      s += '<rect x="' + (F.x0 + i * bw).toFixed(1) + '" y="' + y(p.g).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + Math.max(0, F.y0 - y(p.g)).toFixed(1) + '" fill="' + (on ? 'var(--sun)' : 'var(--bars)') + '" data-tip="' + esc(londonTime(p.from, true) + '|' + p.g + ' g of CO\u2082 per kWh' + (on ? ', in the cleanest start' : '')) + '"/>';
+      var on = pick && i >= pick.start && i < pick.start + w.half;
+      s += '<rect x="' + (F.x0 + i * bw).toFixed(1) + '" y="' + y(p.g).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + Math.max(0, F.y0 - y(p.g)).toFixed(1) + '" fill="' + (on ? 'var(--sun)' : 'var(--bars)') + '" data-tip="' + esc(londonTime(p.from, true) + '|' + p.g + ' g of CO\u2082 per kWh' + (on ? ', in the suggested run' : '')) + '"/>';
     });
-    if (w) {
+    if (pick) {
       // a bracket over the chosen hours, so they are named as well as coloured
-      var a = F.x0 + w.best.start * bw, b = a + w.half * bw - 1, mid = Math.max(F.x0 + 42, Math.min(F.x1 - 42, (a + b) / 2));
+      var a = F.x0 + pick.start * bw, b = a + w.half * bw - 1, mid = Math.max(F.x0 + 42, Math.min(F.x1 - 42, (a + b) / 2));
       s += '<path d="M' + a.toFixed(1) + ',30V24H' + b.toFixed(1) + 'V30" fill="none" stroke="var(--sun)" stroke-width="2.5"/><text x="' + mid.toFixed(1) + '" y="15" text-anchor="middle" style="fill:var(--sun);font-weight:700;font-size:14px">Run it here</text>';
     }
     box.innerHTML = s + F.sky + '</svg>';
-    $('liveHint').textContent = 'Grams of CO\u2082 per kWh, UK time; the cleanest start is in yellow. Source: NESO Carbon Intensity API, CC BY 4.0. Fetched at ' + londonTime(Date.now()) + '.';
+    $('liveHint').textContent = 'Grams of CO\u2082 per kWh, UK time' + (pick ? '; the suggested run is in yellow' : '') + '. Source: NESO Carbon Intensity API, CC BY 4.0. Fetched at ' + londonTime(liveAt) + '.';
     $('liveMore').hidden = false;
     $('liveTable').innerHTML = '<thead><tr><th scope="col">Half-hour from</th><th scope="col">Forecast, g per kWh</th></tr></thead><tbody>' + live.map(function (p) { return '<tr><td>' + esc(londonTime(p.from, true)) + '</td><td>' + p.g + '</td></tr>'; }).join('') + '</tbody>';
   }
@@ -2399,6 +2445,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
       if (errs.length) return errs[0];
     }
     SETTINGS_KEYS.forEach(function (k) { if (obj[k] !== undefined) state[k] = obj[k]; });
+    if (obj.jobs) keepJobs(null);
     if (obj.jobs) state.jobs = obj.jobs.map(function (j) {
       return { name: String(j.name || ''), mw: j.mw, hours: j.hours, everyDays: j.everyDays, firstDay: j.firstDay, releaseHour: j.releaseHour, window: j.window, pausable: !!j.pausable };
     });
@@ -2438,7 +2485,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     readFile(this, function (text, name) {
       var res = M.parseJobsCsv(text);
       if (res.error) { jobsMsg('Could not load ' + name + ': ' + res.error); return; }
-      state.jobs = res.jobs;
+      keepJobs(copyJobs(), 'the load'); state.jobs = res.jobs;
       buildJobs(); recompute();
       jobsMsg('Loaded ' + res.jobs.length + ' job' + (res.jobs.length === 1 ? '' : 's') + ' from ' + name + '.');
     });

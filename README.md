@@ -77,11 +77,11 @@ Use `--help` on any command for every option.
 
 | Part | Language | Roughly | What it does |
 |---|---|---:|---|
-| `app/index.html` | HTML, CSS and SVG | 760 lines | Layout, the screenprinted travel-poster look, its day-to-night landscape, embedded fonts, phone layout |
+| `app/index.html` | HTML, CSS and SVG | 770 lines | Layout, the screenprinted travel-poster look, its day-to-night landscape, embedded fonts, phone layout |
 | | JavaScript, model block | 660 lines | The grid, forecasts, schedulers, accounting, curves, weather-year checks, run explainer, jobs CSV |
-| | JavaScript, interface | 1,060 lines | Controls, hand-drawn SVG charts, tooltips, keyboard reading of charts, tables, saving and loading |
+| | JavaScript, interface | 1,090 lines | Controls, hand-drawn SVG charts, tooltips, keyboard reading of charts, tables, saving and loading |
 | `cleanhours/` | Python | 1,090 lines | A line-by-line port of the model (570), the command-line tool (280), reports (150) and jobs CSV (70) |
-| `tests/` | JavaScript and Python | 880 lines | Node tests of the app's model, Python tests, a parity test across the two languages, and browser tests |
+| `tests/` | JavaScript and Python | 950 lines | Node tests of the app's model, Python tests, a parity test across the two languages, and browser tests |
 
 The browser app is the version anyone can open and explore. The Python companion does what a browser page does badly: reading your own jobs file, writing full-year CSVs for other tools, and running hundreds of combinations in one go.
 
@@ -120,7 +120,7 @@ node --test                              # the app's model in Node.js
 python -m unittest discover -s tests     # Python model and CLI, parity with the app, and the app in headless Chromium
 ```
 
-The browser tests need Playwright for Python with Chromium and are skipped without it; the parity tests are skipped without Node.js. The browser tests check that the app loads with no console errors and no network requests, that every control has a label, that switching grids changes the story, that invalid jobs show an error and recover, that saving and loading work, that bad settings files are refused, that the tabs work from the keyboard, that the page fits a phone screen with controls big enough to press, and that the heaviest legal job at the most extreme settings still finishes promptly.
+The browser tests need Playwright for Python with Chromium and are skipped without it; the parity tests are skipped without Node.js. The browser tests check that the app loads with no console errors and no network requests, that every control has a label, that switching grids changes the story, that invalid jobs show an error and recover, that saving and loading work, that bad settings files are refused, that a failed or short real forecast is explained without losing the last good one, that removed jobs can be brought back, that the tabs work from the keyboard, that the page fits a phone screen with controls big enough to press, and that the heaviest legal job at the most extreme settings still finishes promptly.
 
 ## Limitations
 

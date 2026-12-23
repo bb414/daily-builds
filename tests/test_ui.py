@@ -86,9 +86,80 @@ class UiTests(unittest.TestCase):
             page.wait_for_function("document.getElementById('liveSay').innerText.includes('75% lower')")
             self.assertEqual(page.locator("#liveChart rect").count(), 96)
             page.select_option("#liveHours", "24")
+            self.assertEqual(page.evaluate("document.activeElement.id"), "liveBtn")
             page.wait_for_function("document.getElementById('liveSay').innerText.includes('reported')")
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
             self.assertEqual(page.evaluate(UNLABELLED_JS), [])
+
+    def live_page(self, forecasts, width=1280):
+        """A page whose forecast requests are answered in turn: a list of numbers, or None for a failure."""
+        page = self.open(width)
+        left = list(forecasts)
+
+        def answer(route):
+            rows, start = left.pop(0), int(time.time() // 1800) * 1800
+            if rows is None:
+                route.abort()
+                return
+            iso = lambda t: time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(t))  # noqa: E731
+            data = [{"from": iso(start + 1800 * i), "to": iso(start + 1800 * (i + 1)), "intensity": {"forecast": g}} for i, g in enumerate(rows)]
+            route.fulfill(status=200, headers={"Access-Control-Allow-Origin": "*"}, content_type="application/json", body=json.dumps({"data": data}))
+        page.route("https://api.carbonintensity.org.uk/**", answer)
+        return page
+
+    def said(self, page, text):
+        page.wait_for_function("t => document.getElementById('liveSay').innerText.toLowerCase().includes(t.toLowerCase())", arg=text)
+
+    def test_a_failed_refresh_keeps_the_answer_already_there(self):
+        page = self.live_page([[200] * 20 + [50] * 8 + [200] * 68, None])
+        page.click("#liveBtn")
+        self.said(page, "75% lower")
+        page.evaluate("window.fetchedHint = document.getElementById('liveHint').textContent")
+        page.click("#liveBtn")
+        self.said(page, "could not be refreshed")
+        self.said(page, "75% lower")
+        # Redrawing the rest of the page neither drops the warning nor claims a newer forecast.
+        page.check("input[name=preset][value=coal]")
+        page.wait_for_function("document.getElementById('verdict').innerText.includes('raises real emissions')")
+        self.said(page, "could not be refreshed")
+        self.assertEqual(page.evaluate("document.getElementById('liveHint').textContent"), page.evaluate("window.fetchedHint"))
+
+    def test_the_chart_marks_the_start_the_words_advise(self):
+        # Half a per cent cleaner tomorrow is not worth waiting for: both say now.
+        page = self.live_page([[200] * 40 + [199] * 56])
+        page.click("#liveBtn")
+        self.said(page, "start now")
+        marked = "[...document.querySelectorAll('#liveChart rect')].map((r, i) => r.getAttribute('fill') === 'var(--sun)' ? i : -1).filter(i => i >= 0)"
+        self.assertEqual(page.evaluate(marked), list(range(8)))
+        self.assertNotIn("reported saving", page.inner_text("#liveSay"))
+
+    def test_a_short_forecast_says_how_short(self):
+        for width in (1280, 390):
+            page = self.live_page([[220, 230, 240, 250, 180, 170]], width)
+            page.click("#liveBtn")
+            self.said(page, "covers only the next 3 hours, and your job runs for 4 hours")
+            self.assertNotIn("yellow", page.inner_text("#liveHint"))
+            page.select_option("#liveHours", "1")
+            self.said(page, "start at")
+            self.said(page, "a cleaner time may come later")
+            self.assertIn("yellow", page.inner_text("#liveHint"))
+
+    def test_jobs_removed_reset_or_replaced_can_be_brought_back(self):
+        page = self.open()
+        names = "[...document.querySelectorAll('.job input[data-k=name]')].map(e => e.value)"
+        page.fill(".job[data-i='0'] input[data-k='name']", "Mine")
+        before = page.evaluate(names)
+        self.assertFalse(page.is_visible("#undoJobs"))
+        page.click("button[data-remove='0']")
+        self.assertNotIn("Mine", page.evaluate(names))
+        page.click("#undoJobs")
+        self.assertEqual(page.evaluate(names), before)
+        page.click("#resetJobs")
+        self.assertNotIn("Mine", page.evaluate(names))
+        page.click("#undoJobs")
+        self.assertEqual(page.evaluate(names), before)
+        self.assertFalse(page.is_visible("#undoJobs"))
+        self.assertEqual(self.problems, [])
 
     def test_every_control_is_labelled(self):
         page = self.open()
@@ -181,8 +252,9 @@ class UiTests(unittest.TestCase):
         self.assertEqual(self.problems, [])
 
     def test_fits_a_phone_screen(self):
-        page = self.open(390, 844)
-        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
+        for width in (390, 320):
+            page = self.open(width, 844)
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
 
     def test_tabs_show_one_chart_at_a_time_at_full_width(self):
         page = self.open()
