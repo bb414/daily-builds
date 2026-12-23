@@ -340,8 +340,67 @@ class AppTest(unittest.TestCase):
         page.click('.card.fold:has(#avail-chart) summary')
         page.wait_for_function("document.querySelector('#avail-chart svg').getBoundingClientRect().width > 0")
         page.wait_for_function("document.querySelector('#avail-chart svg').getBoundingClientRect().width < 361")
-        self.assertLessEqual(page.locator('#avail-chart svg').bounding_box()['width'], 360)
+        # Measured in one step: the chart is drawn again as the fold opens, so a handle to it can go stale.
+        self.assertLessEqual(page.evaluate("document.querySelector('#avail-chart svg').getBoundingClientRect().width"), 360)
         self.assertEqual([], self.errors)
+
+    def test_policies_read_as_words_in_a_sentence(self):
+        page = self.open()
+        self.assertIn('Proving it takes 84 seasons with the light and 84 without', page.text_content('#answer-line'))
+        self.assertIn('fewer injuries', page.inner_text('#season-out .note-card'))
+        self.tab(page, 'pilot')
+        self.assertIn('a season from resting flagged players', page.inner_text('#pilot-out .scoreboard'))
+        self.tab(page, 'hidden')
+        self.assertIn('a season by resting flagged players', page.inner_text('#hidden-out .scoreboard'))
+        for name in ('season', 'pilot', 'rotation', 'tradeoff', 'hidden'):
+            self.tab(page, name)
+            text = page.inner_text('#%s-out' % name).lower()
+            self.assertNotRegex(text, r'(from|by|to) (rest the flagged|rotate|cut training|pick on|pick the)')
+
+    def test_a_page_opens_at_its_top(self):
+        page = self.open(width=390, height=844)
+        nav = "document.querySelector('.squad-nav').getBoundingClientRect().top"
+        page.click('#tab-light')
+        page.wait_for_function('Math.abs(%s) < 2 && scrollY > 300' % nav)
+        page.wait_for_selector(READY['light'], timeout=60000)
+        self.assertLess(page.locator('#view-light h2').bounding_box()['y'], 600)
+        page.evaluate('scrollTo(0, 2500)')
+        page.click('#tab-pilot')
+        page.wait_for_function("document.querySelector('#view-pilot h2').getBoundingClientRect().top > 0")
+        self.assertLess(page.locator('#view-pilot h2').bounding_box()['y'], 600)
+
+    def test_a_reset_can_be_undone_and_the_clipboard_shows_the_answer(self):
+        page = self.open()
+        self.assertIn('A little.', page.inner_text('#clip-answer'))
+        page.click('label[for="pol-rotate"]')
+        page.wait_for_function("document.getElementById('clip-answer').textContent.includes('ignores the light')")
+        page.click('#reset')
+        self.assertEqual('Undo the reset', page.inner_text('#reset'))
+        self.assertTrue(page.is_checked('#pol-rest'))
+        page.click('#reset')
+        self.assertTrue(page.is_checked('#pol-rotate'))
+        self.assertEqual('Back to the defaults', page.inner_text('#reset'))
+        page.click('#reset')
+        page.click('label[for="pol-modify"]')
+        self.assertEqual('Back to the defaults', page.inner_text('#reset'))
+        phone = self.open(width=390, height=844)
+        phone.click('#clip-toggle')
+        phone.evaluate("document.getElementById('intensity').scrollIntoView({ block: 'center' })")
+        self.assertTrue(phone.evaluate("(() => { const r = document.getElementById('clip-answer').getBoundingClientRect(); return r.top >= 40 && r.bottom < 260; })()"))
+        self.assertEqual([], self.errors)
+
+    def test_pasted_rows_survive_a_visit_to_another_page(self):
+        page = self.open()
+        self.tab(page, 'logbook')
+        page.click('#logbook-out details summary')
+        page.fill('#paste', 'who,what\nx,y')
+        page.click('#read-paste')
+        page.wait_for_selector('#log-results .error')
+        self.assertIn('nothing', page.inner_text('#log-name'))
+        page.click('#tab-how')
+        page.click('#tab-logbook')
+        self.assertTrue(page.is_visible('#paste'))
+        self.assertEqual('who,what\nx,y', page.input_value('#paste'))
 
     def test_works_without_web_workers(self):
         page = self.open(init='window.Worker = undefined;')

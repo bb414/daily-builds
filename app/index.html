@@ -72,7 +72,7 @@ h1 { font-size: 46px; color: var(--amber); letter-spacing: .01em; }
 .cover .club { color: #e6d9d3; font-size: 15px; margin: 4px 0 0; }
 .question { font-size: 25px; font-weight: 600; line-height: 1.25; margin: 30px 0 0; }
 .verdict-word { font-family: var(--display); font-weight: 900; text-transform: uppercase; font-size: clamp(110px, 15.4vw, 206px); line-height: .8; margin: 14px 0 0 -5px; letter-spacing: -.012em; color: #fff; }
-.verdict-line { font-family: var(--display); font-weight: 900; text-transform: uppercase; font-size: clamp(30px, 3.4vw, 44px); line-height: .98; margin: 16px 0 0; max-width: 15em; color: var(--amber); }
+.verdict-line { text-wrap: balance; font-family: var(--display); font-weight: 900; text-transform: uppercase; font-size: clamp(30px, 3.4vw, 44px); line-height: .98; margin: 16px 0 0; max-width: 15em; color: var(--amber); }
 .verdict-facts { list-style: none; display: flex; flex-wrap: wrap; gap: 14px 26px; margin: 24px 0 0; padding: 0; }
 .verdict-facts li { display: flex; align-items: center; gap: 11px; font-size: 15px; line-height: 1.22; max-width: 212px; }
 .verdict-facts b { font-family: var(--display); font-weight: 900; font-size: 50px; line-height: .9; }
@@ -108,6 +108,7 @@ h1 { font-size: 46px; color: var(--amber); letter-spacing: .01em; }
 
 /* ---------- layout ---------- */
 .layout { max-width: 1320px; margin: 0 auto; padding: 34px 24px 60px; display: grid; grid-template-columns: 286px minmax(0, 1fr); gap: 44px; align-items: start; }
+.layout { min-height: 100vh; align-content: start; }
 .layout.wide { grid-template-columns: minmax(0, 1fr); }
 .layout.wide .clipboard { display: none; }
 main { min-width: 0; scroll-margin-top: 80px; }
@@ -119,6 +120,8 @@ main { min-width: 0; scroll-margin-top: 80px; }
 .sheet h2 { font-size: 30px; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 #clip-toggle, .clip-summary { display: none; }
+.clip-answer { position: sticky; top: -5px; z-index: 2; margin: 0 -18px 8px; padding: 8px 18px; background: var(--sunk); border-bottom: 2px solid var(--rule); font-size: 15px; line-height: 1.35; }
+.clip-answer b { color: var(--amber); }
 .clip-summary { margin: 4px 0 0; font-size: 15px; line-height: 1.4; }
 .sheet .hint { font-size: 14px; color: var(--ink-soft); margin: 4px 0 12px; line-height: 1.4; }
 .field { margin: 0 0 16px; }
@@ -316,7 +319,8 @@ footer.colophon b { color: var(--ink); }
   body { font-size: 16px; }
   .layout, .layout.wide { grid-template-columns: minmax(0, 1fr); padding: 26px 16px 44px; gap: 30px; }
   .clipboard { position: relative; top: 0; }
-  .sheet { max-height: none; padding: 2px 16px 14px; }
+  .sheet { max-height: none; overflow: visible; padding: 2px 16px 14px; }
+  .clip-answer { top: 62px; margin: 0 -16px 8px; padding: 8px 16px; } .clipboard.collapsed .clip-answer { display: none; }
   #clip-toggle { display: inline-flex; }
   .clipboard.collapsed .clip-summary { display: block; } .clipboard.collapsed #clip-body { display: none; }
   .cover-inner { padding: 16px 16px 264px; min-height: 0; }
@@ -335,6 +339,8 @@ footer.colophon b { color: var(--ink); }
   .sheet-table.wide-first th:first-child, .sheet-table.wide-first td:first-child { position: sticky; left: 0; background: var(--turf); z-index: 1; min-width: 132px; }
   .sheet-table.wide-first tr.us td:first-child { background: #3a4324; }
   .table-wrap { background: var(--turf); }
+  .policy-table .range { display: block; } .policy-table th { white-space: normal; }
+  .sheet-table.wide-first.policy-table th:first-child, .sheet-table.wide-first.policy-table td:first-child { min-width: 104px; max-width: 116px; }
   .linkish { min-height: 44px; }
   /* each injury becomes a short entry */
   .inquest thead { display: none; } .sheet-table.inquest, .inquest tbody { display: block; }
@@ -427,7 +433,8 @@ footer.colophon b { color: var(--ink); }
       <div class="sheet-head"><h2>The clipboard</h2><button type="button" class="btn ghost small" id="clip-toggle" aria-expanded="true" aria-controls="clip-body">Hide</button></div>
       <p class="clip-summary" id="clip-summary"></p>
       <div id="clip-body">
-      <p class="hint">Change anything here and the answer above is worked out again.</p>
+      <p class="clip-answer" id="clip-answer"></p>
+      <p class="hint">Change anything and the answer is worked out again.</p>
       <div class="field">
         <span class="flabel" id="policy-label">What the coach does</span>
         <div class="policy-list" role="radiogroup" aria-labelledby="policy-label" id="policy-list"></div>
@@ -2293,6 +2300,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     var s = ['th', 'st', 'nd', 'rd'], v = n % 100;
     return n + (s[(v - 20) % 10] || s[v] || s[0]);
   }
+  /* A change in words: "3 fewer injuries", "1 more league point", "no change in days lost". */
+  function change(x, d, one, many) {
+    var v = +Math.abs(x).toFixed(d);
+    return v === 0 ? 'no change in ' + many : fmt(v, d) + (x < 0 ? ' fewer ' : ' more ') + (v === 1 ? one : many);
+  }
   function plural(n, one, many) { return fmt(n) + ' ' + (n === 1 ? one : (many || one + 's')); }
 
   var FLAG_SHORT = { coupled: 'Rolling ratio (coupled)', uncoupled: 'Rolling ratio (uncoupled)', ewma: 'EWMA ratio',
@@ -2306,6 +2318,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
   };
   var POLICY_TINY = { none: 'Best', rest: 'Rest', modify: 'Cut', rotate: 'Rotate', readiness: 'Ready' };
   var POLICY_SHORT = { none: 'Pick the best', rest: 'Rest the flagged', modify: 'Cut training', rotate: 'Rotate', readiness: 'Pick on readiness' };
+  /* The same five, worded to follow "from" or "by". */
+  var POLICY_DOING = { none: 'picking the best', rest: 'resting flagged players', modify: 'cutting flagged players\' training', rotate: 'rotating the squad', readiness: 'picking on readiness' };
   var POLICY_NOTES = {
     none: 'The light is on the wall but nobody acts on it.',
     rest: 'A flagged player misses the match and does half his training that week.',
@@ -2395,7 +2409,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     });
     $('graded').addEventListener('change', function () { S.gradedReturn = this.checked; changed(); });
     $('next-season').addEventListener('click', function () { S.seasonSeed = S.seasonSeed % 60 + 1; syncControls(); changed(); });
-    $('reset').addEventListener('click', function () { S = copy(APP_DEFAULTS); syncControls(); changed(); });
+    $('reset').addEventListener('click', function () {
+      var back = undo;
+      if (!back && JSON.stringify(S) === JSON.stringify(APP_DEFAULTS)) { toast('Already at the defaults'); return; }
+      var was = copy(S);
+      S = back || copy(APP_DEFAULTS);
+      syncControls(); changed();
+      setUndo(back ? null : was);
+      toast(back ? 'Your settings are back' : 'Back to the defaults');
+    });
     var clip = document.querySelector('.clipboard'), tog = $('clip-toggle');
     var setClip = function (open) {
       clip.classList.toggle('collapsed', !open);
@@ -2434,8 +2456,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     $('clip-summary').innerHTML = '<b>' + esc(POLICY_SHORT[S.policy]) + '</b> &middot; ' + esc(FLAG_SHORT[S.flag]) + ' ' + esc(level) +
       ' &middot; ' + (S.preseason === 'steep' ? 'full-load' : 'build-up') + ' pre-season &middot; season ' + S.seasonSeed;
   }
+  /* A reset pressed by mistake: the button gives the old settings back until something else is changed. */
+  var undo = null;
+  function setUndo(o) { undo = o; $('reset').textContent = o ? 'Undo the reset' : 'Back to the defaults'; }
   var changeTimer = null;
   function changed() {
+    setUndo(null);
     syncControls();
     clearTimeout(changeTimer);
     changeTimer = setTimeout(function () { render(view); updateAnswer(); }, 30);
@@ -2504,7 +2530,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
   function answerKey(s) { var c = copy(s); delete c.seasonSeed; return 'pilot' + JSON.stringify([c, extra.pilotPairs]); }
   function updateAnswer() {
     var s = answerSettings(), key = answerKey(s);
-    if (key === answerShown) return;
+    if (key === answerShown) { if (cache[key] || key === answerKey(APP_DEFAULTS)) drawAnswer(cache[key] || OPENING); return; }
     clearTimeout(answerTimer);
     if (answerWorker) { answerWorker.terminate(); answerWorker = null; }
     answerShown = key;
@@ -2512,6 +2538,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     if (key === answerKey(APP_DEFAULTS) && extra.pilotPairs === OPENING.pairs) return drawAnswer(OPENING);
     $('cover').setAttribute('data-lamp', 'working');
     $('answer').className = 'answer working';
+    $('clip-answer').textContent = 'Playing the seasons to find out\u2026';
     $('answer-word').textContent = 'Playing';
     $('answer-line').textContent = extra.pilotPairs + ' seasons with the light and without it, to find out';
     $('answer-facts').innerHTML = '';
@@ -2534,7 +2561,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     $('answer').className = 'answer';
     $('answer-word').textContent = !real ? 'No.' : big ? 'Yes.' : 'A little.';
     $('answer-line').textContent = !real ? 'Any effect is too small to tell from none' :
-      (big ? 'But' : 'And') + ' it would take ' + plural(ps.seasonsNeeded, 'season') + ' with it, and as many without, to prove it';
+      (big ? 'But proving' : 'Proving') + ' it takes ' + plural(ps.seasonsNeeded, 'season') + ' with the light and ' + fmt(ps.seasonsNeeded) + ' without';
+    $('clip-answer').innerHTML = 'Does the light work? <b>' + esc($('answer-word').textContent) + '</b> ' + change(ps.trueEffect, 1, 'injury', 'injuries') + ' and ' +
+      change(ps.pointsEffect, 1, 'league point', 'league points') + ' a season' + (S.policy === ps.policy ? '.' : ' if flagged players are rested. This choice ignores the light.');
     var word = function (v, down, up) { return v < 0 ? down : up; };
     $('answer-facts').innerHTML =
       '<li><b>' + fmt(Math.abs(ps.trueEffect), 1) + '</b> <span>' + word(ps.trueEffect, 'fewer', 'more') + ' injuries a season, out of about ' + fmt(ps.baseMean, 0) + '</span></li>' +
@@ -2801,7 +2830,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     if (S.policy !== 'none') {
       var dI = res.injuriesTotal - base.injuriesTotal, dP = res.points - base.points;
       p.push('<p><b>Same season, same luck, picking the best and ignoring the light:</b> ' + plural(base.injuriesTotal, 'injury', 'injuries') + ', ' + fmt(base.daysLost) + ' days lost and ' + fmt(base.points) + ' points (' + ordinal(base.position) + '). ' +
-        'So this policy changed injuries by ' + signed(dI) + ', days lost by ' + signed(res.daysLost - base.daysLost) + ' and league points by ' + signed(dP) + '. Only a simulation can replay a season like this; the Pilot page shows what a real club would see instead.</p>');
+        'So this policy meant ' + change(dI, 0, 'injury', 'injuries') + ', ' + change(res.daysLost - base.daysLost, 0, 'day lost', 'days lost') + ' and ' + change(dP, 0, 'league point', 'league points') + '. Only a simulation can replay a season like this; the Pilot page shows what a real club would see instead.</p>');
     }
     return '<div class="note-card"><p class="from">Physio\'s note &middot; ' + esc(POLICY_SHORT[S.policy]) + ', ' + esc(name) + '</p>' + p.join('') + '</div>';
   }
@@ -3179,8 +3208,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     html.push('<div class="scoreboard">' +
       tile('True effect', signed(ps.trueEffect, 1), 'injuries a season, same luck with and without (' + signed(ps.trueNC, 1) + ' soft-tissue)', ps.trueEffect < 0 ? 'good' : 'bad') +
       tile('Pilot looks better', pct(ps.looksBetter), 'chance a one-season before-and-after shows fewer injuries; ' + pct(ps.looksWorse) + ' it shows more') +
-      tile('Seasons needed', ps.seasonsNeeded === Infinity ? 'never' : fmt(ps.seasonsNeeded), 'in each arm to detect the true effect four times in five', 'warn') +
-      tile('League points', signed(ps.pointsEffect, 1), 'a season, from ' + esc(POLICY_SHORT[pol].toLowerCase()) + ' (same luck)', ps.pointsEffect < -0.5 ? 'bad' : '') +
+      tile('Seasons needed', ps.seasonsNeeded === Infinity ? 'never' : fmt(ps.seasonsNeeded), 'with the light, and as many without, for a four in five chance of proving it', 'warn') +
+      tile('League points', signed(ps.pointsEffect, 1), 'a season from ' + esc(POLICY_DOING[pol]) + ', replayed on the same luck', ps.pointsEffect < -0.5 ? 'bad' : '') +
       '</div>');
     var note = [];
     note.push('<p class="big">' + (usesLight ? pct(ps.quietShare) + ' of the times the coach acted on a flag, nothing happened in the next fortnight.' : 'This policy does not use the light, so the coach sees nothing to credit.') + '</p>');
@@ -3261,13 +3290,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     html.push('<div class="scoreboard">' +
       tile('Most points', esc(POLICY_SHORT[byPts[0].policy]), fmt(byPts[0].metrics.points.mean, 1) + ' a season, ' + signed(byPts[0].metrics.points.diff, 1) + ' against picking the best', 'good words') +
       tile('Fewest days lost', esc(POLICY_SHORT[byDays[0].policy]), fmt(byDays[0].metrics.daysLost.mean, 0) + ' player-days, ' + signed(byDays[0].metrics.daysLost.diff, 0) + ' against picking the best', 'words') +
-      tile('Resting costs', signed(t.rest.metrics.points.diff, 1), 'points a season to rest the flagged (' + esc(FLAG_SHORT[S.flag]) + ')', t.rest.metrics.points.diff < -0.5 ? 'bad' : '') +
+      tile('Resting costs', signed(t.rest.metrics.points.diff, 1), 'points a season from resting flagged players, using ' + esc(FLAG_SHORT[S.flag]), t.rest.metrics.points.diff < -0.5 ? 'bad' : '') +
       tile('Best XV, last cup tie', fmt(t.rest.metrics.finalBestXV.mean, 1) + '<small>/15</small>', 'when resting the flagged, against ' + fmt(t.none.metrics.finalBestXV.mean, 1) + ' picking the best', 'warn') +
       '</div>');
     var same = byPts[0].policy === byDays[0].policy;
     html.push('<div class="note-card"><p class="from">Coach\'s note &middot; ' + cp.seeds.length + ' seasons, same luck for every policy</p><p class="big">' +
       (same ? esc(POLICY_SHORT[byPts[0].policy]) + ' wins on both counts here.' : 'The policy that loses the fewest days is not the one that wins the most points.') + '</p>' +
-      '<p>Resting flagged players saves ' + fmt(-t.rest.metrics.daysLost.diff, 0) + ' player-days a season, ' + signed(t.rest.metrics.nc.diff, 1) + ' soft-tissue and ' + signed(t.rest.metrics.contact.diff, 1) + ' contact injuries: most of the saving is simply less rugby played, which also means a weaker team on the day. ' +
+      '<p>Resting flagged players means ' + change(t.rest.metrics.daysLost.diff, 0, 'player-day lost', 'player-days lost') + ' a season, ' + change(t.rest.metrics.nc.diff, 1, 'soft-tissue injury', 'soft-tissue injuries') + ' and ' + change(t.rest.metrics.contact.diff, 1, 'contact injury', 'contact injuries') + ': most of the saving is simply less rugby played, which also means a weaker team on the day. ' +
       'Planned rotation does something similar without any light. Picking on readiness changes almost nothing about injuries but keeps the strongest side on the pitch.</p></div>');
     var metricsShown = [['injuriesTotal', 'Injuries', 1, -1], ['nc', 'Soft-tissue injuries', 1, -1], ['daysLost', 'Player-days lost', 0, -1], ['points', 'League points', 1, 1], ['position', 'League place', 1, -1], ['finalBestXV', 'Best XV, last cup tie', 1, 1], ['finalWon', 'Cup won', 2, 1], ['rests', 'Matches sat out', 0, 0]];
     html.push('<div class="card"><p class="kicker">The team sheet</p><h3>Five policies, same seasons</h3><p class="sub">Average a season. Underneath each figure, the difference from picking the best with its 95% interval; green is better, red worse.</p><p class="swipe-hint">Swipe the table sideways for every column.</p><div class="table-wrap"><table class="sheet-table wide-first policy-table"><thead><tr><th>Average a season</th>' +
@@ -3276,7 +3305,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
         return '<tr><td>' + esc(m[1]) + '</td>' + cp.table.map(function (r) {
           var v = r.metrics[m[0]], cls = '';
           if (r.policy !== 'none' && m[3] !== 0 && (v.lo > 0 || v.hi < 0)) cls = (v.diff * m[3] > 0) ? 'better' : 'worse';
-          return '<td class="num">' + fmt(v.mean, m[2]) + (r.policy === 'none' ? '<br><span class="ci">reference</span>' : '<br><span class="ci ' + cls + '">' + signed(v.diff, m[2]) + ' [' + signed(v.lo, m[2]) + ', ' + signed(v.hi, m[2]) + ']</span>') + '</td>';
+          return '<td class="num">' + fmt(v.mean, m[2]) + (r.policy === 'none' ? '<br><span class="ci">reference</span>' : '<br><span class="ci ' + cls + '">' + signed(v.diff, m[2]) + ' <span class="range">[' + signed(v.lo, m[2]) + ', ' + signed(v.hi, m[2]) + ']</span></span>') + '</td>';
         }).join('') + '</tr>';
       }).join('') + '</tbody></table></div><p class="foot">Flag-based policies use ' + esc(FLAG_SHORT[S.flag]) + ' as set on the clipboard. Intervals are bootstrapped from the paired season-by-season differences.</p></div>');
     html.push('<div class="grid-2"><div class="card"><p class="exhibit">Exhibit E</p><h3>Injuries against wins</h3><p class="sub">Change against picking the best, with 95% intervals. Up is more points; left is fewer days lost.</p><div class="chart" id="rot-scatter"></div></div>' +
@@ -3396,8 +3425,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
       '</div>');
     var gap = current ? (-best.dDays + lam * best.dPoints) - (-current.dDays + lam * current.dPoints) : 0;
     html.push('<div class="note-card"><p class="from">Chairman\'s note &middot; a league point worth ' + lam + ' player-days</p><p class="big">' +
-      (best.policy === 'none' ? 'At this rate, nothing on the list is worth doing.' : esc(optionLabel(best)) + ' gives the most at this rate.') + '</p>' +
-      '<p>' + (current && current !== best ? 'The clipboard\'s choice, ' + esc(optionLabel(current).toLowerCase()) + ', ' + breakEvenSentence(current.breakEven) + '; at ' + lam + ' days a point it gives up the equivalent of ' + fmt(gap, 0) + ' player-days a season against the best option. ' : '') +
+      (best.policy === 'none' ? 'At this rate, nothing on the list is worth doing.' : 'Best at this rate: ' + esc(optionLabel(best).toLowerCase()) + '.') + '</p>' +
+      '<p>' + (current && current !== best ? 'The clipboard\'s choice (' + esc(optionLabel(current).toLowerCase()) + ') ' + breakEvenSentence(current.breakEven) + '; at ' + lam + ' days a point it gives up the equivalent of ' + fmt(gap, 0) + ' player-days a season against the best option. ' : '') +
       'Resting flagged players buys days at a falling rate: each step up in how many it flags costs more points per day saved. Picking on readiness never costs points, but it saves few days. Slide the rate to see where the answer changes; the line on the chart moves with it.</p></div>');
     html.push('<div class="card"><p class="exhibit">Exhibit G</p><h3>Days saved against points lost</h3><p class="sub">Each dot is one option, as a change from picking the best and ignoring the light. Left is fewer player-days lost, up is more points. Options above the dashed line beat doing nothing at your rate; ringed dots are efficient.</p><div class="chart" id="trade-chart"></div></div>');
     var sorted = rows.map(function (r, i) { return { r: r, v: -r.dDays + lam * r.dPoints }; }).sort(function (a, b) { return b.v - a.v; });
@@ -3502,7 +3531,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     if (S.policy !== 'rest' && S.policy !== 'modify') html.push('<div class="warnings"><p>The clipboard\'s policy does not act on the light, so this page tests <b>resting anyone flagged</b> instead.</p></div>');
     html.push('<div class="scoreboard">' +
       tile('Light\'s AUC', fmt(rb.base.auc, 2), esc(FLAG_SHORT[rb.flag]) + ' on these silent seasons; ' + fmt(spike.low.auc, 2) + ' to ' + fmt(spike.high.auc, 2) + ' as spikes matter less or more') +
-      tile('Soft-tissue saved', fmt(-rb.base.dNC, 1), 'a season by ' + esc(POLICY_SHORT[rb.policy].toLowerCase()) + '; ' + fmt(-spike.low.dNC, 1) + ' to ' + fmt(-spike.high.dNC, 1) + ' across the spike range', 'good') +
+      tile('Soft-tissue saved', fmt(-rb.base.dNC, 1), 'a season by ' + esc(POLICY_DOING[rb.policy]) + '; ' + fmt(-spike.low.dNC, 1) + ' to ' + fmt(-spike.high.dNC, 1) + ' across the spike range', 'good') +
       tile('Pays below', rb.base.breakEven.kind === 'below' ? fmt(rb.base.breakEven.value, 0) : '<small>' + esc(rb.base.breakEven.kind) + '</small>', 'player-days a league point, at these settings', 'warn') +
       tile('Pays at your rate', fmt(pays) + '<small>of ' + variants.length + '</small>', 'versions of the truth where acting beats doing nothing at ' + lam + ' days a point (set on the trade-off page)', pays > variants.length / 2 ? '' : 'bad') +
       '</div>');
@@ -3519,7 +3548,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
       }, [])).map(function (x, k) {
         var e = x[1];
         return '<tr' + (k === 0 ? ' class="us"' : '') + '><td>' + esc(x[0]) + '</td><td class="num">' + fmt(e.auc, 3) + '</td><td class="num">' + fmt(-e.dNC, 1) + '</td><td class="num">' + fmt(-e.dDays, 0) + '</td><td class="num">' + signed(e.dPoints, 1) + '</td><td>' + esc(breakEvenText(e.breakEven, {})) + '</td></tr>';
-      }).join('') + '</tbody></table></div><p class="foot">Each version plays ' + rb.seeds.length + ' seasons twice on the same luck, once acting on ' + esc(FLAG_SHORT[rb.flag]) + ' (' + esc(POLICY_SHORT[rb.policy].toLowerCase()) + ') and once ignoring it; the AUC comes from the seasons that ignore it.</p></div>');
+      }).join('') + '</tbody></table></div><p class="foot">Each version plays ' + rb.seeds.length + ' seasons twice on the same luck, once acting on ' + esc(FLAG_SHORT[rb.flag]) + ' (' + esc(POLICY_DOING[rb.policy]) + ') and once ignoring it; the AUC comes from the seasons that ignore it.</p></div>');
     out.innerHTML = html.join('');
     out.querySelectorAll('input[name="hseasons"]').forEach(function (rbn) { rbn.addEventListener('change', function () { extra.hiddenSeasons = +this.value; renderHidden(); }); });
     out.querySelectorAll('input[name="hmetric"]').forEach(function (rbn) { rbn.addEventListener('change', function () { extra.hiddenMetric = this.value; drawHidden(rb, mp); }); });
@@ -3592,7 +3621,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
   }
 
   /* ================= PAGE 7: YOUR LOGBOOK ================= */
-  var logState = { text: null, name: 'the sample logbook', book: null, result: null, player: 0, only: null, sample: true };
+  var logState = { pasted: '', text: null, name: 'the sample logbook', book: null, result: null, player: 0, only: null, sample: true };
   var SAMPLE_HEADER = ['date', 'player', 'position', 'session', 'minutes', 'rpe', 'injury'];
   function sampleText() {
     var lb = M.seasonLogbook({}, 1);
@@ -3608,12 +3637,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
       '<button type="button" class="btn small" id="open-csv">Open a CSV file</button><input type="file" id="csv-file" accept=".csv,.txt,text/csv" hidden>' +
       '<button type="button" class="btn ghost small" id="use-sample">Use the sample logbook</button>' +
       '<button type="button" class="btn ghost small" id="dl-sample">Download the sample</button></div></div>' +
-      '<details class="paste"><summary>Paste rows instead</summary>' +
+      '<details class="paste"' + (logState.pasted ? ' open' : '') + '><summary>Paste rows instead</summary>' +
       '<label for="paste" class="sr-only">Paste logbook rows</label><textarea id="paste" placeholder="date,player,minutes,rpe,injury&#10;2026-09-01,A. Player,75,7,&#10;2026-09-03,A. Player,60,6,non-contact"></textarea>' +
       '<div class="btn-row" style="margin-top:6px"><button type="button" class="btn small" id="read-paste">Read these rows</button></div></details>' +
       '<p class="foot">Columns: <b>date</b> (2026-09-05 or 05/09/2026), <b>player</b>, then <b>minutes</b> and <b>rpe</b> (effort out of 10) or a <b>load</b> column. An optional <b>injury</b> column marks the session an injury happened in ("contact" or anything else for soft-tissue). Now showing: <b id="log-name">' + esc(logState.name) + '</b>.</p></div>');
     html.push('<div id="log-results"></div>');
     out.innerHTML = html.join('');
+    $('paste').value = logState.pasted;
+    $('paste').addEventListener('input', function () { logState.pasted = this.value; });
     $('open-csv').addEventListener('click', function () { $('csv-file').click(); });
     $('csv-file').addEventListener('change', function () { if (this.files[0]) readFile(this.files[0]); this.value = ''; });
     $('use-sample').addEventListener('click', function () { logState.text = sampleText(); logState.name = 'the sample logbook'; logState.sample = true; logState.player = 0; analyseLog(); });
@@ -3642,7 +3673,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     resetCharts(host);
     var nameEl = $('log-name'); if (nameEl) nameEl.textContent = logState.name;
     var book = M.readLogbook(M.parseCSV(logState.text));
-    if (book.error) { host.innerHTML = '<div class="error" role="alert">' + esc(book.error) + '</div>'; return; }
+    if (book.error) {
+      if (nameEl) nameEl.textContent = 'nothing, because ' + logState.name + ' could not be read';
+      host.innerHTML = '<div class="error" role="alert">' + esc(book.error) + '</div>';
+      return;
+    }
     busy(host, 'Reading ' + fmt(book.sessions) + ' sessions');
     var opts = { threshold: S.threshold, permutations: 200, seed: 1 };
     if (logState.only) opts.only = logState.only;
@@ -3680,7 +3715,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     html.push('<div class="card fold"><p class="kicker">This week\'s list</p><h3>Ratios after the last logged day</h3><p class="swipe-hint">Swipe the table sideways for every column.</p><div class="table-wrap"><table class="sheet-table wide-first"><thead><tr><th>Player</th><th class="num">EWMA ratio</th><th class="num">Rolling ratio</th><th class="num">Last 7 days</th><th class="num">Monotony</th><th class="num">Strain</th><th>Flag</th></tr></thead><tbody>' +
       an.latest.slice(0, 12).map(function (r) {
         return '<tr><td>' + esc(r.name) + '</td><td class="num">' + fmt(r.ewma, 2) + '</td><td class="num">' + fmt(r.coupled, 2) + '</td><td class="num">' + fmt(r.acute, 0) + '</td><td class="num">' + fmt(r.monotony, 2) + '</td><td class="num">' + fmt(r.strain, 0) + '</td><td>' + (r.flagged ? '<b class="worse">Flagged</b>' : '') + '</td></tr>';
-      }).join('') + '</tbody></table></div><div class="btn-row" style="margin-top:10px"><button type="button" class="btn ghost small" id="dl-flags">Download every player\'s ratios</button></div></div>');
+      }).join('') + '</tbody></table></div>' + (an.latest.length > 12 ? '<p class="foot">The 12 highest EWMA ratios of ' + fmt(an.latest.length) + ' players. The download has everyone.</p>' : '') + '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn ghost small" id="dl-flags">Download every player\'s ratios</button></div></div>');
     host.innerHTML = html.join('');
     $('log-only').addEventListener('change', function () { logState.only = this.value; analyseLog(); });
     $('log-player').addEventListener('change', function () { logState.player = +this.value; drawLogPlayer(book, an); });
@@ -3769,7 +3804,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     out.setAttribute('data-done', '1');
     out.innerHTML = '<div class="prose">' +
       '<h3 style="margin-top:24px">One season, day by day</h3>' +
-      '<div class="diagram-wrap"><svg class="diagram" viewBox="0 0 900 250" role="img" aria-label="How load, fitness, fatigue, luck and the warning light connect to injuries and results">' +
+      '<p class="swipe-hint">Swipe the diagram sideways for the rest of it.</p><div class="diagram-wrap"><svg class="diagram" viewBox="0 0 900 250" role="img" aria-label="How load, fitness, fatigue, luck and the warning light connect to injuries and results">' +
       '<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#bfd0c4"/></marker></defs>' +
       '<g stroke="#bfd0c4" stroke-width="2" fill="none" marker-end="url(#arr)"><path d="M150 70 L215 70"/><path d="M370 55 L440 40"/><path d="M370 85 L440 110"/><path d="M590 40 L655 70"/><path d="M590 110 L655 85"/><path d="M290 110 L290 165"/><path d="M370 190 L455 190"/><path d="M600 190 L680 190 L680 120"/><path d="M470 220 C 420 248, 130 248, 80 104"/></g>' +
       '<g><rect x="10" y="40" width="140" height="60" fill="#1c3c2c" stroke="#8fa899" stroke-width="2"/><text class="dt" x="80" y="66" text-anchor="middle">Training</text><text x="80" y="86" text-anchor="middle">minutes x effort</text>' +
@@ -3785,12 +3820,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
       '<p><b>The warning lights</b> are read every Thursday from the loads alone. The two rolling ratios divide the last 7 days by the average week of the last 28 (coupled) or of the 21 before them (uncoupled). The EWMA ratio uses exponentially weighted 7-day and 28-day averages instead. The risk model is a logistic regression the club trains on its own last two seasons, using nine features from the logbook. The perfect-knowledge ceiling computes the true soft-tissue risk for the coming week, assuming it looks like the last: what any light could hope to reach.</p>' +
       '<p><b>The coach</b> picks a matchday 23 every Saturday by position, from the fittest best players, and acts on the light as the clipboard says. A rested player misses the match; a weaker replacement plays, sometimes out of position. Team strength is the starters\' ability times their match-day readiness, and the score margin against each invented opponent follows from the strength gap, home advantage and luck. The other eleven clubs play each other too, so there is a real league table.</p>' +
       '<h3>Why same-luck comparisons matter</h3><p>Every random draw in a season (each player\'s daily injury roll, effort noise and each match\'s bounce of the ball) is fixed in advance by the season number. Playing the same season under two policies therefore gives both the same luck, and the difference is the policy alone. A real club never gets this: it only ever sees each season once, under one policy. That gap is what the Pilot page measures.</p>' +
-      '<h3>Digging deeper</h3>' +
+      '<div class="fold"><h3>Digging deeper</h3>' +
       '<p><b>The inquest</b> (page 1) splits each injury\'s true risk that day into log-multipliers: the load spike, under-training, a recent return, frailty and age for soft-tissue injuries; position, frailty, fatigue and the match itself for contact ones. It then replays the season once per injury with only that player rested for that one week, on the same luck, to ask whether a rest would have avoided it.</p>' +
       '<p><b>The trade-off</b> (page 5) plays every option over the same seasons and asks the club to name its exchange rate: how many player-days of injury a league point is worth. An option\'s value is the days it saves plus that rate times the points it gains. Its break-even rate is where its value crosses zero, and an option is efficient when no other option loses fewer days and wins more points.</p>' +
       '<p><b>The hidden truth</b> (page 6) pushes seven assumptions low and high, one at a time, and replays the seasons each time: the light\'s AUC comes from seasons that ignore it, its value from paired seasons that act on it. The map crosses the two assumptions no club can see.</p>' +
       '<p><b>Calibration</b> (page 7) fits a hazard model to a logbook: the chance of a soft-tissue injury on a day is 1 minus exp(minus exp(a + c times under-training + b times the spike) times minutes), fitted by Fisher scoring. Its 95% interval for the spike effect b is a profile-likelihood interval: every value whose best fit is within 1.92 log-likelihood units of the best overall.</p>' +
-      '<h3>Words used here</h3><dl>' +
+      '</div><div class="fold"><h3>Words used here</h3><dl>' +
       '<dt>Session RPE load</dt><dd>Minutes times effort out of ten; a 75-minute session at 7 is 525.</dd>' +
       '<dt>Workload ratio (ACWR)</dt><dd>Recent load divided by longer-run load. Above about 1.5 is often called the danger zone.</dd>' +
       '<dt>AUC</dt><dd>The chance a light scores a soon-to-be-injured player above a player who stays fit: 0.5 is guessing, 1 is perfect.</dd>' +
@@ -3799,9 +3834,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
       '<dt>Monotony and strain</dt><dd>A week\'s average daily load over its spread, and weekly load times monotony.</dd>' +
       '<dt>Break-even rate</dt><dd>The worth of a league point, in player-days of injury, at which an option stops paying.</dd>' +
       '<dt>Efficient option</dt><dd>One that no other option beats on both days lost and points.</dd>' +
-      '<dt>Profile-likelihood interval</dt><dd>The range of an effect that the data cannot rule out at the 95% level.</dd></dl>' +
+      '<dt>Profile-likelihood interval</dt><dd>The range of an effect that the data cannot rule out at the 95% level.</dd></dl></div>' +
       '<h3>What it leaves out</h3><p>Everything here is invented: the club, the players, the league and the size of every effect. Real injury mechanisms are messier and more contested than any one model. The point is not the exact numbers but the shape of the evidence problem: rare events, a low ceiling, invisible benefits and a costly response. It is not medical or coaching advice.</p>' +
       '<h3>Background reading</h3><p>The workload ratio and its "sweet spot" come from Gabbett (2016) and Hulin and colleagues (2016); the EWMA version from Williams and colleagues (2017); the coupling critique from Lolli and colleagues (2019) and Impellizzeri and colleagues (2020); session RPE from Foster and colleagues (2001); the fitness-fatigue model from Banister and colleagues (1975).</p></div>';
+    if (window.innerWidth <= 820) out.querySelectorAll('.fold').forEach(foldCard);
   }
 
   /* ---------- routing ---------- */
@@ -3821,17 +3857,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     render(v);
     if (focus) $('main').focus({ preventScroll: true });
   }
+  /* A new page starts with the shirts at the top of the window, so pressing one always shows something new. */
+  function toPageTop() {
+    var y = $('cover').offsetTop + $('cover').offsetHeight, tab = document.querySelector('.shirt-tab[aria-selected="true"]'), row = tab.closest('ol');
+    row.scrollLeft = tab.parentNode.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
+    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: y, behavior: calm || window.scrollY > y ? 'auto' : 'smooth' });
+  }
   function bindTabs() {
     var tabs = Array.prototype.slice.call(document.querySelectorAll('.shirt-tab'));
     tabs.forEach(function (b, i) {
-      b.addEventListener('click', function () { show(b.getAttribute('data-view')); });
+      b.addEventListener('click', function () { show(b.getAttribute('data-view')); toPageTop(); });
       b.addEventListener('keydown', function (e) {
         var k = e.key, j = -1;
         if (k === 'ArrowRight') j = (i + 1) % tabs.length;
         else if (k === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
         else if (k === 'Home') j = 0;
         else if (k === 'End') j = tabs.length - 1;
-        if (j >= 0) { e.preventDefault(); tabs[j].focus(); show(tabs[j].getAttribute('data-view')); }
+        if (j >= 0) { e.preventDefault(); tabs[j].focus({ preventScroll: true }); show(tabs[j].getAttribute('data-view')); toPageTop(); }
       });
     });
   }
@@ -3854,6 +3897,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
     });
     $('save-settings').addEventListener('click', function () {
       download('load-bearing-settings.json', JSON.stringify(stateObject(), null, 2) + '\n', 'application/json');
+      toast('Settings saved to your downloads');
     });
     $('load-settings').addEventListener('click', function () { $('load-file').click(); });
     $('load-file').addEventListener('change', function () {
@@ -3865,7 +3909,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LoadBearin
         try {
           var o = JSON.parse(String(r.result));
           if (!o || o.app !== 'load-bearing') throw new Error('not a settings file');
-          applyState(o); syncControls(); show(view); updateAnswer(); toast('Settings loaded');
+          applyState(o); setUndo(null); syncControls(); show(view); updateAnswer(); toast('Settings loaded');
         } catch (e) { toast('That is not a Load bearing settings file.'); }
       };
       r.readAsText(f);
