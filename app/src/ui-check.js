@@ -119,8 +119,9 @@ function renderChecks() {
     for (const g of c.groups.slice(0, 12)) {
       list.append(h('li', null, h('b', null, NU.INK_WORDS[g.cls] + ', page ' + (g.page + 1)), h('span', { class: 'lt' }, g.text.replace(/\n/g, ' / '))));
     }
+    const smaller = h('ul', { class: 'leaks' });
     for (const it of c.items.filter(i => !['undercover', 'invisible'].includes(i.id) && !(i.id === 'earlier' && c.facts && c.facts.versionEnds))) {
-      list.append(h('li', null, h('b', null, it.label + (it.risk === 'high' ? ' (risky)' : (it.risk === 'medium' ? ' (worth a look)' : ' (minor)'))), it.detail, it.samples && it.samples.length ? h('span', null, ' ', ...it.samples.slice(0, 4).map((s, k) => [k ? ', ' : '', h('span', { class: 'lt' }, String(s).slice(0, 100))])) : null));
+      (it.risk === 'high' ? list : smaller).append(h('li', null, h('b', null, it.label + (it.risk === 'high' ? ' (risky)' : (it.risk === 'medium' ? ' (worth a look)' : ' (minor)'))), it.detail, it.samples && it.samples.length ? h('span', null, ' ', ...it.samples.slice(0, 4).map((s, k) => [k ? ', ' : '', h('span', { class: 'lt' }, String(s).slice(0, 100))])) : null));
     }
     const f = c.facts || {};
     let earlier = null;
@@ -141,6 +142,7 @@ function renderChecks() {
       h('p', { class: 'vbig' + (v.bad ? ' bad' : '') }, v.text),
       list.children.length ? list : null,
       earlier,
+      smaller.children.length ? h('details', { class: 'smaller', open: !v.bad }, h('summary', null, plural(smaller.children.length, 'smaller thing') + ' it carries'), smaller) : null,
       c.rescued ? h('p', { class: 'hint' }, 'This file was cut short or damaged; ' + plural(c.rescued.pages, 'page was', 'pages were') + ' rescued and checked.') : null,
       fix ? h('p', { class: 'hint' }, 'This puts it with your files above, with every leak already marked to take out for real.') : null,
       fix), pic));
@@ -157,6 +159,7 @@ async function fixChecked(c) {
   await readDoc(d, () => renderShelf());
   await thumbFor(d);
   renderAll();
+  showPane('page');
   document.getElementById('saying').scrollIntoView({ behavior: REDUCED() ? 'auto' : 'smooth' });
   toast(c.name + ' is on the desk with its leaks marked');
 }
@@ -177,16 +180,19 @@ async function addChecks(list) {
   }
 }
 
-/* --- The opening figure: the sample read the way a recipient reads it --- */
+/* --- The opening figure: the sample, with black boxes you can lift --- */
+const LEDE = { open: new Set([1]), sealed: null, showing: 'boxes', touched: false };
+
 async function drawLede(c) {
   const canvas = $('#xrayCanvas');
   const tags = $('#xrayTags');
-  tags.textContent = '';
-  if (!c || c.state !== 'ready' || !c.doc) { $('#ledeFact').textContent = ''; return; }
-  const page = await c.doc.getPage(1);
+  const lids = $('#xrayLids');
+  if (!c || c.state !== 'ready' || !c.doc) { tags.textContent = ''; lids.textContent = ''; $('#ledeFact').textContent = ''; return; }
+  const isSealed = LEDE.showing === 'sealed' && LEDE.sealed;
+  const page = await (isSealed ? LEDE.sealed.doc : c.doc).getPage(1);
   const v1 = page.getViewport({ scale: 1 });
   const sheet = $('#xraySheet');
-  const W = Math.max(280, Math.min(920, sheet.clientWidth || 900));
+  const W = Math.max(280, Math.min(1080, sheet.clientWidth || 900));
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const scale = W / v1.width;
   const full = document.createElement('canvas');
@@ -194,28 +200,126 @@ async function drawLede(c) {
   const groups = c.groups.filter(g => g.page === 0 && g.cls === 'covered');
   let bottom = 0;
   for (const g of groups) bottom = Math.max(bottom, toViewRect(view, g.box)[3]);
-  const cropH = Math.min(full.height, Math.max(bottom + 120 * dpr, full.height * 0.3));
+  const cropH = Math.min(full.height, Math.max(bottom + (window.innerWidth <= 760 ? 60 : 210) * scale * dpr, full.height * 0.3));
   canvas.width = full.width; canvas.height = Math.round(cropH);
   canvas.getContext('2d').drawImage(full, 0, 0);
   canvas.style.width = W + 'px';
   full.width = full.height = 0;
-  // The words under the boxes, drawn where they sit, glowing through.
-  const p0 = c.pages[0];
-  const meas = document.createElement('canvas').getContext('2d');
-  let k = 0;
-  for (const g of p0.groups.filter(g => g.cls === 'covered')) {
-    const r = toViewRect(view, g.box).map(x => x / dpr);
-    const hgt = r[3] - r[1];
-    const size = hgt / 1.16;
-    meas.font = size + 'px Helvetica, Arial, sans-serif';
-    const natural = meas.measureText(g.text).width || 1;
-    const sx = Math.max(0.5, Math.min(1.6, (r[2] - r[0]) / natural));
-    tags.append(h('span', { class: 'glow' + (REDUCED() ? '' : ' lift'), style: 'left:' + r[0] + 'px;top:' + (r[1] + hgt * 0.06) + 'px;font-size:' + size + 'px;transform:scaleX(' + sx + ');animation-delay:' + (200 + k * 55) + 'ms' }, g.text));
-    k++;
+  tags.textContent = '';
+  // The words under the boxes, drawn where they sit in the file. A sealed
+  // copy has none, so nothing is drawn there.
+  if (!isSealed) {
+    const meas = document.createElement('canvas').getContext('2d');
+    for (const g of c.pages[0].groups.filter(g => g.cls === 'covered')) {
+      const r = toViewRect(view, g.box).map(x => x / dpr);
+      const hgt = r[3] - r[1];
+      const size = hgt / 1.16;
+      meas.font = size + 'px Helvetica, Arial, sans-serif';
+      const natural = meas.measureText(g.text).width || 1;
+      const sx = Math.max(0.5, Math.min(1.6, (r[2] - r[0]) / natural));
+      tags.append(h('span', { class: 'glow', style: 'left:' + r[0] + 'px;top:' + (r[1] + hgt * 0.06) + 'px;font-size:' + size + 'px;transform:scaleX(' + sx + ')' }, g.text));
+    }
   }
-  const dropped = (c.facts && c.facts.droppedWords) || [];
+  // One lid for each black box: press it and it swings open.
+  if (lids.children.length !== groups.length) {
+    lids.textContent = '';
+    groups.forEach((g, i) => lids.append(h('button', { type: 'button', class: 'lid', onclick: ev => { ev.stopPropagation(); toggleLid(i); } }, h('span', { 'aria-hidden': 'true' }))));
+  }
+  groups.forEach((g, i) => {
+    const r = toViewRect(view, g.darkBox || g.box).map(x => x / dpr);
+    const el = lids.children[i];
+    el.style.left = (r[0] - 1) + 'px'; el.style.top = (r[1] - 1) + 'px';
+    el.style.width = (r[2] - r[0] + 2) + 'px'; el.style.height = (r[3] - r[1] + 2) + 'px';
+  });
+  LEDE.groups = groups;
+  // On a narrow screen the sheet is wider than its window: start on the bank details.
+  const win = $('#xrayScroll');
+  if (!LEDE.placed && win.scrollWidth > win.clientWidth + 4) {
+    const right = Math.max(...[...lids.children].map(el => el.offsetLeft + el.offsetWidth));
+    win.scrollLeft = right - win.clientWidth + 22;
+  }
+  LEDE.placed = true;
+  showLids();
+}
+
+function showLids() {
+  const c = S.ledeCheck, lids = [...$('#xrayLids').children], n = lids.length;
+  const isSealed = LEDE.showing === 'sealed' && LEDE.sealed;
+  lids.forEach((el, i) => {
+    const up = LEDE.open.has(i);
+    el.classList.toggle('up', up);
+    el.setAttribute('aria-expanded', String(up));
+    el.setAttribute('aria-label', 'Black box ' + (i + 1) + ' of ' + n + (up ? (isSealed ? ', lifted: nothing underneath' : ', lifted: ' + LEDE.groups[i].text.replace(/\n/g, ', ')) : ', press to lift it'));
+  });
+  $('#xray').classList.toggle('sealed', !!isSealed);
+  const all = $('#liftAll'), demo = $('#sealDemo');
+  all.disabled = !n;
+  all.textContent = LEDE.open.size === n ? 'Put them back' : 'Lift them all';
+  demo.disabled = !n || LEDE.working;
+  demo.textContent = LEDE.working ? 'Sealing...' : (isSealed ? 'Back to the black boxes' : 'Now seal it properly');
   const fact = $('#ledeFact');
   fact.textContent = '';
-  fact.append(h('span', { class: 'big' }, plural(groups.length, 'black box', 'black boxes')), ' on the sample, and the words are still under every one.');
+  if (isSealed) {
+    fact.append(h('span', { class: 'big clear' }, LEDE.sealed.left ? 'Not quite.' : 'Nothing underneath.'), ' The same statement, sealed here just now, then read back and searched for ' + plural(LEDE.sealed.checked, 'detail') + (LEDE.sealed.left ? ': ' + LEDE.sealed.left + ' found again.' : ': none found. Lift any box and look.'));
+    return;
+  }
+  const dropped = (c.facts && c.facts.droppedWords) || [];
+  fact.append(h('span', { class: 'big' }, plural(n, 'black box', 'black boxes')), ', and the words are still under every one.');
   if (dropped.length) fact.append(' An earlier version saved inside the file still says \u201c' + dropped.slice(0, 4).join(' ') + '\u201d.');
+}
+
+function toggleLid(i) {
+  if (LEDE.open.has(i)) LEDE.open.delete(i); else LEDE.open.add(i);
+  showLids();
+}
+
+// Seal the sample for real, the same way your own files are sealed, taking
+// out only what its boxes were meant to hide.
+async function sealLede() {
+  if (LEDE.working) return;
+  if (LEDE.showing === 'sealed') { LEDE.showing = 'boxes'; LEDE.open = new Set([1]); await drawLede(S.ledeCheck); return; }
+  if (!LEDE.sealed) {
+    LEDE.working = true;
+    showLids();
+    try {
+      const c = S.ledeCheck;
+      const d = newDoc(c.name, c.bytes);
+      await readDoc(d);
+      // Look for the same details wherever else they appear (this statement
+      // repeats the name and account number on page 2), and leave the rest.
+      const under = [...new Set(d.finds.filter(f => f.kind === 'covered').map(f => f.text))];
+      const yours = S.rules;
+      S.rules = Object.assign({}, yours, { words: under });
+      try { computeFinds(d); } finally { S.rules = yours; }
+      for (const f of d.finds) if (f.kind !== 'covered' && f.kind !== 'word' && !under.includes(f.text)) d.off.add(f.key);
+      const res = await sealPdf(d);
+      const chk = await proveFile(d, res);
+      LEDE.sealed = { doc: await openPdfJs(res.bytes), checked: chk.proof.checked, left: chk.proof.left.length };
+    } catch (e) { toast('The sample could not be sealed: ' + plainError(e)); }
+    LEDE.working = false;
+    if (!LEDE.sealed) { showLids(); return; }
+  }
+  LEDE.showing = 'sealed';
+  LEDE.open = new Set();
+  await drawLede(S.ledeCheck);
+}
+
+function wireLede() {
+  $('#liftAll').addEventListener('click', () => {
+    const n = $('#xrayLids').children.length;
+    LEDE.open = LEDE.open.size === n ? new Set() : new Set(Array.from({ length: n }, (_, i) => i));
+    showLids();
+  });
+  $('#sealDemo').addEventListener('click', sealLede);
+  // The boxes are as small as they are on the page, so a press close to one counts.
+  $('#xraySheet').addEventListener('click', ev => {
+    let best = -1, near = 34;
+    [...$('#xrayLids').children].forEach((el, i) => {
+      const b = $('#xraySheet').getBoundingClientRect();
+      const x = ev.clientX - b.left, y = ev.clientY - b.top;
+      const dx = Math.max(el.offsetLeft - x, 0, x - el.offsetLeft - el.offsetWidth), dy = Math.max(el.offsetTop - y, 0, y - el.offsetTop - el.offsetHeight);
+      if (Math.hypot(dx, dy) < near) { near = Math.hypot(dx, dy); best = i; }
+    });
+    if (best >= 0) toggleLid(best);
+  });
 }

@@ -300,6 +300,8 @@ function logRows() {
   return rows;
 }
 
+const sentence = s => s.charAt(0).toUpperCase() + s.slice(1);
+
 function showResults(results) {
   const box = $('#results');
   box.textContent = '';
@@ -329,7 +331,7 @@ function showResults(results) {
       if (c.emptied) bits.push(plural(c.emptied, 'hidden cell') + ' emptied');
       if (c.comments) bits.push('comments removed');
       if (c.properties) bits.push('properties cleared');
-      if (bits.length) facts.push(bits.join(', '));
+      if (bits.length) facts.push(sentence(bits.join(', ')));
     }
     if (d.kind === 'docx' && r.counts) {
       const c = r.counts;
@@ -338,7 +340,7 @@ function showResults(results) {
       if (c.comments) bits.push('comments removed');
       if (c.hidden) bits.push(plural(c.hidden, 'hidden run') + ' removed');
       if (c.properties) bits.push('properties cleared');
-      if (bits.length) facts.push(bits.join(', '));
+      if (bits.length) facts.push(sentence(bits.join(', ')));
     }
     const leftHere = r.proof ? r.proof.left : [];
     const stamp = h('span', { class: 'stamp thump' + (leftHere.length ? ' bad' : '') }, leftHere.length ? 'STILL READABLE' : 'NOTHING UNDERNEATH');

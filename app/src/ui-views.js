@@ -56,10 +56,9 @@ function docMeta(d) {
   const bits = [];
   const what = d.kind === 'pdf' ? plural(d.numPages, 'page') : (d.kind === 'docx' ? 'Word document' : (d.kind === 'xlsx' ? 'Excel workbook' : 'picture, ' + d.w + ' by ' + d.h));
   bits.push(h('span', null, what + ', ' + fmtBytes(d.size)));
-  bits.push(h('br'));
-  bits.push(h('span', null, c.total ? plural(c.total, 'thing') + ' to take out' : 'nothing marked yet'));
+  bits.push(h('span', { class: 'n' }, c.total ? c.total + ' to take out' : 'nothing marked yet'));
   const risky = (d.inventory || []).filter(i => i.risk === 'high').length;
-  if (risky) { bits.push(h('br')); bits.push(h('span', { class: 'warn' }, plural(risky, 'hidden risk'))); }
+  if (risky) bits.push(h('span', { class: 'warn' }, plural(risky, 'hidden risk')));
   return bits;
 }
 
@@ -183,7 +182,7 @@ async function renderPage() {
   if (d.kind === 'docx' || d.kind === 'xlsx') {
     canvas.hidden = true; svg.style.display = 'none'; read.hidden = false;
     renderReadView(d);
-    help.textContent = d.kind === 'docx' ? 'Word documents are shown as their words, without the layout. Click a highlight to keep it.' : 'Workbooks are shown sheet by sheet. Click a highlight to keep it.';
+    help.textContent = d.kind === 'docx' ? 'Word documents are shown as their words, without the layout. Press a highlight to keep it.' : 'Workbooks are shown sheet by sheet. Press a highlight to keep it.';
     return;
   }
   read.hidden = true; canvas.hidden = false; svg.style.display = '';
@@ -209,7 +208,7 @@ async function renderPage() {
     S.view = page.getViewport({ scale });
     svg.setAttribute('viewBox', '0 0 ' + S.view.width + ' ' + S.view.height);
     sheet.style.width = Math.round(S.view.width) + 'px';
-    help.textContent = (p && !p.text.text.trim() ? 'No words on this page to search (it is a picture). ' : '') + 'Click a highlight to keep it readable. Use Draw a box for anything it did not find.';
+    help.textContent = (p && !p.text.text.trim() ? 'No words on this page to search (it is a picture). ' : '') + 'Press a highlight to keep it readable. Use Draw a box for anything it did not find.';
   } else {
     const scale = Math.min(1, avail / d.w, 900 / d.h);
     canvas.width = Math.round(d.w * scale * dpr); canvas.height = Math.round(d.h * scale * dpr);
@@ -446,13 +445,14 @@ function renderFindList() {
     const det = h('details', { class: 'fgroup', open: true, dataset: { kind: 'boxes' } }, h('summary', null, 'Boxes', h('span', { class: 'count' }, String(boxes.length))));
     for (const b of boxes) {
       det.append(h('div', { class: 'fitem' }, h('span'), h('span', { class: 'ft' }, b.source === 'marked' ? 'Marked for redaction elsewhere' : (b.source === 'template' ? 'Same place on every page' : 'A box you drew')),
-        h('span', { class: 'fw' }, d.kind === 'pdf' ? h('button', { type: 'button', class: 'goto', onclick: () => { S.page = b.page; S.sel = b.id; renderPage(); } }, 'page ' + (b.page + 1)) : null, d.kind === 'pdf' ? ' \u00b7 ' : '', h('button', { type: 'button', class: 'goto', onclick: () => deleteBox(d, b) }, 'remove'))));
+        h('span', { class: 'fw' }, d.kind === 'pdf' ? h('button', { type: 'button', class: 'goto', onclick: () => { S.page = b.page; S.sel = b.id; showPane('page'); } }, 'page ' + (b.page + 1)) : null, d.kind === 'pdf' ? ' \u00b7 ' : '', h('button', { type: 'button', class: 'goto', onclick: () => deleteBox(d, b) }, 'remove'))));
     }
     box.append(det);
   }
 }
 
 function gotoFind(d, f) {
+  if (getComputedStyle($('#viewer')).display === 'none') { S.page = f.page || 0; $('#desk').dataset.pane = 'page'; showPane('page'); setTimeout(() => flash(f.key), 350); return; }
   if (d.kind === 'pdf' && f.page !== S.page) { S.page = f.page; renderPage().then(() => flash(f.key)); }
   else flash(f.key);
 }
@@ -476,12 +476,18 @@ function deleteBox(d, b) {
 /* --- Hidden extras --- */
 function renderExtras() {
   const box = $('#extras');
-  box.textContent = '';
+  // Each file folds to one line saying what it carries. The first with
+  // something risky starts open; after that, whatever you opened stays open.
+  const seen = $$('details.xfile', box);
   const ready = S.docs.filter(d => d.state === 'ready');
+  const openFiles = seen.length && seen.some(x => ready.some(d => d.id === x.dataset.id)) ? new Set(seen.filter(x => x.open).map(x => x.dataset.id)) : null;
+  const firstRisky = ready.find(d => (d.inventory || []).some(i => i.risk === 'high'));
+  const focusId = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '';
+  box.textContent = '';
   if (!ready.length) { box.append(h('p', { class: 'fempty' }, 'Put in a file to see what it carries besides its pages.')); return; }
   for (const d of ready) {
     const items = d.inventory || [];
-    const sec = h('div', { class: 'xfile' }, h('h3', null, d.name, h('span', { class: 'sub' }, items.length ? plural(items.length, 'thing') + ' besides the words' : 'nothing besides the words')));
+    const sec = h('details', { class: 'xfile', open: openFiles ? openFiles.has(d.id) : d === firstRisky, dataset: { id: d.id } }, h('summary', null, h('h3', null, d.name), h('span', { class: 'sub' }, ...extrasLine(items))));
     const ul = h('ul', { class: 'xlist' });
     if (!items.length) ul.append(h('li', { class: 'xnone' }, d.kind === 'pdf' ? 'No comments, attachments, properties, hidden words or earlier versions.' : 'Nothing hidden found.'));
     const firstFor = {};
@@ -505,8 +511,7 @@ function renderExtras() {
           saveRulesLocally();
         } });
       } else control = h('span', { 'aria-hidden': 'true' });
-      const many = S.docs.filter(x => x.state === 'ready').length > 1;
-      const note = it._note || (always != null ? always : (key ? (many ? 'This choice applies to every file.' : '') : 'Left as it is.'));
+      const note = it._note || (always != null ? always : (key ? '' : 'Left as it is.'));
       ul.append(h('li', { class: 'xitem' }, control,
         h('label', { class: 'xl', for: key && always == null && !sharedWith ? id : null }, it.label),
         h('span', { class: 'risk ' + it.risk }, it.risk === 'high' ? 'risky' : (it.risk === 'medium' ? 'worth a look' : 'minor')),
@@ -516,6 +521,24 @@ function renderExtras() {
     sec.append(ul);
     box.append(sec);
   }
+  if (focusId) { const el = document.getElementById(focusId); if (el) el.focus({ preventScroll: true }); }
+}
+
+// "3 risky: comments, tracked changes, hidden text" then how many more.
+function extrasLine(items) {
+  if (!items.length) return ['nothing besides the words'];
+  const risky = items.filter(i => i.risk === 'high'), rest = items.length - risky.length;
+  const out = [];
+  if (risky.length) out.push(h('b', { class: 'warn' }, risky.length + ' risky: ' + risky.map(i => i.label.toLowerCase()).join(', ')));
+  if (rest) out.push(risky.length ? ' and ' + rest + ' smaller' : plural(rest, 'smaller thing') + ': ' + items.slice(0, 3).map(i => i.label.toLowerCase()).join(', '));
+  return out;
+}
+
+/* On a narrow screen the page and the list take turns. */
+function showPane(p) {
+  $('#desk').dataset.pane = p;
+  for (const [id, v] of [['#showPage', 'page'], ['#showList', 'list']]) { $(id).classList.toggle('on', p === v); $(id).setAttribute('aria-pressed', String(p === v)); }
+  if (p === 'page') renderPage();
 }
 
 /* --- Totals and the contents margin --- */
@@ -557,8 +580,7 @@ function renderSealSummary() {
 function renderStatus() {
   const t = totals();
   const set = (k, v, warn) => { const el = $('[data-status="' + k + '"]'); if (el) { el.textContent = v; el.classList.toggle('warn', !!warn); } };
-  const p = NU.PURPOSE_BY_ID[S.rules.purpose];
-  set('sending', S.docs.length ? plural(S.docs.length, 'file') + ', ' + (p ? p.short.toLowerCase() : '') : 'no files yet');
+  set('sending', S.docs.length ? plural(S.docs.length, 'file') : 'no files yet');
   set('saying', t.ready.length ? plural(t.marks, 'thing') + ' to take out' : '');
   set('hiding', t.ready.length ? plural(t.extras, 'extra') + (t.risky ? ', ' + t.risky + ' risky' : '') : '', t.risky > 0);
   set('sealing', S.sealed ? (S.sealed.left ? S.sealed.left + ' still readable' : 'sealed, nothing left') : 'not sealed yet', S.sealed && S.sealed.left);

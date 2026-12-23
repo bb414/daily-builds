@@ -136,7 +136,7 @@ function wireDesk() {
     S.drawing = !S.drawing;
     $('#drawToggle').setAttribute('aria-pressed', String(S.drawing));
     $('#sheet').classList.toggle('drawing', S.drawing);
-    $('#viewerHelp').textContent = S.drawing ? 'Drawing: drag over the page to cover anything. Press Escape or the button again to stop.' : 'Click a highlight to keep it readable. Use Draw a box for anything it did not find.';
+    $('#viewerHelp').textContent = S.drawing ? 'Drawing: drag over the page to cover anything. Press Escape or the button again to stop.' : 'Press a highlight to keep it readable. Use Draw a box for anything it did not find.';
   });
   $('#prevPage').addEventListener('click', () => { S.page = Math.max(0, S.page - 1); S.sel = null; renderPage(); });
   $('#nextPage').addEventListener('click', () => { const d = curDoc(); S.page = Math.min((d.numPages || 1) - 1, S.page + 1); S.sel = null; renderPage(); });
@@ -159,7 +159,7 @@ function wireDesk() {
     saveRulesLocally();
   });
   document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape' && S.drawing) { S.drawing = false; $('#drawToggle').setAttribute('aria-pressed', 'false'); $('#sheet').classList.remove('drawing'); $('#viewerHelp').textContent = 'Click a highlight to keep it readable. Use Draw a box for anything it did not find.'; }
+    if (ev.key === 'Escape' && S.drawing) { S.drawing = false; $('#drawToggle').setAttribute('aria-pressed', 'false'); $('#sheet').classList.remove('drawing'); $('#viewerHelp').textContent = 'Press a highlight to keep it readable. Use Draw a box for anything it did not find.'; }
     if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.sel && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { $('#boxDelete').click(); }
   });
 }
@@ -183,41 +183,30 @@ function setMode(m) {
   if (d && (d.kind === 'docx' || d.kind === 'xlsx')) renderReadView(d);
 }
 
-/* --- Motion: chapters arrive, the contents follow you, the sheet drifts --- */
+/* --- Motion: the steps follow you, and the sheet slips back into its envelope --- */
 function wireMotion() {
   const links = $$('.contents a');
   const chapters = ['lede', 'sending', 'saying', 'hiding', 'sealing', 'checking'].map(id => document.getElementById(id));
   if ('IntersectionObserver' in window) {
     const here = new IntersectionObserver(entries => {
-      for (const e of entries) if (e.isIntersecting) links.forEach(a => a.classList.toggle('here', a.dataset.ch === e.target.id));
+      for (const e of entries) if (e.isIntersecting) links.forEach(a => { const on = a.dataset.ch === e.target.id; a.classList.toggle('here', on); if (on) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current'); });
     }, { rootMargin: '-35% 0px -60% 0px' });
     chapters.forEach(c => here.observe(c));
-    if (!REDUCED()) {
-      document.documentElement.classList.add('js');
-      const arrive = new IntersectionObserver(entries => {
-        for (const e of entries) if (e.isIntersecting) { e.target.classList.remove('pending'); e.target.classList.add('arrived'); arrive.unobserve(e.target); }
-      }, { rootMargin: '0px 0px -12% 0px' });
-      chapters.slice(1).forEach(c => {
-        const r = c.getBoundingClientRect();
-        if (r.top > window.innerHeight) { c.classList.add('pending'); arrive.observe(c); }
-      });
-    }
   }
-  if (!REDUCED()) {
-    // The opening sheet drifts a little slower than the page as you scroll.
-    const sheet = $('#xraySheet');
-    sheet.classList.add('para');
-    let ticking = false;
-    window.addEventListener('scroll', () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
-        const y = Math.min(window.scrollY, 900);
-        sheet.style.transform = 'rotate(' + (-0.6 + y * 0.0004) + 'deg) translateY(' + (y * 0.06) + 'px)';
-        ticking = false;
-      });
-    }, { passive: true });
-  }
+  if (REDUCED()) return;
+  // Three depths: the lining hardly moves, the sheet sinks into the pocket.
+  const sheet = $('#xraySheet'), lining = $('#lining');
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      const y = Math.min(window.scrollY, 900);
+      sheet.style.setProperty('--sink', (y * 0.22).toFixed(1) + 'px');
+      lining.style.transform = 'translateY(' + (y * 0.3).toFixed(1) + 'px)';
+      ticking = false;
+    });
+  }, { passive: true });
 }
 
 function wireForms() {
@@ -240,11 +229,15 @@ function wireForms() {
   $('#sealBtn').addEventListener('click', sealAll);
   $('#rulesInput').addEventListener('change', async ev => { const f = ev.target.files[0]; if (f) loadRulesFile(await f.text()); ev.target.value = ''; });
   $('#loadAwkward').addEventListener('click', () => { addFiles(sampleFiles('awkward'), { sample: true }); toast('Added the awkward samples. The locked payslip\'s password is "sample".'); });
-  wireDrop($('#ledeSlot'), $('#ledeInput'), files => { addFiles(files); document.getElementById('sending').scrollIntoView({ behavior: REDUCED() ? 'auto' : 'smooth' }); });
+  $('#showPage').addEventListener('click', () => showPane('page'));
+  $('#showList').addEventListener('click', () => showPane('list'));
+  wireLede();
+  wireDrop($('#lede'), $('#ledeInput'), files => { addFiles(files); document.getElementById('sending').scrollIntoView({ behavior: REDUCED() ? 'auto' : 'smooth' }); });
   wireDrop($('#sending'), $('#addInput'), files => addFiles(files));
   wireDrop($('#checking'), $('#checkInput'), files => addChecks(files));
-  let resizeTimer = null;
-  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { renderPage(); if (S.checks[S.checks.length - 1]) drawLede(S.ledeCheck); }, 200); });
+  let resizeTimer = null, lastWidth = window.innerWidth;
+  // Only a change of width needs redrawing: phones change height as they scroll.
+  window.addEventListener('resize', () => { if (window.innerWidth === lastWidth) return; lastWidth = window.innerWidth; LEDE.placed = false; clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { renderPage(); if (S.ledeCheck) drawLede(S.ledeCheck); }, 200); });
 }
 
 async function start() {

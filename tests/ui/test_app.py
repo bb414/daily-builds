@@ -77,6 +77,31 @@ class App(unittest.TestCase):
                 await browser.close()
         run(go())
 
+    def test_black_boxes_lift_and_a_sealed_one_has_nothing_under_it(self):
+        async def go():
+            async with async_playwright() as p:
+                browser, page = await open_app(p)
+                await wait_for_samples(page)
+                self.assertEqual(await page.locator('.lid').count(), 4)
+                await page.locator('.lid').nth(0).focus()
+                before = await page.locator('.lid').nth(0).get_attribute('aria-expanded')
+                await page.keyboard.press('Enter')
+                self.assertNotEqual(await page.locator('.lid').nth(0).get_attribute('aria-expanded'), before)
+                await page.click('#liftAll')
+                labels = await page.eval_on_selector_all('.lid.up', 'els => els.map(e => e.getAttribute("aria-label")).join(" ")')
+                for word in ['Mira Okafor', '52-41-08', '31926604', 'GB11']:
+                    self.assertIn(word, labels)
+                await page.click('#sealDemo')
+                await page.wait_for_selector('#xray.sealed', timeout=60000)
+                self.assertIn('none found', await page.inner_text('#ledeFact'))
+                self.assertEqual(await page.locator('.glow').count(), 0)
+                await page.click('#liftAll')
+                self.assertEqual(await page.locator('.lid.up[aria-label$="nothing underneath"]').count(), 4)
+                self.assertEqual(await page.locator('.file').count(), 5, 'the sample is not added to your files')
+                self.assertEqual(page.problems, [])
+                await browser.close()
+        run(go())
+
     def test_seal_download_and_check_every_file(self):
         async def go():
             async with async_playwright() as p:

@@ -10,68 +10,101 @@
 <body>
 <a class="skip" href="#saying">Skip to the documents</a>
 
-<aside class="margin" aria-label="Contents">
-  <div class="wordmark"><span class="wm-bar" aria-hidden="true"></span>Nothing underneath</div>
-  <nav class="contents">
+<header class="top">
+  <a class="wordmark" href="#lede"><span class="wm-bar" aria-hidden="true"></span>Nothing underneath</a>
+  <nav class="contents" aria-label="Steps">
     <ol>
-      <li><a href="#lede" data-ch="lede"><span class="q">Black boxes</span><span class="st" data-status="lede">the problem</span></a></li>
-      <li><a href="#sending" data-ch="sending"><span class="q">What are you sending?</span><span class="st" data-status="sending">&nbsp;</span></a></li>
-      <li><a href="#saying" data-ch="saying"><span class="q">What does it say?</span><span class="st" data-status="saying">&nbsp;</span></a></li>
-      <li><a href="#hiding" data-ch="hiding"><span class="q">What else is in the file?</span><span class="st" data-status="hiding">&nbsp;</span></a></li>
-      <li><a href="#sealing" data-ch="sealing"><span class="q">Seal it and check</span><span class="st" data-status="sealing">&nbsp;</span></a></li>
-      <li><a href="#checking" data-ch="checking"><span class="q">Sent one by someone else?</span><span class="st" data-status="checking">&nbsp;</span></a></li>
+      <li><a href="#sending" data-ch="sending"><span class="q">Files</span><span class="st" data-status="sending">&nbsp;</span></a></li>
+      <li><a href="#saying" data-ch="saying"><span class="q">Words</span><span class="st" data-status="saying">&nbsp;</span></a></li>
+      <li><a href="#hiding" data-ch="hiding"><span class="q">Extras</span><span class="st" data-status="hiding">&nbsp;</span></a></li>
+      <li><a href="#sealing" data-ch="sealing"><span class="q">Seal</span><span class="st" data-status="sealing">&nbsp;</span></a></li>
+      <li class="apart"><a href="#checking" data-ch="checking"><span class="q">Check<span class="long"> someone else's</span></span><span class="st" data-status="checking">&nbsp;</span></a></li>
     </ol>
   </nav>
-</aside>
+</header>
 
 <main id="main">
 
 <section id="lede" class="lede" aria-labelledby="lede-h">
-  <h1 id="lede-h">Black boxes are not redaction.</h1>
-  <p class="dek">Someone hid Mira's bank details on this statement by drawing boxes over them. <span class="nowrap">The words are</span> still in the file, a copy and paste away. Nothing underneath takes them out properly and proves it, all on this device: your documents are never uploaded anywhere.</p>
-  <figure class="xray" id="xray">
-    <div class="xray-sheet" id="xraySheet">
-      <canvas id="xrayCanvas" width="900" height="320" aria-hidden="true"></canvas>
-      <div class="xray-tags" id="xrayTags"></div>
+  <div class="lining" id="lining" aria-hidden="true"></div>
+  <svg class="folds" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="foldR" x1="0" y1="0" x2="1" y2="0.4"><stop offset="0" stop-color="#111743" stop-opacity=".30"/><stop offset=".22" stop-color="#111743" stop-opacity=".10"/><stop offset="1" stop-color="#111743" stop-opacity=".20"/></linearGradient>
+      <linearGradient id="foldL" x1="1" y1="0" x2="0" y2="0.2"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".5" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    </defs>
+    <path d="M100 0V100H58L74 46Z" fill="url(#foldR)"/>
+    <path d="M0 14L40 74L26 100H0Z" fill="url(#foldL)"/>
+  </svg>
+  <div class="in">
+    <h1 id="lede-h"><span class="slab">Black boxes</span> <span class="nowrap">are not</span> redaction.</h1>
+    <div class="stage">
+      <div class="act">
+        <p class="dek">Lift one: the words are still in the file for anyone to copy. Give this page your document and it takes them out for good, then proves it.</p>
+        <label class="slot slot-main" id="ledeSlot" for="ledeInput">
+          <span class="slot-window" aria-hidden="true"></span>
+          <span class="slot-text"><strong>Redact your own document</strong><span>PDF, Word, Excel or a screenshot. Choose it or drop it here.</span></span>
+          <input type="file" id="ledeInput" multiple accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*">
+        </label>
+        <p class="private">Nothing is uploaded. It all happens on this device.</p>
+      </div>
+      <figure class="xray" id="xray">
+        <div class="xray-scroll" id="xrayScroll">
+          <div class="xray-sheet" id="xraySheet">
+            <canvas id="xrayCanvas" width="900" height="380" aria-hidden="true"></canvas>
+            <div class="xray-tags" id="xrayTags"></div>
+            <div class="xray-lids" id="xrayLids" role="group" aria-label="The black boxes on the sample statement"></div>
+          </div>
+        </div>
+      </figure>
     </div>
-    <figcaption id="xrayCap">The sample February statement. The green words are what anyone who receives it can copy out from under the boxes.</figcaption>
-  </figure>
-  <div class="lede-foot">
-    <p class="lede-fact" id="ledeFact" aria-live="polite">Reading the sample&hellip;</p>
-    <label class="slot" id="ledeSlot" for="ledeInput">
-      <span class="slot-window" aria-hidden="true"></span>
-      <span class="slot-text"><strong>Put in what you are about to send</strong><span>PDFs, Word or Excel files, or screenshots. Drop them here or choose them.</span></span>
-      <input type="file" id="ledeInput" multiple accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*">
-    </label>
+  </div>
+  <div class="pocket">
+    <div class="in pocket-in">
+      <p class="lede-fact" id="ledeFact" aria-live="polite">Reading the sample&hellip;</p>
+      <div class="xray-ctl">
+        <button type="button" class="small-btn" id="liftAll" disabled>Lift them all</button>
+        <button type="button" class="small-btn" id="sealDemo" disabled>Now seal it properly</button>
+      </div>
+      <p class="sample-line" id="xrayCap">An invented sample statement.<span class="swipe"> Swipe it sideways to find the fourth box.</span></p>
+    </div>
   </div>
 </section>
 
 <section id="sending" class="chapter" aria-labelledby="sending-h">
-  <h2 id="sending-h"><span class="h-bar" aria-hidden="true"></span>What are you sending, and who is it for?</h2>
-  <p class="lead">Who will read it decides what has to stay readable. A letting agent needs your name and address to match the tenancy; a stranger on a forum needs neither.</p>
-  <fieldset class="purposes" id="purposes">
-    <legend class="sr">Who is it for?</legend>
-  </fieldset>
-  <p class="purpose-note" id="purposeNote"></p>
-  <div class="shelf-head">
-    <h3 id="shelfH">The files</h3>
-    <p class="sample-note" id="sampleNote">These are invented samples: Mira, her bank, her employer and her landlord are made up.</p>
+  <div class="in send-grid">
+    <div class="who">
+      <h2 id="sending-h">What are you sending, and who is it for?</h2>
+      <p class="lead">Who will read it decides what has to stay readable.</p>
+      <fieldset class="purposes" id="purposes">
+        <legend class="sr">Who is it for?</legend>
+      </fieldset>
+      <p class="purpose-note" id="purposeNote"></p>
+    </div>
+    <div class="what">
+      <h3 id="shelfH" class="sr">The files</h3>
+      <p class="sample-note" id="sampleNote">Invented samples: Mira, her bank, her employer and her landlord are made up. Your own files replace them.</p>
+      <ul class="shelf" id="shelf" aria-labelledby="shelfH"></ul>
+      <label class="slot" for="addInput" id="addSlot">
+        <span class="slot-window" aria-hidden="true"></span>
+        <span class="slot-text"><strong>Add files</strong><span>Choose them, or drop them anywhere on this part</span></span>
+        <input type="file" id="addInput" multiple accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*">
+      </label>
+      <p class="awkward-line"><button type="button" class="linkish" id="loadAwkward">Try the awkward samples</button> <span>a locked payslip, a crooked scan, a file cut short and one that only pretends to be a PDF</span></p>
+    </div>
   </div>
-  <ul class="shelf" id="shelf" aria-labelledby="shelfH"></ul>
-  <label class="slot slot-small" for="addInput" id="addSlot">
-    <span class="slot-window" aria-hidden="true"></span>
-    <span class="slot-text"><strong>Add files</strong><span>or drop them anywhere on this part of the page</span></span>
-    <input type="file" id="addInput" multiple accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*">
-  </label>
-  <p class="awkward-line"><button type="button" class="linkish" id="loadAwkward">Try the awkward samples</button> (a password-locked payslip, a crooked scan, a file cut short and one that only pretends to be a PDF).</p>
 </section>
 
 <section id="saying" class="chapter" aria-labelledby="saying-h">
-  <h2 id="saying-h"><span class="h-bar" aria-hidden="true"></span>What does it say?</h2>
-  <p class="lead">Everything it found to take out is highlighted. Untick anything that should stay, add your own words, or drag a box over anything else.</p>
-  <div class="desk" id="desk">
+  <div class="in">
+  <h2 id="saying-h">What does it say?</h2>
+  <p class="lead">Everything highlighted will be taken out. Press a highlight to keep it, add your own words, or draw a box over anything else.</p>
+  <div class="doc-tabs" id="docTabs" role="tablist" aria-label="Documents"></div>
+  <div class="desk-switch" role="group" aria-label="Show">
+    <button type="button" class="seg on" id="showPage" aria-pressed="true">The page</button>
+    <button type="button" class="seg" id="showList" aria-pressed="false">List and words</button>
+  </div>
+  <div class="desk" id="desk" data-pane="page">
     <div class="viewer" id="viewer">
-      <div class="doc-tabs" id="docTabs" role="tablist" aria-label="Documents"></div>
       <div class="viewer-bar">
         <div class="pager" id="pager">
           <button type="button" class="icon-btn" id="prevPage" aria-label="Previous page">&#8592;</button>
@@ -123,57 +156,63 @@
       </details>
     </div>
   </div>
+  </div>
 </section>
 
 <section id="hiding" class="chapter" aria-labelledby="hiding-h">
-  <h2 id="hiding-h"><span class="h-bar" aria-hidden="true"></span>What else is in the file?</h2>
-  <p class="lead">Files carry more than their pages: who wrote them, comments, deleted words, earlier versions. Everything ticked here is taken out when you seal; a choice applies to every file.</p>
+  <div class="in">
+  <h2 id="hiding-h">What else is in the file?</h2>
+  <p class="lead">Who wrote it, comments, deleted words, earlier versions. Everything ticked is taken out when you seal, and each choice applies to every file.</p>
   <div class="extras" id="extras"></div>
+  </div>
 </section>
 
-<section id="sealing" class="chapter" aria-labelledby="sealing-h">
-  <h2 id="sealing-h"><span class="h-bar" aria-hidden="true"></span>Seal it, then hold it up to the light</h2>
-  <p class="lead">Pages with anything taken out are rebuilt as a picture of the page, with the words you can still see written back invisibly so they can be searched and copied. Pages with nothing to take out are kept exactly as they were.</p>
-  <div class="seal-settings">
-    <div class="setting">
-      <span class="set-label" id="dpiLabel">Sharpness of rebuilt pages</span>
-      <div class="seg-row" role="radiogroup" aria-labelledby="dpiLabel" id="dpiRow"></div>
-      <p class="hint" id="dpiHint"></p>
-    </div>
-    <details class="more-settings">
-      <summary>More choices</summary>
-      <label class="check"><input type="checkbox" id="optLabels"> Write what was removed on each box, like [Account number]</label>
-      <label class="check"><input type="checkbox" id="optWhite"> White boxes instead of black (for printing)</label>
-      <label class="check"><input type="checkbox" id="optFlattenAll"> Rebuild every page, not just the ones with something taken out (safest, larger file)</label>
-      <label class="check"><input type="checkbox" id="optPng"> Lossless pictures (sharper text, larger file)</label>
-      <label class="check"><input type="checkbox" id="optLogText"> Put the removed words in the record too (keep that record private)</label>
-    </details>
-  </div>
+<section id="sealing" class="chapter dark" aria-labelledby="sealing-h">
+  <div class="in">
+  <h2 id="sealing-h">Seal it, then hold it up to the light</h2>
+  <p class="lead">Each file is made again without what you took out. Documents are then read back and searched for every detail that went.</p>
   <div class="seal-go">
     <button type="button" class="seal-btn" id="sealBtn">Seal the files</button>
     <p class="seal-sum" id="sealSum" aria-live="polite"></p>
   </div>
+  <details class="more-settings">
+    <summary>Sharpness and other choices</summary>
+    <p class="hint">Pages with anything taken out are rebuilt as a picture of the page, with the words you can still see written back invisibly so they can be searched and copied. Pages with nothing to take out are kept exactly as they were.</p>
+    <span class="set-label" id="dpiLabel">Sharpness of rebuilt pages</span>
+    <div class="seg-row" role="radiogroup" aria-labelledby="dpiLabel" id="dpiRow"></div>
+    <p class="hint" id="dpiHint"></p>
+    <label class="check"><input type="checkbox" id="optLabels"> Write what was removed on each box, like [Account number]</label>
+    <label class="check"><input type="checkbox" id="optWhite"> White boxes instead of black (for printing)</label>
+    <label class="check"><input type="checkbox" id="optFlattenAll"> Rebuild every page, not just the ones with something taken out (safest, larger file)</label>
+    <label class="check"><input type="checkbox" id="optPng"> Lossless pictures (sharper text, larger file)</label>
+    <label class="check"><input type="checkbox" id="optLogText"> Put the removed words in the record too (keep that record private)</label>
+  </details>
   <div class="results" id="results" aria-live="polite"></div>
+  </div>
 </section>
 
-<section id="checking" class="chapter" aria-labelledby="checking-h">
-  <h2 id="checking-h"><span class="h-bar" aria-hidden="true"></span>Sent one by someone else?</h2>
-  <p class="lead">Check a document someone else redacted before you trust it, or before you pass it on: what is still under the boxes, words nobody can see, deleted text, and earlier versions saved inside the file.</p>
-  <label class="slot slot-small" for="checkInput" id="checkSlot">
+<section id="checking" class="chapter lined" aria-labelledby="checking-h">
+  <div class="in">
+  <h2 id="checking-h">Sent one by someone else?</h2>
+  <p class="lead">See what is still under their boxes, and what else the file gives away, before you trust it or pass it on.</p>
+  <label class="slot" for="checkInput" id="checkSlot">
     <span class="slot-window" aria-hidden="true"></span>
     <span class="slot-text"><strong>Check a file</strong><span>a PDF, Word document or Excel workbook; it is only read, never changed</span></span>
     <input type="file" id="checkInput" multiple accept=".pdf,.docx,.xlsx,application/pdf">
   </label>
   <div class="check-results" id="checkResults" aria-live="polite"></div>
+  </div>
 </section>
 
 </main>
 
 <footer class="foot">
+  <div class="in">
   <p>A sealed copy is a new file. Keep your original somewhere safe, and send only the sealed one. This page works with the internet switched off.</p>
   <p>A box drawn here is a redaction, not a signature or a certified copy: if someone needs to know a document is genuine, ask whether they accept a redacted copy before you send one.</p>
   <p class="libs">Built with pdf.js (Mozilla, Apache License 2.0) to read and draw PDF pages and pdf-lib (Andrew Dillon, MIT License) to write them, both inside this file. Type: Anybody and Public Sans, SIL Open Font License.</p>
   <p class="joke"><span class="joke-bar" aria-hidden="true"></span> <span>We checked: there is nothing under this one.</span></p>
+  </div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

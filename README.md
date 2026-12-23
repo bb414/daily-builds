@@ -2,7 +2,7 @@
 
 **Redact bank statements, payslips, letters, spreadsheets and screenshots before you send them, so the details are really gone, and check documents other people blacked out.**
 
-![The opening screen: a sample bank statement with black boxes, and the account details that are still under them glowing through in green](docs/1-opening.png)
+![The opening screen: a sample bank statement slipping out of an envelope, with one of its black boxes lifted and the sort code still under it in green](docs/1-opening.png)
 
 ## Who it is for and the job it does
 
@@ -10,7 +10,7 @@ Sooner or later most people have to send a document with something in it that th
 
 The usual way of doing it is to draw black boxes over the details in a PDF editor or in Word. That hides the details on screen and leaves them in the file: anyone can select the text under the box and paste it somewhere else, and some editors keep the whole earlier version inside the file as well. Word documents carry tracked deletions, comments and the author's name; spreadsheets carry hidden columns and sheets. Nothing underneath does the job properly:
 
-1. **Black boxes.** The opening shows the problem on a real file: a sample statement someone "redacted" with boxes, with the account details still under them, read back the way anyone who receives it could read them.
+1. **Black boxes.** The opening shows the problem on a real file: a sample statement someone "redacted" with boxes, with the account details still under them, read back the way anyone who receives it could read them. Press a box to lift it and see for yourself, then press "Now seal it properly": the sample is sealed on the spot, and this time there is nothing under any of them.
 2. **What are you sending, and who is it for?** Put in your files and say who will read them. A letting agent needs your name, address, dates and amounts to stay readable; a stranger on a forum needs none of it. The choice decides what is looked for.
 3. **What does it say?** Every page, with everything to take out highlighted: account and sort codes, card numbers (checked with the card formula), IBANs (checked with the bank formula), National Insurance and NHS numbers, phone numbers, email addresses, dates of birth, reference numbers, names after a title, addresses above a postcode, your own words (a name is also found as initial and surname, or surname first), words someone already blacked out, and on statements, what each payment was for, while the dates and amounts stay readable. Untick anything that should stay, or drag a box over anything it did not find, once or in the same place on every page.
 4. **What else is in the file?** Everything the file carries besides its words: comments, tracked changes and the deleted words in them, hidden text, hidden sheets, rows and columns, the author's name, the folder it was saved in, a preview picture of an older version, attachments, scripts, hidden layers and earlier versions saved inside the PDF. Ticked items are taken out.
@@ -23,7 +23,7 @@ A box drawn here is a redaction, not a signature or certification. If someone ne
 
 ## Using it on your own files
 
-Open `app/index.html` in a browser (double-click it). It opens with the invented sample already worked through. Drop your own files on the "Put in what you are about to send" slot, or on the files section, and they replace the sample.
+Open `app/index.html` in a browser (double-click it). It opens with the invented sample already worked through. Drop your own files on the "Redact your own document" slot (or anywhere on the opening), or on the files section, and they replace the sample.
 
 **What goes in**
 
@@ -55,7 +55,7 @@ The sample is invented: Mira Okafor is applying for a flat and the letting agent
 - **Her budget spreadsheet** (Excel): a hidden "Card number" column, a hidden sheet of notes to herself, a comment, her account number in a cell, and the folder it was saved in (`C:\Users\mira.okafor\...`).
 - **A banking app screenshot**, with boxes over the account details.
 
-Sealing gives five copies and a stamp on each: "Nothing underneath", after reading each one back and searching for every detail removed (none found). The 2-page statement goes from 11 KB to about 300 KB, because rebuilt pages are pictures; the Screen setting (150 dpi) makes them smaller.
+Sealing gives five copies and a stamp on each: "Nothing underneath", after reading each one back and searching for every detail removed (none found). The 2-page statement goes from 11 KB to about 300 KB, because rebuilt pages are pictures; the Screen setting (150 dpi, under "Sharpness and other choices") makes them smaller.
 
 ## Why it matters
 
@@ -96,13 +96,13 @@ The JavaScript tests run the app's own model (cut out of `app/index.html`) in No
 
 ## Screenshots
 
-![What are you sending: four purposes to choose from and the sample files as small sheets with how much each has to take out](docs/2-what-you-are-sending.png)
+![What are you sending: four purposes to choose from, beside the list of sample files with how much each has to take out](docs/2-what-you-are-sending.png)
 
 ![What does it say: the March statement with account details and payment descriptions highlighted, beside the list of finds and the statement lines choice](docs/3-what-it-says.png)
 
 ![The Word reference letter in its reading view, with the phone number, email, date of birth and the previous address that was only highlighted in black marked to take out](docs/4-word-letter.png)
 
-![What else is in the file: comments, tracked changes, hidden text, properties, a hidden sheet and column, each with what it holds](docs/5-what-the-files-hide.png)
+![What else is in the file: a line for each file saying what is risky in it, with the reference letter opened to show its comments, tracked changes, hidden text and properties](docs/5-what-the-files-hide.png)
 
 ![Sealed and checked: each sealed copy with its size before and after, a Nothing underneath stamp, buttons to save, and a note to send with the files](docs/6-sealed-and-checked.png)
 
