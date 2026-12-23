@@ -78,6 +78,8 @@ async def main():
         await page.wait_for_timeout(300)
         await page.click("#frame-toggle")
         await page.wait_for_timeout(300)
+        await page.evaluate("document.querySelector('#desk').scrollTop = 0; scrollTo(0, 0)")
+        await page.wait_for_timeout(200)
         await shot(page, "05-framing.jpg")
         await page.click("#frame-toggle")
         # 5. The out tray: one email, split into zips of 2 MB, packed.

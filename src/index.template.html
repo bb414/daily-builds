@@ -59,7 +59,10 @@
     </section>
 
     <section class="view" id="view-compare" role="tabpanel" aria-labelledby="tab-compare">
-      <p class="lede" id="lede"></p>
+      <div class="verdict">
+        <h1 class="star" id="star">Travel light</h1>
+        <p class="lede" id="lede"></p>
+      </div>
       <div class="compare">
         <div class="stage-wrap">
           <div class="stage" id="stage" aria-label="Original and packed copy, side by side">
@@ -164,20 +167,25 @@
   <div class="drop-veil" id="drop-veil" hidden><p>Let go to lay them on the table</p></div>
 </main>
 
+<div class="wall" id="wall">
+<svg class="shelf" viewBox="0 0 1400 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="M0 214H1400V226H0Z" fill="#1b0608"/><g fill="#3d1214"><path d="M70 214V122q0-12 12-16V84h22v22q12 4 12 16v92zM134 214v-70q0-10 10-14v-18h18v18q10 4 10 14v70zM190 214V104q0-12 12-16V66h22v22q12 4 12 16v110z"/><path d="M1130 214v-20h150v20zM1190 194V40h18v154zM1150 62h98l-14 46h-70zM1172 108h54l-10 26h-34z"/><path d="M930 214v-26q0-8 8-8h112q8 0 8 8v26z"/><circle cx="640" cy="150" r="52"/></g><circle cx="640" cy="150" r="43" fill="#511b1b"/><path d="M640 150V118M640 150l22 14" stroke="#1b0608" stroke-width="5" stroke-linecap="round"/><g fill="#7c2a24"><path d="M70 122q0-12 12-16V84h5v24q-10 4-10 14v92h-7zM134 144q0-10 10-14v-18h4v20q-8 4-8 12v70h-6zM190 104q0-12 12-16V66h5v24q-10 4-10 14v110h-7zM1190 40h5v154h-5zM1150 62h8l14 46h-8z"/></g></svg>
+<svg class="wire" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 8Q50 52 100 8"/></svg>
+<ol class="dryline" id="dryline" aria-label="Packed photos, hung up to dry"></ol>
 <section class="below" id="below">
-  <div class="below-col">
-    <h2>What gets removed</h2>
+  <details class="below-col" open>
+    <summary>What gets removed</summary>
     <p>Phones and cameras write a second layer into every photo: where it was taken, to a few metres; the time; the phone or camera, and on many cameras its serial number and owner's name; sometimes a hidden preview that was never updated after you cropped, a few seconds of video, or the names of people tagged in it. Travel light lists all of it and removes it from the copies it packs, keeping only the note that says which way up the photo goes.</p>
-  </div>
-  <div class="below-col">
-    <h2>How small is small enough</h2>
+  </details>
+  <details class="below-col" open>
+    <summary>How small is small enough</summary>
     <p>A phone photo is 4,000 pixels wide; a laptop screen shows 1,500. Shrinking to the size people will actually see does most of the work, then the quality is set to the lowest setting nobody can tell apart. For an upload limit it searches for the best quality that fits under the limit, aiming a little below, because some sites count 2 MB as 2,000,000 bytes and others as 2,097,152.</p>
-  </div>
-  <div class="below-col">
-    <h2>What stays on your device</h2>
+  </details>
+  <details class="below-col" open>
+    <summary>What stays on your device</summary>
     <p>Everything. Your photos are read and packed by this page in your browser; nothing is uploaded, there is no account and no watermark. The page works offline once it is open, and you can save it and double-click it later.</p>
-  </div>
+  </details>
 </section>
+</div>
 
 <footer class="foot">
   <p>The sample photos, people, places and cameras are invented, and the sample is painted by this page when it opens. Fonts: Barlow and Barlow Condensed (SIL Open Font License). <span id="foot-version"></span></p>

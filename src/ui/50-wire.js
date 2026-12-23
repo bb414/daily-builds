@@ -313,6 +313,15 @@ function wireMotion() {
   S.motion = !reduce;
   if (reduce) return;
   document.documentElement.classList.add('motion');
+  // The prints on the line sway with the page and settle when it stops.
+  let lastY = window.scrollY, still = 0;
+  window.addEventListener('scroll', () => {
+    const dy = window.scrollY - lastY;
+    lastY = window.scrollY;
+    $('dryline').style.setProperty('--sway', String(Math.max(-7, Math.min(7, dy / 6)).toFixed(1)));
+    clearTimeout(still);
+    still = setTimeout(() => $('dryline').style.setProperty('--sway', '0'), 90);
+  }, { passive: true });
   const below = $('below');
   if (!('IntersectionObserver' in window)) return;
   const r = below.getBoundingClientRect();
@@ -326,6 +335,7 @@ function wireMotion() {
 
 async function start() {
   $('foot-version').textContent = 'Version ' + TL.version + '.';
+  if (window.innerWidth < 861) document.querySelectorAll('.below-col').forEach(d => { d.open = false; });
   wireMotion();
   await detectSupport();
   restoreSettings();

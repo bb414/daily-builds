@@ -484,6 +484,26 @@ function clearTable(quiet) {
   if (!quiet) { S.isSample = false; renderAll(); setRoomStatus(); }
 }
 
+// While the full-size sample is painted, each frame shows the same scene painted small, as
+// a print does part way through the developer. It is never read, measured or packed.
+async function layLatents(recipes, items) {
+  for (let i = 0; i < recipes.length; i++) {
+    if (!S.isSample) return false;
+    const r = recipes[i];
+    if (r.kind === 'embedded' || !r.w) continue;
+    try {
+      const small = paintRecipe(scaleRecipe(r, 200 / Math.max(r.w, r.h)));
+      items[i].latent = small.full.toDataURL('image/jpeg', 0.7);
+      if (small.full !== small.canvas) { items[i].latent = small.canvas.toDataURL('image/jpeg', 0.7); freeCanvas(small.full); }
+      freeCanvas(small.canvas);
+      updateFrame(items[i]);
+      if (i === 0) renderCompare();
+    } catch (e) { /* the frame keeps its plain developer bath */ }
+    if (i % 4 === 0) await nextFrame();
+  }
+  return S.isSample;
+}
+
 async function loadSample() {
   clearTable(true);
   S.isSample = true;
@@ -498,6 +518,7 @@ async function loadSample() {
   renderCompare();
   renderBar();
   setRoomStatus();
+  if (!(await layLatents(recipes, items))) return;
   try { await document.fonts.load('600 40px "Barlow Condensed"'); await document.fonts.load('700 40px "Barlow Condensed"'); } catch (e) { /* fonts are optional for painting */ }
   for (let i = 0; i < recipes.length; i++) {
     if (!S.isSample) return;

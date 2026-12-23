@@ -65,7 +65,7 @@ The companion does what the browser cannot do as well: whole folder trees in one
 
 ## Screenshots
 
-![The Compare view: a camera photo of a rugby ball on grass split into original and packed halves, a round loupe magnifying the ball's stitching, the film strip of the batch on the left with a red china-marker ring around the 20 MB photo, and 20.0 MB to 647 KB beside it](docs/01-compare.jpg)
+![The Compare view: a camera photo of a rugby ball on grass split into original and packed halves, a round loupe magnifying the ball's stitching, the film strip of the batch on the left with a red china-marker ring around the 20 MB photo, 20.0 MB to 647 KB on the photo, and 57.7 MB to 6.34 MB for the whole batch in huge figures above](docs/01-compare.jpg)
 
 ![The Contact sheet: two near-identical stall photos with the sharper one marked, above a black contact sheet of every file with problems first, including a PDF and a HEIC file that cannot be packed](docs/02-contact-sheet.jpg)
 
@@ -86,7 +86,7 @@ The companion does what the browser cannot do as well: whole folder trees in one
 | Part | Language | Lines (about) | What it does |
 |---|---|---|---|
 | Browser app, model | JavaScript | 2,650 | Reads every format byte by byte (JPEG segments, PNG chunks, RIFF, GIF blocks, ISO boxes, TIFF directories, EXIF, XMP, IPTC, ICC), finds RAW previews, removes hidden details without re-saving, writes EXIF, plans sizes, shapes and formats, searches for the quality that fits a limit, shares a total, splits zips, finds look-alikes, names files, writes zips and CSV. Runs in Node too, for the tests. |
-| Browser app, interface | JavaScript, CSS, HTML | 3,150 | Paints the sample, decodes and encodes with the browser, and draws the light table: film strip, compare stage and loupe, contact sheet, hidden details, out tray. |
+| Browser app, interface | JavaScript, CSS, HTML | 3,300 | Paints the sample, decodes and encodes with the browser, and draws the light table: film strip, compare stage and loupe, contact sheet, hidden details, out tray. |
 | Companion | Python | 4,550 | The same model, ported line for line, plus a Pillow pipeline and the command line: inspect, pack, strip, check, watch and sheet. |
 | Tests and tools | Python, JavaScript | 2,400 | Unit tests on both sides, an agreement test that runs the app's model in Node against the Python model on over 1,700 cases (every sample, damaged and fuzzed files, every planning function), end-to-end browser tests, and the build, sample and screenshot tools. |
 

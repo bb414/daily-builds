@@ -35,7 +35,7 @@ function updateProgress(done, total) {
 function alikeOf(it) { return S.alike.find(g => g.ids.indexOf(it.id) >= 0) || null; }
 
 function frameFlag(it) {
-  if (!it.rec) return { text: 'reading…', calm: true };
+  if (!it.rec) return { text: S.isSample ? 'developing…' : 'reading…', calm: true };
   const stop = stopProblem(it);
   if (stop) return { text: 'not a photo', calm: false };
   if (it.status === 'cannot') return { text: 'can’t open here', calm: false };
@@ -54,7 +54,11 @@ function frameNode(it, idx, inSheet) {
   const flag = frameFlag(it);
   const sel = it.id === S.selected;
   const win = el('span', { class: 'frame-win' });
-  if (it.thumbUrl) win.appendChild(el('img', { src: it.thumbUrl, alt: '' }));
+  if (!it.rec) {
+    win.classList.add('bath');
+    win.style.setProperty('--n', String(idx));
+    if (it.latent) win.appendChild(el('img', { src: it.latent, alt: '' }));
+  } else if (it.thumbUrl) win.appendChild(el('img', { src: it.thumbUrl, alt: '' }));
   else if (it.rec) win.appendChild(el('span', { class: 'cant', text: it.rec.kind === 'heic' ? 'HEIC' : it.rec.label }));
   const size = el('span', { class: 'frame-size' });
   if (it.rec) {
@@ -73,7 +77,11 @@ function frameNode(it, idx, inSheet) {
   }
   const label = it.name + ', ' + (it.rec ? fmt(it.size) : 'reading') + (it.out && !it.exclude ? ', packs to ' + fmt(it.out.size) : '') + ', ' + flag.text;
   const btn = el('button', { class: 'frame-btn', type: 'button', 'aria-pressed': inSheet ? null : String(sel), 'aria-label': label, 'data-id': it.id }, kids);
-  const li = el('li', { class: 'frame' + (it.status === 'working' ? ' working' : ''), 'data-id': it.id }, [btn]);
+  // The first photo still without its details is the one being worked on now.
+  const next = !it.rec && S.files.find(f => !f.rec) === it;
+  const up = it.rec && it.thumbUrl && !it.shown;
+  if (up && !inSheet) it.shown = true;
+  const li = el('li', { class: 'frame' + (it.status === 'working' ? ' working' : '') + (next ? ' next' : '') + (up ? ' up' : ''), 'data-id': it.id }, [btn]);
   return li;
 }
 
@@ -147,7 +155,7 @@ function drawMarker() {
   svg.setAttribute('width', strip.scrollWidth);
   svg.setAttribute('height', strip.scrollHeight);
   const rnd = TL.mulberry32(heavy.size);
-  const cx = x + w / 2, cy = y + h / 2, rx = w / 2 + 7, ry = h / 2 + 8;
+  const cx = x + w / 2, cy = y + h / 2, rx = w / 2 + 7, ry = h / 2 + 3;
   let d = '';
   const turns = 1.18, steps = 44;
   for (let i = 0; i <= steps; i++) {
@@ -169,7 +177,7 @@ function drawMarker() {
 function ledeText() {
   const recs = batchRecords();
   if (!S.files.length) return 'Put your photos on the table: drop them anywhere on this page, or use the space at the top of the strip.';
-  if (recs.length < S.files.length) return S.isSample ? 'The sample is being painted and read, one photo at a time…' : 'Reading your photos…';
+  if (recs.length < S.files.length) return S.isSample ? 'The ' + S.files.length + ' sample files are being made at full size, so there is something real to pack. No need to wait: put your own on the table now.' : 'Reading your photos, one at a time.';
   const sum = packSummary();
   const b = TL.batchSummary(recs);
   const p = preset();
@@ -181,6 +189,39 @@ function ledeText() {
   if (b.withLocation) parts.push(' ' + (b.withLocation === 1 ? 'One says' : words(b.withLocation).replace(/^./, c => c.toUpperCase()) + ' say') + ' where ' + (b.withLocation === 1 ? 'it was' : 'they were') + ' taken' + (S.policy.where ? ', and you have chosen to keep that.' : '; the packed copies don’t.'));
   if (S.isSample && !working) parts.push(' To pack yours, drop them anywhere or use the slot at the top of the strip.');
   return parts.join('');
+}
+
+// "57.7 MB" with the unit set small.
+function bigSize(n, cls) {
+  const m = fmt(n).match(/^([\d.,]+)\s*(.*)$/);
+  return el('span', { class: cls }, m ? [m[1], el('small', { text: m[2] })] : [fmt(n)]);
+}
+
+// The headline: what the pack weighed, and what it weighs now.
+function renderStar() {
+  const n = clear($('star'));
+  const ready = S.files.filter(f => f.rec).length;
+  const working = S.files.some(f => f.status === 'working' || f.status === 'waiting');
+  const sum = packSummary();
+  n.classList.toggle('busy', working || ready < S.files.length);
+  if (!S.files.length) n.append('Nothing on the table');
+  else if (ready < S.files.length) n.append((S.isSample ? 'Developing ' : 'Reading ') + Math.min(ready + 1, S.files.length) + ' of ' + S.files.length);
+  else if (sum.items.length) n.append(bigSize(sum.before, 'was'), el('span', { class: 'to', 'aria-hidden': 'true', text: '→' }), el('span', { class: 'sr', text: working ? ' packed so far to ' : ' packs to ' }), bigSize(sum.after, 'now'));
+  else n.append(working ? 'Packing…' : 'Nothing to pack');
+}
+
+// Up to seven packed photos, hung on the wall below with what each weighs now.
+function renderDryline() {
+  const ol = clear($('dryline'));
+  const items = packSummary().items.filter(it => it.thumbUrl).sort((a, b) => (b.size - b.out.size) - (a.size - a.out.size)).slice(0, 7);
+  items.forEach((it, i) => {
+    const x = items.length > 1 ? i / (items.length - 1) : 0.5;
+    ol.append(el('li', { style: '--sag:' + (6 + 22 * 4 * x * (1 - x)).toFixed(0) + ';--lean:' + [-1.6, 1.1, -0.7, 1.8, -1.2, 0.8, -1.9][i] }, [el('img', { src: it.thumbUrl, alt: it.name }), el('span', { text: fmt(it.out.size) })]));
+  });
+}
+
+function stageLabel(id, word, size) {
+  clear($(id)).append(word, el('b', { text: fmt(size) }));
 }
 
 function bgFor(it, totalW, totalH, which) {
@@ -215,7 +256,7 @@ function sizeStage(w, h) {
   const stage = $('stage');
   stage.style.aspectRatio = w + ' / ' + h;
   const wrapW = stage.parentNode.clientWidth;
-  const maxH = Math.max(220, window.innerHeight * (window.innerWidth < 860 ? 0.58 : 0.6));
+  const maxH = Math.max(220, window.innerHeight * (window.innerWidth < 860 ? 0.58 : 0.5));
   const displayW = Math.min(wrapW, maxH * w / h);
   stage.style.width = Math.round(displayW) + 'px';
 }
@@ -266,9 +307,10 @@ async function renderCompare() {
   renderPhotoCard(it);
   if (!it || !it.rec) {
     before.style.backgroundImage = ''; after.style.backgroundImage = '';
-    msg.hidden = false; clear(msg).appendChild(el('p', { text: it ? 'Reading ' + it.name + '…' : 'Nothing on the table yet. Drop photos anywhere on this page, or use the space at the top of the strip.' }));
-    stage.style.aspectRatio = '3 / 2';
-    stage.style.width = '';
+    msg.hidden = false; msg.classList.toggle('bath', !!it);
+    if (it && it.latent) msg.style.setProperty('--latent', 'url("' + it.latent + '")'); else msg.style.removeProperty('--latent');
+    clear(msg).appendChild(el('p', { text: it ? (S.isSample ? 'Developing ' : 'Reading ') + it.name + '…' : 'Nothing on the table yet. Drop photos anywhere on this page, or use the space at the top of the strip.' }));
+    sizeStage(3, 2);
     stage.classList.add('msg');
     $('frame-toggle').hidden = true;
     $('stage-hint').textContent = '';
@@ -276,7 +318,7 @@ async function renderCompare() {
   }
   if (!it.decodeOk && !(it.out && it.out.lossless)) {
     before.style.backgroundImage = ''; after.style.backgroundImage = '';
-    msg.hidden = false;
+    msg.hidden = false; msg.classList.remove('bath');
     // The stage says it short; the card beside it has the whole explanation.
     const why = cannotReason(it, true) || it.cannot || 'it cannot be shown here';
     clear(msg).appendChild(el('p', { text: it.name + ': ' + why + '.' }));
@@ -301,8 +343,9 @@ async function renderCompare() {
   if (it !== selectedItem()) return;
   before.style.backgroundImage = bu ? 'url("' + bu + '")' : '';
   after.style.backgroundImage = it.out ? 'url("' + it.out.url + '")' : (bu ? 'url("' + bu + '")' : '');
-  $('label-before').textContent = (it.out && it.out.crop ? 'Original, cut to shape ' : 'Original ') + fmt(it.size);
-  $('label-after').textContent = it.out ? (it.out.lossless ? 'Packed, same pixels ' : 'Packed ') + fmt(it.out.size) : (it.status === 'working' || it.status === 'waiting' ? 'Packing…' : '');
+  stageLabel('label-before', it.out && it.out.crop ? 'Original, cut to shape ' : 'Original ', it.size);
+  if (it.out) stageLabel('label-after', it.out.lossless ? 'Packed, same pixels ' : 'Packed ', it.out.size);
+  else $('label-after').textContent = (it.status === 'working' || it.status === 'waiting' ? 'Packing…' : '');
   stage.style.setProperty('--split', S.split + '%');
   layoutStage();
 }
@@ -595,6 +638,12 @@ function renderBackOfPrint() {
     items.forEach(h => dl.append(el('dt', { text: h.label }), el('dd', {}, [h.value, h.why ? el('small', { text: h.why }) : null])));
     list.append(el('section', { class: 'bop-group' }, [el('h4', {}, [g.label, el('small', { text: kept ? 'kept' : 'removed' })]), dl]));
   });
+  if (any && window.innerWidth < 861) {
+    // On a phone the long list folds away behind its count.
+    const all = el('details', { class: 'bop-all' }, [el('summary', { text: 'See all ' + it.rec.hidden.length + ' in ' + it.name })]);
+    while (list.firstChild) all.append(list.firstChild);
+    list.append(all);
+  }
   if (!any) list.append(el('p', { class: 'bop-none', text: stopProblem(it) ? stopProblem(it).text : 'Nothing hidden in this file.' }));
   box.append(list);
   const ex = it.rec.exif;
@@ -758,6 +807,9 @@ function renderDone(fresh) {
 }
 
 function renderBar() {
+  // The headline and the line of prints keep up with each photo as it is packed.
+  renderStar();
+  renderDryline();
   const sel = $('bar-preset');
   if (!sel.options.length) TL.PRESETS.forEach(p => sel.append(el('option', { value: p.id, text: p.label })));
   sel.value = S.preset;
@@ -796,6 +848,7 @@ function renderTabs() {
 }
 
 function showView(v) {
+  if (v !== S.view) $('desk').scrollTop = 0;
   S.view = v;
   document.querySelectorAll('.views [role="tab"]').forEach(t => {
     const on = t.getAttribute('data-view') === v;
