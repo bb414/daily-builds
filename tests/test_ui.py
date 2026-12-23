@@ -47,6 +47,9 @@ class UiTest(unittest.TestCase):
             self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), width)
             self.assertEqual(page.locator("#strat-rows tr").count(), 5)
             self.assertEqual(page.locator("#weekly-rows tr").count(), 6)
+            self.assertLessEqual(page.locator("#rows tr").count(), 12)
+            page.click("#next")
+            self.assertIn("of 237", page.inner_text("#page-now"))
             page.close()
         self.assertEqual(self.problems, [])
 
@@ -67,6 +70,7 @@ class UiTest(unittest.TestCase):
         page.wait_for_timeout(200)
         before = page.inner_text("#kpis")
         page.select_option("#filter", "wrong")
+        page.select_option("#sort", "amount")  # the statement is paged, so bring the rent to the first page
         page.locator("#rows tr", has_text="REF RENT").first.get_by_role("button").click()
         status = page.inner_text("#status")
         self.assertIn("as Bills", status)
@@ -80,6 +84,27 @@ class UiTest(unittest.TestCase):
         self.assertIn("0", page.inner_text("#kpis .kpi:last-child .v"))
         page.close()
         self.assertEqual(self.problems, [])
+
+    def test_answering_on_the_terminal_teaches_the_app_and_moves_on(self):
+        for width in (1280, 390):
+            page = self.open(width)
+            self.assertTrue(page.locator("#keys button").first.is_disabled())
+            page.click("#go")
+            asked, screen = page.inner_text("#screen .desc"), page.inner_text("#screen")
+            page.locator("#keys button", has_text="Fun").click()
+            self.assertIn("You filed " + asked + " as Fun", page.inner_text("#status"))
+            self.assertNotEqual(screen, page.inner_text("#screen"))
+            self.assertIn("1", page.inner_text("#kpis .kpi:last-child .v"))
+            small = page.evaluate("""() => [...document.querySelectorAll('button, select')].map(e => e.getBoundingClientRect())
+                .filter(r => r.width > 0 && r.height < 44).length""")
+            self.assertEqual(small, 0)
+            page.close()
+        self.assertEqual(self.problems, [])
+
+    def test_a_long_statement_still_fits_a_phone(self):
+        page = self.open(360, URL + "#persona=graduate&weeks=26")
+        self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), 360)
+        page.close()
 
     def test_robustness_replay(self):
         page = self.open()

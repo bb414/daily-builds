@@ -6,16 +6,18 @@ Budgeting apps use machine learning to sort card payments into pots such as groc
 
 > Educational simulation with invented people, shops and amounts. It is not financial advice, and nothing in it describes a real app, bank or business.
 
-![The top of the app: a till receipt curling out of a card terminal, its category stamps (one crossed out and re-stamped), and Sam, a graduate, picked from three invented people](docs/overview.png)
+![The top of the app for Sam, a graduate: £3,191 of £5,778 in the wrong pot, a till receipt listing the biggest mix-ups with the wrong label crossed out, and eight glass pots on a shop shelf showing the app's figure against the real one](docs/overview.png)
 
 ## What you can do with it
 
 - **See the damage on day one.** Pot by pot, what the app says against what was really spent, the biggest mix-ups (rent paid to a flatmate filed as a transfer, a pub filed as groceries) and the share of money sitting in the wrong pot.
-- **Teach it yourself.** Re-file any payment, or press Fix or Confirm, and the model learns at once. The app tells you how many other payments moved, and whether they moved the right way.
+- **Teach it yourself.** A card terminal shows one payment at a time with eight keys, one per pot: press the right one and the next question comes up. Or re-file any payment on the receipt beside it, or press Fix or Confirm. The model learns at once, and the app tells you how many other payments moved, and whether they moved the right way.
 - **Ask whether to trust its confidence.** A table shows how often the app is right when it is under 50%, 50 to 80%, 80 to 95% and over 95% sure, and how much misfiled money it was confident about.
 - **Compare five checking strategies** (random spot checks, least confident first, biggest amounts first, most common merchants first, most money at risk first) on the same statement, check by check, and replay them on 20 more statements to see whether the winner was luck.
 - **Live with it for a term.** In the weekly mode the person answers a few checks each Sunday, habits change partway through (a new climbing wall, a flat move, driving lessons paid by transfer), and every month is scored as it looked when the month ended.
 - **Keep or share a session.** The address bar link holds the settings; a saved file also holds your checks, and the Python companion can read it.
+
+![Answering one payment at a time on the card terminal, with the statement beside it](docs/teach.png)
 
 ![Five checking strategies replayed on the same statement](docs/strategies.png)
 
@@ -54,9 +56,9 @@ These figures come from `python -m mislabelled compare` and `python -m mislabell
 
 The settings live in the address bar, so a link such as `index.html#persona=graduate&weeks=26&perweek=2` opens the app with those settings.
 
-On a phone the payments table becomes a list of cards:
+On a phone the terminal fills the screen, so each correction is one tap, and the statement comes in short pages underneath:
 
-![The payments list on a phone](docs/phone-teach.png)
+![Correcting a payment on a phone](docs/phone-teach.png)
 
 ## Run the Python companion
 
@@ -80,9 +82,9 @@ python -m mislabelled categorise my-statement.csv -o filed.csv
 
 | Part | Language | Rough size | What it does |
 |---|---|---|---|
-| `app/index.html` | HTML, CSS, JavaScript | about 2,690 lines: 535 CSS (four of them embedded fonts), 350 markup (including the header illustration), 930 model (190 of them data), 870 interface | The whole interactive tool, offline in one file, styled like till receipts and bank statements with its two fonts embedded (licences in `app/FONT-LICENCE.txt`). The model sits between `/* MODEL START */` and `/* MODEL END */` and exports itself for Node.js. |
+| `app/index.html` | HTML, CSS, JavaScript | about 2,680 lines: 470 CSS (five of them embedded fonts), 230 markup, 930 model (190 of them data), 1,040 interface | The whole interactive tool, offline in one file, set in a corner shop: till receipts, price labels and a card terminal, with its three fonts embedded (licences in `app/FONT-LICENCE.txt`). The model sits between `/* MODEL START */` and `/* MODEL END */` and exports itself for Node.js. |
 | `mislabelled/` | Python (standard library) | about 1,390 lines | The same model, line for line, plus batch runs over many statements, CSV import of your own statement, strategy replays on it, CSV exports and HTML reports. |
-| `tests/` | Python and JavaScript | about 860 lines | Unit tests for both models, a cross-language agreement test, command-line tests, repository checks and browser tests. |
+| `tests/` | Python and JavaScript | about 890 lines | Unit tests for both models, a cross-language agreement test, command-line tests, repository checks and browser tests. |
 
 The two versions are not just similar: they agree **to the last bit**. Both use the same seeded random number generator, the same order of operations, and a logarithm and exponential built from plain arithmetic, so `tests/test_agreement.py` can compare statements, predictions, confidences, every strategy's choices and every figure with exact equality.
 
@@ -102,7 +104,7 @@ node --test tests/js/*.test.js        # JavaScript model (Node.js 18 or later)
 python -m unittest discover -s tests  # Python model, CLI, agreement, repository and browser tests
 ```
 
-The agreement test needs Node.js and the browser tests need Playwright for Python with Chromium (`pip install playwright` then `playwright install chromium`); each is skipped if missing. The browser tests load the app at desktop and phone widths, check every control has a label, that nothing is requested from the network, that nothing scrolls sideways on a phone, and that fixing a payment, the strategy replay, links and saved files all work.
+The agreement test needs Node.js and the browser tests need Playwright for Python with Chromium (`pip install playwright` then `playwright install chromium`); each is skipped if missing. The browser tests load the app at desktop and phone widths, check every control has a label, that nothing is requested from the network, that nothing scrolls sideways on a phone, and that fixing a payment, answering on the terminal, the strategy replay, links and saved files all work.
 
 ## Limitations
 

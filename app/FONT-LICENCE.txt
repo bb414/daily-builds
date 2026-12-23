@@ -3,10 +3,13 @@ Fonts embedded in index.html
 Azeret Mono (weights 400 and 700, Latin subset), from the @fontsource/azeret-mono package
 Copyright 2021 The Azeret Project Authors (https://github.com/displaay/azeret)
 
-Oswald (weights 500 and 700, Latin subset), from the @fontsource/oswald package
-Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
+Atkinson Hyperlegible Next (weights 400 and 700, Latin subset), from the @fontsource/atkinson-hyperlegible-next package
+Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next)
 
-Both fonts are licensed under the SIL Open Font License, Version 1.1, reproduced below.
+Londrina Solid (weight 900, Latin subset, file as published), from the @fontsource/londrina-solid package
+Copyright 2011 The Londrina Solid Authors (https://github.com/marcelommp/Londrina-Typeface), with Reserved Font Name "Londrina Solid"
+
+All three fonts are licensed under the SIL Open Font License, Version 1.1, reproduced below.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
