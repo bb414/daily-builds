@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var M = window.CheckedByMe;
-  var STORE_KEY = 'checked-by-me/project';
+  var STORE_KEY = 'checked-by-me/project', BEFORE_KEY = 'checked-by-me/project-before';
   var VIEWS = ['copy', 'check', 'refs', 'changes', 'declare', 'how'];
   var FIELDS = ['draft', 'final', 'notes', 'references', 'prompt'];
   var EMPTY_PROJECT = { title: '', assignment: '', course: '', institution: '', person: '', date: '', level: 'assisted', template: 'statement' };
@@ -85,16 +85,52 @@
     S.baseline = p.baseline && p.baseline.text ? { text: p.baseline.text, on: p.baseline.on || '' } : { text: '', on: '' };
     S.isSample = !!opts.sample;
     S.dirty = false;
-    S.sessionMsgs = []; S.fieldMsgs = {}; S.editing = -1;
+    S.sessionMsgs = []; S.fieldMsgs = {}; S.editing = -1; S.deleted = null; S.newSession = null;
     FIELDS.forEach(function (f) { $('in-' + f).value = S.texts[f]; });
     analyseNow();
   }
 
   function checkedText() { return S.texts.final.trim() ? S.texts.final : S.texts.draft; }
 
+  // The project that is about to be replaced is put to one side, so a new start or a touch of the sample never loses it.
+  var sample = null;
+  function isSampleText(texts) { return !!sample && texts.draft === sample.texts.draft && texts.final === sample.texts.final; }
+  function parked() {
+    var t = null;
+    try { t = window.localStorage.getItem(BEFORE_KEY); } catch (e) { /* storage is blocked */ }
+    return t || S.before || '';
+  }
+  function hasWork(text) {
+    var r = text ? M.readProject(text) : { ok: false };
+    if (!r.ok || isSampleText(r.texts)) return false;
+    return FIELDS.some(function (f) { return r.texts[f].trim(); }) || (r.sessions.length > 0 && !parked());
+  }
+  function park() {
+    var now = S.isSample ? storeGet() : M.projectFile(state());
+    if (!hasWork(now)) return;
+    S.before = now;
+    try { window.localStorage.setItem(BEFORE_KEY, now); } catch (e) { /* kept in this page only */ }
+  }
+  function unpark(text) {
+    if (parked() !== text) return;
+    S.before = '';
+    try { window.localStorage.removeItem(BEFORE_KEY); } catch (e) { /* storage is blocked */ }
+  }
+  function bringBack() {
+    var text = parked(), r = M.readProject(text);
+    if (!r.ok) return;
+    park();
+    loadProject(r);
+    S.dirty = true;
+    storeSet(M.projectFile(state()));
+    unpark(text);
+    renderView();
+    showNotice('Your project is back.', 'ok');
+  }
+
   function changed() {
     S.dirty = true;
-    if (S.isSample) S.isSample = false;
+    if (S.isSample) { park(); S.isSample = false; }
     later('save', 400, function () { storeSet(M.projectFile(state())); });
   }
 
@@ -239,6 +275,7 @@
 
   function setView(v, focus) {
     if (VIEWS.indexOf(v) < 0) v = 'check';
+    if (v !== S.view && S.passing) { S.restoreOffer = ''; S.passing = false; renderNotice(); }  // said and done
     S.view = v;
     VIEWS.forEach(function (name) {
       var tab = $('tab-' + (name === 'declare' ? 'declare' : name));
@@ -517,20 +554,26 @@
   };
 
   // What Crossref says about each DOI, asked for only when the button is pressed. Kept until the page closes.
-  var lookingUp = false;
+  var lookingUp = false, toGo = 0;
 
   function lookupHtml(e) {
     var key = e.doi.toLowerCase();
     if (!e.doi || !Object.prototype.hasOwnProperty.call(S.lookups, key)) return '';
     var got = S.lookups[key], state, head, lines = [];
     if (got === 'none') { state = 'none'; head = 'No record at Crossref'; lines = ['Most journal DOIs are registered there; datasets, theses and some reports are registered elsewhere. Open doi.org/' + e.doi + ' yourself: if that fails too, the DOI is wrong or made up.']; }
-    else if (got === 'failed') { state = 'none'; head = 'Could not be looked up'; lines = ['Check your connection and press the button again.']; }
+    else if (got === 'failed') { state = 'failed'; head = 'Could not be looked up'; lines = ['Check your connection and press the button again.']; }
     else {
       var c = M.compareCrossref(e, got); state = c.state;
       head = { retracted: 'Retracted', differs: 'The record does not match', match: 'Matches the record' }[state];
       lines = c.lines.concat('Crossref: ' + [got.author, got.years[0], got.title, got.container].filter(Boolean).join(', ') + '.');
     }
     return '<div class="lookup l-' + state + '"><b>' + head + '</b>' + lines.map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('') + '</div>';
+  }
+
+  function lookupLines(e) {
+    var st = lookupState(e);
+    if (st === 'none') return ['Crossref has no record of this DOI.'];
+    return st === 'retracted' || st === 'differs' ? M.compareCrossref(e, S.lookups[e.doi.toLowerCase()]).lines : [];
   }
 
   // One line on what the lookups found, worst first.
@@ -546,18 +589,20 @@
       [n.match, n.match === 1 ? 'matches its record' : 'match their records']].filter(function (x) { return x[0]; }).map(function (x) { return x[0] + ' ' + x[1]; }).join(', ') + '.';
   }
 
-  // A reference that looks fine by shape is not fine if its DOI leads to a retracted or different work.
+  // A reference that looks fine by shape is not fine if its DOI leads to a retracted or different work, or to nothing.
   function lookupState(e) {
     var got = e.doi ? S.lookups[e.doi.toLowerCase()] : null;
-    return got && typeof got === 'object' ? M.compareCrossref(e, got).state : '';
+    return got && typeof got === 'object' ? M.compareCrossref(e, got).state : got || '';
   }
   function verdictOf(r) {
     var st = lookupState(r.entry);
-    return (st === 'retracted' || st === 'differs') && r.verdict !== 'suspect' ? 'fix' : r.verdict;
+    if ((st === 'retracted' || st === 'differs') && r.verdict !== 'suspect') return 'fix';
+    return st === 'none' && r.verdict === 'ok' ? 'warn' : r.verdict;
   }
   function summed() {
     var s = M.summarise(S.analysis, S.checks, S.refChecks);
     s.refUnresolved += S.analysis.refs.entries.filter(function (r) { return r.verdict === 'ok' && verdictOf(r) !== 'ok' && M.refStatusOf(S.refChecks, r.entry.key) === 'unchecked'; }).length;
+    if (s.refUnresolved) s.complete = false;  // no stamp while a retracted or mismatched reference is open
     return s;
   }
 
@@ -565,7 +610,7 @@
     if (lookingUp || !S.analysis) return;
     var list = M.doisToLookUp(S.analysis).filter(function (d) { var g = S.lookups[d]; return !g || g === 'failed'; });
     if (!list.length) return;
-    lookingUp = true; renderRefs();
+    lookingUp = true; toGo = list.length; renderRefs();
     var i = 0, missed = 0;
     function next() {
       if (i >= list.length) {
@@ -581,7 +626,7 @@
         return r.json().then(function (data) { var f = M.crossrefFacts(data); if (!f) throw new Error('unreadable'); return f; });
       }).catch(function () { missed++; return 'failed'; }).then(function (got) {
         clearTimeout(late);
-        S.lookups[doi] = got;
+        S.lookups[doi] = got; toGo--;
         if (S.analysis) { S.summary = summed(); renderHead(); renderSlips(); }
         if (S.view === 'refs') renderRefs();
         setTimeout(next, 250);  // one at a time, unhurried: Crossref is a free public service
@@ -621,12 +666,13 @@
     var html = '<div class="refs-top"><div class="tally"><b>' + s.refs + '</b><span>' + (s.refs === 1 ? 'entry' : 'entries') + '</span></div><div class="tally' + (s.refUnresolved ? ' hot' : '') + '"><b>' + s.refUnresolved + '</b><span>still to look at</span></div>' +
       '<div class="tally' + (s.refSuspect ? ' hot' : '') + '"><b>' + s.refSuspect + '</b><span>' + (s.refSuspect === 1 ? 'looks' : 'look') + ' made up</span></div><div class="tally' + (s.refMissing ? ' hot' : '') + '"><b>' + s.refMissing + '</b><span>cited, not listed</span></div></div>';
     var dois = M.doisToLookUp(a), left = dois.filter(function (d) { return !S.lookups[d] || S.lookups[d] === 'failed'; }).length;
+    var failed = dois.filter(function (d) { return S.lookups[d] === 'failed'; }).length;
     if (dois.length && window.fetch) {
       html += '<div class="lookup-bar"><div><h3>' + (left ? 'Do the DOIs lead anywhere?' : 'What Crossref said') + '</h3>' + (left < dois.length && !lookingUp ? '<p class="l-found">' + esc(lookupTotals(dois)) + '</p>' : '') +
         (left ? '<p>Find out whether each DOI exists, is the work you listed, and has not been retracted. Needs the internet. Only the DOIs are sent, never your text.</p>' : '<p>The detail is with each entry below.</p>') + '</div>' +
-        '<button type="button" class="btn blue" id="btn-lookup" data-act="lookup"' + (lookingUp || !left ? ' disabled' : '') + '>' +
-        (lookingUp ? 'Looking up, ' + left + ' to go\u2026' : left ? 'Look up ' + plural(left, 'DOI') + ' at Crossref' : 'All ' + plural(dois.length, 'DOI') + ' looked up') + '</button>' +
-        (lookingUp ? '<progress max="' + dois.length + '" value="' + (dois.length - left) + '" aria-label="DOIs looked up"></progress>' : '') + '</div>';
+        '<button type="button" class="btn blue" id="btn-lookup" data-act="lookup"' + (lookingUp || !left ? ' aria-disabled="true"' : '') + '>' +
+        (lookingUp ? 'Looking up, ' + toGo + ' to go\u2026' : left ? (failed === left ? 'Try ' + plural(left, 'DOI') + ' again' : 'Look up ' + plural(left, 'DOI') + ' at Crossref') : 'All ' + plural(dois.length, 'DOI') + ' looked up') + '</button>' +
+        (lookingUp ? '<progress max="' + dois.length + '" value="' + (dois.length - toGo) + '" aria-label="DOIs looked up"></progress>' : '') + '</div>';
     }
     html += '<p class="refs-source">Read from ' + esc(src) + ', with ' + esc(plural(a.refs.citations, 'citation')) + ' in the text. ' + (dois.length ? '' : 'No entry has a DOI to look up online. ') + 'Search your library catalogue for anything flagged, and check each one says what you cite it for.</p>';
     if (a.refs.missing.length) {
@@ -761,19 +807,32 @@
     var sform = '<details class="session-form fold"' + (editing || !S.sessions.length || S.newSession ? ' open' : '') + '><summary><h3>' + (editing ? 'Edit this session' : 'Log a session') + '</h3></summary><div class="form-grid">' + SESSION_FORM.map(function (f) {
       var wide = ['prompt', 'used', 'changed', 'checked'].indexOf(f[0]) >= 0;
       return '<label class="field' + (wide ? ' wide' : '') + '" for="sf-' + f[0] + '"><span>' + esc(f[1]) + '</span>' + (wide ? '<textarea id="sf-' + f[0] + '" rows="2">' + esc(draftSession[f[0]] || '') + '</textarea>' : '<input type="text" id="sf-' + f[0] + '" value="' + esc(draftSession[f[0]] || '') + '">') + '</label>';
-    }).join('') + '</div><div class="form-acts"><button type="button" class="btn primary small" data-act="save-session">' + (editing ? 'Save changes' : 'Add to the log') + '</button>' +
+    }).join('') + '</div><p class="form-err" id="sf-err" role="alert"></p><div class="form-acts"><button type="button" class="btn primary small" data-act="save-session">' + (editing ? 'Save changes' : 'Add to the log') + '</button>' +
       (S.texts.prompt ? '<button type="button" class="btn small" data-act="use-prompt">Fill in my prompt</button>' : '') +
       (editing ? '<button type="button" class="btn small ghost" data-act="cancel-session">Cancel</button>' : '') + '</div></details>';
+    var said = S.sessionMsgs.length ? '<ul class="tray-msgs">' + S.sessionMsgs.map(function (m) { return '<li' + (m.err ? ' class="err"' : '') + '>' + esc(m.text) + '</li>'; }).join('') + '</ul>' : '';
+    if (S.deleted) said += '<p class="undo-row"><span>Deleted the session of ' + esc(S.deleted.session.date || 'no date') + '.</span><button type="button" class="btn small" id="undo-session" data-act="undo-session">Undo</button></p>';
     var logOpen = S.logOpen === undefined ? wide.matches : S.logOpen;
     var left = '<div class="decl-left"><h3>About the work</h3>' + form + '<details class="log fold" id="log"' + (logOpen || editing || S.newSession ? ' open' : '') + '><summary id="log-sum">Session log <span class="small">' + esc(mine.length + ' of ' + plural(S.sessions.length, 'session') + ' used here') + '</span></summary>' +
-      '<div class="tools-row"><button type="button" class="btn small" data-pick="sessions">Import a log (.csv)</button><button type="button" class="btn small" data-act="csv-sessions">Download the log (.csv)</button><button type="button" class="btn small ghost" data-act="template">Template</button></div>' + table + sform + '</details></div>';
-    var warn = d.warnings.length ? '<ul class="warn-list">' + d.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '';
+      '<div class="tools-row"><button type="button" class="btn small" data-pick="sessions">Import a log (.csv)</button><button type="button" class="btn small" data-act="csv-sessions">Download the log (.csv)</button><button type="button" class="btn small ghost" data-act="template">Template</button></div>' + said + table + sform + '</details></div>';
+    var pulled = a.refs.entries.filter(function (r) { return lookupState(r.entry) === 'retracted' && ['fixed', 'removed'].indexOf(M.refStatusOf(S.refChecks, r.entry.key)) < 0; });
+    var warnings = (pulled.length ? ['Crossref lists ' + (pulled.length === 1 ? 'one of your references' : pulled.length + ' of your references') + ' as retracted. The statement does not mention it: see the References page.'] : []).concat(d.warnings);
+    var warn = warnings.length ? '<ul class="warn-list">' + warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '';
     var complete = s && s.complete;
     var right = '<div class="decl-right"><div class="decl-acts"><button type="button" class="btn primary small" data-act="copy-decl">Copy the text</button><button type="button" class="btn small" data-act="print">Print</button><button type="button" class="btn small" data-act="md-decl">Markdown (.md)</button><button type="button" class="btn small" data-act="txt-decl">Text (.txt)</button><button type="button" class="btn small" data-act="save">Save project</button><span class="copy-status" id="copy-status" role="status"></span></div>' + warn +
       '<div class="proof ' + (complete ? 'has-stamp' : 'has-pending') + '">' + (complete ? stampSvg() : '<div class="stamp-pending">The sign-off stamp goes here once every query and flagged reference is marked.</div>') + proofHtml(d) + '</div>' +
       '<p class="decl-count">' + esc(declCount(d)) + '</p></div>';
     keepFocus(function () { box.innerHTML = '<div class="decl-grid">' + left + right + '</div>'; });
     $('log').addEventListener('toggle', function () { S.logOpen = this.open; });
+  }
+
+  function sessionError(field, text) {
+    document.querySelectorAll('.session-form [aria-invalid]').forEach(function (el) { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
+    $('sf-' + field).closest('.field').after($('sf-err'));  // right under the box it is about
+    $('sf-err').textContent = text;
+    $('sf-' + field).setAttribute('aria-invalid', 'true');
+    $('sf-' + field).setAttribute('aria-describedby', 'sf-err');
+    $('sf-' + field).focus();
   }
 
   function readSessionForm() {
@@ -826,10 +885,10 @@
       });
       html += '<h2>The text with its queries</h2>' + paras.map(function (p) { return '<p>' + p.join(' ') + '</p>'; }).join('');
     }
-    var flagged = a.refs.entries.filter(function (r) { return r.verdict !== 'ok'; });
+    var flagged = a.refs.entries.filter(function (r) { return verdictOf(r) !== 'ok'; });
     if (flagged.length || a.refs.missing.length) {
       html += '<h2>References to look at</h2><table><thead><tr><th>#</th><th>Entry</th><th>What was found</th><th>Status</th></tr></thead><tbody>' + flagged.map(function (r) {
-        return '<tr><td>' + r.number + '</td><td>' + esc(r.entry.text) + '</td><td>' + esc(r.issues.map(function (x) { return x.text; }).join(' ')) + '</td><td class="pill">' + M.refStatusOf(S.refChecks, r.entry.key) + '</td></tr>';
+        return '<tr><td>' + r.number + '</td><td>' + esc(r.entry.text) + '</td><td>' + esc(r.issues.map(function (x) { return x.text; }).concat(lookupLines(r.entry)).join(' ')) + '</td><td class="pill">' + M.refStatusOf(S.refChecks, r.entry.key) + '</td></tr>';
       }).join('') + a.refs.missing.map(function (m) { return '<tr><td></td><td>' + esc(m.text) + '</td><td>Cited in the text but not in the list.</td><td></td></tr>'; }).join('') + '</tbody></table>';
     }
     $('print-sheet').innerHTML = html;
@@ -940,6 +999,7 @@
     reader.onload = function () {
       var r = M.readProject(String(reader.result || ''));
       if (!r.ok) { showNotice(r.message, 'err'); return; }
+      park();
       loadProject(r);
       S.dirty = true;
       storeSet(M.projectFile(state()));
@@ -949,15 +1009,19 @@
     reader.readAsText(file);
   }
 
-  function showNotice(text, kind) {
-    S.restoreOffer = '<div class="note-card ' + (kind || '') + '"><p>' + esc(text) + '</p><button type="button" class="btn small ghost" data-act="dismiss">Dismiss</button></div>';
+  function showNotice(text, kind, back) {
+    S.passing = true;
+    S.restoreOffer = '<div class="note-card ' + (kind || '') + '"><p>' + esc(text) + '</p>' + (back ? '<button type="button" class="btn small" data-act="bring-back">Bring it back</button>' : '') + '<button type="button" class="btn small ghost" data-act="dismiss">Dismiss</button></div>';
     renderNotice();
     say(text);
   }
 
-  function startNew(keepLog) {
-    var keep = keepLog ? S.sessions.filter(function () { return !S.isSample; }) : [];
-    var person = S.isSample ? '' : S.project.person, inst = S.isSample ? '' : S.project.institution;
+  function startNew() {
+    park();
+    var invented = sample ? sample.sessions.map(function (x) { return JSON.stringify(M.cleanSession(x)); }) : [];
+    var keep = S.sessions.filter(function (x) { return invented.indexOf(JSON.stringify(x)) < 0; });
+    var own = function (f) { return sample && S.project[f] === sample.project[f] ? '' : S.project[f]; };
+    var person = own('person'), inst = own('institution');
     loadProject({ project: { person: person, institution: inst }, texts: {}, sessions: keep, checks: {}, refChecks: {} });
     S.dirty = true;
     storeSet(M.projectFile(state()));
@@ -1021,27 +1085,31 @@
     $('btn-open').addEventListener('click', function () { $('file-project').click(); });
     $('btn-save').addEventListener('click', saveProject);
     $('btn-new').addEventListener('click', function () {
-      startNew(true);
+      startNew();
       setView('copy');
-      showNotice('Started a new project. Your session log is kept; paste the AI\'s draft in box A.', 'ok');
+      showNotice('Started a new project. ' + (S.sessions.length ? 'Your session log is kept; paste' : 'Paste') + ' the AI\'s draft in box A.' + (parked() ? ' Your last project is kept too.' : ''), 'ok', !!parked());
       $('in-draft').focus();
     });
-    $('btn-sample').addEventListener('click', loadSample);
+    $('btn-sample').addEventListener('click', function () { if (!S.isSample) park(); loadSample(); showNotice('The sample is back.' + (parked() ? ' Your own project is kept.' : ''), 'ok', !!parked()); });
     $('btn-clear').addEventListener('click', function () {
+      park();
       FIELDS.forEach(function (f) { S.texts[f] = ''; $('in-' + f).value = ''; });
       S.fieldMsgs = {};
       changed();
       analyseNow();
+      showNotice('Every box is empty.' + (parked() ? ' What was in them is kept.' : ''), 'ok', !!parked());
       $('in-draft').focus();
     });
     $('btn-template').addEventListener('click', function () { download('session-log-template.csv', M.SESSION_TEMPLATE, 'text/csv;charset=utf-8'); });
-    $('btn-go-check').addEventListener('click', function () { setView('check'); });
+    $('btn-go-check').addEventListener('click', function () { setView('check'); toTabs(); $('tab-check').focus({ preventScroll: true }); });
   }
 
+  function toTabs() { window.scrollTo(0, $('main').getBoundingClientRect().top + window.scrollY - $('tabs').offsetHeight - 14); }
+
   function useOwn() {
-    if (S.isSample) startNew(false);
+    if (S.isSample || isSampleText(S.texts)) startNew();
     setView('copy');
-    showNotice('Paste the AI\'s draft in box A, and your final version in box B if you have one. Your text stays in this page.', 'ok');
+    showNotice('Paste the AI\'s draft in box A, and your final version in box B if you have one. Your text stays in this page.' + (parked() ? ' Your last project is kept.' : ''), 'ok', !!parked());
     var ta = $('in-draft');
     ta.focus();
     try { ta.scrollIntoView({ block: 'center' }); } catch (e) { /* old browsers */ }
@@ -1050,7 +1118,7 @@
   function loadSample() {
     var el = $('sample-project');
     var r = M.readProject(el.textContent);
-    if (r.ok) loadProject(r, { sample: true });
+    if (r.ok) { sample = copy(r); loadProject(r, { sample: true }); }
   }
 
   function saveProject() {
@@ -1062,7 +1130,7 @@
   function onClick(e) {
     var t = e.target.closest('button, [data-go]');
     if (!t) return;
-    if (t.hasAttribute('data-go')) { setView(t.getAttribute('data-go')); window.scrollTo(0, $('tabs').getBoundingClientRect().top + window.scrollY - 10); return; }
+    if (t.hasAttribute('data-go')) { setView(t.getAttribute('data-go')); toTabs(); return; }
     if (t.hasAttribute('data-q')) { showQuery(+t.getAttribute('data-q')); return; }
     if (t.hasAttribute('data-pick')) { S.pickField = t.getAttribute('data-pick'); var fp = $('file-pick'); fp.accept = S.pickField === 'sessions' ? '.csv,.tsv,.txt,text/csv' : (S.pickField === 'references' ? '.txt,.md,.ris,.bib,.docx,text/plain' : '.txt,.md,.markdown,.html,.htm,.docx,text/plain,text/markdown'); fp.click(); return; }
     var act = t.getAttribute('data-act');
@@ -1097,10 +1165,11 @@
     }
     else if (act === 'save') saveProject();
     else if (act === 'dismiss') { S.restoreOffer = ''; renderNotice(); }
+    else if (act === 'bring-back') bringBack();
     else if (act === 'restore') {
-      var r = M.readProject(storeGet() || '');
+      var r = M.readProject(S.offered || '');
       S.restoreOffer = '';
-      if (r.ok) { loadProject(r); showNotice('Reopened the project kept in this browser.', 'ok'); }
+      if (r.ok) { loadProject(r); storeSet(S.offered); unpark(S.offered); showNotice('Reopened the project kept in this browser.', 'ok'); }
     } else if (act === 'copy-decl') {
       copyText(M.declarationText(currentDeclaration()), function (ok) { var st = $('copy-status'); if (st) st.textContent = ok ? 'Copied' : 'Select the text and copy it'; say(ok ? 'Declaration copied' : 'Copy did not work here'); });
     } else if (act === 'md-decl') download(slugName(S.project.title || 'declaration') + '-ai-declaration.md', M.declarationMarkdown(currentDeclaration()), 'text/markdown;charset=utf-8');
@@ -1111,21 +1180,32 @@
       copyText(text, function (ok) { say(ok ? 'Summary copied' : 'Copy did not work here'); });
     } else if (act === 'edit-session') { S.editing = +t.getAttribute('data-i'); renderDeclare(); var f0 = $('sf-date'); if (f0) f0.focus(); }
     else if (act === 'del-session') {
-      S.sessions.splice(+t.getAttribute('data-i'), 1); S.editing = -1; changed(); renderHead(); renderDeclare(); say('Session deleted');
+      var di = +t.getAttribute('data-i');
+      S.deleted = { at: di, session: S.sessions.splice(di, 1)[0] };
+      S.editing = -1; changed(); renderHead(); renderDeclare(); say('Session deleted');
+      $('undo-session').scrollIntoView({ block: 'nearest' }); $('undo-session').focus({ preventScroll: true });
+    } else if (act === 'undo-session' && S.deleted) {
+      var back = S.deleted; S.deleted = null;
+      S.sessions.splice(back.at, 0, back.session); S.editing = -1;
+      changed(); renderHead(); renderDeclare(); say('Session put back');
+      if ($('se-' + back.at)) $('se-' + back.at).focus();
     } else if (act === 'cancel-session') { S.editing = -1; S.newSession = null; renderDeclare(); }
     else if (act === 'use-prompt') {
       var pf = $('sf-prompt');
       if (pf) pf.value = S.analysis.prompt.summary;
     } else if (act === 'save-session') {
       var v = readSessionForm();
-      if (!v.tool && !v.purpose) { showNotice('Give the session at least a tool or a purpose.', 'err'); return; }
-      if (v.minutes && !/^[0-9]{1,4}$/.test(v.minutes)) { showNotice('Minutes should be a whole number, such as 15.', 'err'); return; }
+      if (!v.tool && !v.purpose) { sessionError('tool', 'Give the session at least a tool or a purpose.'); return; }
+      if (v.minutes && !/^[0-9]{1,4}$/.test(v.minutes)) { sessionError('minutes', 'Minutes should be a whole number, such as 15.'); return; }
       var cs = M.cleanSession(v);
       var pd = M.parseDate(v.date);
-      if (v.date && pd.day === null) { showNotice('Could not read the date "' + v.date + '". Use a form like 2026-11-05 or 5/11/2026.', 'err'); return; }
-      if (S.editing >= 0) S.sessions[S.editing] = cs; else S.sessions.push(cs);
-      S.editing = -1; S.newSession = null;
+      if (v.date && pd.day === null) { sessionError('date', 'Could not read the date "' + v.date + '". Use a form like 2026-11-05 or 5/11/2026.'); return; }
+      var at = S.editing >= 0 ? S.editing : S.sessions.length;
+      S.sessions[at] = cs;
+      S.editing = -1; S.newSession = null; S.deleted = null;
       changed(); renderHead(); renderDeclare(); say('Session saved');
+      var row = $('se-' + at);
+      if (row) { row.scrollIntoView({ block: 'center' }); row.focus({ preventScroll: true }); }
     }
   }
 
@@ -1194,9 +1274,11 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(spaceNotes);
     loadSample();
     var stored = storeGet();
+    if (!hasWork(stored) && parked()) { stored = parked(); storeSet(stored); }
     if (stored) {
       var r = M.readProject(stored);
-      if (r.ok) {
+      if (r.ok && (r.sessions.length || FIELDS.some(function (f) { return r.texts[f].trim(); }))) {
+        S.offered = stored;
         S.restoreOffer = '<div class="note-card"><p>Welcome back. Your last project' + (r.project.title ? ', "' + esc(r.project.title) + '",' : '') + ' is kept in this browser' + (r.saved ? ' (saved ' + esc(r.saved) + ')' : '') + '. The sample is showing now.</p><button type="button" class="btn small primary" data-act="restore">Reopen my project</button><button type="button" class="btn small ghost" data-act="dismiss">Keep the sample</button></div>';
         S.isSample = true;
       }

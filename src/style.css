@@ -147,7 +147,7 @@ h1 em::after {
 .btn.small.primary { border-color: var(--red); }
 .btn.ghost { background: transparent; border-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
 .btn.ghost:hover { background: var(--paper-2); }
-.btn[disabled], .btn[disabled]:hover { background: var(--paper-2); border-color: var(--rule); color: var(--ink-3); cursor: default; transform: none; }
+.btn[disabled], .btn[disabled]:hover, .btn[aria-disabled=true], .btn[aria-disabled=true]:hover { background: var(--paper-2); border-color: var(--rule); color: var(--ink-3); cursor: default; transform: none; }
 .hero .btn.primary { min-height: 56px; padding: 10px 28px; font-size: 19px; }
 .hero .btn.ghost, .projectbar .btn { background: transparent; border-color: transparent; color: var(--desk-ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(238, 244, 246, .45); padding-left: 6px; padding-right: 6px; }
 .hero .btn.ghost:hover, .projectbar .btn:hover { background: rgba(255, 255, 255, .09); }
@@ -383,6 +383,7 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
 .lookup p { margin: 2px 0 0; }
 .lookup.l-match { background: var(--green-wash); }
 .lookup.l-match b { color: var(--green); }
+.lookup.l-none { background: var(--amber-wash); }
 .lookup.l-differs, .lookup.l-retracted { background: var(--red-wash); }
 .lookup.l-differs b, .lookup.l-retracted b { color: var(--red-2); }
 .verdict { display: block; margin-top: 5px; font-weight: 600; font-size: 15.5px; }
@@ -450,6 +451,10 @@ table.sessions tr.other td { color: var(--ink-3); }
 .row-acts { display: flex; flex-direction: column; gap: 4px; }
 .row-acts .btn { padding: 4px 10px; }
 .session-form { margin-top: 16px; }
+.form-err { grid-column: 1 / -1; margin: 0; color: var(--red-2); font-weight: 600; font-size: 15px; }
+.form-err:empty { display: none; }
+.field [aria-invalid=true] { border-color: var(--red-2); box-shadow: 0 0 0 1px var(--red-2); }
+.undo-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 0 0; padding: 8px 14px; border-radius: var(--r); background: var(--amber-wash); font-size: 15px; }
 .session-form > summary h3 { margin: 0; color: var(--blue-2); }
 .form-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .decl-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
@@ -535,7 +540,7 @@ table.weights td.p.neg { color: var(--green); }
   .hero { padding-top: 22px; }
   main { padding-left: 8px; padding-right: 8px; }
   .hero-grid { gap: 26px; }
-  h1 { font-size: 86px; }
+  h1 { font-size: min(86px, 22vw); }
   h1 em::after { border-width: 4px 0 0 4px; }
   .lede { font-size: 18px; margin: 18px 0 16px; }
   .hero .btn.primary { width: 100%; }

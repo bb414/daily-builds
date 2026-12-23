@@ -116,6 +116,126 @@ class App(unittest.TestCase):
         self.assertEqual(len(asked), 2)
         self.assertNotIn("ecret", " ".join(asked))
 
+    LIST = ("Fences help (Dunmore, 2020; Marsh, 2021; Pell, 2018; Quill, 2019).\n\nReferences\n\n"
+            "Dunmore, P. (2020) Fences and foraging. Journal of Garden Ecology, 12(3), pp. 40-52. doi:10.5555/fences\n\n"
+            "Marsh, T. (2021) What gaps cost. Local Review, 8(1), pp. 3-19. doi:10.5555/gaps\n\n"
+            "Pell, A. (2018) Night visitors in gardens. Journal of Garden Ecology, 10(2), pp. 11-29. doi:10.5555/night\n\n"
+            "Quill, R. (2019) Council budgets for wildlife. Policy Notes, 4(4), pp. 90-99. doi:10.5555/quill")
+
+    def crossref(self, page, up):
+        """A pretend Crossref: a match, a retraction, no record, and one that fails until up[0] is true."""
+        def record(doi, title, family, year, extra=""):
+            return ('{"status":"ok","message":{"DOI":"%s","title":["%s"],"author":[{"family":"%s"}],"issued":{"date-parts":[[%d]]}%s}}'
+                    % (doi, title, family, year, extra))
+        known = {"fences": record("10.5555/fences", "Fences and foraging", "Dunmore", 2020),
+                 "gaps": record("10.5555/gaps", "What gaps cost", "Marsh", 2021, ',"updated-by":[{"type":"retraction"}]'),
+                 "quill": record("10.5555/quill", "Council budgets for wildlife", "Quill", 2019)}
+
+        def answer(route):
+            name = route.request.url.rsplit("%2F", 1)[-1]
+            headers = {"Access-Control-Allow-Origin": "*"}
+            if name == "quill" and not up[0]:
+                route.abort()
+            elif name in known:
+                route.fulfill(status=200, headers=headers, content_type="application/json", body=known[name])
+            else:
+                route.fulfill(status=404, headers=headers, body="Resource not found.")
+        page.route("https://api.crossref.org/**", answer)
+
+    def test_a_match_a_retraction_no_record_and_a_failure(self):
+        page = self.open()
+        up = [False]
+        self.crossref(page, up)
+        page.click("#btn-own")
+        page.fill("#in-draft", self.LIST)
+        page.wait_for_timeout(600)
+        page.click("#tab-check")
+        while page.locator("li.query.st-unchecked button[data-status=verified]").count():
+            page.locator("li.query.st-unchecked button[data-status=verified]").first.click()
+        self.assertEqual(page.locator(".g-pass").count(), 1)
+        page.click("#tab-refs")
+        page.click("#btn-lookup")
+        page.get_by_text("Try 1 DOI again").wait_for()
+        self.assertEqual(page.evaluate("document.activeElement.id"), "btn-lookup")
+        self.assertIn("1 retracted, 1 with no record there, 1 could not be looked up, 1 matches its record.", page.inner_text(".l-found"))
+        entry = lambda name: page.locator("#refs-body .ref", has_text=name)
+        self.assertIn("v-ok", entry("Dunmore").get_attribute("class"))
+        self.assertIn("v-fix", entry("Marsh").get_attribute("class"))
+        self.assertIn("v-warn", entry("Pell").get_attribute("class"))  # no record: not called false, but not "looks fine"
+        self.assertIn("Could not be looked up", entry("Quill").inner_text())
+        self.assertEqual(page.locator(".g-pass").count(), 0, "no stamp while a retracted reference is open")
+        page.click("#tab-declare")
+        self.assertIn("retracted", page.inner_text(".warn-list"))
+        page.evaluate("window.print = function () {}")
+        page.click("#view-declare button[data-act=print]")
+        self.assertIn("retracted or withdrawn", page.locator("#print-sheet").inner_text())
+        page.click("#tab-refs")
+        up[0] = True
+        page.click("#btn-lookup")
+        page.get_by_text("All 4 DOIs looked up").wait_for()
+        entry("Marsh").get_by_role("button", name="Removed").click()
+        self.assertEqual(page.locator(".g-pass").count(), 0)
+        entry("Pell").get_by_role("button", name="Checked").click()
+        self.assertEqual(page.locator(".g-pass").count(), 1)
+
+    def test_a_kept_project_survives_a_new_start(self):
+        page = self.open()
+        page.click("#btn-own")
+        page.fill("#in-draft", "Studies show that 87% of students always use AI (Smith, 2031).")
+        page.wait_for_timeout(700)
+        page.reload()
+        page.wait_for_selector(".slip")
+        page.click("#tab-check")
+        page.locator("li.query button[data-status=verified]").nth(5).click()  # touch the sample first
+        page.wait_for_timeout(600)
+        page.click("#btn-own")
+        self.assertEqual(page.input_value("#in-draft"), "")
+        self.assertIn("Your last project is kept", page.inner_text("#notice"))
+        page.reload()
+        page.wait_for_selector(".slip")
+        page.click("button[data-act=restore]")
+        self.assertIn("87%", page.input_value("#in-draft"))
+        page.click("#tab-copy")
+        page.click("#btn-clear")
+        self.assertEqual(page.input_value("#in-draft"), "")
+        page.click("button[data-act=bring-back]")
+        self.assertIn("87%", page.input_value("#in-draft"))
+        page.click("#btn-new")
+        page.click("button[data-act=bring-back]")
+        self.assertIn("87%", page.input_value("#in-draft"))
+        page.evaluate("localStorage.clear()")
+        self.assert_quiet()
+
+    def test_a_slip_in_the_session_form_is_explained_beside_it(self):
+        page = self.open(width=390)
+        page.click("#tab-declare")
+        page.click("#log-sum")
+        page.click(".session-form > summary")
+        page.fill("#sf-date", "31/02/2026")
+        page.fill("#sf-tool", "Orrery Chat")
+        page.click("button[data-act=save-session]")
+        self.assertIn("31/02/2026", page.inner_text("#sf-err"))
+        self.assertEqual(page.evaluate("document.activeElement.id"), "sf-date")
+        box = page.locator("#sf-err").bounding_box()
+        self.assertTrue(0 < box["y"] < 900 - box["height"], "the reason is on the screen")
+        page.fill("#sf-date", "20/12/2026")
+        page.click("button[data-act=save-session]")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "se-6")
+        page.locator("button[data-act=del-session]").first.click()
+        self.assertEqual(page.locator("table.sessions tbody tr").count(), 6)
+        page.click("#undo-session")
+        self.assertEqual(page.locator("table.sessions tbody tr").count(), 7)
+        page.evaluate("localStorage.clear()")
+        self.assert_quiet()
+
+    def test_see_the_claims_starts_at_the_top_of_the_list(self):
+        for width in (1280, 390):
+            page = self.open(width=width)
+            page.click("#tab-copy")
+            page.click("#btn-go-check")
+            top = page.evaluate("document.querySelector('#view-check h2').getBoundingClientRect().top")
+            self.assertTrue(0 < top < 400, "heading at %s" % top)
+
     def test_opens_with_the_sample_worked_through(self):
         page = self.open()
         self.assertEqual(page.inner_text(".slip:nth-child(1) .slip-v").split()[0], "7")
@@ -365,6 +485,11 @@ class App(unittest.TestCase):
             width = page.evaluate("document.documentElement.scrollWidth")
             self.assertLessEqual(width, 390, "view %s scrolls sideways (%d px)" % (v, width))
         self.assert_quiet()
+
+    def test_the_name_fits_the_narrowest_phone(self):
+        page = self.open(width=320)
+        right = page.evaluate("(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('h1')); return r.getBoundingClientRect().right; })()")
+        self.assertLessEqual(right, 320)
 
     def test_keyboard_moves_between_views(self):
         page = self.open()
