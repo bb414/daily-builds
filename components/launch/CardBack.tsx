@@ -41,10 +41,10 @@ export function CardBack() {
             writingMode: "vertical-rl",
             textOrientation: "mixed",
             fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-            fontSize: 10,
+            fontSize: 12,
             letterSpacing: "0.2em",
             textTransform: "uppercase",
-            opacity: 0.6,
+            opacity: 0.8,
             color: "#1F1F1F",
             transform: "rotate(180deg)",
           }}
@@ -98,8 +98,8 @@ export function CardBack() {
                 style={{
                   fontFamily:
                     'var(--font-courier),"Courier Prime",monospace',
-                  fontSize: 10,
-                  color: "#C65D3B",
+                  fontSize: 12,
+                  color: "#AD4A2B",
                   textTransform: "uppercase",
                   letterSpacing: "0.2em",
                   marginTop: 4,
@@ -124,9 +124,9 @@ export function CardBack() {
                   style={{
                     fontFamily:
                       'var(--font-courier),"Courier Prime",monospace',
-                    fontSize: 12,
+                    fontSize: 13.5,
                     lineHeight: 1.625,
-                    opacity: 0.6,
+                    opacity: 0.8,
                     color: "#1F1F1F",
                     marginTop: 2,
                   }}

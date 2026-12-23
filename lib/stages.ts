@@ -14,7 +14,7 @@ export const STAGES: StageDef[] = [
     label: "Load Engine",
     cardBg: "#D1D1C9",
     cardText: "#1F1F1F",
-    accent: "#C65D3B",
+    accent: "#AD4A2B",
     description:
       "Loading the audio engine that powers scanning, right in your browser.",
   },
@@ -23,14 +23,14 @@ export const STAGES: StageDef[] = [
     label: "Prepare Video",
     cardBg: "#FFC233",
     cardText: "#1F1F1F",
-    accent: "#C65D3B",
+    accent: "#AD4A2B",
     description:
       "Reading your video file and preparing its audio track.",
   },
   {
     index: 2,
     label: "Waveform",
-    cardBg: "#C65D3B",
+    cardBg: "#AD4A2B",
     cardText: "#F4F1EA",
     accent: "#FFC233",
     description: "Building a waveform preview of the soundtrack.",

@@ -16,7 +16,7 @@ export function VerticalRail({ text, side, className }: VerticalRailProps) {
       ]
         .filter(Boolean)
         .join(" ")}
-      style={{ opacity: 0.25, fontSize: 10, letterSpacing: "0.25em" }}
+      style={{ opacity: 0.25, fontSize: 12, letterSpacing: "0.25em" }}
       aria-hidden="true"
     >
       {text}

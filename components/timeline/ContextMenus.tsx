@@ -140,7 +140,7 @@ export function ClipContextMenu({
             gap: 8,
             padding: "7px 10px",
             fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-            fontSize: 12,
+            fontSize: 13.5,
             color: "#1F1F1F",
           }}
         >
@@ -150,7 +150,7 @@ export function ClipContextMenu({
             min={0}
             max={200}
             value={Math.round((clip.gain ?? 1) * 100)}
-            style={{ flex: 1, minWidth: 90, accentColor: "#C65D3B" }}
+            style={{ flex: 1, minWidth: 90, accentColor: "#AD4A2B" }}
             aria-label="Volume"
             onPointerDown={onGainDragStart}
             onChange={(e) => onGainChange(Number(e.target.value) / 100)}

@@ -797,7 +797,9 @@ function WorkspaceInner() {
       setExportGeneration((g) => g + 1);
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Export failed.";
+        err instanceof TypeError && /fetch|load failed/i.test(err.message)
+          ? "The video tools could not be loaded. Check your connection, then export again. Your edit is still here."
+          : err instanceof Error ? err.message : "Export failed.";
       setStateRaw((prev) => ({
         ...prev,
         exporting: false,
@@ -823,7 +825,7 @@ function WorkspaceInner() {
           <header className="workspace-header">
             <h1 id="workspace-heading" className="workspace-h1">
               <span style={{ color: "#1F1F1F" }}>Claim</span>
-              <span style={{ color: "#C65D3B", fontStyle: "italic" }}>
+              <span style={{ color: "#AD4A2B", fontStyle: "italic" }}>
                 Guard
               </span>
             </h1>

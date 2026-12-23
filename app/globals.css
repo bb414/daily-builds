@@ -11,7 +11,7 @@
   --color-paper:       #F4F1EA;
   --color-ink:         #1F1F1F;
   --color-warm-gray:   #D1D1C9;
-  --color-terracotta:  #C65D3B;
+  --color-terracotta:  #AD4A2B;
   --color-mustard:     #FFC233;
 
   /* Semantic */
@@ -20,7 +20,7 @@
   --panel-2:  #EFEBE1;
   --border:   #D1D1C9;
   --text:     var(--color-ink);
-  --muted:    #6F6A5F;
+  --muted:    #5F5A50;
   --accent:   var(--color-terracotta);
   --danger:   #B3372B;
   --danger-dim: rgba(179, 55, 43, 0.3);
@@ -205,7 +205,7 @@ html, body {
   justify-content: center;
   gap: 6px;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
   background: var(--panel);
   border: 1px solid rgba(31, 31, 31, 0.35);
@@ -233,8 +233,8 @@ html, body {
   font-weight: 700;
 }
 .button--primary:hover:not(:disabled) {
-  background: #B04E30;
-  border-color: #B04E30;
+  background: #8F3A1F;
+  border-color: #8F3A1F;
   color: #F4F1EA;
 }
 
@@ -250,14 +250,15 @@ html, body {
 
 /* variant: toolbar */
 .button--toolbar {
-  padding: 3px 10px;
-  font-size: 12px;
+  min-height: 34px;
+  padding: 3px 11px;
+  font-size: 13.5px;
   line-height: 1.6;
 }
 .button--toolbar.button--active {
   border-color: var(--accent);
   color: var(--accent);
-  background: rgba(198, 93, 59, 0.08);
+  background: rgba(173, 74, 43, 0.08);
 }
 
 /* variant: menu */
@@ -269,7 +270,7 @@ html, body {
   background: transparent;
   border-radius: 6px;
   padding: 7px 10px;
-  font-size: 12px;
+  font-size: 13.5px;
   cursor: pointer;
 }
 .button--menu:hover:not(:disabled) {
@@ -318,7 +319,7 @@ html, body {
 
 .status-line {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--muted);
 }
 
@@ -332,7 +333,7 @@ html, body {
   color: var(--danger);
   border-radius: 8px;
   padding: 10px 14px;
-  font-size: 13.5px;
+  font-size: 15px;
   margin-top: 12px;
 }
 
@@ -346,7 +347,7 @@ html, body {
   color: var(--ok);
   border-radius: 8px;
   padding: 10px 14px;
-  font-size: 13.5px;
+  font-size: 15px;
   margin-top: 12px;
 }
 
@@ -361,7 +362,7 @@ html, body {
   border-radius: 8px;
   padding: 10px 14px;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 12.5px;
+  font-size: 14px;
   margin-bottom: 12px;
 }
 
@@ -407,7 +408,7 @@ html, body {
   border-radius: 4px;
   padding: 1px 5px;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 10.5px;
+  font-size: 12px;
   display: inline-block;
 }
 
@@ -476,7 +477,7 @@ html, body {
   padding: 12px 16px;
   border-radius: 4px;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 12px;
+  font-size: 13.5px;
   box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1);
   border: 1px solid;
   animation: slide-in 0.3s ease forwards;
@@ -488,8 +489,8 @@ html, body {
   color: #1F1F1F;
 }
 .toast--err {
-  background: #C65D3B;
-  border-color: #C65D3B;
+  background: #AD4A2B;
+  border-color: #AD4A2B;
   color: #F4F1EA;
 }
 .toast--info {
@@ -504,7 +505,7 @@ html, body {
 
 .select-field {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
   background: var(--panel-2);
   border: 1px solid var(--border);
@@ -525,7 +526,7 @@ html, body {
 
 .text-field {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 13px;
+  font-size: 14px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -564,7 +565,7 @@ html, body {
 
 /* Universal visible ring on keyboard focus */
 :focus-visible {
-  outline: 2px solid #C65D3B;
+  outline: 2px solid #AD4A2B;
   outline-offset: 2px;
 }
 
@@ -700,6 +701,27 @@ html, body {
   }
 }
 
+/* Phones and tablets: the card in use comes first, with the others tucked behind it below.
+   The sidebar's own list of steps is left to the "How it works" card, which says the same. */
+@media (max-width: 1023px) {
+  .launch-main { padding: 8px 8px 24px; }
+  .launch-sidebar { padding: 20px 24px 24px; }
+  .launch-sidebar > div { gap: 14px !important; }
+  .launch-how { display: none !important; }
+  .launch-account { position: static; display: flex; justify-content: flex-end; padding: 8px 16px 0; }
+  .launch-card-container { gap: 0; }
+  .launch-card-stack { max-width: 460px; margin: 0 auto; gap: 20px; }
+  .launch-card-stack .launch-card-front,
+  .launch-card-stack .launch-card-middle,
+  .launch-card-stack .launch-card-back { margin-top: 0; }
+  .launch-card-stack .launch-card-front { height: 580px; }
+  .launch-card-stack .launch-card-back { height: auto; min-height: 420px; }
+  .launch-card-stack--drop .launch-card-front { order: 1; }
+  .launch-card-stack--drop .launch-card-middle { display: none; }
+  .launch-card-stack--queue .launch-card-middle { order: 1; }
+  .launch-card-stack--queue .launch-card-front { display: none; }
+  .launch-card-stack .launch-card-back { order: 3; }
+}
 /* ── Card 1: How It Works (warm gray) ── */
 .launch-card-back {
   position: relative;
@@ -732,7 +754,7 @@ html, body {
 /* ── Card 2: Queue / Ready to scan (terracotta) ── */
 .launch-card-middle {
   position: relative;
-  background: #C65D3B;
+  background: #AD4A2B;
   color: #F4F1EA;
   width: 100%;
   height: 540px;
@@ -888,6 +910,21 @@ html, body {
   }
 }
 
+/* Phones and tablets: the side panel shrinks so that the running step below is in view. */
+@media (max-width: 1023px) {
+  .scan-sidebar { padding: 16px 20px; flex: none; }
+  .scan-sidebar > div { gap: 10px !important; }
+  .scan-sidebar h1 { margin-top: 4px !important; font-size: 2rem !important; }
+  .scan-sidebar h1 + div { display: none; }
+  .scan-checklist {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 14px !important;
+    margin-top: 4px !important;
+  }
+  .scan-checklist > div { gap: 8px !important; }
+  .scan-checklist span { font-size: 12.5px !important; letter-spacing: 0.06em !important; }
+}
 /* Wheel stage */
 .scan-wheel-stage {
   flex: 1;
@@ -920,13 +957,13 @@ html, body {
 /* Failure button styles */
 .scan-btn-retry {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   padding: 8px 15px;
   border-radius: 7px;
   border: none;
   background: #F4F1EA;
-  color: #C65D3B;
+  color: #AD4A2B;
   cursor: pointer;
   transition: background 0.15s;
   white-space: nowrap;
@@ -936,7 +973,7 @@ html, body {
 }
 .scan-btn-continue {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 13px;
+  font-size: 14px;
   padding: 8px 15px;
   border-radius: 7px;
   border: 1px solid rgba(244,241,234,0.5);
@@ -970,7 +1007,7 @@ html, body {
 }
 .workspace-tagline {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -1018,7 +1055,7 @@ html, body {
   justify-content: center;
   color: #8B8B85;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 12.5px;
+  font-size: 14px;
   border-radius: 10px;
 }
 
@@ -1028,12 +1065,12 @@ html, body {
   align-items: center;
   gap: 12px;
   padding: 9px 14px;
-  background: rgba(198,93,59,0.1);
-  border: 1px solid #C65D3B;
+  background: rgba(173, 74, 43,0.1);
+  border: 1px solid #AD4A2B;
   border-radius: 7px;
   margin-bottom: 8px;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.5;
 }
 .player-media-error__msg {
@@ -1043,18 +1080,18 @@ html, body {
 .player-media-error__reload {
   flex-shrink: 0;
   cursor: pointer;
-  border: 1px solid #C65D3B;
+  border: 1px solid #AD4A2B;
   background: #fff;
-  color: #C65D3B;
+  color: #AD4A2B;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 600;
   padding: 4px 12px;
   border-radius: 5px;
   white-space: nowrap;
 }
 .player-media-error__reload:hover {
-  background: #C65D3B;
+  background: #AD4A2B;
   color: #fff;
 }
 
@@ -1084,7 +1121,7 @@ html, body {
 }
 .scan-inline-bar-fill {
   height: 100%;
-  background: #C65D3B;
+  background: #AD4A2B;
   transition: width 0.2s;
 }
 
@@ -1105,7 +1142,7 @@ html, body {
 /* Track header column */
 .timeline-headers {
   flex: none;
-  width: 92px;
+  width: 124px;
   background: #FBFAF5;
   border-right: 1px solid #D1D1C9;
   display: flex;
@@ -1123,9 +1160,9 @@ html, body {
   padding: 0 8px;
   border-bottom: 1px solid #D1D1C9;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 11px;
+  font-size: 12.5px;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0;
   color: var(--muted);
 }
 .timeline-header-row:last-child {
@@ -1133,7 +1170,7 @@ html, body {
 }
 .track-badge {
   flex: none;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 5px;
   border-radius: 4px;
@@ -1147,7 +1184,9 @@ html, body {
   margin-left: auto;
   flex: none;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 10.5px;
+  font-size: 12.5px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 1px 7px;
   border-radius: 5px;
   border: 1px solid rgba(31,31,31,0.35);
@@ -1247,7 +1286,7 @@ html, body {
   left: 4px;
   max-width: calc(100% - 8px);
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 9.5px;
+  font-size: 12px;
   color: #F4F1EA;
   background: rgba(31,31,31,0.65);
   border-radius: 4px;
@@ -1264,7 +1303,7 @@ html, body {
   top: 3px;
   right: 4px;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 700;
   color: #F4F1EA;
   background: rgba(31,31,31,0.65);
@@ -1281,7 +1320,7 @@ html, body {
   align-items: center;
   justify-content: center;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 10.5px;
+  font-size: 12px;
   color: #F4F1EA;
   white-space: nowrap;
   overflow: hidden;
@@ -1331,9 +1370,9 @@ html, body {
   background: linear-gradient(
     to bottom,
     transparent 17px,
-    rgba(198,93,59,0.08) 17px
+    rgba(173, 74, 43,0.08) 17px
   );
-  border: 1px solid #C65D3B;
+  border: 1px solid #AD4A2B;
   border-radius: 5px;
   overflow: visible;
   /* No z-index — avoids forming a stacking context so the waveform canvas
@@ -1362,7 +1401,7 @@ html, body {
   left: 0;
   right: 0;
   height: 17px;
-  background: rgba(198,93,59,0.9);
+  background: rgba(173, 74, 43,0.9);
   pointer-events: auto;
   cursor: pointer;
   touch-action: none;
@@ -1376,7 +1415,7 @@ html, body {
 }
 .region-label-text {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.25;
   padding: 0 8px;
   color: #F4F1EA;
@@ -1409,7 +1448,7 @@ html, body {
   left: 3px;
   width: 3px;
   border-radius: 2px;
-  background: #C65D3B;
+  background: #AD4A2B;
 }
 .region-edge-handle--spared::after {
   background: #6F6A5F;
@@ -1417,7 +1456,7 @@ html, body {
 
 /* Visual flag regions — children of .video-track.
    Border rules are a direct copy of .flag-region / .flag-region--spared
-   with only the color swapped from orange (#C65D3B) to purple (#7c5cd8). */
+   with only the color swapped from orange (#AD4A2B) to purple (#7c5cd8). */
 .visual-flag-region {
   position: absolute;
   top: 3px;
@@ -1432,7 +1471,7 @@ html, body {
   border-color: rgba(124,92,216,0.35);
 }
 /* Visual edge tick marks — purely decorative, match .region-edge-handle::after
-   with only the color changed from orange (#C65D3B) to purple (#7c5cd8). */
+   with only the color changed from orange (#AD4A2B) to purple (#7c5cd8). */
 .visual-edge-tick {
   position: absolute;
   top: 18px; /* skip the 16px label badge (top:2) so centering matches below it */
@@ -1484,8 +1523,8 @@ html, body {
   top: 0;
   bottom: 0;
   width: 1px;
-  background: #C65D3B;
-  box-shadow: 0 0 4px #C65D3B;
+  background: #AD4A2B;
+  box-shadow: 0 0 4px #AD4A2B;
   z-index: 4;
   pointer-events: none;
 }
@@ -1547,7 +1586,7 @@ html, body {
 
 .flagged-panel-h2 {
   font-family: var(--font-cormorant), "Cormorant Garamond", serif;
-  font-size: 17px;
+  font-size: 23px;
   font-weight: 600;
   color: var(--text);
 }
@@ -1571,7 +1610,7 @@ html, body {
 
 .region-row-timecodes {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 12px;
+  font-size: 13.5px;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
   min-width: 118px;
@@ -1586,7 +1625,7 @@ html, body {
 
 .region-row-title {
   font-family: var(--font-cormorant), "Cormorant Garamond", serif;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -1596,7 +1635,7 @@ html, body {
 
 .region-row-subtitle {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1608,7 +1647,7 @@ html, body {
   align-items: center;
   gap: 6px;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 11px;
+  font-size: 12.5px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--muted);
@@ -1619,10 +1658,12 @@ html, body {
 
 .region-row-delete {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 12px;
+  font-size: 13.5px;
   color: var(--danger);
   border: 1px solid var(--danger-dim);
   border-radius: 7px;
+  min-width: 36px;
+  min-height: 36px;
   padding: 4px 10px;
   background: transparent;
   cursor: pointer;
@@ -1636,7 +1677,7 @@ html, body {
 
 .selection-hint {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--muted);
   margin-top: 10px;
   line-height: 1.5;
@@ -1658,7 +1699,7 @@ html, body {
 
 .result-panel-h2 {
   font-family: var(--font-cormorant), "Cormorant Garamond", serif;
-  font-size: 17px;
+  font-size: 23px;
   font-weight: 600;
   color: var(--text);
   margin: 0;
@@ -1668,7 +1709,7 @@ html, body {
 .download-link {
   display: inline-block;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   background: #2B7A4B;
   color: #F4F1EA;
@@ -1690,7 +1731,7 @@ html, body {
   color: #2B7A4B;
   border-radius: 8px;
   padding: 10px 14px;
-  font-size: 13.5px;
+  font-size: 15px;
   margin-bottom: 12px;
 }
 
@@ -1721,7 +1762,7 @@ html, body {
 
 .share-panel-h3 {
   font-family: var(--font-cormorant), "Cormorant Garamond", serif;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 600;
   color: var(--text);
   margin: 0;
@@ -1730,7 +1771,7 @@ html, body {
 
 .share-title-field {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 13px;
+  font-size: 14px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -1764,7 +1805,7 @@ html, body {
   align-items: center;
   gap: 7px;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
   background: var(--panel);
   border: 1px solid rgba(31, 31, 31, 0.35);
@@ -1796,7 +1837,7 @@ html, body {
   align-items: center;
   gap: 6px;
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   background: #2B7A4B;
   color: #F4F1EA;
@@ -1814,8 +1855,37 @@ html, body {
 /* Share hint */
 .share-hint {
   font-family: var(--font-courier), "Courier Prime", monospace;
-  font-size: 11px;
+  font-size: 12.5px;
   color: #6F6A5F;
   margin-top: 8px;
   line-height: 1.6;
+}
+
+/* ─────────────────────────────────────────
+   32. PHONES
+   ───────────────────────────────────────── */
+
+@media (max-width: 700px) {
+  .panel { padding: 14px; }
+  .button, .button--toolbar, .select-field, .text-field, .share-title-field, .share-btn,
+  .download-link, .action-buttons > button { min-height: 44px; }
+  .button--toolbar { min-width: 44px; }
+  .action-buttons, .flagged-header-controls { width: 100%; }
+  .action-buttons > button { flex: 1 1 42%; white-space: normal !important; line-height: 1.3; }
+  .action-buttons > button:first-child { flex-basis: 100%; }
+  .flagged-header-controls > * { flex: 1 1 100%; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+  .text-field, .share-title-field, .select-field { font-size: 16px; }
+
+  /* A flagged section: what was found first, then its times beside the controls. */
+  .region-row { flex-wrap: wrap; gap: 8px 12px; padding: 12px; }
+  .region-row-meta { flex: 1 1 100%; order: -1; }
+  .region-row-title, .region-row-subtitle { white-space: normal; }
+  .region-row-timecodes { flex: 1; min-width: 0; }
+  .region-row-toggle { min-height: 44px; }
+  .region-row-toggle input { width: 20px; height: 20px; }
+  .region-row-delete { min-width: 44px; min-height: 44px; }
+  .timeline-headers { width: 74px; }
+  .timeline-header-row { padding: 0 6px; gap: 5px; }
+  .timeline-header-row > span:not(.track-badge):not([title]) { display: none; }
+  .header-mute-btn { min-width: 34px; min-height: 40px; }
 }

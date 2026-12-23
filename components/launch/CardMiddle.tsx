@@ -75,25 +75,26 @@ export function CardMiddle({
             style={{
               fontFamily:
                 'var(--font-courier),"Courier Prime",monospace',
-              fontSize: 10,
+              fontSize: 12,
               textTransform: "uppercase",
               letterSpacing: "0.2em",
-              opacity: 0.6,
+              opacity: 0.95,
               color: "#F4F1EA",
             }}
           >
             {queueLabel}
           </span>
           <button
+            tabIndex={isFront ? undefined : -1}
             onClick={() => addInputRef.current?.click()}
             style={{
               fontFamily:
                 'var(--font-courier),"Courier Prime",monospace',
-              fontSize: 10,
+              fontSize: 12,
               textTransform: "uppercase",
               letterSpacing: "0.2em",
               border: "1px solid rgba(244,241,234,0.4)",
-              padding: "6px 12px",
+              padding: "10px 12px",
               borderRadius: 4,
               background: "transparent",
               color: "#F4F1EA",
@@ -141,9 +142,9 @@ export function CardMiddle({
               style={{
                 fontFamily:
                   'var(--font-courier),"Courier Prime",monospace',
-                fontSize: 12,
+                fontSize: 13.5,
                 lineHeight: 1.625,
-                opacity: 0.5,
+                opacity: 0.95,
                 color: "#F4F1EA",
               }}
             >
@@ -160,8 +161,8 @@ export function CardMiddle({
                   style={{
                     fontFamily:
                       'var(--font-courier),"Courier Prime",monospace',
-                    fontSize: 10,
-                    opacity: 0.5,
+                    fontSize: 12,
+                    opacity: 0.95,
                     color: "#F4F1EA",
                     flexShrink: 0,
                   }}
@@ -180,7 +181,7 @@ export function CardMiddle({
                     style={{
                       fontFamily:
                         'var(--font-courier),"Courier Prime",monospace',
-                      fontSize: 12,
+                      fontSize: 13.5,
                       color: "#F4F1EA",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -193,8 +194,8 @@ export function CardMiddle({
                     style={{
                       fontFamily:
                         'var(--font-courier),"Courier Prime",monospace',
-                      fontSize: 10,
-                      opacity: 0.5,
+                      fontSize: 12,
+                      opacity: 0.95,
                       color: "#F4F1EA",
                     }}
                   >
@@ -212,18 +213,20 @@ export function CardMiddle({
                     cursor: "pointer",
                     fontFamily:
                       'var(--font-courier),"Courier Prime",monospace',
-                    fontSize: 12,
+                    fontSize: 13.5,
                     color: "#F4F1EA",
-                    opacity: 0.6,
+                    opacity: 0.95,
                     flexShrink: 0,
                     transition: "opacity 150ms",
-                    padding: "0 2px",
+                    minWidth: 40,
+                    minHeight: 40,
+                    margin: "-6px -8px -6px 0",
                   }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.opacity = "1";
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.opacity = "0.6";
+                    e.currentTarget.style.opacity = "0.95";
                   }}
                 >
                   ✕
@@ -236,6 +239,7 @@ export function CardMiddle({
         {/* Back control */}
         <button
           onClick={onBack}
+          tabIndex={isFront ? undefined : -1}
           style={{
             position: "absolute",
             bottom: 40,
@@ -245,19 +249,20 @@ export function CardMiddle({
             cursor: "pointer",
             fontFamily:
               'var(--font-courier),"Courier Prime",monospace',
-            fontSize: 10,
+            fontSize: 12,
             textTransform: "uppercase",
             letterSpacing: "0.2em",
             color: "#F4F1EA",
-            opacity: 0.6,
+            opacity: 0.95,
             transition: "opacity 150ms",
-            padding: 0,
+            padding: "14px 12px 14px 0",
+            marginBottom: -14,
           }}
           onMouseEnter={(e) => {
             e.currentTarget.style.opacity = "1";
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.opacity = "0.6";
+            e.currentTarget.style.opacity = "0.95";
           }}
         >
           ← Back
@@ -284,7 +289,7 @@ export function CardMiddle({
               height: 56,
               borderRadius: "50%",
               background: "#F4F1EA",
-              color: "#C65D3B",
+              color: "#AD4A2B",
               border: "none",
               cursor:
                 queue.length === 0 || loading ? "not-allowed" : "pointer",
@@ -320,10 +325,10 @@ export function CardMiddle({
             style={{
               fontFamily:
                 'var(--font-courier),"Courier Prime",monospace',
-              fontSize: 8,
+              fontSize: 12,
               textTransform: "uppercase",
               letterSpacing: "0.2em",
-              opacity: 0.7,
+              opacity: 0.95,
               color: "#F4F1EA",
               whiteSpace: "nowrap",
             }}

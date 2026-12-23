@@ -52,7 +52,7 @@ export function ActionRow({
 
   const btnBase: React.CSSProperties = {
     fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-    fontSize: 13,
+    fontSize: 14,
     color: "var(--text)",
     background: "var(--panel)",
     border: "1px solid rgba(31,31,31,0.35)",
@@ -67,23 +67,23 @@ export function ActionRow({
     cursor: "not-allowed",
   };
   const btnPrimary: React.CSSProperties = {
-    background: "#C65D3B",
-    borderColor: "#C65D3B",
+    background: "#AD4A2B",
+    borderColor: "#AD4A2B",
     color: "#F4F1EA",
     fontWeight: 700,
   };
 
   function makeHover(el: HTMLButtonElement, primary: boolean) {
     if (primary) {
-      el.style.background = "#B04E30";
+      el.style.background = "#8F3A1F";
     } else {
-      el.style.borderColor = "#C65D3B";
-      el.style.color = "#C65D3B";
+      el.style.borderColor = "#AD4A2B";
+      el.style.color = "#AD4A2B";
     }
   }
   function clearHover(el: HTMLButtonElement, primary: boolean) {
     if (primary) {
-      el.style.background = "#C65D3B";
+      el.style.background = "#AD4A2B";
     } else {
       el.style.borderColor = "rgba(31,31,31,0.35)";
       el.style.color = "var(--text)";

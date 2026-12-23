@@ -52,16 +52,16 @@ export class EditorErrorBoundary extends React.Component<Props, State> {
         style={{
           margin: "16px 0",
           padding: "16px 20px",
-          background: "rgba(198,93,59,0.07)",
-          border: "1px solid #C65D3B",
+          background: "rgba(173, 74, 43,0.07)",
+          border: "1px solid #AD4A2B",
           borderRadius: 8,
           fontFamily: '"Courier Prime", "Courier New", monospace',
-          fontSize: 12.5,
+          fontSize: 13.5,
           lineHeight: 1.6,
           color: "#1F1F1F",
         }}
       >
-        <div style={{ fontWeight: 700, marginBottom: 6, color: "#C65D3B" }}>
+        <div style={{ fontWeight: 700, marginBottom: 6, color: "#AD4A2B" }}>
           ⚠ {this.props.label ?? "Editor"} crashed
         </div>
         <div style={{ marginBottom: 12, color: "#57606a" }}>
@@ -72,11 +72,11 @@ export class EditorErrorBoundary extends React.Component<Props, State> {
           onClick={this.handleReset}
           style={{
             cursor: "pointer",
-            border: "1px solid #C65D3B",
+            border: "1px solid #AD4A2B",
             background: "#fff",
-            color: "#C65D3B",
+            color: "#AD4A2B",
             fontFamily: "inherit",
-            fontSize: 11,
+            fontSize: 12.5,
             fontWeight: 700,
             padding: "4px 14px",
             borderRadius: 5,

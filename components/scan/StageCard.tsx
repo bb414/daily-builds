@@ -205,7 +205,7 @@ function cardColors(
       };
     case "failed":
       return {
-        bg: "#C65D3B",
+        bg: "#AD4A2B",
         text: "#F4F1EA",
         shadow: "0 28px 70px rgba(0,0,0,0.26)",
         scale: 1.03,
@@ -302,7 +302,7 @@ export function StageCard({
             writingMode: "vertical-rl",
             textOrientation: "mixed",
             fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-            fontSize: 11,
+            fontSize: 12.5,
             letterSpacing: "0.25em",
             textTransform: "uppercase",
             opacity: 0.3,
@@ -329,7 +329,7 @@ export function StageCard({
             fontSize: 14,
             textTransform: "uppercase",
             letterSpacing: "0.2em",
-            opacity: 0.45,
+            opacity: 0.85,
           }}
         >
           Step {String(def.index + 1).padStart(2, "0")} / 4
@@ -404,7 +404,7 @@ export function StageCard({
               fontSize: 14,
               textTransform: "uppercase",
               letterSpacing: "0.2em",
-              opacity: 0.6,
+              opacity: 0.85,
             }}
           >
             {statusWord(status)}
@@ -418,7 +418,7 @@ export function StageCard({
             fontFamily: 'var(--font-courier),"Courier Prime",monospace',
             fontSize: 16,
             lineHeight: 1.625,
-            opacity: 0.75,
+            opacity: 0.85,
           }}
         >
           {descriptionText}
@@ -430,7 +430,7 @@ export function StageCard({
             style={{
               marginTop: 12,
               fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-              fontSize: 12,
+              fontSize: 13.5,
               lineHeight: 1.4,
               color: accentColor,
               wordBreak: "break-word",
@@ -466,10 +466,10 @@ export function StageCard({
                   style={{
                     fontFamily:
                       'var(--font-courier),"Courier Prime",monospace',
-                    fontSize: 12,
+                    fontSize: 13.5,
                     textTransform: "uppercase",
                     letterSpacing: "0.2em",
-                    opacity: 0.45,
+                    opacity: 0.85,
                   }}
                 >
                   {status === "done"
@@ -483,8 +483,8 @@ export function StageCard({
                     style={{
                       fontFamily:
                         'var(--font-courier),"Courier Prime",monospace',
-                      fontSize: 12,
-                      opacity: 0.55,
+                      fontSize: 13.5,
+                      opacity: 0.85,
                     }}
                   >
                     {barPercent}%
@@ -512,7 +512,7 @@ export function StageCard({
                       width: "100%",
                       height: "100%",
                       background: "rgba(0,0,0,0.15)",
-                      opacity: 0.4,
+                      opacity: 0.85,
                     }}
                   />
                 ) : isIndeterminate && !prefersReducedMotion ? (
@@ -532,7 +532,7 @@ export function StageCard({
                       width: "40%",
                       height: "100%",
                       background: accentColor,
-                      opacity: 0.6,
+                      opacity: 0.85,
                     }}
                   />
                 ) : (

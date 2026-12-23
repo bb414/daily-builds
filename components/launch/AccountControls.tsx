@@ -31,7 +31,7 @@ export function AccountControls({
       <span
         style={{
           fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-          fontSize: 10,
+          fontSize: 12,
           textTransform: "uppercase",
           letterSpacing: "0.2em",
           color: "rgba(31,31,31,0.45)",
@@ -64,10 +64,10 @@ export function AccountControls({
 
   const baseAnchorStyle: React.CSSProperties = {
     fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-    fontSize: 11,
+    fontSize: 12.5,
     textTransform: "uppercase",
     letterSpacing: "0.2em",
-    padding: "8px 16px",
+    padding: "11px 16px",
     borderRadius: 4,
     cursor: "pointer",
     textDecoration: "none",
@@ -99,7 +99,7 @@ export function AccountControls({
                 width: 24,
                 height: 24,
                 borderRadius: "50%",
-                background: "rgba(198,93,59,0.2)",
+                background: "rgba(173, 74, 43,0.2)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -110,8 +110,8 @@ export function AccountControls({
                 style={{
                   fontFamily:
                     'var(--font-courier),"Courier Prime",monospace',
-                  fontSize: 11,
-                  color: "#C65D3B",
+                  fontSize: 12.5,
+                  color: "#AD4A2B",
                 }}
               >
                 {initial}
@@ -122,7 +122,7 @@ export function AccountControls({
             style={{
               fontFamily:
                 'var(--font-courier),"Courier Prime",monospace',
-              fontSize: 11,
+              fontSize: 12.5,
               letterSpacing: "0.05em",
               color: "#1F1F1F",
               maxWidth: 160,
@@ -199,7 +199,7 @@ export function AccountControls({
         onMouseEnter={(e) => {
           if (!busy)
             (e.currentTarget as HTMLButtonElement).style.background =
-              "#C65D3B";
+              "#AD4A2B";
         }}
         onMouseLeave={(e) => {
           (e.currentTarget as HTMLButtonElement).style.background =

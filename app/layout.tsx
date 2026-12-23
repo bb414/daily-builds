@@ -65,8 +65,10 @@ export default function RootLayout({
             __html: `
 (function(){
   if(typeof performance==='undefined'||typeof performance.mark!=='function') return;
-  if(performance.getEntriesByName('navigationStart','mark').length===0)
-    performance.mark('navigationStart');
+  try {
+    if(performance.getEntriesByName('navigationStart','mark').length===0)
+      performance.mark('navigationStart');
+  } catch (e) { /* Chrome reserves this name and throws; it does not need the mark */ }
 })();
 `.trim(),
           }}

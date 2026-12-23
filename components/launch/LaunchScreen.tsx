@@ -30,7 +30,7 @@ const HOW_ITEMS = [
     delay: "0.5s",
   },
   {
-    fill: "#C65D3B",
+    fill: "#AD4A2B",
     glyphColor: "white",
     glyph: "◉",
     title: "Scan",
@@ -106,7 +106,7 @@ export function LaunchScreen({
   );
 
   return (
-    <div className="launch-screen launch-screen">
+    <div className="launch-screen">
       {/* ── Sidebar ─────────────────────────────────────────────────────── */}
       <aside className="launch-sidebar">
         <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
@@ -162,12 +162,12 @@ export function LaunchScreen({
 
           {/* How it works list */}
           <div
+            className="launch-how"
             style={{
               display: "flex",
               flexDirection: "column",
               gap: 24,
               marginTop: 8,
-              opacity: 0.75,
             }}
           >
             {HOW_ITEMS.map((item) => (
@@ -218,9 +218,9 @@ export function LaunchScreen({
                     style={{
                       fontFamily:
                         'var(--font-courier),"Courier Prime",monospace',
-                      fontSize: 12,
+                      fontSize: 13.5,
                       lineHeight: 1.625,
-                      opacity: 0.8,
+                      opacity: 0.85,
                     }}
                   >
                     {item.body}
@@ -247,7 +247,7 @@ export function LaunchScreen({
 
         {/* Card-stack container */}
         <div className="launch-card-container">
-          <div className="launch-card-stack">
+          <div className={`launch-card-stack launch-card-stack--${launchStep}`}>
             {/* Card 1: back (warm gray) */}
             <CardBack />
 

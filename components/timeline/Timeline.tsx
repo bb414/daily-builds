@@ -878,7 +878,7 @@ export function Timeline({ state, update, onSeek, onOpenImport, tickRef }: Timel
               min={0}
               max={100}
               value={Math.round(state.previewVolume * 100)}
-              style={{ width: 90, accentColor: "#C65D3B" }}
+              style={{ width: 90, accentColor: "#AD4A2B" }}
               aria-label="Preview volume"
               onChange={(e) =>
                 update({ previewVolume: Number(e.target.value) / 100 })
@@ -890,7 +890,7 @@ export function Timeline({ state, update, onSeek, onOpenImport, tickRef }: Timel
           <span
             style={{
               fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-              fontSize: 12.5,
+              fontSize: 13.5,
               fontVariantNumeric: "tabular-nums",
               color: "var(--muted)",
               whiteSpace: "nowrap",
@@ -914,7 +914,7 @@ export function Timeline({ state, update, onSeek, onOpenImport, tickRef }: Timel
             padding: "10px 14px",
             marginBottom: 8,
             fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-            fontSize: 11.5,
+            fontSize: 12.5,
             color: "var(--muted)",
           }}
         >
@@ -959,7 +959,7 @@ export function Timeline({ state, update, onSeek, onOpenImport, tickRef }: Timel
             <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Video</span>
             {state.visualSpans.length > 0 && (
               <span
-                style={{ fontSize: 9.5, color: "#7c5cd8", whiteSpace: "nowrap", marginLeft: 4 }}
+                style={{ fontSize: 12, color: "#6a49c8", whiteSpace: "nowrap", marginLeft: 4 }}
                 title="Visual copyright flags detected"
               >
                 ◈ {state.visualSpans.length}
@@ -1047,7 +1047,7 @@ export function Timeline({ state, update, onSeek, onOpenImport, tickRef }: Timel
                           bottom: 10,
                           left: x + 3,
                           fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-                          fontSize: 9.5,
+                          fontSize: 12,
                           color: "var(--muted)",
                           whiteSpace: "nowrap",
                           pointerEvents: "none",
@@ -1206,7 +1206,7 @@ export function Timeline({ state, update, onSeek, onOpenImport, tickRef }: Timel
                       }}
                     >
                       <span style={{
-                        fontSize: 9,
+                        fontSize: 12,
                         fontWeight: 700,
                         color: "#fff",
                         fontFamily: 'var(--font-courier),"Courier Prime",monospace',

@@ -185,7 +185,7 @@ export function Player({
         type="button"
         style={flagActive ? {
           outline: audioFlag
-            ? "3px solid rgba(198,93,59,0.85)"
+            ? "3px solid rgba(173, 74, 43,0.85)"
             : "3px solid rgba(124,92,216,0.85)",
           outlineOffset: "-3px",
         } : undefined}
@@ -274,7 +274,7 @@ export function Player({
               position: "absolute",
               inset: 0,
               background: audioFlag
-                ? "rgba(198,93,59,0.18)"
+                ? "rgba(173, 74, 43,0.18)"
                 : "rgba(124,92,216,0.18)",
               borderRadius: "inherit",
             }} />
@@ -283,9 +283,9 @@ export function Player({
             <div style={{
               position: "relative",
               alignSelf: "center",
-              background: audioFlag ? "rgba(198,93,59,0.92)" : "rgba(124,92,216,0.92)",
+              background: audioFlag ? "rgba(173, 74, 43,0.92)" : "rgba(124,92,216,0.92)",
               color: "#fff",
-              fontSize: 11.5,
+              fontSize: 12.5,
               fontWeight: 700,
               letterSpacing: "0.03em",
               padding: "4px 10px",

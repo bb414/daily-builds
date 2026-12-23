@@ -265,7 +265,7 @@ export function WorkspacePanel({
         style={{
           marginTop: state.statusLine ? 10 : 0,
           fontFamily: 'var(--font-courier),"Courier Prime",monospace',
-          fontSize: 12.5,
+          fontSize: 13.5,
           color: "var(--muted)",
           minHeight: state.statusLine ? undefined : 0,
         }}

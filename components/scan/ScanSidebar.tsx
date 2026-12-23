@@ -110,10 +110,10 @@ export function ScanSidebar({
               style={{
                 fontFamily:
                   'var(--font-courier),"Courier Prime",monospace',
-                fontSize: 10,
+                fontSize: 12,
                 textTransform: "uppercase",
                 letterSpacing: "0.2em",
-                opacity: 0.4,
+                opacity: 0.75,
               }}
             >
               Now scanning
@@ -138,10 +138,10 @@ export function ScanSidebar({
             style={{
               fontFamily:
                 'var(--font-courier),"Courier Prime",monospace',
-              fontSize: 10,
+              fontSize: 12,
               textTransform: "uppercase",
               letterSpacing: "0.2em",
-              opacity: 0.4,
+              opacity: 0.75,
             }}
           >
             Elapsed
@@ -151,7 +151,7 @@ export function ScanSidebar({
               fontFamily:
                 'var(--font-courier),"Courier Prime",monospace',
               fontSize: 14,
-              color: "#C65D3B",
+              color: "#AD4A2B",
             }}
           >
             {elapsed}
@@ -161,6 +161,7 @@ export function ScanSidebar({
         {/* Stage checklist */}
         <div
           aria-live="polite"
+          className="scan-checklist"
           style={{
             display: "flex",
             flexDirection: "column",
@@ -179,14 +180,14 @@ export function ScanSidebar({
               : isBefore
               ? "#1F1F1F"
               : isActive
-              ? "#C65D3B"
+              ? "#AD4A2B"
               : "#D1D1C9";
 
             const labelOpacity = isFailed
               ? 0.75
               : isAfter
-              ? 0.25
-              : 0.75;
+              ? 0.62
+              : 1;
 
             return (
               <div
@@ -211,7 +212,7 @@ export function ScanSidebar({
                   style={{
                     fontFamily:
                       'var(--font-courier),"Courier Prime",monospace',
-                    fontSize: 12,
+                    fontSize: 13.5,
                     textTransform: "uppercase",
                     letterSpacing: "0.2em",
                     opacity: labelOpacity,
@@ -228,9 +229,9 @@ export function ScanSidebar({
                     style={{
                       fontFamily:
                         'var(--font-courier),"Courier Prime",monospace',
-                      fontSize: 9,
-                      color: "#C65D3B",
-                      opacity: 0.6,
+                      fontSize: 14,
+                      color: "#AD4A2B",
+                      opacity: 1,
                       marginLeft: "auto",
                     }}
                     aria-label="complete"

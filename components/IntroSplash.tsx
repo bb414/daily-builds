@@ -144,7 +144,7 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
             fontSize: "0.7rem",
             letterSpacing: "0.35em",
             textTransform: "uppercase",
-            color: "#C65D3B",
+            color: "#AD4A2B",
             ...(prefersReduced
               ? { opacity: 1 }
               : phase === "exit"

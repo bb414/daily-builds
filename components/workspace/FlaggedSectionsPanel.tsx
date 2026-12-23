@@ -59,11 +59,11 @@ function RegionRow({
   }, [onSelect, onSeek, span.start, audioSegments]);
 
   const handleToggleClick = useCallback(
+    // The label switches its own checkbox; toggling here as well would undo it.
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      onToggle();
     },
-    [onToggle]
+    []
   );
 
   const handleDeleteClick = useCallback(
@@ -141,11 +141,11 @@ function VisualRegionRow({ span, onToggle, onDelete }: VisualRegionRowProps) {
   const displayLabel = VISUAL_CATEGORY_LABELS[span.label] ?? span.label;
 
   return (
-    <div className="region-row" style={{ borderLeft: "3px solid #7c5cd8" }}>
+    <div className="region-row" style={{ borderLeft: "3px solid #7c5cd8", cursor: "default" }}>
       <div className="region-row-timecodes">{startLabel} → {endLabel}</div>
       <div className="region-row-meta">
         {/* Category headline */}
-        <div className="region-row-title" style={{ color: "#7c5cd8" }}>
+        <div className="region-row-title" style={{ color: "#6a49c8" }}>
           ◈ Possible copyright · {displayLabel}
         </div>
         {/* Confidence + signals */}
@@ -157,18 +157,18 @@ function VisualRegionRow({ span, onToggle, onDelete }: VisualRegionRowProps) {
         )}
         {/* Model reasoning — human-reviewable, not a legal determination */}
         {span.reasoning && span.reasoning !== "(inherited from previous frame — scene unchanged)" && (
-          <div className="region-row-subtitle" style={{ fontStyle: "italic", marginTop: 2, color: "#57606a" }}>
+          <div className="region-row-subtitle" style={{ fontStyle: "italic", marginTop: 2, color: "#4b535c", whiteSpace: "normal" }}>
             {span.reasoning}
           </div>
         )}
         {/* Review disclaimer */}
-        <div className="region-row-subtitle" style={{ marginTop: 3, fontSize: 10, color: "#57606a" }}>
+        <div className="region-row-subtitle" style={{ marginTop: 3, fontSize: 12.5, color: "#4b535c", whiteSpace: "normal" }}>
           Candidate for human review — not a legal determination.
         </div>
       </div>
       <label
         className="region-row-toggle"
-        onClick={(e) => { e.stopPropagation(); onToggle(); }}
+        onClick={(e) => e.stopPropagation()}
         aria-label={`Remove visual flag "${displayLabel}" from ${startLabel} to ${endLabel}`}
       >
         <input
@@ -389,10 +389,10 @@ export function FlaggedSectionsPanel({
         <div style={{ marginTop: hasSpans ? 16 : 14 }}>
           <div
             style={{
-              fontSize: 10.5,
+              fontSize: 12.5,
               fontWeight: 700,
               letterSpacing: "0.06em",
-              color: "#7c5cd8",
+              color: "#6a49c8",
               textTransform: "uppercase",
               marginBottom: 6,
             }}

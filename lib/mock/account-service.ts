@@ -14,7 +14,7 @@ export const FIXTURE_PROFILE: AccountProfile = {
     "data:image/svg+xml;utf8," +
     encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">' +
-        '<rect width="40" height="40" rx="20" fill="#C65D3B"/>' +
+        '<rect width="40" height="40" rx="20" fill="#AD4A2B"/>' +
         '<circle cx="20" cy="16" r="7" fill="#F4F1EA"/>' +
         '<path d="M6 40c0-8 6.3-13 14-13s14 5 14 13z" fill="#F4F1EA"/>' +
       "</svg>"

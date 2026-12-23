@@ -94,7 +94,7 @@ export function CardFront({
         <div style={{ flex: 1, marginTop: 32, display: "flex", flexDirection: "column", gap: 16 }}>
           <div
             role="button"
-            tabIndex={0}
+            tabIndex={isFront ? 0 : -1}
             className={[
               "launch-drop-zone",
               draggingOver ? "launch-drop-zone--over" : "",
@@ -103,7 +103,10 @@ export function CardFront({
               .join(" ")}
             onClick={handleZoneClick}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") handleZoneClick();
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                handleZoneClick();
+              }
             }}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
@@ -124,7 +127,7 @@ export function CardFront({
               style={{
                 fontFamily:
                   'var(--font-courier),"Courier Prime",monospace',
-                fontSize: 12,
+                fontSize: 13.5,
                 textTransform: "uppercase",
                 letterSpacing: "0.2em",
                 marginBottom: 4,
@@ -137,8 +140,8 @@ export function CardFront({
               style={{
                 fontFamily:
                   'var(--font-courier),"Courier Prime",monospace',
-                fontSize: 10,
-                color: "rgba(31,31,31,0.5)",
+                fontSize: 12,
+                color: "rgba(31,31,31,0.78)",
               }}
             >
               mp4 · mov · webm · mkv
@@ -148,11 +151,14 @@ export function CardFront({
           {/* Inline error */}
           {dropError && (
             <p
+              role="alert"
               style={{
                 fontFamily:
                   'var(--font-courier),"Courier Prime",monospace',
-                fontSize: 11,
-                color: "#7A2A1C",
+                fontSize: 14,
+                lineHeight: 1.4,
+                fontWeight: 700,
+                color: "#6B1F12",
                 textAlign: "center",
               }}
             >
@@ -166,8 +172,8 @@ export function CardFront({
               marginTop: 16,
               fontFamily:
                 'var(--font-courier),"Courier Prime",monospace',
-              fontSize: 10,
-              color: "rgba(31,31,31,0.4)",
+              fontSize: 12,
+              color: "rgba(31,31,31,0.78)",
               lineHeight: 1.625,
             }}
           >
@@ -203,7 +209,9 @@ export function CardFront({
           }}
         >
           <button
+            type="button"
             aria-label="Choose a video file"
+            tabIndex={isFront ? undefined : -1}
             onClick={handleZoneClick}
             style={{
               width: 56,
@@ -243,10 +251,10 @@ export function CardFront({
             style={{
               fontFamily:
                 'var(--font-courier),"Courier Prime",monospace',
-              fontSize: 8,
+              fontSize: 12,
               textTransform: "uppercase",
               letterSpacing: "0.2em",
-              color: "rgba(31,31,31,0.7)",
+              color: "rgba(31,31,31,0.85)",
               whiteSpace: "nowrap",
             }}
           >
