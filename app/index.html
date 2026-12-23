@@ -125,11 +125,11 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .tag { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); }
 .score-cap { font-size: 14px; color: var(--ink-2); margin: 0 0 4px; padding-top: 8px; border-top: 1px solid var(--ink); }
 .score { display: grid; }
-.score-row { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 8px; border: 0; background: transparent; padding: 0; height: 20px; cursor: pointer; text-align: left; }
+.score-row { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 8px; border: 0; background: transparent; padding: 0; height: 28px; cursor: pointer; text-align: left; }
 .score-row .num { font-size: 13px; font-weight: 600; }
-.score-row .strip { width: 100%; height: 13px; display: block; }
+.score-row .strip { width: 100%; height: 18px; display: block; }
 .score-row:hover .num { color: var(--red); text-decoration: underline; }
-.score-row:hover .strip { height: 19px; }
+.score-row:hover .strip { height: 24px; }
 .score-key { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 10px 0 0; padding: 0; font-size: 14px; }
 .score-key .dot { margin-right: 4px; }
 
@@ -160,6 +160,7 @@ main { padding: 0 0 88px; }
 .view-head { padding: 36px 0 24px; }
 .view-head h2 { max-width: 21em; margin: 0; text-wrap: balance; }
 .view-head h2 em { font-style: normal; color: var(--red); }
+.view-head .sub .linkbtn { min-height: 0; padding: 10px 0; margin: -10px 0; }
 .view-head .sub { color: var(--ink-2); max-width: 42em; margin: 12px 0 0; font-size: 17px; }
 .enter { animation: rise .28s var(--ease-out) backwards; }
 @keyframes rise { from { transform: translateY(8px); } to { transform: none; } }
@@ -234,7 +235,7 @@ table.grid td.n, table.grid th.n { text-align: right; font-variant-numeric: tabu
 @keyframes grow { from { transform: scaleX(.02); } to { transform: none; } }
 
 /* Toast */
-.toast { visibility: hidden; position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 160%); background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 0; border-left: 6px solid var(--red); z-index: 60; max-width: min(92vw, 560px); font-weight: 500; transition: transform .2s var(--ease-in); pointer-events: none; }
+.toast { visibility: hidden; position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 160%); background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 0; border-left: 6px solid var(--red); z-index: 60; width: max-content; max-width: min(92vw, 560px); font-weight: 500; transition: transform .2s var(--ease-in); pointer-events: none; }
 .toast.on { visibility: visible; transform: translate(-50%, 0); transition: transform .26s var(--ease-out); pointer-events: auto; }
 .toast button { margin-left: 10px; }
 .toast .linkbtn { color: var(--paper); min-height: 0; }
@@ -522,6 +523,9 @@ table.cover tr.on td, table.cover tr.on th { background: var(--wash); }
 .draft ul { margin: 0 0 12px; padding-left: 20px; font-size: 15.5px; }
 .write-layout > div:last-child > h3 { border-top: 2px solid var(--ink); padding: 14px 0 12px; }
 .exports { display: grid; gap: 0; border-top: 1px solid var(--ink); }
+.more-ex > h3 { display: none; }
+.more-ex .exports { border-top: 0; }
+.draft-part { margin-top: 30px; }
 .export { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .export .d { font-size: 13.5px; color: var(--ink-2); grid-column: 1; }
 .export .btn { grid-row: span 2; grid-column: 2; }
@@ -577,6 +581,7 @@ table.cover tr.on td, table.cover tr.on th { background: var(--wash); }
   .tab { min-width: 150px; padding-left: 12px; border-right: 1px solid var(--line); }
   .code-layout > div:first-child { grid-column: 1 / -1; }
   .palette { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 40; background: var(--paper); border-top: 3px solid var(--ink); box-shadow: 0 -12px 28px rgba(0, 0, 0, .16); padding: 12px 16px 16px; max-height: 52vh; transform: translateY(105%); transition: transform .22s var(--ease-in); }
+  body:has(.palette.open) .toast { bottom: calc(52vh + 12px); }
   .palette.open { transform: none; transition: transform .28s var(--ease-out); }
   .palette .pal-list { max-height: 32vh; }
   .sheet-close { display: inline-flex; }
@@ -593,10 +598,20 @@ table.cover tr.on td, table.cover tr.on th { background: var(--wash); }
   .foldbtn::after { content: '\2212'; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 1.5px solid var(--ink); font-size: 20px; line-height: 1; letter-spacing: 0; }
   .shut .foldbtn::after { content: '+'; }
   .foldable h3 { width: 100%; margin: 0; }
-  .shut > *:not(h3):not(.row:first-child), .shut > .row:first-child > *:not(h3) { display: none; }
+  .shut > *:not(h3):not(.row:first-child), .shut > .row:first-child > *:not(h3):not(.chip.warn) { display: none; }
+  .shut > .row:first-child > .chip.warn { margin-bottom: 8px; }
+  .draft-part .foldbtn { justify-content: flex-start; }
+  .draft-part .foldbtn::after { margin-left: auto; }
   .section.foldable { margin-top: 20px; padding-top: 8px; }
   .section.two { row-gap: 14px; }
   .foldable + .next-step { margin-top: 28px; }
+  .board { row-gap: 18px; }
+  .board .theme-col.shut > .theme-head { display: block; }
+  .theme-col.shut .swatches { display: none; }
+  .theme-head .foldbtn { font-weight: 700; }
+  .more-ex > h3 { display: block; padding: 8px 0; font-size: 18px; border-bottom: 1px solid var(--line); }
+  .draft-part { margin-top: 14px; }
+  .draft .draft-part.shut > p.prev { display: block; }
   .board { grid-template-columns: minmax(0, 1fr); }
   .anon-table th:nth-child(3), .anon-table td:nth-child(3), .anon-table th:nth-child(4), .anon-table td:nth-child(4) { display: none; }
   .map-table th:nth-child(2), .map-table td:nth-child(2) { display: none; }
@@ -3738,6 +3753,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     else set('questions', 'Optional', false);
     set('write', pr.segments ? (S.lastExport ? 'Exported' : 'Ready') : 'Code first', false);
     $$('.tab').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-view') === S.view ? 'true' : 'false'); b.tabIndex = b.getAttribute('data-view') === S.view ? 0 : -1; });
+    var row = $('#tablist'), on = $('#tab-' + S.view);
+    if (S.tabShown !== S.view && row.scrollWidth > row.clientWidth) row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - on.offsetWidth) / 2;
+    S.tabShown = S.view;
   }
 
   function setView(v, focus, jump) {
@@ -3770,12 +3788,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   function renderView(entering) {
     var el = $('#v-' + S.view);
     var fn = VIEWS[S.view];
-    var scroll = window.scrollY;
+    var scroll = window.scrollY, at = entering ? null : focusMark(el);
     el.innerHTML = fn() + nextStep();
     if (entering && !reduceMotion) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
     else el.classList.remove('enter');
     if (AFTER[S.view]) AFTER[S.view](el);
     if (!entering) window.scrollTo(0, scroll);
+    if (at) at();
+  }
+  // Remembers the control in use, and returns to it (or to the one that took its place) after a redraw.
+  function focusMark(el) {
+    var a = document.activeElement;
+    if (!a || a === document.body || !el.contains(a)) return null;
+    var id = a.id, kind = a.hasAttribute('data-act') ? 'data-act' : a.hasAttribute('data-change') ? 'data-change' : null;
+    if (!id && !kind) return null;
+    var sel = kind ? '[' + kind + '="' + a.getAttribute(kind) + '"]' : null, sig = function (x) { return JSON.stringify(x.dataset); };
+    var was = sig(a), i = sel ? $$(sel, el).indexOf(a) : -1;
+    return function () {
+      var b = id && document.getElementById(id);
+      if (!b && sel) { var all = $$(sel, el); b = all.filter(function (x) { return sig(x) === was; })[0] || all[Math.min(i, all.length - 1)]; }
+      if (b && el.contains(b)) b.focus({ preventScroll: true });
+    };
   }
 
   document.addEventListener('animationend', function (e) { if (e.target.classList && e.target.classList.contains('enter')) e.target.classList.remove('enter'); });
@@ -3791,7 +3824,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     p.transcripts.forEach(function (t) { formats[t.formatLabel] = 1; });
     var toHide = M.progress(p).identifiersToReview;
     var h = '<div class="view-head"><h2>' + (n ? plural(n, 'interview') + ' read' + (toHide ? ', <em>' + plural(toHide, 'name or detail', 'names or details').replace(' ', '\u00a0') + ' to check</em>' : ', every name checked') : 'Add your interviews') + '</h2><p class="sub">' +
-      (n ? words.toLocaleString('en-GB') + ' words' + (mins ? ', about ' + Math.round(mins) + ' minutes of talk' : '') + ', from ' + plural(Object.keys(formats).length, 'kind') + ' of file. Check who is who, and hide the names before anyone else sees the text.' : 'Start with the files your recording tool gave you. Names, organisations and contact details are found for you so you can hide them.') + '</p></div>';
+      (n ? words.toLocaleString('en-GB') + ' words' + (mins >= 1 ? ', about ' + plural(Math.round(mins), 'minute') + ' of talk' : '') + ', from ' + plural(Object.keys(formats).length, 'kind') + ' of file. Check who is who, and hide the names before anyone else sees the text.' + (toHide ? ' <button class="linkbtn" type="button" data-act="see-names">Check the names</button>' : '') : 'Start with the files your recording tool gave you. Names, organisations and contact details are found for you so you can hide them.') + '</p></div>';
     if (p.pack) h += '<div class="panel pack-note"><b>A coding pack from \u201c' + esc(p.pack.from) + '\u201d.</b> The names are already replaced. Code every transcript on the Code step with the codebook as it is, then choose Save project and send the saved file back. Please code on your own: the point is two independent readings.</div>';
     var list = h; h = '';
     h += '<div class="drop" id="drop" data-drop="any"><span class="pinhead" aria-hidden="true"></span><h3>' + (n ? 'Add more: drop files here' : 'Drop interview files here') + '</h3>' +
@@ -3828,7 +3861,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var ip = Math.round(c.interviewerShare * 100);
     var h = '<li class="trow"><div class="trow-main"><span class="pid">' + esc(t.pid) + '</span>' +
       '<div><div class="tname">' + esc(anon() ? (S.p.attributes.names.filter(function (n) { return !/date/i.test(n) && t.attrs[n]; }).slice(0, 2).map(function (n) { return n + ': ' + t.attrs[n]; }).join(' \u00b7 ') || 'Participant ' + t.pid.slice(1)) : t.name) + '</div><div class="tfile">' + esc(anon() ? t.formatLabel : t.file) + '</div></div>' +
-      '<div class="fmt small muted">' + plural(t.turns.length, 'turn') + ', ' + t.words.toLocaleString('en-GB') + ' words' + (t.lastTime ? ', ' + Math.round(t.lastTime / 60) + ' min' : '') + '<br>' + esc(anon() ? '' : t.formatLabel) + '</div>' +
+      '<div class="fmt small muted">' + plural(t.turns.length, 'turn') + ', ' + t.words.toLocaleString('en-GB') + ' words' + (t.lastTime ? ', ' + (t.lastTime < 60 ? 'under 1' : Math.round(t.lastTime / 60)) + ' min' : '') + '<br>' + esc(anon() ? '' : t.formatLabel) + '</div>' +
       '<div class="talk" title="Interviewer ' + ip + '% of words"><div class="talkbar"><span class="ti" style="width:' + ip + '%"></span><span class="tp" style="width:' + (100 - ip) + '%"></span></div><span class="small muted">Interviewer ' + ip + '% of words</span></div>' +
       '<div class="row">' + (issues ? '<span class="chip warn">' + plural(issues, 'thing') + ' to check</span>' : '<span class="small muted">Looks fine</span>') +
       '<button class="btn small ghost" type="button" data-act="toggle-row" data-id="' + t.id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? 'Close' : 'Open') + '</button></div></div>';
@@ -3866,7 +3899,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       if (!groups[k]) { groups[k] = []; order.push(k); }
       groups[k].push(i);
     });
-    var h = '<div class="section"><div class="row"><h3>Names and details to hide</h3><span class="spacer"></span>' + (toCheck.length ? '<span class="chip warn">' + toCheck.length + ' to check</span><button class="btn small" type="button" data-act="anon-all">Mark all as checked</button>' : '<span class="chip ok">All checked</span>') + '</div>';
+    var h = '<div class="section" id="names"><div class="row"><h3>Names and details to hide</h3><span class="spacer"></span>' + (toCheck.length ? '<span class="chip warn">' + toCheck.length + ' to check</span><button class="btn small" type="button" data-act="anon-all">Mark all as checked</button>' : '<span class="chip ok">All checked</span>') + '</div>';
     h += '<p class="sub">Found in speaker names and in what people said. Ticked items are replaced everywhere you see or export text while pseudonyms are on. Untick anything that does not identify anyone.</p>';
     function row(idxs) {
       var r = list[idxs[0]], i = idxs[0];
@@ -3915,6 +3948,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     M.removeTranscript(S.p, t.id);
     if (S.tid === t.id) S.tid = S.p.transcripts.length ? S.p.transcripts[0].id : null;
     changed();
+  };
+  ACT['see-names'] = function () {
+    var sec = $('#names'), b = $('.foldbtn', sec);
+    if (b && sec.classList.contains('shut')) b.click();
+    window.scrollTo({ top: sec.getBoundingClientRect().top + window.scrollY - $('.tabs').offsetHeight - 12, behavior: reduceMotion ? 'auto' : 'smooth' });
+    var first = $('input', sec); if (first) first.focus({ preventScroll: true });
   };
   ACT['anon-all'] = function () { S.p.redactions.forEach(function (r) { r.reviewed = true; }); changed(); };
   ACT['anon-ok'] = function (b) { S.p.redactions[+b.getAttribute('data-i')].reviewed = true; changed(); };
@@ -4194,6 +4233,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var sel = $('#new-code-theme'); if (sel) { sel.focus(); sel.scrollIntoView({ block: 'nearest' }); }
   };
   INPUT['pen-q'] = function (el) { S.penQ = el.value; S.penI = 0; $('#pen-list').innerHTML = penListHtml(); };
+  // Enter in the code finder applies the code found, or creates the one typed.
+  document.addEventListener('keydown', function (e) {
+    if (e.target.id !== 'pal-filter' || e.key !== 'Enter' || !S.palFilter.trim()) return;
+    e.preventDefault();
+    var c = paletteCodes()[0];
+    if (c && S.sel) { S.palFilter = ''; $('#pal-filter').value = ''; applyCode(c.id); }
+    else if (!c) ACT['create-code']();
+  });
   document.addEventListener('keydown', function (e) {
     if (e.target.id !== 'pen-q') return;
     var list = penCodes().list;
@@ -4801,12 +4848,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       '<label class="toggle small"><input type="checkbox" data-change="anon"' + (U.anon() ? ' checked' : '') + '> Pseudonyms</label></div>';
     h += '<h3>Method</h3><p class="prev">' + esc(meth) + '</p><button class="btn small ghost" type="button" data-act="copy-methods">Copy the method paragraph</button>';
     f.forEach(function (th) {
-      h += '<h3><span class="dot c-' + th.colour + '"></span>' + esc(th.name) + '</h3><p class="prev">' + esc(th.prevalence) + ' (' + plural(th.segments, 'excerpt') + ')</p><ul>' +
+      h += '<div class="draft-part"><h3><span class="dot c-' + th.colour + '"></span>' + esc(th.name) + '</h3><p class="prev">' + esc(th.prevalence) + ' (' + plural(th.segments, 'excerpt') + ')</p><ul>' +
         th.codes.filter(function (c) { return c.segments; }).map(function (c) { return '<li><b>' + esc(c.name) + '</b> (' + c.cases + ' of ' + th.of + ')' + (c.definition ? ': ' + esc(c.definition) : '') + '</li>'; }).join('') + '</ul>';
       th.quotes.forEach(function (q) { h += quoteHtml(q.seg); });
       var all = p.segments.map(function (s, i) { return i; }).filter(function (i) { return U.themeOf(p.segments[i].code).id === th.id; });
       h += '<details' + (S.pick[th.id] ? ' open' : '') + ' data-pick="' + th.id + '"><summary>Choose the quotes (' + all.length + ')</summary><p class="help">Star the excerpts you want. With none starred, one well-sized quote per participant is chosen for you.</p><ul class="quote-pick">' +
-        all.map(function (i) { var s = p.segments[i], t = U.tr(s.tid); return '<li><button type="button" class="star' + (s.star ? ' on' : '') + '" data-act="star-i" data-i="' + i + '" aria-pressed="' + (s.star ? 'true' : 'false') + '" aria-label="Use this quote">' + U.ICON.star + '</button><span>' + esc(M.segmentText(p, s, U.anon())) + ' <span class="muted">(' + esc(t.pid) + ')</span></span></li>'; }).join('') + '</ul></details>';
+        all.map(function (i) { var s = p.segments[i], t = U.tr(s.tid); return '<li><button type="button" class="star' + (s.star ? ' on' : '') + '" data-act="star-i" data-i="' + i + '" aria-pressed="' + (s.star ? 'true' : 'false') + '" aria-label="Use this quote">' + U.ICON.star + '</button><span>' + esc(M.segmentText(p, s, U.anon())) + ' <span class="muted">(' + esc(t.pid) + ')</span></span></li>'; }).join('') + '</ul></details></div>';
     });
     h += '</div><div><h3>Take it with you</h3>';
     if (S.lastExport) h += '<div class="done-panel" style="margin:14px 0"><b>Saved <span class="mark">' + esc(S.lastExport.name) + '</span></b>' + esc(S.lastExport.what.replace(/^:\s*/, '').replace(/^./, function (c) { return c.toUpperCase(); })) + '</div>';
@@ -4821,7 +4868,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       U.anon() ? ['transcripts-zip', 'Anonymised transcripts (.zip)', 'One text file per interview with the names you ticked replaced, for a supervisor or second coder.'] : ['transcripts-zip', 'Transcripts (.zip)', 'One text file per interview, with real names because pseudonyms are off.'],
       ['print', 'Print the report', 'Method, themes, quotes, matrix and codebook on paper or as a PDF.'],
       ['save', 'Save the project (.json)', 'Everything, to open here again later or on another computer.']
-    ].filter(Boolean).map(function (e) { return '<div class="export"><b>' + esc(e[1]) + '</b><span class="d">' + esc(e[2]) + '</span><button class="btn' + (e[3] ? ' primary' : '') + '" type="button" data-act="export" data-what="' + e[0] + '">' + (e[0] === 'print' ? 'Print' : e[0] === 'save' ? 'Save' : 'Download') + '</button></div>'; }).join('') + '</div>';
+    ].filter(Boolean).map(function (e, i, all) { return (i === 1 ? '</div><div class="more-ex" data-shut><h3>' + plural(all.length - 1, 'more download') + '</h3><div class="exports">' : '') + '<div class="export"><b>' + esc(e[1]) + '</b><span class="d">' + esc(e[2]) + '</span><button class="btn' + (e[3] ? ' primary' : '') + '" type="button" data-act="export" data-what="' + e[0] + '">' + (e[0] === 'print' ? 'Print' : e[0] === 'save' ? 'Save' : 'Download') + '</button></div>'; }).join('') + '</div></div>';
     h += '<p class="help" style="margin-top:14px">' + (U.anon() ? 'Pseudonyms are on, so names and details you ticked are replaced in every export.' : '<b class="flag">Pseudonyms are off:</b> exports will show real names.') + '</p></div></div>';
     return h;
   };
@@ -5007,10 +5054,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       if (s.classList.contains('two')) units = units.concat($$('.section.two > div', el).filter(function (d) { return d.parentNode === s; }));
       else units.push(s);
     });
+    units = units.concat($$('.more-ex, .draft-part', el));
+    // The codebook is one long column on a phone: each theme opens on its own.
+    $$('.theme-col', el).forEach(function (col, i) {
+      var id = col.querySelector('.theme-head input').getAttribute('data-id'), n = col.querySelectorAll('.code-card').length;
+      var key = 'fold-theme-' + id, open = S.open[key] === undefined ? i === 0 || !n : S.open[key];
+      col.querySelector('.theme-head').insertAdjacentHTML('beforeend', '<button type="button" class="foldbtn" data-act="fold" data-key="' + key + '" aria-expanded="' + open + '">' + plural(n, 'code') + '</button>');
+      col.classList.add('foldable'); col.classList.toggle('shut', !open);
+    });
+    var firstPart = $('.draft-part', el);
     units.forEach(function (u, i) {
       var h3 = u.querySelector('h3');
       if (!h3 || h3.closest('.drop')) return;
-      var key = 'fold-' + v + '-' + i, open = S.open[key] === undefined ? i === 0 : S.open[key];
+      var key = 'fold-' + v + '-' + i, open = S.open[key] === undefined ? (i === 0 || u === firstPart) && v !== 'codebook' && !u.hasAttribute('data-shut') : S.open[key];
       h3.innerHTML = '<button type="button" class="foldbtn" data-act="fold" data-key="' + key + '" aria-expanded="' + open + '">' + h3.innerHTML + '</button>';
       u.classList.add('foldable'); u.classList.toggle('shut', !open);
     });

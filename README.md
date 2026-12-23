@@ -64,7 +64,7 @@ Templates for every kind of file are in `templates/`, and most are on the Transc
 
 ![The write-up: the method paragraph and the first theme with its codes and quotes, and the list of downloads](docs/08-write-up.jpg)
 
-On a phone the codes open as a sheet from the bottom of the screen when you tap a sentence, and the later sections of each step start folded.
+On a phone the codes open as a sheet from the bottom of the screen when you tap a sentence, and the later sections of each step, each theme in the codebook and each theme in the draft start folded.
 
 ![Coding on a phone: a sentence selected and the sheet of codes open below it](docs/09-phone-coding.jpg)
 
@@ -132,7 +132,7 @@ Everything goes into `out/`, which Git ignores. `export` writes the findings (.d
 node --test tests/                                             # the model, in Node.js (222 tests)
 python3 -m unittest discover -s companion/tests -t companion    # the companion (268 tests)
 python3 -m unittest tests.test_parity                           # the app and the companion agree (8 tests)
-python3 -m unittest tests.test_ui                               # the page in headless Chromium (8 tests, needs Playwright)
+python3 -m unittest tests.test_ui                               # the page in headless Chromium (10 tests, needs Playwright)
 ```
 
 To change the sample, edit `tools/make_sample.py` (seeded, so it always writes the same files), run it, then `python3 tools/embed_sample.py` to put the new sample into the app.

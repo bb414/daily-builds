@@ -180,6 +180,41 @@ class AppTest(unittest.TestCase):
         self.assertEqual(errors, [])
         context.close()
 
+    def test_the_keyboard_keeps_its_place_when_a_step_is_redrawn(self):
+        page = self.open(reduced_motion='reduce')
+        page.click('[data-act="see-names"]')
+        self.assertEqual(page.evaluate("document.activeElement.closest('#names') !== null"), True)
+        left = page.locator('[data-act="anon-ok"]').count()
+        page.focus('[data-act="anon-ok"]')
+        page.keyboard.press('Enter')
+        self.assertEqual(page.locator('[data-act="anon-ok"]').count(), left - 1)
+        self.assertEqual(page.evaluate("document.activeElement.getAttribute('data-act')"), 'anon-ok')
+        page.click('#tab-code')
+        page.fill('#pal-filter', 'Quick wins')
+        page.press('#pal-filter', 'Enter')
+        self.assertEqual(page.evaluate("ITW_UI.S.p.codebook.codes.slice(-1)[0].name"), 'Quick wins')
+        self.assertEqual(page.errors, [])
+        page.close()
+
+    def test_long_steps_fold_on_a_phone_and_open_again(self):
+        page = self.open(390, 844, reduced_motion='reduce')
+        for view, part, inside in [('codebook', '.theme-col', '.code-card'), ('write', '.draft-part', 'ul')]:
+            page.click('#tab-' + view)
+            self.assertLess(page.evaluate('document.documentElement.scrollHeight'), 4400, view)
+            second = page.locator('#v-' + view + ' ' + part).nth(1)
+            self.assertFalse(second.locator(inside).first.is_visible())
+            second.locator('.foldbtn').click()
+            self.assertTrue(second.locator(inside).first.is_visible())
+        self.assertFalse(page.is_visible('[data-what="codebook-docx"]'))
+        page.click('.more-ex .foldbtn')
+        self.assertTrue(page.is_visible('[data-what="codebook-docx"]'))
+        # the step you are on is in view in the row of steps
+        page.evaluate("ITW_UI.setView('second')")
+        box = page.locator('#tab-second').bounding_box()
+        self.assertTrue(box['x'] >= 0 and box['x'] + box['width'] <= 390, box)
+        self.assertEqual(page.errors, [])
+        page.close()
+
     def test_works_inside_a_frame_and_at_phone_width(self):
         with tempfile.TemporaryDirectory() as tmp:
             host = os.path.join(tmp, 'host.html')
