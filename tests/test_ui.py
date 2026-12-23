@@ -47,6 +47,27 @@ def own_pdf(path):
     return path
 
 
+def joint_pdf(path):
+    """A one-page letting form that two tenants and the landlord sign."""
+    pdf = make_samples.PDF()
+    pages = pdf.reserve()
+    c = make_samples.Canvas()
+    c.text(56, 770, "Garden flat letting form", 18, "F2")
+    c.wrap(56, 740, "The rent is paid on the first day of each month and the garden is shared with the flat above.")
+    y = 660
+    for who in ("Tenant 1", "Tenant 2", "Landlord"):
+        c.text(56, y, "Signed by " + who, 11, "F2")
+        c.text(56, y - 32, "Signature:", 10.5)
+        c.text(118, y - 32, "____________________________", 10.5)
+        c.text(330, y - 32, "Date:", 10.5)
+        c.text(362, y - 32, "______________", 10.5)
+        y -= 110
+    refs = [make_samples.add_page(pdf, pages, c)]
+    with open(path, "wb") as f:
+        f.write(make_samples.finish(pdf, pages, refs, "Letting form", file_id="4a4f494e"))
+    return path
+
+
 def read_bytes(path):
     with open(path, "rb") as f:
         return f.read()
@@ -110,6 +131,94 @@ class AppTest(unittest.TestCase):
             self.view(page, "place" if sel == ".tool" else "docs")
             box = page.locator(sel).first.bounding_box()
             self.assertGreaterEqual(box["height"], 44, sel)
+        self.assert_clean(page)
+
+    def type_signature(self, page, name="Rosa Whitfield"):
+        self.view(page, "marks")
+        page.fill("#k-name", name)
+        page.click(".sig-block [data-mode=type]")
+        page.wait_for_function("!document.querySelector('#next-go').disabled")
+
+    def test_joint_tenants_are_asked_which_lines_are_theirs(self):
+        page = self.open(390, 844)
+        page.set_input_files("#file-docs", joint_pdf(os.path.join(self.tmp, "letting form.pdf")))
+        page.wait_for_selector("[data-open]")
+        self.type_signature(page)
+        self.view(page, "place")
+        self.assertIn("2 people can sign as the tenant on page 1", page.inner_text("#whose"))
+        self.assertEqual(page.locator("[data-whose]").all_inner_texts(), ["Tenant 1", "Tenant 2", "Both are mine"])
+        self.assertEqual(page.inner_text("#next-say"), "Which lines are yours?")
+        # Saving without answering is possible, but says what is odd about the copy.
+        self.view(page, "save")
+        page.wait_for_selector(".checks li")
+        self.assertIn("Your signature is on 2 lines on page 1", page.inner_text("#outputs"))
+        self.view(page, "place")
+        page.click("[data-whose='1']")
+        self.assertEqual(page.locator("#stage .mark").count(), 2)
+        self.assertEqual(page.inner_text("#next-say"), "All 2 filled")
+        self.assertEqual([m.split(" ")[0] for m in page.locator("#page-list .st").all_inner_texts()], ["Left", "Left", "Filled", "Filled", "Left", "Left"])
+        # A wrong answer can be changed, and filling again keeps it.
+        page.click("[data-whose=ask]")
+        page.click("[data-whose='0']")
+        self.assertIn("your lines are Tenant 1", page.inner_text("#whose"))
+        self.view(page, "save")
+        page.wait_for_selector("#outputs .out-actions [data-dl]")
+        self.assertNotIn("Your signature is on 2 lines", page.inner_text("#outputs"))
+        self.assert_clean(page)
+
+    def test_saved_note_goes_when_the_copy_changes(self):
+        page = self.open()
+        page.set_input_files("#file-docs", own_pdf(os.path.join(self.tmp, "booking.pdf")))
+        page.wait_for_selector("[data-open]")
+        self.type_signature(page)
+        self.view(page, "save")
+        with page.expect_download():
+            page.click("#save-main [data-dl]")
+        self.view(page, "place")
+        self.view(page, "save")
+        page.wait_for_selector("#save-main [data-dl]")
+        self.assertEqual(page.locator(".done-note").count(), 1)
+        self.view(page, "place")
+        page.locator("#stage .mark").first.focus()
+        page.keyboard.press("ArrowRight")
+        self.view(page, "save")
+        page.wait_for_selector("#save-main [data-dl]")
+        page.wait_for_timeout(300)
+        self.assertEqual(page.locator(".done-note").count(), 0)
+        self.assert_clean(page)
+
+    def test_a_scan_opens_on_its_lines_and_a_locked_file_compares(self):
+        page = self.open()
+        locked = os.path.join(ROOT, "samples", "locked-agreement.pdf")
+        page.set_input_files("#file-docs", locked)
+        page.fill("[data-pw] input", "wrong")
+        page.press("[data-pw] input", "Enter")
+        page.wait_for_selector("text=That password did not work")
+        self.assertTrue(page.evaluate("document.activeElement.closest('[data-pw]') !== null"))
+        page.keyboard.type("sample")
+        page.keyboard.press("Enter")
+        page.wait_for_selector("[data-open]")
+        self.type_signature(page, "Alex Morgan")
+        self.view(page, "place")
+        # Four typed marks on a page of pictures must not make it look like a different page.
+        for kind in ("name", "date", "name", "date"):
+            page.click("[data-tool=%s]" % kind)
+            box = page.locator("#stage .page").bounding_box()
+            page.mouse.click(box["x"] + box["width"] * 0.7, box["y"] + 40 + 30 * page.locator("#stage .mark").count())
+            page.keyboard.press("Escape")
+        self.view(page, "save")
+        page.wait_for_selector("#save-main [data-dl]", timeout=60000)
+        self.view(page, "check")
+        page.click("[data-as=pair]")
+        page.wait_for_selector("#verdict .verdict-box", timeout=60000)
+        verdict = page.inner_text("#verdict")
+        self.assertNotIn("Cannot compare", verdict)
+        self.assertNotIn("not in your original", verdict)
+        page.set_input_files("#file-docs", os.path.join(ROOT, "samples", "kit-loan-form-scan.pdf"))
+        page.wait_for_function("document.querySelectorAll('[data-open]').length === 2")
+        page.locator("[data-open]").nth(1).click()
+        self.assertRegex(page.inner_text("#progress"), r"\d possible places on page 1")
+        self.assertEqual(page.inner_text("#next-say"), "Nothing on this file yet")
         self.assert_clean(page)
 
     def test_awkward_files(self):

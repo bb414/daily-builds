@@ -798,7 +798,7 @@
       (which === 'signature' ? '<button type="button" class="link" data-photo="sample">Try the sample photo</button>' : '') + '</div>' +
       '<div class="photo-pair"><figure><div class="ph" data-ph="before">' + (st.src ? '<img alt="Your photo" src="' + st.src + '">' : '<span class="note">Sign on plain paper, photograph it close up in good light.</span>') + '</div><figcaption data-ph-cap>' + (st.caption || 'Before: your photo') + '</figcaption></figure>' +
       '<figure><div class="ph paper" data-ph="after">' + (art && art.type === 'image' ? '<img alt="The ink lifted from your photo" src="' + art.png + '">' : '') + '</div><figcaption>After: ink only, paper removed</figcaption></figure></div>' +
-      '<div class="pad-tools"><label class="range">Ink strength <input type="range" min="0" max="1" step="0.05" value="' + st.strength + '" data-photo="strength" aria-label="Ink strength"></label>' +
+      '<div class="pad-tools photo-tools"' + (st.src || art && art.type === 'image' ? '' : ' hidden') + '><label class="range">Ink strength <input type="range" min="0" max="1" step="0.05" value="' + st.strength + '" data-photo="strength" aria-label="Ink strength"></label>' +
       '<button type="button" class="btn small" data-photo="left" aria-label="Turn a quarter left">Turn left</button><button type="button" class="btn small" data-photo="right" aria-label="Turn a quarter right">Turn right</button></div>' +
       '<ul class="warnings" data-ph-warn></ul>';
     $('[data-photo="pick"]', body).addEventListener('click', function () { S.photoTarget = which; $('#file-photo').click(); });
@@ -879,7 +879,7 @@
     S.selected = null;
     if (!doc) {
       $('#place-lead').textContent = 'There is nothing to place marks on yet. Bring in a PDF in step 1.';
-      bar.innerHTML = ''; ['#place-more', '#page-nav', '#page-list', '#stage-help'].forEach(function (q) { $(q).innerHTML = ''; }); $('#thumbs').innerHTML = ''; $('#stage').innerHTML = ''; $('#palette').innerHTML = '';
+      bar.innerHTML = ''; $('#whose').hidden = true; ['#place-more', '#page-nav', '#page-list', '#stage-help'].forEach(function (q) { $(q).innerHTML = ''; }); $('#thumbs').innerHTML = ''; $('#stage').innerHTML = ''; $('#palette').innerHTML = '';
       return;
     }
     if (S.cur.page == null || S.cur.page >= doc.pages.length) S.cur.page = startPage(doc);
@@ -935,7 +935,9 @@
     var p = DL.progress(doc.spots, doc.marks, doc.role);
     if (p.pagesLeft.length) return p.pagesLeft[0];
     var sig = doc.marks.filter(function (m) { return m.kind === 'signature'; })[0];
-    return sig ? sig.page : 0;
+    if (sig) return sig.page;
+    var maybe = doc.spots.filter(function (s) { return s.kind === 'unknown'; })[0];
+    return maybe ? maybe.page : 0;
   }
 
   function rolesFor(doc) {
@@ -961,6 +963,7 @@
       if (doc.status !== 'ready' || doc.roleChosen || doc.template || !doc.roles.length) return;
       var role = guessDocRole(doc);
       if (role === doc.role) return;
+      clearWhose(doc);
       doc.role = role;
       if (doc.assign && role) delete doc.assign[role];
       var manual = doc.marks.filter(function (m) { return !m.spot && !m.auto; });
@@ -970,7 +973,15 @@
     if (changed.length) { S.outputsStale = true; toast('Your name is printed by another role, so these now fill that role\u2019s places: ' + changed.join(', ') + '.', 5200); }
   }
 
+  /** Which set of lines is yours is an answer about one role: forget it when the role changes. */
+  function clearWhose(doc) {
+    if (!doc.whose) return;
+    sharedLines(doc).forEach(function (q) { if (doc.whose[q.page] != null) q.sets.forEach(function (set) { set.spots.forEach(function (s) { delete s.skip; }); }); });
+    delete doc.whose;
+  }
+
   function changeRole(doc, role) {
+    if (role !== doc.role) clearWhose(doc);
     doc.role = role;
     doc.roleChosen = true;
     if (doc.assign && role) delete doc.assign[role];
@@ -981,6 +992,111 @@
     toast(role ? 'Now signing as the ' + role.toLowerCase() + ': ' + plural(DL.progress(doc.spots, doc.marks, role).needed, 'place') + ' for you.' : 'Filling every place in the document.');
   }
 
+  /**
+   * Joint tenants, two parents, a couple: the same role with a signature line each on one page. Every set of lines
+   * was filled with your name, so ask which one is yours. Returns [{page, sets: [{label, spots}]}].
+   */
+  function sharedLines(doc) {
+    if (doc.template) return [];
+    var out = [];
+    doc.pages.forEach(function (pg, i) {
+      var mine = doc.spots.filter(function (s) {
+        return s.page === i && (!s.role || !doc.role || s.role === doc.role) && ['signature', 'date', 'name', 'text'].indexOf(s.kind) >= 0 && !s.prefilled;
+      });
+      // With "Everyone" chosen, only lines for the same role can be shared.
+      var sigs = mine.filter(function (s) { return s.kind === 'signature'; });
+      if (sigs.length < 2 || !doc.role && doc.roles.length > 1) return;
+      sigs.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+      var sets, columns = Math.abs(sigs[0].y - sigs[1].y) < 8;
+      if (columns) {
+        sets = sigs.map(function (s) { return { spots: [], sig: s, x: s.x }; });
+        mine.forEach(function (s) {
+          sets.slice().sort(function (a, b) { return Math.abs(a.sig.x - s.x) + Math.abs(a.sig.y - s.y) / 4 - Math.abs(b.sig.x - s.x) - Math.abs(b.sig.y - s.y) / 4; })[0].spots.push(s);
+        });
+      } else {
+        // Down the page: a new set starts when a kind of line comes round again.
+        sets = [];
+        mine.sort(function (a, b) { return Math.abs(a.y + a.h - b.y - b.h) < 6 ? a.x - b.x : a.y + a.h - b.y - b.h; }).forEach(function (s) {
+          var set = sets[sets.length - 1];
+          if (!set || set.spots.some(function (x) { return x.kind === s.kind; })) sets.push(set = { spots: [] });
+          set.spots.push(s);
+          if (s.kind === 'signature') set.sig = s;
+        });
+        sets = sets.filter(function (set) { return set.sig; });
+      }
+      if (sets.length < 2) return;
+      var above = 0;
+      sets.forEach(function (set, k) {
+        var top = Math.min.apply(null, set.spots.map(function (s) { return s.y; })), next = sets[k + 1];
+        var items = columns ? pg.items.filter(function (it) { return it.x > set.sig.x - 90 && (!next || next.sig.x < set.sig.x || it.x < next.sig.x - 60); }) : pg.items;
+        var own = String(set.sig.label || '').replace(/[_.:\s]+$/, '').trim();
+        var head = DL.textLines(items).filter(function (l) {
+          return l.base > above && l.base <= top + 4 && l.base > top - 70 && !/_{3}|\.{4}|\u2026/.test(l.text) && /[a-z]{3}/i.test(l.text) && l.text.length < 60;
+        }).pop();
+        set.label = /\d/.test(own) && own.length < 40 ? own : head ? head.text.replace(/[\s:]+$/, '').replace(/^signed\s+(by|for)\s+(and on behalf of\s+)?(the\s+)?(?=\w)/i, '') : '';
+        set.label = set.label.charAt(0).toUpperCase() + set.label.slice(1);
+        if (!columns) above = Math.max.apply(null, set.spots.map(function (s) { return s.y + s.h; }));
+      });
+      sets.forEach(function (set, k) {
+        if (!set.label || sets.some(function (o) { return o !== set && o.label === set.label; })) set.name = 'The ' + (['first', 'second', 'third', 'fourth'][k] || (k + 1) + 'th') + ' set';
+      });
+      sets.forEach(function (set) { set.label = set.name || set.label; });
+      out.push({ page: i, sets: sets });
+    });
+    return out;
+  }
+
+  /** The first page still filled with your signature more than once, if you have not said that is right. */
+  function openQuestion(doc) {
+    return sharedLines(doc).filter(function (q) {
+      if (doc.whose && doc.whose[q.page] != null) return false;
+      return q.sets.filter(function (set) {
+        return doc.marks.some(function (m) { return m.kind === 'signature' && !m.who && m.page === q.page && DL.overlap(m, set.sig) > 0.4; });
+      }).length > 1;
+    })[0] || null;
+  }
+
+  function renderWhose(doc) {
+    var box = $('#whose'), q = openQuestion(doc);
+    var said = !q && doc.whose ? sharedLines(doc).filter(function (x) { return doc.whose[x.page] != null; })[0] : null;
+    var html = '';
+    if (q) {
+      html = '<p class="whose-q"><b>' + (doc.role ? plural(q.sets.length, 'person', 'people') + ' can sign as the ' + esc(doc.role.toLowerCase()) : 'There are ' + q.sets.length + ' signature lines') + ' on page ' + (q.page + 1) + '.</b> Which lines are yours?</p><div class="whose-a">' +
+        q.sets.map(function (set, k) { return '<button type="button" class="btn small" data-whose="' + k + '" data-whose-page="' + q.page + '">' + esc(set.label) + '</button>'; }).join('') +
+        '<button type="button" class="btn small ghost" data-whose="all" data-whose-page="' + q.page + '">' + (q.sets.length === 2 ? 'Both are mine' : 'All are mine') + '</button></div>';
+    } else if (said) {
+      var k = doc.whose[said.page];
+      html = '<p class="whose-q">Page ' + (said.page + 1) + ': ' + (k === 'all' ? 'every set of lines is yours.' : 'your lines are <b>' + esc(said.sets[k].label) + '</b>. The rest are left empty.') + ' <button type="button" class="link" data-whose="ask" data-whose-page="' + said.page + '">Change</button></p>';
+    }
+    box.hidden = !html;
+    box.classList.toggle('ask', !!q);
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+
+  /** One set of lines is yours: empty the others and leave them for whoever they belong to. */
+  function chooseLines(doc, page, pick) {
+    var q = sharedLines(doc).filter(function (x) { return x.page === page; })[0]; if (!q) return;
+    doc.whose = doc.whose || {};
+    if (pick === 'ask') delete doc.whose[page]; else doc.whose[page] = pick === 'all' ? 'all' : +pick;
+    q.sets.forEach(function (set, k) {
+      var yours = pick === 'all' || pick === 'ask' || k === +pick;
+      set.spots.forEach(function (s) {
+        var on = function (m) { return m.page === s.page && DL.overlap(m, s) > 0.4; };
+        if (yours) {
+          delete s.skip;
+          if (!doc.marks.some(on)) doc.marks = doc.marks.concat(DL.marksForSpots([s], doc.role, S.kit || {}));
+        } else {
+          s.skip = true;
+          doc.marks = doc.marks.filter(function (m) { return !on(m); });
+        }
+      });
+    });
+    S.selected = null; S.outputsStale = true;
+    if (S.cur.page !== page) S.cur.page = page;
+    renderStage(); renderProgress(doc); updateStatus();
+    var focus = $('#whose button'); if (focus) focus.focus({ preventScroll: true });
+  }
+
   function renderProgress(doc) {
     var roles = rolesFor(doc), p = DL.progress(doc.spots, doc.marks, roles), el = $('#progress');
     if (!el) return;
@@ -989,14 +1105,17 @@
       var on = doc.marks.some(function (m) { return m.page === s.page && DL.overlap(m, s) > 0.4; });
       return '<i class="' + (on ? 'on' : '') + '" title="Page ' + (s.page + 1) + ': ' + KIND_LABEL[s.kind] + '"></i>';
     }).join('');
+    renderWhose(doc);
+    var asking = !!openQuestion(doc), maybe = doc.spots.filter(function (s) { return s.kind === 'unknown' && !doc.marks.some(function (m) { return m.page === s.page && DL.overlap(m, s) > 0.4; }); });
+    var maybeOn = DL.rangeText(maybe.map(function (s) { return s.page + 1; }).filter(function (v, i, a) { return a.indexOf(v) === i; }));
     var head = p.needed ? (p.left ? p.done + ' of ' + p.needed + ' places filled' : 'All ' + p.needed + ' places filled') : plural(doc.marks.length, 'mark') + ' placed';
     var before = doc.spots.filter(function (s) { return s.prefilled; }).length, block = kitBlock();
     var sub = p.left ? p.left + ' left on ' + (p.pagesLeft.length === 1 ? 'page ' : 'pages ') + DL.rangeText(p.pagesLeft.map(function (x) { return x + 1; }))
-      : p.needed ? (block || 'Ready to save.') : before ? 'Every place here is already filled in.' : 'No signing places were found; add marks with the buttons below.';
+      : p.needed ? (block || (asking ? 'Say which lines are yours first.' : 'Ready to save.')) : maybe.length ? plural(maybe.length, 'possible place') + ' on ' + (/\D/.test(maybeOn) ? 'pages ' : 'page ') + maybeOn + '.' : doc.marks.length ? 'Ready to save when you are.' : before ? 'Every place here is already filled in.' : 'No signing places were found; add marks with the buttons below.';
     if (!p.needed && !doc.marks.length && before) head = plural(before, 'place') + ' already filled in';
     el.innerHTML = '<span class="big">' + head + '</span><span class="dots" aria-hidden="true">' + dots + '</span><span class="small">' + sub + '</span>' +
       (p.left ? '<button type="button" class="btn ink small fill-now" data-act="fill">Fill the ' + plural(p.left, 'place') + ' left</button>' : '');
-    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + (p.left ? (TOUCH ? 'Tap' : 'Click') + ' a dashed box to fill it.' : p.needed ? 'Everything of yours is in.' + (doc.roles.length > 1 && doc.role ? ' Grey boxes are left for the other side.' : '') : (TOUCH ? 'Tap' : 'Click') + ' a dashed box, or add a mark anywhere.') + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
+    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + (p.left ? (TOUCH ? 'Tap' : 'Click') + ' a dashed box to fill it.' : asking ? 'Your marks are in every set of lines.' : p.needed ? 'Everything of yours is in.' + (doc.roles.length > 1 && doc.role ? ' Grey boxes are left for the other side.' : '') : (TOUCH ? 'Tap' : 'Click') + (maybe.length ? ' a dashed box to say what goes there, or add a mark anywhere.' : ' a button below, then the page, to add a mark.')) + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
     $$('.thumb', $('#thumbs')).forEach(function (t, i) {
       var left = doc.spots.filter(function (s) { return s.page === i && (!s.role || !doc.role || roles.indexOf(s.role) >= 0) && s.kind !== 'unknown' && s.kind !== 'tick' && !doc.marks.some(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; }); }).length;
       var marks = doc.marks.filter(function (m) { return m.page === i; }).length;
@@ -1349,6 +1468,14 @@
       var sp = e.target.closest('.spot'); if (!sp) return;
       var doc = curDoc(), s = doc.spots.filter(function (x) { return x.id === sp.getAttribute('data-spot'); })[0];
       if (!s) return;
+      // Boxes on lines printed close together overlap: a tap means the line just under it.
+      var pgEl = $('.page', stage).getBoundingClientRect(), kk = doc.pages[S.cur.page].W / pgEl.width, tx = (e.clientX - pgEl.left) * kk, ty = (e.clientY - pgEl.top) * kk;
+      if (e.detail) {
+        var under = doc.spots.filter(function (x) {
+          return x.page === S.cur.page && tx >= x.x && tx <= x.x + x.w && ty >= x.y && ty <= x.y + x.h && $('.spot[data-spot="' + x.id + '"]:not(.done)', stage);
+        }).sort(function (p, q) { return p.y + p.h - q.y - q.h; })[0];
+        if (under && under !== s) { s = under; sp = $('[data-spot="' + s.id + '"]', stage); }
+      }
       fillSpot(doc, s, sp);
     });
     stage.addEventListener('keydown', function (e) {
@@ -1391,7 +1518,13 @@
     menu.style.left = pct(s.x, pg.W);
     menu.style.top = 'calc(' + pct(s.y + s.h, pg.H) + ' + 6px)';
     page.appendChild(menu);
-    $('button', menu).focus();
+    el.classList.add('asking');
+    $('button', menu).focus({ preventScroll: true });
+    if (window.innerWidth <= 640) {
+      // The choices are a sheet at the foot of the screen: keep the line they are about in view above it.
+      var low = el.getBoundingClientRect().bottom - (window.innerHeight - menu.offsetHeight - 40);
+      if (low > 0) window.scrollBy(0, low);
+    }
     menu.addEventListener('click', function (e) {
       var k = e.target.getAttribute('data-k'); if (!k) return;
       closeSpotMenu();
@@ -1403,7 +1536,7 @@
     });
     menu.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeSpotMenu(); el.focus(); } });
   }
-  function closeSpotMenu() { $$('.spot-menu').forEach(function (m) { m.remove(); }); }
+  function closeSpotMenu() { $$('.spot-menu').forEach(function (m) { m.remove(); }); $$('.spot.asking').forEach(function (m) { m.classList.remove('asking'); }); }
 
   /** A small form that opens out of the button, for naming a remembered form. */
   function openRemember(btn) {
@@ -1564,7 +1697,9 @@
     main.innerHTML = '<div><p class="sum">' + plural(ok.length, 'signed copy', 'signed copies') + ' ready</p><p class="sum-sub">' + DL.humanBytes(total) + ' in all. Nothing has left this device.</p></div>' +
       (ok.length > 1 ? '<button type="button" class="btn primary big" data-act="zip">Download all (.zip)</button>' : ok.length ? '<button type="button" class="btn primary big" data-dl="' + ok[0].id + '">Download the signed copy</button>' : '');
     outs.innerHTML = docs.map(function (d) { return outputHtml(d, S.outputs[d.id]); }).join('');
-    if (S.lastDone) showDone(S.lastDone, true);
+    // Changed since it was downloaded: say so rather than showing the old "Saved".
+    if (S.lastDone && S.lastDone.key === madeKey()) showDone(S.lastDone, true);
+    else { S.lastDone = null; var oldNote = $('.done-note'); if (oldNote) oldNote.remove(); updateStatus(); }
   }
 
   function outputHtml(doc, out) {
@@ -1581,6 +1716,8 @@
     var notes = (out.notes || []).map(function (n) { return '<li class="warn">' + esc(n) + '</li>'; }).join('');
     var left = DL.progress(doc.spots, doc.marks, doc.role).left;
     if (left) notes = '<li class="warn">' + plural(left, 'place') + ' for you still empty</li>' + notes;
+    var twice = openQuestion(doc);
+    if (twice) notes = '<li class="warn"><b>Your signature is on ' + twice.sets.length + ' lines on page ' + (twice.page + 1) + '.</b> If one is for someone else, choose Change something and say which are yours</li>' + notes;
     if (doc.meta.signatures.length) notes += '<li class="warn">The existing digital signature will show as &ldquo;changed after signing&rdquo; in PDF readers. That is expected when you add your own signature.</li>';
     return '<article class="out" data-out="' + doc.id + '"><div class="ba"><figure><div class="sheet' + (out.landscape ? ' landscape' : '') + '">' + (out.before ? '<img alt="Page ' + (out.busiest + 1) + ' before signing" src="' + out.before + '">' : '') + '</div><figcaption>Before</figcaption></figure>' +
       '<figure><div class="sheet' + (out.landscape ? ' landscape' : '') + '">' + (out.check.after ? '<img alt="Page ' + (out.busiest + 1) + ' of the signed copy" src="' + out.check.after + '">' : '') + '</div><figcaption>After, page ' + (out.busiest + 1) + '</figcaption></figure></div>' +
@@ -1590,8 +1727,12 @@
       '<div class="out-actions"><button type="button" class="btn ink" data-dl="' + doc.id + '" aria-label="Download ' + esc(out.name) + '">Download</button><button type="button" class="btn ghost small" data-goto-doc="' + doc.id + '">Change something</button></div></div></article>';
   }
 
+  /** What the signed copies hold now, to tell whether the ones downloaded are still the latest. */
+  function madeKey() { return S.docs.map(function (d) { return S.outputs[d.id] ? S.outputs[d.id].sha : ''; }).join(' '); }
+
   function showDone(info, quiet) {
     S.lastDone = info;
+    info.key = madeKey();
     var outs = $('#outputs'), old = $('.done-note'); if (old) old.remove();
     var el = document.createElement('div');
     el.className = 'done-note';
@@ -1624,20 +1765,31 @@
   // ------------------------------------------------------------------
   // Step 5: check a copy
   // ------------------------------------------------------------------
-  async function readSide(name, bytes) {
+  async function readSide(name, bytes, password) {
     var side = { name: name, bytes: bytes, size: bytes.length, kind: DL.sniff(bytes) };
     if (side.kind !== 'pdf') { side.error = explainNotPdf(side.kind, name); return side; }
     side.meta = DL.inspectPdfBytes(bytes);
-    try { side.pdf = await openPdf(bytes); }
+    // A file you have already unlocked in step 1 opens here with the same password.
+    var sha = side.meta.encrypted ? DL.sha256(bytes) : '', known = sha && S.docs.filter(function (d) { return d.sha === sha && d.password; })[0];
+    try { side.pdf = await openPdf(bytes, password || (known && known.password)); }
     catch (e) {
-      if (e && e.name === 'PasswordException') { side.error = 'This copy is locked with a password, so it cannot be compared here.'; return side; }
+      if (e && e.name === 'PasswordException') { side.error = 'This copy is locked with a password. Open it in step 1 with its password, then choose it here again.'; return side; }
       var fixed = DL.repairPdf(bytes);
       if (!fixed) { side.error = 'This file could not be read.'; return side; }
       side.pdf = await openPdf(fixed.bytes); side.repaired = true;
     }
     side.pages = [];
+    var rec = DL.readRecord(bytes);
     for (var i = 0; i < side.pdf.numPages; i++) {
-      side.pages.push(await readPage({ pdf: side.pdf }, i, DL.signedFieldNames(bytes), side.pdf.numPages));
+      var pg = await readPage({ pdf: side.pdf }, i, DL.signedFieldNames(bytes), side.pdf.numPages), places = recordPlaces(rec, i, 1);
+      // A scan, or a page saved as a picture, with only typed names and dates on top is still a picture.
+      if (places.length && pg.hasText) {
+        var printed = pg.items.filter(function (it) {
+          return !places.some(function (m) { return it.x >= m.x - 4 && it.x <= m.x + m.w + 4 && it.base >= m.y - 4 && it.base <= m.y + m.h + 4; });
+        });
+        if (!printed.length) { pg.hasText = false; pg.items = []; }
+      }
+      side.pages.push(pg);
     }
     side.spots = [];
     side.pages.forEach(function (p, k) { side.spots = side.spots.concat(DL.findSpots(p, k)); });
@@ -1768,7 +1920,7 @@
       resetCheck();
       $('#verdict').innerHTML = '<p class="note">Comparing the two copies page by page&hellip;</p>';
       $('#check-body').innerHTML = '';
-      S.check.a = await readSide(doc.name, doc.work || doc.bytes);
+      S.check.a = await readSide(doc.name, doc.work || doc.bytes, doc.password);
       S.check.b = await readSide(out.name, out.bytes);
       await runCheck();
     } else {
@@ -1916,7 +2068,7 @@
     var pages = ready.reduce(function (n, d) { return n + d.pages.length; }, 0);
     var attention = S.docs.filter(function (d) { return d.status === 'password' || d.status === 'error'; }).length;
     var st = function (k, html, cls) { var el = $('[data-status="' + k + '"]'); el.innerHTML = html; el.className = 's' + (cls ? ' ' + cls : ''); };
-    st('docs', S.docs.length ? plural(S.docs.length, 'PDF') + ', ' + plural(pages, 'page') + (attention ? ', ' + attention + ' to fix' : '') : 'Nothing yet', attention ? 'alert' : '');
+    st('docs', S.docs.length ? (attention ? attention + ' to fix, ' + plural(S.docs.length, 'file') : plural(S.docs.length, 'PDF') + ', ' + plural(pages, 'page')) : 'Nothing yet', attention ? 'alert' : '');
     var k = S.kit || {};
     var more = (k.others || []).length;
     st('marks', S.kitIsSample ? 'Sample signer' + (more ? ' + ' + more : '') : k.signature ? (k.name ? esc(k.name) : 'Signature ready') + (more ? ' + ' + more : '') : 'Make your signature', !S.kitIsSample && k.signature ? 'done' : !S.kitIsSample ? 'alert' : '');
@@ -1959,7 +2111,8 @@
       else { say = signed ? (S.kitIsSample ? 'Sample signature' : 'Signature ready') : 'Sign in the box to carry on'; word = 'See it on the page'; to = 'place'; }
     } else if (S.view === 'place' && ready.length) {
       if (block) { say = 'No signature yet'; word = 'Make your signature'; to = 'marks'; }
-      else { say = left ? plural(left, 'place') + ' left to fill' : needed ? 'All ' + needed + ' filled' : ''; word = ready.length > 1 ? 'Save them' : 'Save it'; to = 'save'; }
+      else { var here = curDoc(), hereLeft = here ? DL.progress(here.spots, here.marks, rolesFor(here)).left : 0;
+        say = here && openQuestion(here) ? 'Which lines are yours?' : here && !here.marks.length && here.spots.some(function (s) { return !s.prefilled; }) ? 'Nothing on this file yet' : left ? plural(left, 'place') + (hereLeft ? ' left to fill' : ' left in another file') : needed ? 'All ' + needed + ' filled' : ''; word = ready.length > 1 ? 'Save them' : 'Save it'; to = 'save'; }
     }
     box.hidden = !word;
     document.body.classList.toggle('has-next', !!word);
@@ -2035,7 +2188,7 @@
     });
 
     document.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-act],[data-open],[data-remove],[data-goto],[data-dl],[data-goto-doc],[data-tool],[data-page],[data-cpage],[data-ink],[data-mode],[data-fit],[data-forget],[data-person],[data-list-spot],[data-list-mark],[data-step-page],[data-check-out]');
+      var t = e.target.closest('[data-whose],[data-act],[data-open],[data-remove],[data-goto],[data-dl],[data-goto-doc],[data-tool],[data-page],[data-cpage],[data-ink],[data-mode],[data-fit],[data-forget],[data-person],[data-list-spot],[data-list-mark],[data-step-page],[data-check-out]');
       if (!t) return;
       var act = t.getAttribute('data-act');
       if (act === 'pick-docs') { $('#file-docs').click(); }
@@ -2075,6 +2228,7 @@
       else if (act === 'scan-pair') loadCheckPair('kit-loan-form-scan.pdf', 'returned-kit-loan-form-scan.pdf');
       else if (act === 'typed-pair') loadCheckPair('tenancy-agreement.pdf', 'returned-tenancy-agreement.pdf');
       else if (act === 'report-check') { download(DL.utf8Bytes(checkSummaryText() + '\n'), 'check-' + S.check.b.name.replace(/\.pdf$/i, '') + '.txt', 'text/plain'); toast('Saved the report.'); }
+      if (t.hasAttribute('data-whose')) { var dw = curDoc(); if (dw) chooseLines(dw, +t.getAttribute('data-whose-page'), t.getAttribute('data-whose')); }
       if (t.hasAttribute('data-open')) { S.cur.doc = t.getAttribute('data-open'); S.cur.page = null; showView('place', { scroll: true }); }
       if (t.hasAttribute('data-remove')) { var id = t.getAttribute('data-remove'); S.docs.forEach(function (x) { if (x.id === id && x.pdf) x.pdf.destroy(); }); S.docs = S.docs.filter(function (x) { return x.id !== id; }); delete S.outputs[id]; if (S.cur.doc === id) S.cur.doc = null; renderDocs(); updateStatus(); }
       if (t.hasAttribute('data-goto')) showView(t.getAttribute('data-goto'), { scroll: true });
@@ -2111,7 +2265,11 @@
       var doc = S.docs.filter(function (d) { return d.id === f.getAttribute('data-pw'); })[0];
       doc.password = $('input', f).value;
       doc.issues = [];
-      openDoc(doc);
+      openDoc(doc).then(function () {
+        // Straight back to typing after a wrong password; on to the opened document after the right one.
+        var row = $('[data-doc="' + doc.id + '"]'), to = row && (doc.status === 'password' ? $('.pw input', row) : $('[data-open]', row));
+        if (to) to.focus({ preventScroll: doc.status !== 'password' });
+      });
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.adding) setAdding(null); });
     $('#k-name').addEventListener('input', function (e) {
@@ -2137,6 +2295,10 @@
       if (k) S.settings[k] = t.type === 'checkbox' ? t.checked : k === 'dpi' ? +t.value : t.value;
       S.outputsStale = true;
       renderSave();
+    });
+    // Signed but not downloaded: the browser asks before the tab closes, because nothing is kept.
+    window.addEventListener('beforeunload', function (e) {
+      if (S.ownFiles && !S.lastDone && S.kit && S.kit.signature && S.docs.some(function (d) { return d.marks.length; })) e.preventDefault();
     });
     window.addEventListener('resize', debounce(function () { if (S.view === 'place') { S.relayout = true; renderStage(); } if (S.view === 'check' && S.check.result) drawPair(); }, 250));
   }

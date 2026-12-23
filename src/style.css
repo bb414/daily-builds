@@ -329,6 +329,11 @@ h3 { font-size: 18px; }
 #view-place .view-head { margin-bottom: 18px; }
 .place-bar { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--rule); }
 .place-bar .field { min-width: 210px; }
+/* joint signers: which set of lines is yours */
+.whose { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 0 0 20px; }
+.whose.ask { padding: 14px 18px; border: 2px solid var(--rule); border-left-width: 8px; }
+.whose-q { margin: 0; flex: 1 1 320px; line-height: 1.45; }
+.whose-a { display: flex; flex-wrap: wrap; gap: 8px; }
 .progress { display: grid; gap: 7px; min-width: 220px; flex: 1; }
 .progress .big { font: 700 24px/1.1 var(--sans); letter-spacing: -0.02em; }
 .progress .small { color: var(--dim); font-size: 15px; }
@@ -414,6 +419,7 @@ h3 { font-size: 18px; }
 .spot .flag:empty { padding-right: 0; }
 .spot .flag:empty::before { margin-right: 0; border-right: 0; }
 .spot:hover { background: rgba(0, 0, 0, 0.09); }
+.spot.asking { border-style: solid; box-shadow: 0 0 0 2px var(--rule); z-index: 1; }
 /* a box too narrow for its label (a tick box) has the label hung to its left, clear of the words beside it */
 .spot { container-type: inline-size; }
 @container (max-width: 26px) { .spot .flag { left: auto; right: calc(100% + 4px); top: 50%; transform: translateY(-50%); } }
@@ -563,7 +569,7 @@ h3 { font-size: 18px; }
 /* ---------- toast and colophon ---------- */
 .toast {
   visibility: hidden; opacity: 0;
-  position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 140%); z-index: 60; max-width: min(560px, calc(100% - 32px));
+  position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 140%); z-index: 60; width: max-content; max-width: min(560px, calc(100% - 32px));
   background: var(--text); color: #fff; padding: 12px 18px; border-radius: 0; font-weight: 500; border-left: 6px solid #fff; outline: 1px solid var(--text);
   transition: transform 240ms var(--ease-out); pointer-events: none;
 }
@@ -578,6 +584,7 @@ h3 { font-size: 18px; }
   #view-place:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 40px; margin-top: -14px; }
   #view-place .view-head { align-content: end; }
   #view-place .view-head h2 { font-size: 40px; }
+  #view-place .whose { grid-column: 1 / -1; }
   #view-place .place-bar { flex-wrap: nowrap; border-bottom: 0; padding-bottom: 0; margin-bottom: 18px; }
   #view-place .place-bar .field { width: 210px; min-width: 0; }
   #view-place .progress { min-width: 200px; }
@@ -669,6 +676,7 @@ h3 { font-size: 18px; }
   .place-bar .progress > span { display: none; }
   .place-bar .progress:not(:has(.fill-now)) { display: none; }
   .place-bar .fill-now { width: 100%; margin: 0; justify-self: stretch; }
+  .whose.ask { padding: 12px 14px; } .whose-a { flex: 1 1 100%; } .whose-a .btn { flex: 1 1 40%; white-space: normal; }
   .place-bar select { padding: 0 6px; }
   .place-bar .field { min-width: 0; flex: 1 1 0; }
   .place-bar .field > span { font-size: 14px; }
@@ -683,8 +691,8 @@ h3 { font-size: 18px; }
   .page-nav { margin: 0 0 10px; flex-wrap: nowrap; }
   .turn { gap: 8px; } .turn .btn { width: 44px; } .turn .where { white-space: nowrap; font-size: 15px; }
   .page-nav .seg button { padding: 0 16px; white-space: nowrap; }
-  /* on a small page the callout keeps only its number, hung above the place it names */
-  .spot .flag { font-size: 0; left: -1.5px; top: auto; bottom: 100%; padding: 1px 0; max-width: none; overflow: visible; }
+  /* on a small page the callout keeps only its number, at the empty end of its own line, clear of the words before and above it */
+  .spot .flag { font-size: 0; left: auto; right: -1.5px; top: auto; bottom: -1.5px; padding: 1px 0; max-width: none; overflow: visible; }
   .spot .flag::before { font-size: 12px; margin: 0; border: 0; padding: 0 4px; }
   /* what you can do with a mark opens as a sheet at the foot of the screen, clear of the page */
   .mark-pop, .spot-menu { position: fixed; z-index: 30; left: 0 !important; right: 0; top: auto !important; bottom: 0; max-width: none; width: auto; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); border: 0; border-top: 2px solid var(--rule); box-shadow: 0 -8px 0 0 rgba(0, 0, 0, 0.12); }
@@ -713,9 +721,20 @@ h3 { font-size: 18px; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
+/* the narrowest phones */
+@media (max-width: 360px) {
+  .step { padding-left: 1px; padding-right: 1px; }
+  .step .t { font-size: 12px; letter-spacing: -0.035em; }
+  .save-main { min-width: 0; }
+  .save-main .btn { width: 100%; padding: 0 12px; font-size: 17px; white-space: normal; }
+  .next .btn { font-size: 16px; padding: 0 10px; flex: 0 0 auto; max-width: none; }
+  .page-nav { gap: 8px; }
+  .page-nav .seg button { padding: 0 9px; font-size: 14px; }
+  .turn { gap: 5px; } .turn .where { font-size: 14px; }
+}
 @media print {
   body { background: #fff; color: #000; }
-  .top, .hero, .steps, .tray, .more-links, .next, .foot, .palette, .place-bar, .thumbs, .settings, .out-actions, .verdict-actions, .toast { display: none !important; }
+  .top, .hero, .steps, .tray, .more-links, .next, .foot, .palette, .place-bar, .whose, .thumbs, .settings, .out-actions, .verdict-actions, .toast { display: none !important; }
   .view[hidden] { display: none !important; }
   .lead, .note, .doc-facts, .out-facts, .fp, .change-list .kind { color: #333; }
   .enter { opacity: 1 !important; transform: none !important; }
