@@ -243,6 +243,7 @@ input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 .rows li svg,.rows li .none{width:54px;height:54px;grid-row:span 2}
 .rows li .none{display:grid;place-items:center;background:var(--rope);color:#fff;font:700 28px 'Jost',sans-serif}
 .rows b{font:700 18px/1.25 'Jost',sans-serif}
+.rows b i{font:400 14.5px/1.35 'Albert Sans',sans-serif;margin-left:9px}
 .rows .to{font-size:14.5px;overflow-wrap:anywhere;line-height:1.35}
 .rows .times{font:500 16px 'Jost',sans-serif;white-space:nowrap}
 .rows .why{grid-column:2/-1;font-size:14.5px;line-height:1.4;padding-left:10px;border-left:4px solid #2a9bb0}
@@ -389,6 +390,11 @@ summary.does::before{flex:none;margin-top:9px}
   .code dl{grid-template-columns:minmax(0,1fr);gap:0}
   .code dd{margin-bottom:7px}
   .page svg{box-shadow:var(--lift)}
+}
+@media (max-width:350px){
+  .kind{flex-wrap:wrap}
+  .kind select{flex:none}
+  .grid6{align-items:end}
 }
 @media print{
   body *{visibility:hidden}
@@ -4004,9 +4010,15 @@ async function measureReach() {
   if (run !== reachRun) return;
   S.print = print;
   try {
-    const reach = { steady: await tester.run('limit', print, want, 'steady') };
+    let reach = { steady: await tester.run('limit', print, want, 'steady') };
+    // The grain in a far picture can fill in a hidden square by luck. A design
+    // that does not read sharp and close to does not read.
+    if (reach.steady) {
+      const sharp = await tester.run('read', { w: print.w, h: print.h, px: print.px }, { quick: true, invert: print.flip });
+      if (!sharp.codes.some(c => c.text === want)) reach = null;
+    }
     if (run !== reachRun) return;
-    S.reach = reach;
+    S.reach = reach || { steady: null, shaky: null, dim: null, side: null };
   } catch (e) { if (e !== STOPPED) throw e; return; }
   sayReach();
   for (const fn of watchers) fn();
@@ -4034,7 +4046,9 @@ function sayReach() {
   const far = metresAt('steady');
   $('far').textContent = far ? sayDistance(far) : 'No luck';
   $('reach').className = far ? 'tested' : 'failed';
-  $('far-say').textContent = far ? 'Tested. A steady phone reads it from this far,' : 'this design does not read. Try plainer colours, squares or a smaller logo.';
+  // Beside a design that does not read, the loose tile has nothing true to say.
+  $('loose').hidden = S.looseAt < 0 || !far;
+  $('far-say').textContent = far ? 'Tested. A steady phone reads it from this far,' : S.style.logo ? 'this design does not read. Make the logo smaller, or try plainer colours.' : 'this design does not read. Try plainer colours or squares.';
 }
 
 /* ---- the wall of tiles ---- */
@@ -4217,6 +4231,8 @@ function fileTitle() {
   if (S.kind === 'link') { try { const u = new URL(S.payload.text); t = u.hostname.replace(/^www\./, '') + u.pathname; } catch (e) { t = 'link'; } }
   return 'qr ' + safeName(String(t || S.kind).replace(/[/]+/g, ' ').replace(/\.$/, ''), S.kind);
 }
+// Said after anything is saved while the design itself does not read.
+const deadWarning = () => (S.reach && !S.reach.steady ? ' But this design does not read, so change it before you use it.' : '');
 async function saveAs(how) {
   if (!S.code || S.payload.problems.length) { say($('saved'), 'Fix the line marked in red first.'); return; }
   const d = S.drawing;
@@ -4224,21 +4240,21 @@ async function saveAs(how) {
   if (how === 'svg') {
     const svg = codeSvg(d, { mm: S.mm, title: explain(S.code.text).does });
     download(fileTitle() + '.svg', svg, 'image/svg+xml');
-    say($('saved'), 'Saved ' + fileTitle() + '.svg, ' + width + '. It stays sharp at any size.');
+    say($('saved'), 'Saved ' + fileTitle() + '.svg, ' + width + '. It stays sharp at any size.' + deadWarning());
   } else if (how === 'png') {
     const p = await pngOf(d, S.mm);
     download(fileTitle() + '.png', p.bytes, 'image/png');
-    say($('saved'), 'Saved ' + fileTitle() + '.png, ' + p.side + ' pixels square. It drops into Word at ' + width + '.');
+    say($('saved'), 'Saved ' + fileTitle() + '.png, ' + p.side + ' pixels square. It drops into Word at ' + width + '.' + deadWarning());
   } else if (how === 'pdf') {
     const full = S.mm / d.modules * d.span;
     const bytes = await pagesPdf([{ w: full, h: full, marks: [{ type: 'code', drawing: d, x: 0, y: 0, side: full }] }], fonts(), { title: explain(S.code.text).does, logoPixels, drawText });
     download(fileTitle() + '.pdf', bytes, 'application/pdf');
-    say($('saved'), 'Saved ' + fileTitle() + '.pdf, with the code exactly ' + width + ' and its blank margin round it.');
+    say($('saved'), 'Saved ' + fileTitle() + '.pdf, with the code exactly ' + width + ' and its blank margin round it.' + deadWarning());
   } else {
     const p = await pngOf(d, S.mm);
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([p.bytes], { type: 'image/png' }) })]);
-      say($('saved'), 'Copied. Paste it into your document or message.');
+      say($('saved'), 'Copied. Paste it into your document or message.' + deadWarning());
     } catch (e) {
       download(fileTitle() + '.png', p.bytes, 'image/png');
       say($('saved'), 'This browser would not let the page use the clipboard, so it is saved as ' + fileTitle() + '.png instead.');
@@ -4248,7 +4264,10 @@ async function saveAs(how) {
 function say(node, text) { node.textContent = text; }
 
 function setMm(v) {
+  const was = S.mm;
   S.mm = Math.max(8, Math.min(2000, Math.round(v) || 40));
+  // What was saved a moment ago was the old size.
+  if (S.mm !== was) $('saved').textContent = '';
   for (const i of document.querySelectorAll('[data-mm]')) if (i !== document.activeElement) i.value = S.mm;
   sayReach();
   resized();
@@ -4331,7 +4350,7 @@ async function drawShots() {
     const im = g.createImageData(s.w, s.h);
     for (let k = 0; k < s.px.length; k++) { im.data[k * 4] = s.px[k]; im.data[k * 4 + 1] = Math.min(255, s.px[k] + 3); im.data[k * 4 + 2] = Math.min(255, s.px[k] + 7); im.data[k * 4 + 3] = 255; }
     g.putImageData(im, 0, 0);
-    return el('figure', { class: 'shot' + (s.ok ? '' : ' lost') }, c, el('figcaption', {}, sayDistance(steps[i].mm), el('small', {}, s.ok ? (steps[i].mm <= easy ? 'Reads easily' : 'Reads') : limit ? 'Too far' : 'Not read')));
+    return el('figure', { class: 'shot' + (s.ok && limit ? '' : ' lost') }, c, el('figcaption', {}, sayDistance(steps[i].mm), el('small', {}, s.ok && limit ? (steps[i].mm <= easy ? 'Reads easily' : 'Reads') : limit ? 'Too far' : 'Not read')));
   }));
 }
 function startTest() {
@@ -4515,7 +4534,7 @@ async function savePages() {
   const name = fileTitle().replace(/^qr /, '') + ' ' + THINGS.find(t => t[0] === P.thing)[1].toLowerCase() + '.pdf';
   const bytes = await pagesPdf(printJob().pages, fonts(), { title: S.title || 'QR code', logoPixels, drawText });
   download(name, bytes, 'application/pdf');
-  say($('print-done'), 'Saved ' + name + ' (' + sizeOf(bytes) + '). In the print box choose “Actual size” or 100%, then scan one copy before you print the rest.');
+  say($('print-done'), 'Saved ' + name + ' (' + sizeOf(bytes) + '). In the print box choose “Actual size” or 100%, then scan one copy before you print the rest.' + deadWarning());
 }
 function startPrint() {
   drawPrintOpts();
@@ -4598,7 +4617,12 @@ function drawListIn() {
   if (L.error) $('list-in').append(el('p', { id: 'list-trouble', class: 'trouble', role: 'alert' }, L.error));
   if (!L.job) return;
   const c = L.job.items.reduce((n, i) => n + (i.code ? i.copies : 0), 0);
-  fill($('list-say'), L.sample ? 'Here is an invented lido’s list of notices, exactly as it was exported. ' : '', plural(L.job.good, 'code') + ' ready from ' + plural(L.job.items.length, 'row') + (c !== L.job.good ? ', ' + plural(c, 'copy', 'copies') + ' in all' : '') + '.' + (L.job.bad ? ' ' + plural(L.job.bad, 'row') + (L.job.bad === 1 ? ' needs' : ' need') + ' something from you first.' : ''));
+  fill($('list-say'), L.sample ? 'Here is an invented lido’s list of notices, exactly as it was exported. ' : '', plural(L.job.good, 'code') + ' ready from ' + plural(L.job.items.length, 'row') + (c !== L.job.good ? ', ' + plural(c, 'copy', 'copies') + ' in all' : '') + '.' + (L.job.bad ? ' ' + plural(L.job.bad, 'row') + (L.job.bad === 1 ? ' needs' : ' need') + ' something from you first.' + (L.sample ? '' : ' Put ' + (L.job.bad === 1 ? 'it' : 'them') + ' right in your spreadsheet and choose it again, or save the rest without ' + (L.job.bad === 1 ? 'it.' : 'them.')) : ''));
+}
+// Rows with nothing to print, named wherever the rest are saved.
+function leftOut() {
+  const out = L.job.items.filter(i => !i.code);
+  return out.length ? ' Left out: ' + out.slice(0, 4).map(i => i.title || 'row ' + i.row).join(', ') + (out.length > 4 ? ' and ' + (out.length - 4) + ' more' : '') + '.' : '';
 }
 const loud = it => it.problems.length > 0 || it.notes.some(n => !QUIET_NOTES.has(n.id));
 const printable = () => L.job.items.filter(i => i.code && i.copies > 0);
@@ -4648,7 +4672,7 @@ function drawListOutNow() {
         el('button', { type: 'button', 'aria-checked': String(L.show === 'fix'), 'aria-pressed': String(L.show === 'fix'), onclick: () => { L.show = 'fix'; drawListOut(); } }, 'Worth a look ' + toFix.length)) : null),
     el('ul', { class: 'rows', tabindex: '0', 'aria-label': 'Rows in the list' }, shown.slice(0, 150).map(it => {
       const pic = it.code ? el('span', { style: 'display:contents', html: codeSvg(listDrawing(it), { logoSrc: S.style.logoThumb }).replace('<svg ', '<svg aria-hidden="true" ') }) : el('span', { class: 'none', 'aria-hidden': 'true' }, '?');
-      return el('li', {}, pic, el('b', {}, it.title || 'Row ' + it.row), el('span', { class: 'times' }, it.code ? (it.copies === 1 ? '' : '× ' + it.copies) : ''), el('span', { class: 'to' }, it.text ? it.text.replace(/^https?:\/\//, '').replace(/\n/g, ' · ') : 'Row ' + it.row),
+      return el('li', {}, pic, el('b', {}, it.title || 'Row ' + it.row, it.line ? el('i', {}, it.line) : null), el('span', { class: 'times' }, it.code ? (it.copies === 1 ? '' : '× ' + it.copies) : ''), el('span', { class: 'to' }, it.text ? it.text.replace(/^https?:\/\//, '').replace(/\n/g, ' · ') : 'Row ' + it.row),
         it.problems.map(n => el('span', { class: 'why bad' }, n.say)), it.notes.filter(n => L.show === 'fix' ? !QUIET_NOTES.has(n.id) : true).map(n => el('span', { class: 'why' }, n.say)));
     }), shown.length > 150 ? el('li', {}, '', el('span', { class: 'to' }, 'and ' + (shown.length - 150) + ' more, all included in what you save.')) : null));
   const items = printable();
@@ -4744,7 +4768,7 @@ async function saveSheets() {
   const laid = layoutSheets(piecesOf(printable()), sheetJob(), fonts());
   const bytes = await pagesPdf(laid.pages, fonts(), { title: L.name, logoPixels, drawText, pause: breathe });
   download(name, bytes, 'application/pdf');
-  say($('list-done'), 'Saved ' + name + ': ' + plural(laid.pieces, 'code') + ' on ' + plural(laid.pages.length, 'sheet') + '. Print at actual size. Try one sheet of plain paper first and hold it against the labels.');
+  say($('list-done'), 'Saved ' + name + ': ' + plural(laid.pieces, 'code') + ' on ' + plural(laid.pages.length, 'sheet') + '.' + leftOut() + ' Print at actual size. Try one sheet of plain paper first and hold it against the labels.');
 }
 async function saveEach(ext) {
   if (lookStops()) return;
@@ -4759,7 +4783,7 @@ async function saveEach(ext) {
   const name = safeName(L.name.replace(/\.\w+$/, ''), 'codes') + ' ' + ext + '.zip';
   const zip = makeZip(files);
   download(name, zip, 'application/zip');
-  say($('list-done'), 'Saved ' + name + ' (' + sizeOf(zip) + '): ' + plural(good.length, 'code') + ' at ' + sayMm(S.mm) + ' wide, and a list saying which is which.');
+  say($('list-done'), 'Saved ' + name + ' (' + sizeOf(zip) + '): ' + plural(good.length, 'code') + ' at ' + sayMm(S.mm) + ' wide, and a list saying which is which.' + leftOut());
 }
 function startList() {
   loadList(unpack64('app-list'), 'lido-notices.csv');
@@ -5118,15 +5142,36 @@ function showPicture(f) {
   return el('figure', { class: 'pic' }, c, el('figcaption', {}, f.name + (f.note ? '. ' + f.note : '')));
 }
 function exactCode(c) { return { text: c.text, version: c.version, level: c.level, mask: c.mask, size: c.size, grid: c.grid }; }
-function codeCard(f, c, i) {
+// What is said about one code. The same code printed many times on a sheet,
+// with the same things said about it, is one card.
+function marksOf(c) {
   const e = explain(c.text);
   const marks = judgeCode(c, c.measure, { mm: c.mm, distance: c.mm ? R.stand : 0 });
   for (const n of e.notes) marks.push({ level: n.id === 'crc' || n.id === 'iban' ? 'fix' : 'note', say: n.say });
   if (c.series) marks.push({ level: 'note', say: 'This is part ' + c.series.part + ' of a message split over ' + c.series.of + ' codes.' });
   if (!marks.length) marks.push({ level: 'fine', say: 'Nothing wrong with it. The margin is clear, the contrast is good and no repairs were needed.' });
-  const worst = marks.filter(m => m.level === 'fix').length;
-  return el('details', { class: 'slab code', open: !NARROW() || i === 0 },
-    el('summary', { class: 'does' }, el('span', {}, (f.codes.length > 1 ? (i + 1) + '. ' : '') + e.does, worst ? el('small', {}, plural(worst, 'thing') + ' to fix') : null)),
+  return marks;
+}
+function cardsFor(codes) {
+  const cards = new Map();
+  codes.forEach((c, i) => {
+    const marks = marksOf(c);
+    const key = JSON.stringify([c.text, c.mm ? sayMm(c.mm) : 0, marks.map(m => m.say)]);
+    if (cards.has(key)) cards.get(key).at.push(i + 1); else cards.set(key, { c, marks, at: [i + 1] });
+  });
+  return Array.from(cards.values());
+}
+function numbersOf(at) {
+  const run = at.length > 2 && at[at.length - 1] - at[0] === at.length - 1;
+  return run ? at[0] + ' to ' + at[at.length - 1] : at.length < 2 ? String(at[0]) : at.slice(0, -1).join(', ') + ' and ' + at[at.length - 1];
+}
+function codeCard(f, { c, marks, at }, first) {
+  const e = explain(c.text);
+  const fixes = marks.filter(m => m.level === 'fix');
+  // Too small is only true of a distance, so say which one.
+  const worst = !fixes.length ? '' : fixes.every(m => m.id === 'small') ? 'Too small for someone ' + STANDS.find(s => s[0] === R.stand)[1] : plural(fixes.length, 'thing') + ' to fix';
+  return el('details', { class: 'slab code', open: !NARROW() || first },
+    el('summary', { class: 'does' }, el('span', {}, (f.codes.length > 1 ? numbersOf(at) + '. ' : '') + e.does, worst ? el('small', {}, worst) : null)),
     el('dl', {}, e.lines.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]).flat(), c.mm ? [el('dt', {}, 'Printed size'), el('dd', {}, sayMm(c.mm) + ' wide, easy to read from ' + sayDistance(easyDistance(c.mm, c.size)))] : null),
     el('ul', { class: 'marks' }, marks.map(m => el('li', { class: m.level }, m.say))),
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'use', onclick: () => takeUp(c) }, 'Use a clean copy'),
@@ -5172,7 +5217,7 @@ function drawReadNow() {
     if (R.files.length > 1) out.push(el('div', { class: 'filebar', role: 'group', 'aria-label': 'Files' }, R.files.map((x, i) => el('button', { type: 'button', 'aria-pressed': String(i === R.at), onclick: () => { R.at = i; R.trouble = []; drawRead(); } }, x.name + (x.codes.length === 1 ? '' : x.codes.length ? ' (' + x.codes.length + ')' : ' (none)')))));
     const right = el('div', {});
     if (f.codes.some(c => c.mm)) right.append(el('label', { class: 'f', style: 'margin-bottom:16px' }, el('span', {}, 'People will scan it'), el('select', { onchange: e => { R.stand = +e.target.value; drawRead(); } }, options(STANDS, R.stand))));
-    f.codes.forEach((c, i) => right.append(codeCard(f, c, i)));
+    cardsFor(f.codes).forEach((card, i) => right.append(codeCard(f, card, i === 0)));
     for (const n of f.nearly) right.append(el('article', { class: 'slab code' }, el('p', { class: 'does' }, 'There is a code here that will not read.'), el('p', { style: 'margin-top:10px' }, 'The corners are there, but too much of the middle is missing, blurred or too small in this picture. Try a sharper photo taken square on, filling the frame.')));
     if (!f.codes.length && !f.nearly.length) right.append(el('article', { class: 'slab code' }, el('p', { class: 'does' }, 'No QR code found in this one.'), el('p', { style: 'margin-top:10px' }, 'If you can see one, crop the picture closer to it, or take the photo again with the code filling more of the frame. Barcodes with lines rather than squares are not read here.')));
     out.push(el('div', { class: 'found' }, showPicture(f), right));

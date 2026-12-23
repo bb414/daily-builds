@@ -74,7 +74,12 @@ function drawListIn() {
   if (L.error) $('list-in').append(el('p', { id: 'list-trouble', class: 'trouble', role: 'alert' }, L.error));
   if (!L.job) return;
   const c = L.job.items.reduce((n, i) => n + (i.code ? i.copies : 0), 0);
-  fill($('list-say'), L.sample ? 'Here is an invented lido’s list of notices, exactly as it was exported. ' : '', plural(L.job.good, 'code') + ' ready from ' + plural(L.job.items.length, 'row') + (c !== L.job.good ? ', ' + plural(c, 'copy', 'copies') + ' in all' : '') + '.' + (L.job.bad ? ' ' + plural(L.job.bad, 'row') + (L.job.bad === 1 ? ' needs' : ' need') + ' something from you first.' : ''));
+  fill($('list-say'), L.sample ? 'Here is an invented lido’s list of notices, exactly as it was exported. ' : '', plural(L.job.good, 'code') + ' ready from ' + plural(L.job.items.length, 'row') + (c !== L.job.good ? ', ' + plural(c, 'copy', 'copies') + ' in all' : '') + '.' + (L.job.bad ? ' ' + plural(L.job.bad, 'row') + (L.job.bad === 1 ? ' needs' : ' need') + ' something from you first.' + (L.sample ? '' : ' Put ' + (L.job.bad === 1 ? 'it' : 'them') + ' right in your spreadsheet and choose it again, or save the rest without ' + (L.job.bad === 1 ? 'it.' : 'them.')) : ''));
+}
+// Rows with nothing to print, named wherever the rest are saved.
+function leftOut() {
+  const out = L.job.items.filter(i => !i.code);
+  return out.length ? ' Left out: ' + out.slice(0, 4).map(i => i.title || 'row ' + i.row).join(', ') + (out.length > 4 ? ' and ' + (out.length - 4) + ' more' : '') + '.' : '';
 }
 const loud = it => it.problems.length > 0 || it.notes.some(n => !QUIET_NOTES.has(n.id));
 const printable = () => L.job.items.filter(i => i.code && i.copies > 0);
@@ -124,7 +129,7 @@ function drawListOutNow() {
         el('button', { type: 'button', 'aria-checked': String(L.show === 'fix'), 'aria-pressed': String(L.show === 'fix'), onclick: () => { L.show = 'fix'; drawListOut(); } }, 'Worth a look ' + toFix.length)) : null),
     el('ul', { class: 'rows', tabindex: '0', 'aria-label': 'Rows in the list' }, shown.slice(0, 150).map(it => {
       const pic = it.code ? el('span', { style: 'display:contents', html: codeSvg(listDrawing(it), { logoSrc: S.style.logoThumb }).replace('<svg ', '<svg aria-hidden="true" ') }) : el('span', { class: 'none', 'aria-hidden': 'true' }, '?');
-      return el('li', {}, pic, el('b', {}, it.title || 'Row ' + it.row), el('span', { class: 'times' }, it.code ? (it.copies === 1 ? '' : '× ' + it.copies) : ''), el('span', { class: 'to' }, it.text ? it.text.replace(/^https?:\/\//, '').replace(/\n/g, ' · ') : 'Row ' + it.row),
+      return el('li', {}, pic, el('b', {}, it.title || 'Row ' + it.row, it.line ? el('i', {}, it.line) : null), el('span', { class: 'times' }, it.code ? (it.copies === 1 ? '' : '× ' + it.copies) : ''), el('span', { class: 'to' }, it.text ? it.text.replace(/^https?:\/\//, '').replace(/\n/g, ' · ') : 'Row ' + it.row),
         it.problems.map(n => el('span', { class: 'why bad' }, n.say)), it.notes.filter(n => L.show === 'fix' ? !QUIET_NOTES.has(n.id) : true).map(n => el('span', { class: 'why' }, n.say)));
     }), shown.length > 150 ? el('li', {}, '', el('span', { class: 'to' }, 'and ' + (shown.length - 150) + ' more, all included in what you save.')) : null));
   const items = printable();
@@ -220,7 +225,7 @@ async function saveSheets() {
   const laid = layoutSheets(piecesOf(printable()), sheetJob(), fonts());
   const bytes = await pagesPdf(laid.pages, fonts(), { title: L.name, logoPixels, drawText, pause: breathe });
   download(name, bytes, 'application/pdf');
-  say($('list-done'), 'Saved ' + name + ': ' + plural(laid.pieces, 'code') + ' on ' + plural(laid.pages.length, 'sheet') + '. Print at actual size. Try one sheet of plain paper first and hold it against the labels.');
+  say($('list-done'), 'Saved ' + name + ': ' + plural(laid.pieces, 'code') + ' on ' + plural(laid.pages.length, 'sheet') + '.' + leftOut() + ' Print at actual size. Try one sheet of plain paper first and hold it against the labels.');
 }
 async function saveEach(ext) {
   if (lookStops()) return;
@@ -235,7 +240,7 @@ async function saveEach(ext) {
   const name = safeName(L.name.replace(/\.\w+$/, ''), 'codes') + ' ' + ext + '.zip';
   const zip = makeZip(files);
   download(name, zip, 'application/zip');
-  say($('list-done'), 'Saved ' + name + ' (' + sizeOf(zip) + '): ' + plural(good.length, 'code') + ' at ' + sayMm(S.mm) + ' wide, and a list saying which is which.');
+  say($('list-done'), 'Saved ' + name + ' (' + sizeOf(zip) + '): ' + plural(good.length, 'code') + ' at ' + sayMm(S.mm) + ' wide, and a list saying which is which.' + leftOut());
 }
 function startList() {
   loadList(unpack64('app-list'), 'lido-notices.csv');

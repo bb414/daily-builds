@@ -232,6 +232,7 @@ input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 .rows li svg,.rows li .none{width:54px;height:54px;grid-row:span 2}
 .rows li .none{display:grid;place-items:center;background:var(--rope);color:#fff;font:700 28px 'Jost',sans-serif}
 .rows b{font:700 18px/1.25 'Jost',sans-serif}
+.rows b i{font:400 14.5px/1.35 'Albert Sans',sans-serif;margin-left:9px}
 .rows .to{font-size:14.5px;overflow-wrap:anywhere;line-height:1.35}
 .rows .times{font:500 16px 'Jost',sans-serif;white-space:nowrap}
 .rows .why{grid-column:2/-1;font-size:14.5px;line-height:1.4;padding-left:10px;border-left:4px solid #2a9bb0}
@@ -378,6 +379,11 @@ summary.does::before{flex:none;margin-top:9px}
   .code dl{grid-template-columns:minmax(0,1fr);gap:0}
   .code dd{margin-bottom:7px}
   .page svg{box-shadow:var(--lift)}
+}
+@media (max-width:350px){
+  .kind{flex-wrap:wrap}
+  .kind select{flex:none}
+  .grid6{align-items:end}
 }
 @media print{
   body *{visibility:hidden}

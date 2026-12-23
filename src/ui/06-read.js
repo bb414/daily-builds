@@ -107,15 +107,36 @@ function showPicture(f) {
   return el('figure', { class: 'pic' }, c, el('figcaption', {}, f.name + (f.note ? '. ' + f.note : '')));
 }
 function exactCode(c) { return { text: c.text, version: c.version, level: c.level, mask: c.mask, size: c.size, grid: c.grid }; }
-function codeCard(f, c, i) {
+// What is said about one code. The same code printed many times on a sheet,
+// with the same things said about it, is one card.
+function marksOf(c) {
   const e = explain(c.text);
   const marks = judgeCode(c, c.measure, { mm: c.mm, distance: c.mm ? R.stand : 0 });
   for (const n of e.notes) marks.push({ level: n.id === 'crc' || n.id === 'iban' ? 'fix' : 'note', say: n.say });
   if (c.series) marks.push({ level: 'note', say: 'This is part ' + c.series.part + ' of a message split over ' + c.series.of + ' codes.' });
   if (!marks.length) marks.push({ level: 'fine', say: 'Nothing wrong with it. The margin is clear, the contrast is good and no repairs were needed.' });
-  const worst = marks.filter(m => m.level === 'fix').length;
-  return el('details', { class: 'slab code', open: !NARROW() || i === 0 },
-    el('summary', { class: 'does' }, el('span', {}, (f.codes.length > 1 ? (i + 1) + '. ' : '') + e.does, worst ? el('small', {}, plural(worst, 'thing') + ' to fix') : null)),
+  return marks;
+}
+function cardsFor(codes) {
+  const cards = new Map();
+  codes.forEach((c, i) => {
+    const marks = marksOf(c);
+    const key = JSON.stringify([c.text, c.mm ? sayMm(c.mm) : 0, marks.map(m => m.say)]);
+    if (cards.has(key)) cards.get(key).at.push(i + 1); else cards.set(key, { c, marks, at: [i + 1] });
+  });
+  return Array.from(cards.values());
+}
+function numbersOf(at) {
+  const run = at.length > 2 && at[at.length - 1] - at[0] === at.length - 1;
+  return run ? at[0] + ' to ' + at[at.length - 1] : at.length < 2 ? String(at[0]) : at.slice(0, -1).join(', ') + ' and ' + at[at.length - 1];
+}
+function codeCard(f, { c, marks, at }, first) {
+  const e = explain(c.text);
+  const fixes = marks.filter(m => m.level === 'fix');
+  // Too small is only true of a distance, so say which one.
+  const worst = !fixes.length ? '' : fixes.every(m => m.id === 'small') ? 'Too small for someone ' + STANDS.find(s => s[0] === R.stand)[1] : plural(fixes.length, 'thing') + ' to fix';
+  return el('details', { class: 'slab code', open: !NARROW() || first },
+    el('summary', { class: 'does' }, el('span', {}, (f.codes.length > 1 ? numbersOf(at) + '. ' : '') + e.does, worst ? el('small', {}, worst) : null)),
     el('dl', {}, e.lines.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]).flat(), c.mm ? [el('dt', {}, 'Printed size'), el('dd', {}, sayMm(c.mm) + ' wide, easy to read from ' + sayDistance(easyDistance(c.mm, c.size)))] : null),
     el('ul', { class: 'marks' }, marks.map(m => el('li', { class: m.level }, m.say))),
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'use', onclick: () => takeUp(c) }, 'Use a clean copy'),
@@ -161,7 +182,7 @@ function drawReadNow() {
     if (R.files.length > 1) out.push(el('div', { class: 'filebar', role: 'group', 'aria-label': 'Files' }, R.files.map((x, i) => el('button', { type: 'button', 'aria-pressed': String(i === R.at), onclick: () => { R.at = i; R.trouble = []; drawRead(); } }, x.name + (x.codes.length === 1 ? '' : x.codes.length ? ' (' + x.codes.length + ')' : ' (none)')))));
     const right = el('div', {});
     if (f.codes.some(c => c.mm)) right.append(el('label', { class: 'f', style: 'margin-bottom:16px' }, el('span', {}, 'People will scan it'), el('select', { onchange: e => { R.stand = +e.target.value; drawRead(); } }, options(STANDS, R.stand))));
-    f.codes.forEach((c, i) => right.append(codeCard(f, c, i)));
+    cardsFor(f.codes).forEach((card, i) => right.append(codeCard(f, card, i === 0)));
     for (const n of f.nearly) right.append(el('article', { class: 'slab code' }, el('p', { class: 'does' }, 'There is a code here that will not read.'), el('p', { style: 'margin-top:10px' }, 'The corners are there, but too much of the middle is missing, blurred or too small in this picture. Try a sharper photo taken square on, filling the frame.')));
     if (!f.codes.length && !f.nearly.length) right.append(el('article', { class: 'slab code' }, el('p', { class: 'does' }, 'No QR code found in this one.'), el('p', { style: 'margin-top:10px' }, 'If you can see one, crop the picture closer to it, or take the photo again with the code filling more of the frame. Barcodes with lines rather than squares are not read here.')));
     out.push(el('div', { class: 'found' }, showPicture(f), right));

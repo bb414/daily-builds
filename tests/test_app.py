@@ -15,7 +15,7 @@ import threading
 import unittest
 import zipfile
 
-from PIL import Image
+from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -152,6 +152,47 @@ class AppTest(unittest.TestCase):
         page.wait_for_selector("text=The logo uses")
         with Image.open(self.save(page, "[data-save=png]")) as im:
             self.assertEqual(texts(im.convert("RGB")), ["https://example.org/wexcombe-lido/join"])
+
+    def test_a_logo_too_big_to_read_is_never_called_tested(self):
+        page = self.open()
+        logo = self.tmp / "big logo.png"
+        art = Image.new("RGB", (300, 300), (204, 34, 34))
+        ImageDraw.Draw(art).ellipse((60, 60, 240, 240), fill="white")
+        art.save(logo)
+        page.fill("#f-url", "https://swap.example.org/tables")
+        page.click("#look summary")
+        page.set_input_files("#logo-file", str(logo))
+        page.wait_for_selector("text=The logo uses")
+        page.fill("#logo-range", "34")
+        page.wait_for_selector("text=The logo covers more than the code can repair")
+        page.wait_for_selector("#reach.tested,#reach.failed")
+        with Image.open(self.save(page, "[data-save=png]")) as im:
+            self.assertEqual(texts(im.convert("RGB")), [], "another reader cannot read it either")
+        self.assertEqual(page.inner_text("#far"), "No luck")
+        self.assertIn("does not read", page.inner_text("#saved"))
+        self.assertTrue(page.is_hidden("#loose"))
+        page.fill("#logo-range", "22")
+        page.wait_for_selector("#reach.tested")
+
+    def test_the_same_code_on_every_label_is_described_once(self):
+        page = self.open()
+        path = self.save(page, "#print-opts .go")
+        page.set_input_files("#read-in input[type=file]", str(path))
+        page.wait_for_selector("text=1 to 4. Opens")
+        self.assertEqual(page.locator("#read-out .code").count(), 1)
+        self.assertIn("Too small for someone a step or two back", page.inner_text("#read-out .code"))
+        page.select_option("#read-out select", label="holding it")
+        page.wait_for_selector("text=Nothing wrong with it")
+
+    def test_rows_left_out_of_a_saved_list_are_named(self):
+        page = self.open()
+        page.click("#list-in >> text=Paste rows")
+        page.fill("#paste", "Stall\tLink\tLine\nFudge\thttps://example.org/fudge\tTry some\nBrittle\t\tCrunchy\n")
+        page.wait_for_selector("text=1 code ready from 2 rows")
+        self.assertIn("save the rest without it", page.inner_text("#list-say"))
+        self.assertIn("Crunchy", page.inner_text(".rows"))
+        self.save(page, "text=Save the sheets")
+        self.assertIn("Left out: Brittle.", page.inner_text("#list-done"))
 
     def test_printing_labels_from_the_first_empty_one(self):
         page = self.open()

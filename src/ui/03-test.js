@@ -44,7 +44,7 @@ async function drawShots() {
     const im = g.createImageData(s.w, s.h);
     for (let k = 0; k < s.px.length; k++) { im.data[k * 4] = s.px[k]; im.data[k * 4 + 1] = Math.min(255, s.px[k] + 3); im.data[k * 4 + 2] = Math.min(255, s.px[k] + 7); im.data[k * 4 + 3] = 255; }
     g.putImageData(im, 0, 0);
-    return el('figure', { class: 'shot' + (s.ok ? '' : ' lost') }, c, el('figcaption', {}, sayDistance(steps[i].mm), el('small', {}, s.ok ? (steps[i].mm <= easy ? 'Reads easily' : 'Reads') : limit ? 'Too far' : 'Not read')));
+    return el('figure', { class: 'shot' + (s.ok && limit ? '' : ' lost') }, c, el('figcaption', {}, sayDistance(steps[i].mm), el('small', {}, s.ok && limit ? (steps[i].mm <= easy ? 'Reads easily' : 'Reads') : limit ? 'Too far' : 'Not read')));
   }));
 }
 function startTest() {

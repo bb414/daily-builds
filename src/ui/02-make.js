@@ -185,9 +185,15 @@ async function measureReach() {
   if (run !== reachRun) return;
   S.print = print;
   try {
-    const reach = { steady: await tester.run('limit', print, want, 'steady') };
+    let reach = { steady: await tester.run('limit', print, want, 'steady') };
+    // The grain in a far picture can fill in a hidden square by luck. A design
+    // that does not read sharp and close to does not read.
+    if (reach.steady) {
+      const sharp = await tester.run('read', { w: print.w, h: print.h, px: print.px }, { quick: true, invert: print.flip });
+      if (!sharp.codes.some(c => c.text === want)) reach = null;
+    }
     if (run !== reachRun) return;
-    S.reach = reach;
+    S.reach = reach || { steady: null, shaky: null, dim: null, side: null };
   } catch (e) { if (e !== STOPPED) throw e; return; }
   sayReach();
   for (const fn of watchers) fn();
@@ -215,7 +221,9 @@ function sayReach() {
   const far = metresAt('steady');
   $('far').textContent = far ? sayDistance(far) : 'No luck';
   $('reach').className = far ? 'tested' : 'failed';
-  $('far-say').textContent = far ? 'Tested. A steady phone reads it from this far,' : 'this design does not read. Try plainer colours, squares or a smaller logo.';
+  // Beside a design that does not read, the loose tile has nothing true to say.
+  $('loose').hidden = S.looseAt < 0 || !far;
+  $('far-say').textContent = far ? 'Tested. A steady phone reads it from this far,' : S.style.logo ? 'this design does not read. Make the logo smaller, or try plainer colours.' : 'this design does not read. Try plainer colours or squares.';
 }
 
 /* ---- the wall of tiles ---- */
@@ -398,6 +406,8 @@ function fileTitle() {
   if (S.kind === 'link') { try { const u = new URL(S.payload.text); t = u.hostname.replace(/^www\./, '') + u.pathname; } catch (e) { t = 'link'; } }
   return 'qr ' + safeName(String(t || S.kind).replace(/[/]+/g, ' ').replace(/\.$/, ''), S.kind);
 }
+// Said after anything is saved while the design itself does not read.
+const deadWarning = () => (S.reach && !S.reach.steady ? ' But this design does not read, so change it before you use it.' : '');
 async function saveAs(how) {
   if (!S.code || S.payload.problems.length) { say($('saved'), 'Fix the line marked in red first.'); return; }
   const d = S.drawing;
@@ -405,21 +415,21 @@ async function saveAs(how) {
   if (how === 'svg') {
     const svg = codeSvg(d, { mm: S.mm, title: explain(S.code.text).does });
     download(fileTitle() + '.svg', svg, 'image/svg+xml');
-    say($('saved'), 'Saved ' + fileTitle() + '.svg, ' + width + '. It stays sharp at any size.');
+    say($('saved'), 'Saved ' + fileTitle() + '.svg, ' + width + '. It stays sharp at any size.' + deadWarning());
   } else if (how === 'png') {
     const p = await pngOf(d, S.mm);
     download(fileTitle() + '.png', p.bytes, 'image/png');
-    say($('saved'), 'Saved ' + fileTitle() + '.png, ' + p.side + ' pixels square. It drops into Word at ' + width + '.');
+    say($('saved'), 'Saved ' + fileTitle() + '.png, ' + p.side + ' pixels square. It drops into Word at ' + width + '.' + deadWarning());
   } else if (how === 'pdf') {
     const full = S.mm / d.modules * d.span;
     const bytes = await pagesPdf([{ w: full, h: full, marks: [{ type: 'code', drawing: d, x: 0, y: 0, side: full }] }], fonts(), { title: explain(S.code.text).does, logoPixels, drawText });
     download(fileTitle() + '.pdf', bytes, 'application/pdf');
-    say($('saved'), 'Saved ' + fileTitle() + '.pdf, with the code exactly ' + width + ' and its blank margin round it.');
+    say($('saved'), 'Saved ' + fileTitle() + '.pdf, with the code exactly ' + width + ' and its blank margin round it.' + deadWarning());
   } else {
     const p = await pngOf(d, S.mm);
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([p.bytes], { type: 'image/png' }) })]);
-      say($('saved'), 'Copied. Paste it into your document or message.');
+      say($('saved'), 'Copied. Paste it into your document or message.' + deadWarning());
     } catch (e) {
       download(fileTitle() + '.png', p.bytes, 'image/png');
       say($('saved'), 'This browser would not let the page use the clipboard, so it is saved as ' + fileTitle() + '.png instead.');
@@ -429,7 +439,10 @@ async function saveAs(how) {
 function say(node, text) { node.textContent = text; }
 
 function setMm(v) {
+  const was = S.mm;
   S.mm = Math.max(8, Math.min(2000, Math.round(v) || 40));
+  // What was saved a moment ago was the old size.
+  if (S.mm !== was) $('saved').textContent = '';
   for (const i of document.querySelectorAll('[data-mm]')) if (i !== document.activeElement) i.value = S.mm;
   sayReach();
   resized();

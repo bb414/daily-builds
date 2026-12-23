@@ -72,7 +72,7 @@ async function savePages() {
   const name = fileTitle().replace(/^qr /, '') + ' ' + THINGS.find(t => t[0] === P.thing)[1].toLowerCase() + '.pdf';
   const bytes = await pagesPdf(printJob().pages, fonts(), { title: S.title || 'QR code', logoPixels, drawText });
   download(name, bytes, 'application/pdf');
-  say($('print-done'), 'Saved ' + name + ' (' + sizeOf(bytes) + '). In the print box choose “Actual size” or 100%, then scan one copy before you print the rest.');
+  say($('print-done'), 'Saved ' + name + ' (' + sizeOf(bytes) + '). In the print box choose “Actual size” or 100%, then scan one copy before you print the rest.' + deadWarning());
 }
 function startPrint() {
   drawPrintOpts();
