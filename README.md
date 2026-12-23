@@ -6,7 +6,7 @@ Every week a rugby captain or selector does the same job by hand: scroll back th
 
 Selection night does that job in the browser, on your own files, without uploading anything. It also works for rugby sevens, football, netball and hockey squads (without the front-row rules).
 
-![The first screen: a stadium scoreboard with Selection night in amber lamps, number cells for 46 in, 11 out, 1 maybe and 2 to chase, a fixture board with the 1st XV on 23 and good to go and the 2nd XV on 18 with three things to check, and the 1st XV starting line-up](docs/01-first-screen.png)
+![The first screen: a stadium scoreboard asking Who's in? in amber lamps, number cells for 46 in, 11 out, 1 maybe and 2 to chase, both fixtures, and the 1st XV drawn on a pitch in their positions](docs/01-first-screen.png)
 
 ## Who it is for
 
@@ -51,7 +51,9 @@ The sample is an invented club, Corvid Park RFC, with 60 players, two teams and 
 
 - **Pick.** The 1st XV is a full, legal 23 with six front-row players and a replacement for the hooker, loosehead and tighthead (World Rugby Law 3.8). Only 10 front-row players are available, so the 2nd XV names 18 rather than 20; the app says why and offers the other legal option (22 and 20). Players who have been available but left out in recent weeks get a better chance of a game in their usual team, so Will Dunmore, Oscar Lund and Elliot Varley start for the 2nd XV. Six available players are not picked, each with a reason.
 
-![The Pick view: the front-row plan explained, the 1st XV good to go and the 2nd XV with three yellow cards, each player beside a lit shirt number with the reason for the pick](docs/03-pick.png)
+To change a side, press a player on the pitch and then another to swap them. The substitution board along the foot of the screen says why the player was picked, offers the best people to bring in, and has an Undo. It will not put an untrained player in the front row.
+
+![The Pick view: both sides on their pitches, the 1st XV fly-half pressed, and the substitution board offering players to bring in](docs/03-pick.png)
 
 - **Team sheet.** The 1st XV message, the printed sheets and the downloads.
 
@@ -71,13 +73,13 @@ The sample is an invented club, Corvid Park RFC, with 60 players, two teams and 
 
 It works at phone width too:
 
-![The Pick view on a phone: the 1st XV good to go and the first players in the line-up, each with a lit shirt number and the reason for the pick](docs/08-phone-pick.png)
+![The Pick view on a phone: the 1st XV on the pitch, 1 to 15, each a lit shirt number with the surname under it](docs/08-phone-pick.png)
 
 ## How it looks
 
-The app is dressed as a stadium scoreboard on selection night: black LED panels in a dark housing, names and numbers in amber dot-matrix lamps, red for anything that needs doing (players to chase, red cards, a short weekend) and a green lamp for a team that is good to go. Every count sits in a scoreboard cell with the unlit lamps showing faintly behind it, the first screen is the board itself (the week's replies, a fixture row per team and the 1st XV line-up), and the Pick view reads like the line-ups shown on the big screen before kick-off. Panels switch on in steps rather than fading, and all motion is off when the device asks for reduced motion.
+The app is dressed as a stadium scoreboard on selection night: black LED panels in a dark housing in front of a floodlit stand, headings and numbers in amber dot-matrix lamps, everything you read in a plain sans, red for anything that needs doing (players to chase, red cards, a short weekend) and a green lamp for a team that is good to go. Every count sits in a scoreboard cell with the unlit lamps showing faintly behind it, the first screen is the board itself (the week's replies, a fixture row per team and the 1st XV on a pitch). The Pick view stands each side where they play, seen from behind and attacking up the page: 1, 2 and 3 from the left, the flankers outside the locks, the backs out to the right with 11 on the left and 15 behind, on pitch lines drawn to their true distances. Other sports get the same shirts without the pitch. Panels switch on in steps rather than fading, and all motion is off when the device asks for reduced motion.
 
-The fonts are embedded in the page, so it needs no internet: [Doto](https://github.com/oliverlalan/Doto) for the dot-matrix headings and numbers, [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) for the smaller lamp labels and [Public Sans](https://github.com/uswds/public-sans) for everything you read. All three are under the SIL Open Font License 1.1 ([app/OFL.txt](app/OFL.txt)).
+The fonts are embedded in the page, so it needs no internet: [Doto](https://github.com/oliverlalan/Doto) for the dot-matrix headings and numbers, [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) for the smaller headings and [Public Sans](https://github.com/uswds/public-sans) for everything you read. All three are under the SIL Open Font License 1.1 ([app/OFL.txt](app/OFL.txt)).
 
 ## Why it matters
 
@@ -107,15 +109,15 @@ The companion gives the same answers as the app (tests prove it) and adds jobs t
 - `squad` starts or extends a squad list from the names in the replies, or proofreads one row by row.
 - `ahead` reports the weeks ahead with shout-outs; `fixtures` writes a season calendar; `training` reports attendance and regulars who have stopped coming.
 
-Run the tests with `node --test` (JavaScript model, Node 18 or later) and `python3 -m unittest discover -s tests -p "test_*.py"` (Python, including the tests that check both versions agree; these are skipped if Node is not installed). `python3 tools/make_samples.py` rebuilds the sample files (`--check` confirms they are current) and `python3 tools/take_screenshots.py` retakes the screenshots (needs Playwright).
+Run the tests with `node --test` (JavaScript model, Node 18 or later) and `python3 -m unittest discover -s tests -p "test_*.py"` (Python, including the tests that check both versions agree; these are skipped if Node is not installed, and the browser tests if Playwright is not). `python3 tools/make_samples.py` rebuilds the sample files (`--check` confirms they are current) and `python3 tools/take_screenshots.py` retakes the screenshots (needs Playwright).
 
 ## Which language does what
 
 | Part | Language | What it does | Lines (roughly) |
 |------|----------|--------------|-----------------|
-| `app/index.html` | HTML, CSS, JavaScript | The whole tool in one offline file: the model (about 2,800 lines between `MODEL START` and `MODEL END`) and the interface (about 2,100 lines), plus the sample and three embedded fonts | 4,900 |
+| `app/index.html` | HTML, CSS, JavaScript | The whole tool in one offline file: the model (about 2,800 lines between `MODEL START` and `MODEL END`) and the interface (about 2,300 lines), plus the sample and three embedded fonts | 5,100 |
 | `selection_night/` | Python | A faithful port of the model (including helpers that copy JavaScript's text and number behaviour exactly) and a command-line tool with ten commands and HTML reports | 6,500 |
-| `tests/` | JavaScript and Python | 390 model tests in JavaScript; 239 Python tests, including parity tests that run the app's own model in Node and compare the outputs byte for byte | 5,700 |
+| `tests/` | JavaScript and Python | 390 model tests in JavaScript; 245 Python tests, including six that drive the app in a browser and parity tests that run the app's own model in Node and compare the outputs byte for byte | 5,700 |
 | `tools/` | Python | The seeded sample generator and the screenshot script | 800 |
 
 ## How it works

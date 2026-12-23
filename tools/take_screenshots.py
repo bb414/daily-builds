@@ -31,7 +31,7 @@ def main():
         shot = lambda name: page.screenshot(path=os.path.join(DOCS, name))
         shot("01-first-screen.png")
         at_view(page, "replies"); shot("02-replies.png")
-        at_view(page, "pick", 0); shot("03-pick.png")
+        at_view(page, "pick", 0); page.click("#sh-0-pos-10"); page.wait_for_timeout(200); shot("03-pick.png"); page.click("[data-action=swap-close]")
         at_view(page, "sheet"); shot("04-team-sheet.png")
         # After the teams have gone out: Tom Hadley drops out ill.
         page.evaluate("SelectionNightApp.show('sheet')")
@@ -56,7 +56,7 @@ def main():
         phone = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2, reduced_motion="reduce")
         phone.goto(APP)
         phone.wait_for_timeout(500)
-        at_view(phone, "pick", 520)
+        at_view(phone, "pick", 210)
         phone.screenshot(path=os.path.join(DOCS, "08-phone-pick.png"))
         browser.close()
     print("Screenshots written to docs/")

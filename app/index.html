@@ -40,6 +40,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .wrap{max-width:1240px;margin:0 auto;padding:0 28px}
 h1,h2,h3,h4{font-family:var(--display);font-weight:400;line-height:1.1;margin:0;font-synthesis:none}
 p{margin:0 0 .8em}
+[hidden]{display:none!important}
 .sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .muted{color:var(--muted)}
 .small{font-size:.88rem}
@@ -86,27 +87,34 @@ p{margin:0 0 .8em}
 .linkish:hover{color:var(--amber-hi)}
 
 /* ---------- the board: what the app does and this week's result ---------- */
-.hero{background:#030304;border-bottom:1px solid var(--frame);padding:28px 0 34px}
+.hero{position:relative;border-bottom:1px solid var(--frame);padding:28px 0 34px;overflow:hidden;
+  background:radial-gradient(90% 120% at 0 0,rgba(190,215,255,.17),transparent 60%),linear-gradient(#0a1020,#04060a 62%,#030304)}
+/* the far stand: rows of seats falling away from the light */
+.hero::before{content:"";position:absolute;inset:34% 0 0;background:radial-gradient(circle at center,rgba(205,220,255,.2) 0 1.1px,transparent 1.6px) 0 0/9px 11px;
+  -webkit-mask:linear-gradient(100deg,#000,transparent 78%);mask:linear-gradient(100deg,#000,transparent 78%);border-top:3px solid #0c1322}
+.hero .wrap{position:relative}
 .board{position:relative;background-color:var(--housing);background-image:var(--rivets);border:1px solid var(--frame);border-radius:8px;
-  padding:30px 32px 30px;box-shadow:inset 0 0 0 6px #101013,inset 0 0 0 7px #1d1d22,0 26px 50px -34px #000}
-.board-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:30px;align-items:start}
-.hero h1{font:900 60px/1 var(--led);font-variation-settings:"ROND" 100;color:var(--amber);margin:4px 0 18px;letter-spacing:0}
-.hero .what{font-size:1.22rem;line-height:1.45;max-width:38ch;margin:0 0 22px;color:var(--text)}
+  padding:30px 32px 30px;box-shadow:inset 0 0 0 6px #101013,inset 0 0 0 7px #1d1d22,14px 26px 50px -14px #000}
+.board-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px;align-items:start}
+.hero h1{white-space:nowrap;font:900 96px/1 var(--led);font-variation-settings:"ROND" 100;color:var(--amber);margin:4px 0 18px;letter-spacing:0}
+.hero .what{font-size:1.18rem;line-height:1.45;max-width:36ch;margin:0 0 22px;color:var(--text)}
 .scores{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 20px}
 .score{display:flex;flex-direction:column;gap:7px;min-width:0}
-.score .lbl{font:400 .9rem/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.score .lbl{font:700 .95rem/1 var(--body);color:var(--muted)}
 .hero .lead{font-size:1.08rem;line-height:1.45;max-width:46ch;margin:0 0 22px;color:var(--muted)}
 .hero .lead strong{font-weight:700;color:var(--text)}
 .hero .route{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;margin-bottom:16px}
-.hero .fine{font-size:.9rem;color:var(--dim);margin:0}
+.hero .fine{font-size:.92rem;color:var(--dim);margin:0}
 
 /* fixture board and line-up on the right */
 .fixboard{background:var(--well);border:1px solid var(--frame);border-radius:6px;overflow:hidden}
 .fb-head{display:flex;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--panel-2);border-bottom:1px solid var(--frame);
-  font:400 .92rem/1.2 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.fb-head b{font-weight:400;color:var(--amber)}
+  align-items:center;font:700 .95rem/1.2 var(--body);color:var(--text)}
+.fb-head .linkish{font-size:.95rem;min-height:40px;margin:-6px 0}
+.hero .route .linkish,.fileinfo .linkish,.locker > .linkish,.locker p > .linkish,.tablewrap + p .linkish{min-height:44px;display:inline-flex;align-items:center}
+.fb-head b{font-weight:700;color:var(--amber)}
 .fb-rows{list-style:none;margin:0;padding:0}
-.fb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--frame)}
+.fb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:9px 16px;border-bottom:1px solid var(--frame)}
 .fb-team{font:400 1.35rem/1.1 var(--display);color:var(--amber)}
 .fb-opp{grid-column:1;font-size:.92rem;color:var(--muted)}
 .fb-row .cell{grid-column:2;grid-row:1/4}
@@ -117,7 +125,7 @@ p{margin:0 0 .8em}
 .lineup{list-style:none;margin:0;padding:10px 16px 14px;display:grid;grid-auto-flow:column;grid-template-rows:repeat(var(--rows,8),auto);grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
 .lineup li{display:flex;align-items:center;gap:10px;min-width:0;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.07)}
 .lineup .no{flex:none;width:2.4em;padding:3px 6px 2px;text-align:right;font:400 1rem/1 var(--display);color:var(--amber);background:var(--panel-2);border:1px solid var(--frame);border-radius:3px}
-.lineup .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 1rem/1.3 var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--white-led)}
+.lineup .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 .98rem/1.3 var(--body);color:var(--white-led)}
 .lineup .tbc .nm{color:var(--red-text)}
 .lineup .none{grid-column:1/-1;color:var(--muted);font-size:.95rem;border:0}
 
@@ -213,7 +221,7 @@ details.more[open] > summary::before{transform:rotate(45deg)}
 /* tables: the league table on the big screen */
 .tablewrap{overflow-x:auto;border-radius:4px}
 table.t{width:100%;border-collapse:collapse;font-size:.95rem}
-table.t th{font:400 .8rem/1.2 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--amber);text-align:left;padding:9px 10px;background:var(--well);border-bottom:1px solid var(--frame-2);white-space:nowrap}
+table.t th{font:700 .88rem/1.2 var(--body);color:var(--amber);text-align:left;padding:9px 10px;background:var(--well);border-bottom:1px solid var(--frame-2);white-space:nowrap}
 table.t td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 table.t tr:hover td{background:rgba(255,194,31,.035)}
 table.t .num{text-align:right}
@@ -237,7 +245,7 @@ table.t .num{text-align:right}
 .rcard.green .c{background:var(--green);border-radius:50%;width:24px;height:24px;display:grid;place-items:center}
 .rcard.green .c::after{content:"";width:7px;height:12px;border:solid var(--green-ink);border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}
 .rcard.info .c{background:transparent;border:2px solid var(--blue);border-radius:50%;width:22px;height:22px}
-.rcard h4{font:400 1.12rem/1.15 var(--display);margin:0 0 4px;color:var(--text)}
+.rcard h4{font:700 1.02rem/1.25 var(--body);margin:0 0 4px;color:var(--text)}
 .rcard p{margin:0;font-size:.94rem;color:var(--muted)}
 .rcard.red{border-color:rgba(255,74,61,.45)}
 .rcard.red h4{color:var(--red-text)}
@@ -265,7 +273,59 @@ table.t .num{text-align:right}
 .peg.locked select{border-color:rgba(255,194,31,.5)}
 .peg.empty select{border-color:var(--red);color:var(--red-text)}
 .peg.changed{background:linear-gradient(90deg,rgba(255,194,31,.09),transparent 60%)}
-.unit{font:400 .92rem/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:18px 0 6px}
+/* the pitch: near turf, lines in lamps, and a shirt where each of the fifteen stands */
+.pitch{position:relative;height:560px;margin:0 0 12px;border:1px solid #1d3a29;border-radius:6px;overflow:hidden;
+  background:radial-gradient(95% 80% at 12% 0,rgba(150,235,185,.16),transparent 70%),repeating-linear-gradient(180deg,#0a1b12 0 10%,#081610 10% 20%)}
+.pitch .lines{position:absolute;inset:0;width:100%;height:100%}
+.pitch .lines path{fill:none;stroke:#3f7a59;stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 7;vector-effect:non-scaling-stroke}
+.pitch .lines .dash{stroke:#2c5a40;stroke-dasharray:.1 7 .1 7 .1 7 .1 26}
+.shirt{display:flex;flex-direction:column;align-items:center;gap:3px;width:92px;min-height:52px;padding:4px 2px 3px;border:1.5px solid transparent;border-radius:5px;background:none;color:var(--white-led);text-align:center;transition:background-color .12s,border-color .12s,opacity .12s}
+.pitch:not(.plain) .shirt{position:absolute;transform:translate(-50%,-50%)}
+.pitch.plain{height:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:16px 10px}
+.shirt .pegno{font-size:28px;width:auto;min-width:1.2em;text-align:center;padding:.1em .15em}
+.shirt .sn{max-width:100%;font:700 .88rem/1.1 var(--body);overflow-wrap:anywhere;text-shadow:0 1px 2px #000,0 0 3px #000}
+.shirt.empty .pegno{color:var(--red)} .shirt.empty .sn{color:var(--red-text)}
+.shirt .mk{font:400 12px/1.1 var(--body);color:var(--amber);text-shadow:0 1px 2px #000}
+button.shirt{cursor:pointer}
+button.shirt:hover{background:rgba(255,194,31,.12);border-color:rgba(255,194,31,.45)}
+button.shirt:active{background:rgba(255,194,31,.25)}
+.shirt.changed{border-color:var(--amber);border-style:dashed}
+.shirt.yours .sn::after{content:"";display:inline-block;width:7px;height:7px;margin-left:5px;border-radius:50%;background:var(--amber);vertical-align:1px}
+.shirt.on,button.shirt.on:hover{background:var(--amber);border-color:var(--amber)}
+.shirt.on .sn,.shirt.on .mk{color:var(--amber-ink);text-shadow:none}
+.shirt.no{opacity:.42}
+.fixboard .pitch{height:404px;margin:0;border:0;border-radius:0}
+.fixboard .shirt{width:82px;min-height:0;padding:0;gap:2px}
+.fixboard .shirt .pegno{font-size:21px}
+.fixboard .shirt .sn{font-size:13px}
+.benchrow{padding:14px 12px 10px;margin:0 0 18px;background:var(--well);border:1px solid var(--frame);border-radius:6px}
+.benchrow .unit{margin:0 0 8px 4px;color:var(--white-led)}
+.bench-in{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px}
+.bench-in .shirt{width:auto}
+.filters.teamkeys{display:none}
+/* the substitution board: red for the player coming off, green for the one going on */
+.boarded{padding-bottom:280px}
+.subboard{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--housing);border-top:3px solid var(--amber);box-shadow:0 -20px 40px rgba(0,0,0,.75);padding:14px 0 16px}
+.sb-top{display:flex;align-items:center;gap:14px}
+.sb-top .cell{font-size:40px;flex:none}
+.sb-who{flex:1;min-width:0;margin:0;line-height:1.35}
+.sb-who strong{font-size:1.1rem}
+div.sb-who strong,div.sb-who span{display:block}
+div.sb-who span{font-size:.92rem;color:var(--muted);max-width:90ch}
+.sb-x{flex:none;width:44px;height:44px;display:grid;place-items:center;border:1.5px solid var(--frame-2);border-radius:4px;background:none;cursor:pointer}
+.sb-x:hover{border-color:var(--amber);color:var(--amber)}
+.sb-acts{display:flex;gap:10px}
+.sb-tip{margin:10px 0 8px;font-weight:700}
+.sb-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:122px;overflow-y:auto}
+.bring{display:block;text-align:left;min-height:56px;padding:7px 10px;border:1.5px solid rgba(63,227,130,.45);border-radius:4px;background:var(--green-soft);cursor:pointer}
+.bring:hover{border-color:var(--green)} .bring:active{background:rgba(63,227,130,.28)}
+.bring strong,.bring span{display:block;line-height:1.25}
+.bring span{font-size:.86rem;color:#bfe9cf}
+.sb-row{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:10px;align-items:center}
+.spare .who{grid-template-columns:minmax(0,1fr) 150px}
+.js .subboard{animation:sbup .18s steps(4,end)}
+@keyframes sbup{from{transform:translateY(100%)}}
+.unit{font:700 .95rem/1 var(--body);color:var(--muted);margin:18px 0 6px}
 .benchrail{margin-top:18px;border-radius:6px;padding:12px 14px 8px;background:var(--well);border:1px solid var(--frame)}
 .benchrail .unit{margin-top:2px;color:var(--white-led)}
 .fit{font-size:.78rem;padding:1px 7px;border-radius:3px;background:rgba(255,255,255,.07);color:var(--muted);white-space:nowrap}
@@ -385,24 +445,25 @@ footer{border-top:1px solid var(--frame);background:#000;padding:26px 0 40px;col
 @media (max-width:980px){
   .board-grid{grid-template-columns:1fr;gap:26px}
   .teamgrid,.cols.two,.cols.side{grid-template-columns:1fr}
+  .filters.teamkeys{display:flex}
+  .team.aside{display:none}
 }
 @media (max-width:560px){
   .wrap{padding:0 16px}
   body{font-size:16px}
   .hero{padding:16px 0 22px}
   .board{padding:20px 16px 18px;box-shadow:inset 0 0 0 4px #101013,inset 0 0 0 5px #1d1d22}
-  .hero h1{font-size:34px;margin:2px 0 14px}
+  .hero h1{font-size:min(16.4vw,60px);margin:2px 0 14px}
   .hero .what{font-size:1.08rem;margin-bottom:18px}
   .scores{gap:8px;flex-wrap:nowrap}
   .score{flex:1}
-  .score .lbl{font-size:.78rem;letter-spacing:.04em;white-space:nowrap}
+  .score .lbl{font-size:.88rem;white-space:nowrap}
   .scores .cell{font-size:30px;min-width:1.2em}
   .hero .route{gap:12px}
   .hero .route .btn{width:100%}
   .linkish{min-height:44px;display:inline-flex;align-items:center}
   .fb-row{padding:12px 14px}
   .lineup{padding:8px 12px 12px;gap:0 12px}
-  .lineup .nm{font-size:.88rem;letter-spacing:.02em}
   .lineup .no{width:2.3em;font-size:.92rem;padding:3px 5px 2px}
   .locker{--px:16px;padding:18px var(--px) 18px}
   .locker > h3:first-child{margin-top:-18px}
@@ -430,9 +491,30 @@ footer{border-top:1px solid var(--frame);background:#000;padding:26px 0 40px;col
   table.t{font-size:.9rem}
   .peg .why{padding-left:2px}
 }
+@media (max-width:560px){
+  .tabs{gap:2px}
+  .rail .wrap{padding:0 6px}
+  .rail .wrap::after{display:none}
+  .tab{flex:1 1 0;min-width:0;align-items:center;justify-content:center;padding:6px 2px;text-align:center}
+  .tab .t{display:block;font:700 13px/1.15 var(--body)}
+  .tab .t b,.tab .s{display:none}
+  .pitch{height:600px;margin-left:-8px;margin-right:-8px}
+  .shirt{width:84px}
+  .shirt .sn{font-size:13px}
+  .fixboard .pitch{height:430px}
+  .fixboard .shirt{width:74px}
+  .bench-in{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .subboard{padding:10px 0 12px}
+  .sb-top .cell{font-size:32px}
+  .sb-top{gap:10px;flex-wrap:wrap}
+  .sb-who{flex-basis:0;min-width:150px}
+  .sb-acts{flex:1 0 100%} .sb-acts .btn{flex:1}
+  .sb-list{display:flex;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scrollbar-width:none}
+  .bring{flex:0 0 154px}
+  .sb-row{grid-template-columns:minmax(0,1fr)}
+}
 @media (max-width:360px){
   .scores .cell{font-size:24px}
-  .hero h1{font-size:30px}
 }
 
 /* ---------- print: only the chosen sheet ---------- */
@@ -451,7 +533,7 @@ footer{border-top:1px solid var(--frame);background:#000;padding:26px 0 40px;col
 <a class="skip" href="#views">Skip to the app</a>
 <header class="bar">
   <div class="wrap">
-    <a class="mark" href="#top" aria-label="Selection night, back to the top">
+    <a class="mark" href="#top" data-view="replies" aria-label="Selection night, back to the top">
       <svg viewBox="0 0 30 30" aria-hidden="true"><rect x=".5" y=".5" width="29" height="29" rx="4" fill="#000" stroke="#3d3d46"/><g fill="#3b2d07"><circle cx="7" cy="5" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="15" cy="5" r="1.6"/><circle cx="19" cy="5" r="1.6"/><circle cx="23" cy="5" r="1.6"/><circle cx="11" cy="9" r="1.6"/><circle cx="15" cy="9" r="1.6"/><circle cx="19" cy="9" r="1.6"/><circle cx="11" cy="13" r="1.6"/><circle cx="15" cy="13" r="1.6"/><circle cx="19" cy="13" r="1.6"/><circle cx="11" cy="21" r="1.6"/><circle cx="15" cy="21" r="1.6"/><circle cx="19" cy="21" r="1.6"/><circle cx="11" cy="25" r="1.6"/><circle cx="15" cy="25" r="1.6"/><circle cx="19" cy="25" r="1.6"/></g><g fill="#ffc21f"><circle cx="7" cy="9" r="1.6"/><circle cx="23" cy="9" r="1.6"/><circle cx="7" cy="13" r="1.6"/><circle cx="23" cy="13" r="1.6"/><circle cx="7" cy="17" r="1.6"/><circle cx="11" cy="17" r="1.6"/><circle cx="15" cy="17" r="1.6"/><circle cx="19" cy="17" r="1.6"/><circle cx="23" cy="17" r="1.6"/><circle cx="7" cy="21" r="1.6"/><circle cx="23" cy="21" r="1.6"/><circle cx="7" cy="25" r="1.6"/><circle cx="23" cy="25" r="1.6"/></g></svg>
       Selection night
     </a>
@@ -467,8 +549,8 @@ footer{border-top:1px solid var(--frame);background:#000;padding:26px 0 40px;col
     <div class="board boot" id="board">
       <div class="board-grid">
         <div class="board-main">
-          <h1>Selection night</h1>
-          <p class="what">Reads your squad's WhatsApp replies, form answers and team-app export, then picks legal, fair matchday squads with the team message ready to paste.</p>
+          <h1>Who's in?</h1>
+          <p class="what">Give it the squad chat, forms and team-app replies. It picks legal, fair sides and writes the team message.</p>
           <div class="scores" role="group" aria-label="This week's replies">
             <div class="score"><span class="lbl">In</span><span class="cell" id="sc-in" style="--d:60ms">46</span></div>
             <div class="score"><span class="lbl">Out</span><span class="cell w" id="sc-out" style="--d:140ms">11</span></div>
@@ -485,7 +567,8 @@ footer{border-top:1px solid var(--frame);background:#000;padding:26px 0 40px;col
         <aside class="fixboard" aria-label="This week's teams">
           <div class="fb-head"><span>Matchday</span><b id="fb-date"></b></div>
           <ul class="fb-rows" id="hero-teams"></ul>
-          <div class="fb-head"><span id="lineup-title">Starting line-up</span></div>
+          <div class="fb-head"><span id="lineup-title">Starting line-up</span><button class="linkish" type="button" data-view="pick">Change the side</button></div>
+          <div id="hero-pitch"></div>
           <ol class="lineup" id="hero-lineup"></ol>
         </aside>
       </div>
@@ -535,7 +618,7 @@ footer{border-top:1px solid var(--frame);background:#000;padding:26px 0 40px;col
       <p>When there are not enough front-row players for every team's full bench, the app plans the benches first: either filling the higher teams' benches or naming the most players in all, and it tells you the other legal option. It also keeps front-row players out of other positions when a later team needs them.</p>
     </div>
     <div class="group"><h3>5. Your changes</h3>
-      <p>Pick anyone for any slot from the lists. A swap within a team keeps both players; picking someone new drops the old player from that team. Your changes are kept when new replies arrive, until you undo them.</p>
+      <p>On the Pick step, press a player and then another to swap them, or bring someone in from the substitution board. A swap within a team keeps both players; picking someone new drops the old player from that team. Your changes are kept when new replies arrive, until you undo them.</p>
     </div>
     <div class="group"><h3>Limits</h3>
       <p>The app reads words, not minds: sarcasm, in-jokes and replies to the wrong fixture can fool it, which is why every decision shows the message behind it. WhatsApp does not export who voted in a poll. Competitions set their own replacement rules (many community leagues allow fewer replacements or different front-row arrangements), so check yours. Ratings are yours; the app never guesses them. Football, netball and hockey formats use the same picking without any front-row rules.</p>
@@ -552,6 +635,7 @@ footer{border-top:1px solid var(--frame);background:#000;padding:26px 0 40px;col
   </div>
 </footer>
 <input type="file" id="file-any" multiple hidden accept=".txt,.csv,.tsv,.json,.zip,.xlsx,text/plain,text/csv,application/json,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+<section class="subboard" id="subboard" aria-label="Substitution board" hidden></section>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <div class="print-area" id="print-area" aria-hidden="true"></div>
 <script>
@@ -3752,8 +3836,12 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         '<span class="cell sm' + (lamp === 'bad' ? ' r' : '') + '" aria-label="' + namedCount(t) + ' named">' + namedCount(t) + '</span>' +
         '<span class="fb-opp">' + esc(opp) + '</span><span class="fb-state"><span class="lamp" aria-hidden="true"></span>' + esc(teamVerdict(t).charAt(0).toUpperCase() + teamVerdict(t).slice(1)) + '</span></li>';
     }).join('');
-    var t0 = teams[0], list = $('hero-lineup');
+    var t0 = teams[0], list = $('hero-lineup'), pitch = $('hero-pitch');
+    var drawn = t0 && R.squad.players.length && hasPitch();
+    pitch.innerHTML = drawn ? pitchHtml(t0, false) : '';
+    list.hidden = !!drawn;
     $('lineup-title').textContent = t0 ? t0.label + ' starting line-up' : 'Starting line-up';
+    if (drawn) { list.innerHTML = ''; return; }
     if (!t0 || !R.squad.players.length) { list.innerHTML = '<li class="none">The line-up shows here once your squad list is in.</li>'; return; }
     list.style.setProperty('--rows', Math.ceil(t0.starters.length / 2));
     list.innerHTML = t0.starters.map(function (s, i) {
@@ -3853,11 +3941,6 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var noPos = players.length && cols0.positions == null && !players.some(function (p) { return p.positions.length; });
     var noFr = players.length && fmt0.frontRowLaw && !players.some(function (p) { return p.fr; });
     var attention = (players.length ? unmatchedOnce().length : 0) + R.availability.conflicts.length + c.unclear + (noPos ? 1 : 0) + (noFr ? 1 : 0);
-    h.push('<div class="stand">' +
-      '<div class="fig"><small>in</small><span class="cell">' + c.in + '</span></div>' +
-      '<div class="fig"><small>out</small><span class="cell w">' + c.out + '</span></div>' +
-      '<div class="fig"><small>' + (c.maybe === 1 ? 'maybe' : 'maybes') + '</small><span class="cell w">' + c.maybe + '</span></div>' +
-      '<div class="fig"><small>to chase</small><span class="cell ' + (c.none ? 'r' : 'w') + '">' + c.none + '</span></div></div>');
     if (players.length) {
       h.push('<div class="group"><h3>Chase the rest</h3>');
       var chase = M.chaseMessage(players, R.availability, state.fixtures[0] && state.fixtures[0].date ? M.fmtDate(state.fixtures[0].date) : '', '');
@@ -4067,25 +4150,163 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return o;
   }
 
+  // ----- the pitch: the starting side where they stand, each one a key you can press -----
+  // Your own half seen from above, attacking up the page: halfway at the top, your try line at the
+  // foot. x runs from the left touchline and y from halfway, both in per cent. The scrum packs down
+  // 1, 2, 3 from the left with the locks behind, the flankers on the sides and the number 8 at the
+  // base; the backs line out to the right, with the left wing and the full-back covering behind.
+  var PITCH = { 1: [32, 9], 2: [50, 9], 3: [68, 9], 4: [38.5, 22.5], 5: [61.5, 22.5], 6: [14, 24], 7: [86, 24], 8: [50, 36],
+    9: [27, 45], 10: [48, 53], 12: [66, 61], 13: [77, 73], 14: [87, 86], 11: [13, 75], 15: [43, 87] };
+  var PITCH_LINES = '<svg class="lines" viewBox="0 0 700 500" preserveAspectRatio="none" aria-hidden="true">' +
+    '<path d="M0 1H700M0 280H700M0 498H700M1 0V500M699 0V500"/><path class="dash" d="M0 100H700M0 450H700M50 0V500M150 0V500M550 0V500M650 0V500"/></svg>';
+  function hasPitch() { return M.getFormat(state.settings.format).id === 'union15'; }
+  function surname(p, among) {
+    if (!p.last) return p.name;
+    var twins = among.filter(function (id) { var q = byId()[id]; return q && q.last === p.last; }).length;
+    return twins > 1 && p.first ? p.first.charAt(0) + '. ' + p.last : p.last;
+  }
+  function namesIn(t) { return t.starters.map(function (s) { return s.id; }).concat(t.bench.map(function (b) { return b.id; })).filter(Boolean); }
+  // One player as a shirt: a number in lamps with the surname under it. Pressable on the Pick step.
+  function shirtHtml(t, kind, n, id, o) {
+    var P = byId(), p = id && P[id], nm = p ? surname(p, o.names) : 'Nobody';
+    var pos = kind === 'pos' ? o.pos.name : 'Replacement';
+    var cls = 'shirt' + (kind === 'bench' ? ' sub' : '') + (p ? '' : ' empty') + (o.changed ? ' changed' : '') + (id && state.locks[id] ? ' yours' : '') + (o.off ? ' off' : '');
+    var at = o.at ? ' style="left:' + o.at[0] + '%;top:' + o.at[1] + '%"' : '';
+    var inner = '<span class="pegno' + (kind === 'bench' ? ' bench' : '') + '" aria-hidden="true">' + n + '</span><span class="sn">' + esc(nm) + '</span>';
+    if (!o.keys) return '<span class="' + cls + '"' + at + ' role="img" aria-label="' + esc(n + ', ' + pos.toLowerCase() + ': ' + (p ? p.name : 'nobody yet')) + '">' + inner + '</span>';
+    var sel = ui.sel, on = sel && sel.ti === t.index && sel.kind === kind && sel.n === n;
+    var no = sel && !on && sel.ti === t.index && !canSwap(sel, { ti: t.index, kind: kind, n: n, id: id });
+    return '<button type="button" id="sh-' + t.index + '-' + kind + '-' + n + '" class="' + cls + (on ? ' on' : '') + (no ? ' no' : '') + '"' + at + ' aria-pressed="' + (on ? 'true' : 'false') + '" data-shirt="' + t.index + ':' + kind + ':' + n + '" data-id="' + esc(id || '') + '" aria-label="' +
+      esc(n + ', ' + pos.toLowerCase() + ': ' + (p ? p.name : 'nobody yet') + (o.off ? ', out of position' : '') + (o.changed ? ', changed since sent' : '')) + '">' + inner + (o.off ? '<span class="mk" aria-hidden="true">out of position</span>' : '') + '</button>';
+  }
+  function pitchHtml(t, keys, changed) {
+    var names = namesIn(t), drawn = hasPitch();
+    var kids = t.starters.map(function (s) {
+      return shirtHtml(t, 'pos', s.n, s.id, { pos: s.pos, names: names, at: drawn ? PITCH[s.n] : null, keys: keys, changed: changed && changed[t.index + ':' + s.n],
+        off: keys && s.id && s.parts && !s.parts.forced && s.parts.fit < 70 });   // the same line the yellow card draws
+    }).join('');
+    return '<div class="pitch' + (drawn ? '' : ' plain') + '"' + (keys ? ' role="group" aria-label="' + esc(t.label) + ' starting side"' : '') + '>' + (drawn ? PITCH_LINES : '') + kids + '</div>';
+  }
+  function scoreCtx(ti, forStart) {
+    var av = R.availability.avail;
+    var ctx = { fmt: M.getFormat(state.settings.format), settings: state.settings, deficits: R.selection.deficits, teamOf: {}, teamIndex: ti, avail: av, offers: {}, forStart: forStart };
+    R.squad.players.forEach(function (p) { ctx.teamOf[p.id] = -1; var a = av[p.id]; if (a && a.conds && a.conds.offers) ctx.offers[p.id] = a.conds.offers; });
+    return ctx;
+  }
+  // Can this player stand here at all? The model says no when, for one, a front-row place needs a trained player.
+  function canStand(id, kind, n, ti) { return kind === 'bench' || !id || !!M.scoreParts(byId()[id], n, scoreCtx(ti, true)); }
+  function canSwap(a, b) {
+    if (a.kind === 'bench' && b.kind === 'bench') return false;
+    return canStand(a.id, b.kind, b.n, a.ti) && canStand(b.id, a.kind, a.n, a.ti);
+  }
+  function whereIs(id) {
+    var w = '';
+    R.selection.teams.forEach(function (t) {
+      t.starters.forEach(function (s) { if (s.id === id) w = 'starts at ' + s.n + ' for the ' + t.label; });
+      t.bench.forEach(function (b) { if (b.id === id) w = 'is on the ' + t.label + ' bench at ' + b.n; });
+    });
+    return w || 'is not picked';
+  }
+  function numberOf(id) {
+    var n = '';
+    R.selection.teams.forEach(function (t) { t.starters.concat(t.bench).forEach(function (s) { if (s.id === id) n = s.n; }); });
+    return n;
+  }
+  function makeSwap(ti, kind, n, occ, val) {
+    var before = { locks: clone(state.locks), manual: clone(state.manual), sample: state.isSample }, off = numberOf(occ), onN = numberOf(val);
+    var moved = kind === 'pos' && R.selection.teams[ti].starters.some(function (s) { return s.id === val; });   // two starters changing places: nobody goes off
+    placePlayer(ti, kind, n, occ, val);
+    ui.sel = null;
+    ui.swap = { before: before, on: val, off: occ, offN: off, onN: onN, moved: moved };
+    recompute();
+    var b = doc.getElementById('sh-' + ti + '-' + kind + '-' + n);
+    if (b) { b.focus({ preventScroll: true }); keepInSight(b); }
+  }
+  function pressShirt(b) {
+    var k = b.getAttribute('data-shirt').split(':'), to = { ti: +k[0], kind: k[1], n: +k[2], id: b.getAttribute('data-id') }, from = ui.sel, id = b.id;
+    ui.swap = null;
+    if (from && from.ti === to.ti && !(from.kind === to.kind && from.n === to.n) && !(from.kind === 'bench' && to.kind === 'bench') && (from.id || to.id)) {
+      if (!canSwap(from, to)) {
+        var P = byId(), who = !canStand(from.id, to.kind, to.n, to.ti) ? [P[from.id], to.n] : [P[to.id], from.n];
+        toast(who[0].name + ' cannot start at ' + who[1] + (hasPitch() && who[1] <= 3 ? ': the front row needs trained front-row players.' : '.'));
+        return;
+      }
+      if (from.kind === 'pos' && to.id) makeSwap(from.ti, 'pos', from.n, from.id, to.id);
+      else makeSwap(to.ti, to.kind, to.n, to.id, from.id);
+      return;
+    }
+    ui.sel = from && from.ti === to.ti && from.kind === to.kind && from.n === to.n ? null : to;
+    renderPick();
+    var again = doc.getElementById(id); if (again) { again.focus({ preventScroll: true }); keepInSight(again); }
+  }
+  function keepInSight(b) {
+    var top = $('subboard').hidden ? window.innerHeight : $('subboard').getBoundingClientRect().top, r = b.getBoundingClientRect();
+    if (r.bottom > top - 14) window.scrollBy({ top: r.bottom - top + 14, behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
+  // The substitution board along the foot of the screen, held up when a player is pressed.
+  function renderBoard() {
+    var el = $('subboard'), P = byId(), s = ui.sel, w = ui.swap;
+    var open = current === 'pick' && (s || w);
+    el.hidden = !open;
+    doc.body.classList.toggle('boarded', !!open);
+    if (!open) { el.innerHTML = ''; return; }
+    var h = '<div class="wrap">';
+    if (w) {
+      h += '<div class="sb-top">' + (w.off ? '<span class="cell' + (w.moved ? '' : ' r') + '" aria-hidden="true">' + (w.offN || '') + '</span>' : '') + '<span class="cell' + (w.moved ? '' : ' g') + '" aria-hidden="true">' + (w.onN || numberOf(w.on)) + '</span>' +
+        '<p class="sb-who" role="status"><strong>' + esc(P[w.on].name) + '</strong> ' + esc(whereIs(w.on)) + '.' + (w.off ? ' <strong>' + esc(P[w.off].name) + '</strong> ' + esc(whereIs(w.off)) + '.' : '') + '</p>' +
+        '<span class="sb-acts"><button class="btn btn-quiet" type="button" data-action="swap-undo">Undo</button><button class="btn btn-go" type="button" data-action="swap-close">Done</button></span></div></div>';
+      el.innerHTML = h; return;
+    }
+    var t = R.selection.teams[s.ti], p = P[s.id], pos = null, why = '';
+    t.starters.forEach(function (x) { if (s.kind === 'pos' && x.n === s.n) { pos = x.pos; why = x.reason; } });
+    t.bench.forEach(function (x) { if (s.kind === 'bench' && x.n === s.n) why = x.reason; });
+    h += '<div class="sb-top"><span class="cell r" aria-hidden="true">' + s.n + '</span><div class="sb-who"><strong>' + esc(p ? p.name : 'Nobody yet') + '</strong><span>' + esc((pos ? pos.name : 'Replacement') + ' for the ' + t.label) + (why ? ': ' + esc(why) : '') + '</span></div>' +
+      '<button class="sb-x" type="button" data-action="swap-close" aria-label="Put the board away"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>';
+    var ctx = scoreCtx(s.ti, s.kind === 'pos'), av = R.availability.avail, mine = {}, where = {};
+    namesIn(t).forEach(function (id) { mine[id] = true; });
+    R.selection.teams.forEach(function (x) { x.starters.concat(x.bench).forEach(function (y) { if (y.id) where[y.id] = x.label + ' ' + y.n; }); });
+    var list = R.squad.players.filter(function (q) { return !mine[q.id] && (av[q.id].status === 'in' || av[q.id].status === 'maybe') && !(state.locks[q.id] && state.locks[q.id].slot === 'out'); }).map(function (q) {
+      var sp = s.kind === 'pos' ? M.scoreParts(q, s.n, ctx) : null;
+      return { p: q, sp: sp, free: !where[q.id] };
+    }).filter(function (x) { return s.kind === 'pos' ? x.sp && x.sp.fit >= 60 : x.free; });
+    list.sort(function (a, b) { return s.kind === 'pos' ? b.sp.total - a.sp.total || a.p.name.localeCompare(b.p.name) : b.p.rating - a.p.rating || a.p.name.localeCompare(b.p.name); });
+    h += '<p class="sb-tip">' + (p ? 'Press another player to swap' : 'Press a player to move them here') + (list.length ? ', or bring in:' : '.') + '</p>';
+    h += '<div class="sb-row"><div class="sb-list">' + list.slice(0, 6).map(function (x) {
+      return '<button type="button" class="bring" data-bring="' + esc(x.p.id) + '"><strong>' + esc(x.p.name) + '</strong><span>' + esc((x.sp ? (x.sp.fit >= 100 ? 'First choice' : x.sp.fit >= 82 ? 'Listed' : 'Near') + ', ' : '') + (where[x.p.id] ? 'now ' + where[x.p.id] : av[x.p.id].status === 'maybe' ? 'said maybe' : 'not picked')) + '</span></button>';
+    }).join('') + '</div>';
+    h += '<div class="sb-more"><label class="sr" for="sb-any">Choose from everyone</label><select id="sb-any" data-slot="' + s.ti + ':' + s.kind + ':' + s.n + '" data-occ="' + esc(s.id) + '">' + slotOptions(s.ti, s.kind, s.n, s.id).replace(/<option value="">[^<]*<\/option>/, '<option value="">Choose from everyone</option>') + '</select></div></div></div>';
+    el.innerHTML = h;
+  }
+
   function renderPick() {
     var v = $('v-pick');
+    // A pressed player who has since moved is let go.
+    if (ui.sel) {
+      var st0 = R.selection.teams[ui.sel.ti], still = st0 && (ui.sel.kind === 'pos' ? st0.starters : st0.bench).some(function (x) { return x.n === ui.sel.n && (x.id || '') === (ui.sel.id || ''); });
+      if (!still) ui.sel = null;
+    }
     var sel = R.selection, P = byId(), fmt = M.getFormat(state.settings.format);
     var h = [];
     h.push('<div class="view-head"><h2>Pick</h2><p class="result">' + sel.teams.map(function (t) { return '<strong>' + esc(t.label) + ':</strong> ' + namedCount(t) + ' named, ' + teamVerdict(t); }).join('. ') + '.</p></div>');
-    sel.decisions.forEach(function (d) {
-      h.push('<div class="notice sky"><p>' + esc(d.text) + '</p>' + (d.alternative ? '<p style="margin-top:8px"><button class="btn btn-quiet btn-small" type="button" data-action="fr-other">Use the other option</button></p>' : '') + '</div>');
-    });
     if (sel.sent) h.push(changesHtml());
     if (Object.keys(state.locks).length) h.push('<p class="hint" style="margin-bottom:14px">' + plural(Object.keys(state.locks).length, 'change') + ' made by you are kept when replies change. <button class="linkish" type="button" data-action="clear-locks">Undo my changes</button></p>');
-    h.push(settingsHtml());
-    h.push('<p class="hint" style="margin:-8px 0 18px">Each pick shows why: fit to the position, then the bonuses. Points add fit (100 for a first choice), rating, games missed and usual team; the next best player\'s points are shown for comparison.</p>');
     var changed = {};
     (sel.changes || []).forEach(function (c) { changed[c.team + ':' + c.n] = true; });
+    if (ui.pickTeam >= sel.teams.length) ui.pickTeam = 0;
+    if (sel.teams.length > 1) h.push('<div class="filters teamkeys" role="group" aria-label="Team">' + sel.teams.map(function (t) { return '<button type="button" class="filter' + (t.index === (ui.pickTeam || 0) ? ' on' : '') + '" aria-pressed="' + (t.index === (ui.pickTeam || 0)) + '" data-pick-team="' + t.index + '">' + esc(t.label) + '</button>'; }).join('') + '</div>');
     h.push('<div class="teamgrid">');
     sel.teams.forEach(function (t) {
       var fx = state.fixtures[t.index] || {};
-      h.push('<section class="team" aria-label="' + esc(t.label) + '"><div class="teamhead"><h3>' + esc(t.label) + '</h3><span class="fx">' + esc(M.fixtureTitle(t, fx).replace(t.label, '').trim() || 'No fixture set') + (fx.date ? ', ' + esc(M.fmtDate(fx.date)) : '') + '</span></div>');
-      h.push('<div class="cards">' + t.checks.map(cardHtml).join('') + '</div>');
+      h.push('<section class="team' + (t.index === (ui.pickTeam || 0) ? '' : ' aside') + '" aria-label="' + esc(t.label) + '"><div class="teamhead"><h3>' + esc(t.label) + '</h3><span class="fx">' + esc(M.fixtureTitle(t, fx).replace(t.label, '').trim() || 'No fixture set') + (fx.date ? ', ' + esc(M.fmtDate(fx.date)) : '') + '</span></div>');
+      // Red cards come before the side; anything milder waits under it.
+      var reds = t.checks.filter(function (c) { return c.level === 'red'; }), rest = t.checks.filter(function (c) { return c.level !== 'red'; });
+      if (reds.length) h.push('<div class="cards">' + reds.map(cardHtml).join('') + '</div>');
+      h.push(pitchHtml(t, true, changed));
+      var nm0 = namesIn(t);
+      h.push('<div class="benchrow" role="group" aria-label="' + esc(t.label) + ' replacements"><div class="unit">Replacements' + (t.benchSize < t.benchAsked ? ' (' + t.bench.length + ' of ' + t.benchAsked + ' asked)' : '') + '</div><div class="bench-in">' +
+        (t.bench.length ? t.bench.map(function (b) { return shirtHtml(t, 'bench', b.n, b.id, { names: nm0, keys: true, changed: changed[t.index + ':' + b.n] }); }).join('') : '<span class="muted small">No replacements named.</span>') + '</div></div>');
+      if (rest.length) h.push('<div class="cards">' + rest.map(cardHtml).join('') + '</div>');
+      h.push('<details class="more whys" data-why="' + t.index + '"' + (ui.why && ui.why[t.index] ? ' open' : '') + '><summary>Why each player was picked</summary>');
       var units = [['F', fmt.unitNames ? fmt.unitNames.F : 'Forwards'], ['B', fmt.unitNames ? fmt.unitNames.B : 'Backs']];
       units.forEach(function (u) {
         var slots = t.starters.filter(function (s) { return s.pos.unit === u[0]; });
@@ -4111,7 +4332,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
           '<span class="why">' + esc(b.reason || '') + '</span></div></li>');
       });
       if (!t.bench.length) h.push('<li class="muted small">No replacements named.</li>');
-      h.push('</ul></div></section>');
+      h.push('</ul></div></details></section>');
     });
     h.push('</div>');
     // Spare players
@@ -4128,8 +4349,15 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       h.push('</ul>');
     }
     h.push('</div>');
+    h.push('<div class="group"><h3>How the sides were chosen</h3>');
+    sel.decisions.forEach(function (d) {
+      h.push('<div class="notice sky"><p>' + esc(d.text) + '</p>' + (d.alternative ? '<p style="margin-top:8px"><button class="btn btn-quiet btn-small" type="button" data-action="fr-other">Use the other option</button></p>' : '') + '</div>');
+    });
+    h.push('<p class="hint" style="margin:0 0 14px;max-width:70ch">Each pick starts from how well the position suits the player (100 points for a first choice), then adds rating, games missed and usual team.</p>');
+    h.push(settingsHtml() + '</div>');
     v.innerHTML = h.join('');
     markReveal(v, 'pick');
+    renderBoard();
   }
   var REASONS = ['ill', 'injured', 'work', 'family', 'travel', 'other'];
   function changesHtml() {
@@ -4443,6 +4671,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   // ---------------------------------------------------------------------------
   function show(name, focus) {
     current = name;
+    ui.sel = null; ui.swap = null;
+    doc.querySelector('.hero').hidden = name !== 'replies';   // the board opens the evening; the other steps start at their own figures
     Array.prototype.forEach.call(doc.querySelectorAll('.tab'), function (t) {
       var on = t.getAttribute('data-view') === name;
       t.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -4457,16 +4687,18 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       v.hidden = !on;
       if (on) {
         if (!reduceMotion) { v.classList.remove('pop'); void v.offsetWidth; v.classList.add('pop'); v.style.setProperty('--oy', '6px'); }
+        if (name === 'pick') renderPick();
         markReveal(v, name);
       }
     });
+    renderBoard();
   }
 
   // ---------------------------------------------------------------------------
   // Events
   // ---------------------------------------------------------------------------
   doc.addEventListener('click', function (ev) {
-    var t = ev.target.closest('[data-action],[data-view],[data-filter],[data-remove-source],[data-sheet-team],[data-season-sort],[data-remove-team],[data-ed-remove],[data-back-in],[data-shout],[data-ahead-fr]');
+    var t = ev.target.closest('[data-shirt],[data-bring],[data-pick-team],[data-action],[data-view],[data-filter],[data-remove-source],[data-sheet-team],[data-season-sort],[data-remove-team],[data-ed-remove],[data-back-in],[data-shout],[data-ahead-fr]');
     if (!t) return;
     if (t.hasAttribute('data-shout')) {
       var A = aheadResult(), w = A.weeks[+t.getAttribute('data-shout')];
@@ -4474,6 +4706,9 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       copyText(text).then(function () { done('shout-done', 'Copied a shout-out for ' + M.fmtDate(w.date) + '. Paste it into the squad chat.'); }, function () { done('shout-done', text); });
       return;
     }
+    if (t.hasAttribute('data-shirt')) { pressShirt(t); return; }
+    if (t.hasAttribute('data-bring')) { var q = ui.sel; if (q) makeSwap(q.ti, q.kind, q.n, q.id, t.getAttribute('data-bring')); return; }
+    if (t.hasAttribute('data-pick-team')) { ui.pickTeam = +t.getAttribute('data-pick-team'); ui.sel = null; ui.swap = null; renderPick(); var pk = doc.querySelector('[data-pick-team="' + ui.pickTeam + '"]'); if (pk) pk.focus({ preventScroll: true }); return; }
     if (t.hasAttribute('data-ahead-fr')) { ui.aheadFr = t.getAttribute('data-ahead-fr') === '1'; renderAhead(); return; }
     if (t.hasAttribute('data-back-in')) { var bid = t.getAttribute('data-back-in'); delete state.manual[bid]; delete state.reasons[bid]; leaveSample(); recompute(); return; }
     if (t.hasAttribute('data-ed-remove')) {
@@ -4636,6 +4871,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     'more-rows': function () { ui.rowsShown = (ui.rowsShown || 150) + 150; renderReplies(); },
     'season-all': function () { ui.seasonAll = !ui.seasonAll; renderSeason(); },
     'fr-other': function () { state.settings.frPriority = state.settings.frPriority === 'most' ? 'top' : 'most'; leaveSample(); recompute(); },
+    'swap-close': function () { var b0 = ui.sel && doc.getElementById('sh-' + ui.sel.ti + '-' + ui.sel.kind + '-' + ui.sel.n), id0 = b0 && b0.id; ui.sel = null; ui.swap = null; renderPick(); var b1 = id0 && doc.getElementById(id0); if (b1) b1.focus({ preventScroll: true }); },
+    'swap-undo': function () { var w = ui.swap; if (!w) return; state.locks = w.before.locks; state.manual = w.before.manual; state.isSample = w.before.sample; ui.swap = null; recompute(); toast('Put back as it was.'); },
     'clear-locks': function () { state.locks = {}; leaveSample(); recompute(); toast('Back to the app\'s picks.'); },
     'add-team': function () {
       var n = state.settings.teams.length + 1;
@@ -4801,6 +5038,13 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var occ = sel.getAttribute('data-occ');
     var val = sel.value;
     if (!val) return;
+    if (sel.id === 'sb-any' && val !== '__out') { makeSwap(ti, kind, n, occ, val); return; }
+    placePlayer(ti, kind, n, occ, val);
+    ui.sel = null; ui.swap = null;
+    recompute();
+    var again = $(sel.id); if (again) again.focus();
+  }
+  function placePlayer(ti, kind, n, occ, val) {
     if (val === '__out') { state.locks[occ] = { team: ti, slot: 'not' }; }
     else {
       var where = null;
@@ -4815,9 +5059,11 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       }
       if (R.availability.avail[val].status !== 'in' && R.availability.avail[val].status !== 'maybe') state.manual[val] = 'in';
     }
-    leaveSample(); recompute();
-    var again = $(sel.id); if (again) again.focus();
+    leaveSample();
   }
+
+  doc.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && (ui.sel || ui.swap)) { ev.preventDefault(); actions['swap-close'](); } });
+  doc.addEventListener('toggle', function (ev) { var k = ev.target.getAttribute && ev.target.getAttribute('data-why'); if (k != null) { ui.why = ui.why || {}; ui.why[k] = ev.target.open; } }, true);
 
   // Tabs: arrow keys move between them.
   doc.querySelector('.tabs').addEventListener('keydown', function (ev) {
