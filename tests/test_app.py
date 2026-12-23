@@ -306,7 +306,7 @@ class App(unittest.TestCase):
         page.click("button[data-act=restore]")
         self.assertIn("87%", page.input_value("#in-draft"))
         page.click("#tab-check")
-        self.assertIn("Vague source", page.inner_text("#view-check"))
+        self.assertIn("vague source", page.inner_text("#view-check").lower())
         page.evaluate("localStorage.clear()")
         self.assert_quiet()
 

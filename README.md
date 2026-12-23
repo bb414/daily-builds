@@ -2,7 +2,7 @@
 
 **Before you hand in or send something drafted with an AI assistant: every claim worth checking, your references checked, how much of your final text is still the AI's, and the AI-use declaration your university or employer asks for.**
 
-![The first screen: a galley proof with red-pen queries, a loupe over the riskiest claim, four figure slips and the proof-mark tabs](docs/01-first-screen.png)
+![The first screen: a dark desk with the essay's riskiest paragraph on a marked-up page, queries written in the margin, a red and a blue pencil, and one line saying 7 of 11 claims are still to check](docs/01-first-screen.png)
 
 ## Who it is for, and the job
 
@@ -55,7 +55,7 @@ This sits in the **human-AI interaction and over-reliance** theme. The risk with
 
 ## Open the app and run the companion
 
-- **App:** open `app/index.html` in any recent browser. It is one self-contained file (fonts, code and the sample are inside it), works offline and inside an iframe, and makes no network requests unless you press **Look up the DOIs** on the References page.
+- **App:** open `app/index.html` in any recent browser. It is one self-contained file (fonts, code and the sample are inside it), works offline and inside an iframe, and makes no network requests unless you press **Look up DOIs at Crossref** on the References page.
 - **Companion** (Python 3.8 or later, standard library only):
 
 ```
@@ -95,9 +95,9 @@ cd tests && python -m unittest discover -s .      # companion, agreement and bro
 
 ## Screenshots
 
-![The Check view: queries ranked by risk, each with its marked figures, tags, a box where the notes disagree, what to check, and Verified, Corrected and Removed buttons in the margin](docs/02-check.png)
+![The Check view: queries ranked by risk, each with its marked figures, a box where the notes disagree, what to look up, and Verified, Corrected and Removed buttons beside it](docs/02-check.png)
 
-![The References view: tallies, the citation missing from the list, and each entry with its verdict, the problems found and what was read from it](docs/03-references.png)
+![The References view: how many are still to look at, the button that looks up DOIs at Crossref, the citation missing from the list, and each entry with its verdict and the problems found](docs/03-references.png)
 
 ![The Changes view: 74% of the final text is the AI's wording, the sentence split, paragraph bars and the final text with cut and added words marked](docs/04-changes.png)
 
@@ -105,7 +105,7 @@ cd tests && python -m unittest discover -s .      # companion, agreement and bro
 
 ![The Your texts view: six boxes for the draft, final version, notes, reference list, prompt and session log, each with a drop zone and a note of what was tidied](docs/06-your-texts.png)
 
-![After every query and flagged reference is marked: green ticks down the galley and the Passed for press stamp](docs/07-signed-off.png)
+![After every query and flagged reference is marked: the margin notes turn green and the page gets its Passed for press stamp](docs/07-signed-off.png)
 
 ![The first screen on a phone, 390 pixels wide](docs/08-phone.png)
 
@@ -116,12 +116,12 @@ cd tests && python -m unittest discover -s .      # companion, agreement and bro
 | Part | Language | Lines (roughly) |
 |---|---|---|
 | The model: cleaning, sentences, claim rules and scores, notes comparison, references (text, RIS, BibTeX), changes, re-checking, session logs, declarations, proof copies, files (`src/model.js`) | JavaScript | 2,400 |
-| The interface: views, hero drawing, uploads, Word files, downloads, printing, saving (`src/ui.js`, `src/shell.html`, `src/style.css`) | JavaScript, HTML, CSS | 1,950 |
+| The interface: views, the page on the desk, uploads, Word files, downloads, printing, saving (`src/ui.js`, `src/shell.html`, `src/style.css`) | JavaScript, HTML, CSS | 2,000 |
 | The companion: the same model line for line (`companion/checkedbyme/model.py`, 2,800), the commands, batch and group reports, gate, merge and recheck | Python | 4,000 |
 | Tests | JavaScript, Python | 1,500 |
 | Sample generator, build and screenshot scripts (`tools/`) | Python | 600 |
 
-`tools/build_app.py` writes `app/index.html` from `src/`, with the fonts as base64 (Instrument Serif, Instrument Sans and Spline Sans Mono, SIL Open Font License, see `src/fonts/OFL.txt`). The model block sits between `/* MODEL START */` and `/* MODEL END */` and exports itself to Node, which is how the tests run it.
+`tools/build_app.py` writes `app/index.html` from `src/`, with the fonts as base64 (Libre Franklin, Nanum Pen Script and Spline Sans Mono, SIL Open Font License, see `src/fonts/OFL.txt`). The model block sits between `/* MODEL START */` and `/* MODEL END */` and exports itself to Node, which is how the tests run it.
 
 ## How it works
 

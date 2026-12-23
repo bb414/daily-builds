@@ -109,8 +109,6 @@
 
   // ---------------------------------------------------------------- hero picture
 
-  var LINE_W = [262, 248, 270, 231, 266, 120, 255, 268, 240, 262, 250, 182, 266, 244, 258, 236, 140];
-
   function topClaim() {
     var a = S.analysis;
     if (!a) return null;
@@ -121,179 +119,110 @@
     return a.claims.length ? a.claims[a.ranked[0] - 1] : null;
   }
 
-  function figureOf(c) {
-    if (!c) return 'checked';
-    var order = ['statistic', 'leftover', 'quote', 'date', 'citation', 'person', 'org', 'absolute', 'legal', 'medical', 'financial', 'vague', 'url', 'study'];
-    for (var i = 0; i < order.length; i++) {
-      for (var j = 0; j < c.spans.length; j++) {
-        if (c.spans[j].kind === order[i]) {
-          var t = c.spans[j].text;
-          if (order[i] === 'statistic') {
-            var after = c.text.slice(c.spans[j].end).match(/^ ?([A-Za-z\u00c0-\u017f]+)/);
-            if (after && !/^(?:of|a|an|the|and|in|on|by|to|per|from)$/i.test(after[1]) && t.length < 9) t += ' ' + after[1];
-          }
-          if (order[i] === 'quote') { var w = t.split(' ').slice(0, 2).join(' '); return '\u201c' + (w.length > 10 ? w.slice(0, 9) : w) + '\u2026\u201d'; }
-          return t.length > 12 ? t.slice(0, 11) + '\u2026' : t;
-        }
-      }
-    }
-    return 'Qy ' + c.q;
+  // The part of the text to show on the desk: the paragraph with the riskiest open claim, and enough around it to read.
+  function excerpt(top) {
+    var sents = S.analysis.sentences, at = top ? top.sentence : 0, from = at, to = at, count = wordsIn(sents[at].text);
+    function room(i) { return i >= 0 && i < sents.length && count + wordsIn(sents[i].text) <= 92; }
+    while (from > 0 && sents[from - 1].para === sents[at].para && room(from - 1)) { from--; count += wordsIn(sents[from].text); }
+    while (room(to + 1) && (count < 50 || sents[to + 1].para === sents[at].para)) { to++; count += wordsIn(sents[to].text); }
+    while (count < 50 && room(from - 1)) { from--; count += wordsIn(sents[from].text); }
+    return { from: from, to: to };
   }
 
-  function heroSvg() {
-    var a = S.analysis, sum = S.summary;
-    var claims = a ? a.claims : [];
-    var total = a ? Math.max(1, a.sentences.length) : 1;
-    var lines = '', marks = '';
-    var y0 = 86, step = 18.5;
-    for (var i = 0; i < LINE_W.length; i++) {
-      var y = y0 + i * step, x = (i === 0 || i === 6 || i === 12) ? 196 : 182, w = LINE_W[i] - (x - 182);
-      lines += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="5.5" rx="2" fill="#a99f8c" opacity=".62"/>';
-    }
-    var used = {};
-    var shown = claims.slice(0, 40);
-    var top = topClaim();
-    var loupeLine = 3;
-    for (var k = 0; k < shown.length; k++) {
-      var c = shown[k];
-      var li = Math.min(LINE_W.length - 1, Math.floor(c.sentence * LINE_W.length / total));
-      while (used[li] && li < LINE_W.length - 1) li++;
-      if (used[li]) continue;
-      used[li] = true;
-      var ly = y0 + li * step + 2.75, st = M.statusOf(S.checks, c.key);
-      var lx = 196 + ((c.q * 37) % 120), lw = 46 + ((c.q * 13) % 34);
-      if (top && c.q === top.q) loupeLine = li;
-      if (st === 'verified') {
-        marks += '<path d="M150 ' + (ly - 1) + ' l6 6 l12 -13" fill="none" stroke="#2c7149" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
-      } else if (st === 'corrected') {
-        marks += '<path d="M' + (lx + lw) + ' ' + (ly + 6) + ' l5 -10 l5 10" fill="none" stroke="#285a9c" stroke-width="2.4" stroke-linecap="round"/>' +
-          '<path d="M464 ' + (ly - 4) + ' q8 -6 16 0" fill="none" stroke="#285a9c" stroke-width="2.2"/><text x="468" y="' + (ly + 8) + '" font-family="Spline Sans Mono, monospace" font-size="10" fill="#285a9c">ok</text>';
-      } else if (st === 'removed') {
-        marks += '<line x1="' + lx + '" y1="' + ly + '" x2="' + (lx + lw) + '" y2="' + ly + '" stroke="#b8322a" stroke-width="2.4"/>' +
-          '<path d="M468 ' + (ly + 4) + ' c-6 -10 10 -14 9 -3 c-1 7 -9 7 -6 -1 l6 -9" fill="none" stroke="#b8322a" stroke-width="2"/>';
-      } else {
-        var col = c.level === 'high' ? '#b8322a' : (c.level === 'medium' ? '#a86d17' : '#857c6c');
-        marks += '<ellipse cx="' + (lx + lw / 2) + '" cy="' + ly + '" rx="' + (lw / 2 + 6) + '" ry="8.5" fill="none" stroke="' + col + '" stroke-width="2" transform="rotate(-3 ' + (lx + lw / 2) + ' ' + ly + ')"/>' +
-          '<path d="M' + (lx + lw + 6) + ' ' + ly + ' Q' + (lx + lw + 40) + ' ' + (ly - 10) + ' 466 ' + ly + '" fill="none" stroke="' + col + '" stroke-width="1.4"/>' +
-          '<circle cx="476" cy="' + ly + '" r="9" fill="#fffaf0" stroke="' + col + '" stroke-width="2"/><text x="476" y="' + (ly + 4) + '" text-anchor="middle" font-family="Spline Sans Mono, monospace" font-weight="600" font-size="11" fill="' + col + '">?</text>';
-      }
-    }
-    var fig = figureOf(top);
-    var openQ = sum ? sum.unchecked : 0;
-    var complete = sum && sum.complete;
-    var ly2 = y0 + loupeLine * step;
-    var lcx = 306, lcy = Math.max(150, Math.min(268, ly2 + 34));
-    var slug = (S.project.assignment || S.project.title || 'Your draft').toUpperCase().slice(0, 30);
-    var stamp = complete
-      ? '<g transform="translate(372 352) rotate(-11)" filter="url(#rough)" opacity=".9"><rect x="-86" y="-40" width="172" height="80" rx="8" fill="none" stroke="#2c7149" stroke-width="4"/>' +
-        '<rect x="-79" y="-33" width="158" height="66" rx="5" fill="none" stroke="#2c7149" stroke-width="1.5"/>' +
-        '<text x="0" y="-12" text-anchor="middle" font-family="Spline Sans Mono, monospace" font-weight="600" font-size="11" letter-spacing="2" fill="#2c7149">PASSED FOR PRESS</text>' +
-        '<text x="0" y="12" text-anchor="middle" font-family="Instrument Serif, Georgia, serif" font-size="25" fill="#2c7149">Checked by me</text>' +
-        '<text x="0" y="28" text-anchor="middle" font-family="Spline Sans Mono, monospace" font-size="9.5" fill="#2c7149">' + esc(M.longDay(today).toUpperCase()) + '</text></g>'
-      : '<g transform="translate(380 366) rotate(-6)"><rect x="-78" y="-30" width="156" height="60" rx="7" fill="rgba(255,250,240,.5)" stroke="#857c6c" stroke-width="1.6" stroke-dasharray="5 4"/>' +
-        '<text x="0" y="-6" text-anchor="middle" font-family="Spline Sans Mono, monospace" font-size="10" letter-spacing="1.5" fill="#6a645b">SIGN-OFF STAMP</text>' +
-        '<text x="0" y="12" text-anchor="middle" font-family="Spline Sans Mono, monospace" font-size="10" fill="#6a645b">' + esc(openQ ? plural(openQ, 'query', 'queries') + ' open' : 'references to check') + '</text></g>';
-    return '<svg viewBox="0 0 600 440" role="img" aria-label="A galley proof with red-pen queries, a loupe over ' + esc(fig) + ', a red pen, a blue pencil and ' + (complete ? 'a signed-off proof stamp' : 'a space for the sign-off stamp') + '">' +
-      '<defs><radialGradient id="glass" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#cfe1f0" stop-opacity=".22"/></radialGradient>' +
-      '<linearGradient id="paperg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbf6e9"/><stop offset="1" stop-color="#eee4cc"/></linearGradient>' +
-      '<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>' +
-      '<filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="2.4"/></filter>' +
-      '<clipPath id="lens"><circle cx="0" cy="0" r="56"/></clipPath></defs>' +
-      '<ellipse cx="318" cy="420" rx="230" ry="16" fill="#000" opacity=".35" filter="url(#soft)"/>' +
-      '<g transform="rotate(-4 318 230)">' +
-      '<rect x="146" y="22" width="352" height="398" fill="#000" opacity=".35" filter="url(#soft)" transform="translate(6 10)"/>' +
-      '<rect x="140" y="18" width="352" height="398" fill="url(#paperg)"/>' +
-      '<rect x="140" y="18" width="352" height="398" fill="none" stroke="#d6c8a8"/>' +
-      '<text x="182" y="46" font-family="Spline Sans Mono, monospace" font-size="9.5" letter-spacing="1.6" fill="#776d5e">GALLEY 1 \u00b7 ' + esc(slug) + '</text>' +
-      '<line x1="182" y1="56" x2="452" y2="56" stroke="#1f1b16" stroke-width="1.2"/>' +
-      '<g stroke="#b5a98f" stroke-width="1.1" fill="none"><circle cx="160" cy="38" r="6"/><path d="M160 28v20M150 38h20"/><circle cx="472" cy="398" r="6"/><path d="M472 388v20M462 398h20"/></g>' +
-      '<line x1="458" y1="66" x2="458" y2="404" stroke="#d6c8a8" stroke-dasharray="2 4"/>' +
-      lines + marks + stamp + '</g>' +
-      '<g transform="translate(70 300) rotate(-32)"><rect x="0" y="-7" width="214" height="14" rx="7" fill="#b8322a"/><rect x="150" y="-7" width="64" height="14" rx="5" fill="#7d1f19"/><rect x="160" y="-11" width="40" height="4" rx="2" fill="#d9a441"/>' +
-      '<path d="M0 -7 L-20 -2 L-26 0 L-20 2 L0 7 Z" fill="#e8dcc0"/><path d="M-20 -2 L-26 0 L-20 2 Z" fill="#1f1b16"/><rect x="8" y="-4" width="120" height="2" rx="1" fill="#fff" opacity=".25"/></g>' +
-      '<g transform="translate(500 120) rotate(64)"><rect x="0" y="-6.5" width="190" height="13" fill="#285a9c"/><rect x="0" y="-1" width="190" height="2.5" fill="#1d4477"/>' +
-      '<path d="M0 -6.5 L-26 0 L0 6.5 Z" fill="#e6cf9d"/><path d="M-17 -2.2 L-26 0 L-17 2.2 Z" fill="#285a9c"/><rect x="186" y="-6.5" width="8" height="13" fill="#c9c3b5"/></g>' +
-      '<g transform="translate(' + lcx + ' ' + lcy + ')">' +
-      '<circle cx="8" cy="12" r="70" fill="#000" opacity=".3" filter="url(#soft)"/>' +
-      '<g clip-path="url(#lens)"><rect x="-60" y="-60" width="120" height="120" fill="#fbf6e9"/>' +
-      '<text x="0" y="8" text-anchor="middle" font-family="Instrument Serif, Georgia, serif" font-size="' + (fig.length > 9 ? 22 : (fig.length > 6 ? 27 : 34)) + '" fill="#1f1b16">' + esc(fig) + '</text>' +
-      '<path d="M-46 20 q6 -5 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0" fill="none" stroke="#b8322a" stroke-width="2.6"/>' +
-      '<text x="0" y="-26" text-anchor="middle" font-family="Spline Sans Mono, monospace" font-size="10" letter-spacing="1" fill="#776d5e">' + esc(top ? 'QY ' + top.q + ' \u00b7 ' + top.level.toUpperCase() : 'ALL CLEAR') + '</text></g>' +
-      '<circle r="56" fill="url(#glass)"/>' +
-      '<circle r="62" fill="none" stroke="#1d1916" stroke-width="12"/><circle r="56.5" fill="none" stroke="#b8893a" stroke-width="2.5"/>' +
-      '<path d="M-40 -30 A50 50 0 0 1 -6 -50" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".55"/>' +
-      '<rect x="52" y="-9" width="22" height="18" rx="4" fill="#1d1916" transform="rotate(35)"/></g>' +
-      '</svg>';
+  function marginNote(c) {
+    var st = M.statusOf(S.checks, c.key), word, cls = 'is-' + c.level;
+    if (st !== 'unchecked') { word = STATUS_WORD[st].toLowerCase(); cls = st === 'corrected' ? 'is-corrected' : 'is-done'; }
+    else if (c.notes.status === 'conflict') word = 'notes disagree';
+    else word = c.level === 'high' ? 'look this up' : 'check';
+    return '<button type="button" class="g-q ' + cls + '" data-q="' + c.q + '" aria-label="Go to query ' + c.q + ', ' + word + '"><b>Qy ' + c.q + '</b>' + word + '</button>';
   }
 
-  // ---------------------------------------------------------------- figures under the hero
+  var PENCILS = '<svg class="pencils" viewBox="0 0 420 150" aria-hidden="true"><defs><filter id="fall" x="-20%" y="-60%" width="140%" height="260%"><feGaussianBlur stdDeviation="5"/></filter></defs>' +
+    '<g transform="translate(14 118) rotate(-9)"><rect x="6" y="6" width="360" height="17" rx="6" fill="#04090c" opacity=".5" filter="url(#fall)" transform="translate(-12 14)"/>' +
+    '<path d="M0 8 L44 -1 V17 Z" fill="#e3c9a0"/><path d="M0 8 L15 5 V11 Z" fill="#c01f2e"/><path d="M44 -1 H352 V5 H44 Z" fill="#e2525b"/><path d="M44 5 H352 V11 H44 Z" fill="#c01f2e"/><path d="M44 11 H352 V17 H44 Z" fill="#8a101c"/><path d="M352 -1 h12 q5 9 0 18 h-12 Z" fill="#dfe6ea"/><rect x="334" y="-1" width="8" height="18" fill="#f1d9dc" opacity=".7"/></g>' +
+    '<g transform="translate(66 58) rotate(5)"><rect x="6" y="6" width="318" height="17" rx="6" fill="#04090c" opacity=".5" filter="url(#fall)" transform="translate(-12 14)"/>' +
+    '<path d="M0 8 L44 -1 V17 Z" fill="#e3c9a0"/><path d="M0 8 L15 5 V11 Z" fill="#1d4fb8"/><path d="M44 -1 H310 V5 H44 Z" fill="#5a86e0"/><path d="M44 5 H310 V11 H44 Z" fill="#1d4fb8"/><path d="M44 11 H310 V17 H44 Z" fill="#12327a"/><path d="M310 -1 h12 q5 9 0 18 h-12 Z" fill="#dfe6ea"/><rect x="292" y="-1" width="8" height="18" fill="#dbe5fb" opacity=".7"/></g></svg>';
 
-  var MARK_SVG = {
-    query: '<svg class="slip-mark" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12" fill="none" stroke="#b8322a" stroke-width="2.4"/><text x="15" y="20" text-anchor="middle" font-family="Spline Sans Mono, monospace" font-weight="600" font-size="14" fill="#b8322a">?</text></svg>',
-    tick: '<svg class="slip-mark" viewBox="0 0 30 30" aria-hidden="true"><path d="M6 16 l6 6 l12 -14" fill="none" stroke="#2c7149" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    caret: '<svg class="slip-mark" viewBox="0 0 30 30" aria-hidden="true"><path d="M7 23 l8 -16 l8 16" fill="none" stroke="#285a9c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    bracket: '<svg class="slip-mark" viewBox="0 0 30 30" aria-hidden="true"><path d="M11 5 h-5 v20 h5 M19 5 h5 v20 h-5" fill="none" stroke="#b8322a" stroke-width="2.4"/></svg>'
-  };
+  // The page on the desk is the real text with its real marks; each margin note opens its query.
+  function heroHtml() {
+    var a = S.analysis, s = S.summary, p = S.project, body;
+    var slug = [p.assignment || p.title || 'Your draft', M.longDay(today)].join(', ');
+    if (!a || !a.sentences.length) {
+      body = '<p class="g-blank">Your draft goes here</p><div class="g-lines"></div>';
+    } else {
+      var ex = excerpt(topClaim()), top = topClaim(), by = {}, paras = [], cur = null;
+      a.claims.forEach(function (c) { by[c.sentence] = c; });
+      for (var i = ex.from; i <= ex.to; i++) {
+        var sn = a.sentences[i], c = by[i];
+        if (sn.para !== cur) { paras.push([]); cur = sn.para; }
+        var text = c ? markedText(c.text, c.spans) : esc(sn.text);
+        paras[paras.length - 1].push(c ? marginNote(c) + '<span' + (top && c.q === top.q ? ' class="g-top"' : '') + '>' + text + '</span>' : text);
+      }
+      body = '<div class="g-text">' + paras.map(function (x) { return '<p>' + x.join(' ') + '</p>'; }).join('') + '</div>';
+      if (s.complete) body += '<div class="g-pass"><span>Passed for press</span>Checked by me<span>' + esc(M.longDay(today)) + '</span></div>';
+    }
+    return '<div class="stage"><div class="under u2"></div><div class="under u1"></div><div class="galley"><p class="g-slug">' + esc(slug) + '</p>' + body + '</div>' + PENCILS + '</div>';
+  }
 
-  function slip(cls, key, value, small, detail, mark, view) {
-    return '<div class="slip ' + cls + '">' + MARK_SVG[mark] + '<p class="slip-k">' + esc(key) + '</p><p class="slip-v">' + value +
-      (small ? ' <small>' + small + '</small>' : '') + '</p><p class="slip-d">' + detail +
-      (view ? ' <button type="button" class="linkish" data-go="' + view + '">Open</button>' : '') + '</p></div>';
+  // Two claims on one line would put their notes on top of each other: push the second one down.
+  function spaceNotes() {
+    var floor = -1e9;
+    document.querySelectorAll('#hero-art .g-q').forEach(function (n) {
+      n.style.marginTop = '';
+      var y = n.offsetTop;
+      if (y < floor) { n.style.marginTop = (floor - y - 9) + 'px'; y = floor; }
+      floor = y + n.offsetHeight + 2;
+    });
+  }
+
+  // ---------------------------------------------------------------- what was found, under the page
+
+  function slip(cls, value, label, detail, view, go) {
+    return '<div class="slip ' + cls + '"><p class="slip-v"><b>' + value + '</b> <span>' + label + '</span></p><p class="slip-d">' + detail + '</p>' +
+      '<button type="button" class="linkish" data-go="' + view + '">' + go + '</button></div>';
   }
 
   function renderSlips() {
     var a = S.analysis, s = S.summary, out = '';
     if (!a || !a.sentences.length) {
-      out += slip('', 'Queries open', '0', '', 'Paste a draft to start.', 'query', 'copy');
-      out += slip('', 'Against your notes', '\u2013', '', 'Add your notes to compare figures.', 'bracket', 'copy');
-      out += slip('', 'References', '\u2013', '', 'No reference list yet.', 'bracket', 'copy');
-      out += slip('', 'AI wording kept', '\u2013', '', 'Add your final version to compare.', 'caret', 'copy');
-      $('slips').innerHTML = out;
+      $('slips').innerHTML = slip('', '0', 'claims so far', 'Paste a draft to start.', 'copy', 'Paste a draft') +
+        slip('', '\u2013', 'against your notes', 'Add your notes to compare figures.', 'copy', 'Add notes') +
+        slip('', '\u2013', 'references', 'No reference list yet.', 'copy', 'Add references') +
+        slip('', '\u2013', 'AI wording kept', 'Add your final version to compare.', 'copy', 'Add final version');
       return;
     }
-    var next = topClaim();
-    out += slip(s.highUnchecked ? 'hot' : (s.unchecked ? '' : 'good'), 'Queries open', String(s.unchecked), 'of ' + s.claims,
-      s.unchecked ? esc(s.highUnchecked + ' high risk still open' + (next && M.statusOf(S.checks, next.key) === 'unchecked' ? '. Next: Qy ' + next.q + '.' : '.')) : 'Every flagged statement is marked.',
-      s.unchecked ? 'query' : 'tick', 'check');
+    var next = topClaim(), open = next && M.statusOf(S.checks, next.key) === 'unchecked';
+    out += slip(s.highUnchecked ? 'hot' : (s.unchecked ? '' : 'good'), String(s.unchecked), 'of ' + plural(s.claims, 'claim') + ' still to check',
+      s.unchecked ? esc((s.highUnchecked ? s.highUnchecked + (s.highUnchecked === 1 ? ' is' : ' are') + ' high risk.' : 'None is high risk.') + (open ? ' Start with Qy ' + next.q + '.' : '')) : 'Every flagged statement is marked.',
+      'check', s.unchecked ? 'Check the claims' : 'See the claims');
     if (a.notesGiven) {
-      out += slip(s.conflicts ? 'hot' : 'good', 'Against your notes', String(s.conflicts), s.conflicts === 1 ? 'conflict' : 'conflicts',
-        s.conflicts ? 'Figures or quotes in the text that your notes disagree with.' : 'No figure or quote clashes with your notes.', 'bracket', 'check');
-    } else {
-      out += slip('', 'Against your notes', '\u2013', '', 'Add your notes or sources to compare figures and quotes.', 'bracket', 'copy');
-    }
+      out += slip(s.conflicts ? 'hot' : 'good', String(s.conflicts), s.conflicts === 1 ? 'clashes with your notes' : 'clash with your notes',
+        s.conflicts ? 'Your notes give a different figure or quote.' : 'No figure or quote differs from your notes.', 'check', 'See them');
+    } else out += slip('', '\u2013', 'against your notes', 'Add your notes or sources to compare figures and quotes.', 'copy', 'Add notes');
     if (s.refs || s.refMissing) {
-      var missing = s.refMissing ? ', ' + s.refMissing + ' cited but missing' : '';
-      out += slip(s.refUnresolved || s.refMissing ? 'hot' : 'good', 'References', String(s.refUnresolved), 'of ' + s.refs + ' to look at',
-        esc((s.refSuspect ? s.refSuspect + ' look made up' : 'None look made up') + missing + '.'), 'bracket', 'refs');
-    } else {
-      out += slip('', 'References', '\u2013', '', 'No reference list found.', 'bracket', 'copy');
-    }
+      out += slip(s.refUnresolved || s.refMissing ? 'hot' : 'good', String(s.refUnresolved), 'of ' + plural(s.refs, 'reference') + ' to look at',
+        esc((s.refSuspect ? s.refSuspect + (s.refSuspect === 1 ? ' looks' : ' look') + ' made up' : 'None looks made up') + (s.refMissing ? ', ' + s.refMissing + ' cited but not listed' : '') + '.'), 'refs', 'See them');
+    } else out += slip('', '\u2013', 'references', 'No reference list found.', 'copy', 'Add references');
     if (a.changes) {
       var ch = a.changes;
-      out += slip('blue', 'AI wording kept', ch.keptShare + '%', 'of your final', esc(ch.counts.kept + ' of ' + plural(ch.finalSentences, 'sentence') + ' kept word for word, ' + ch.counts.yours + ' your own.'), 'caret', 'changes');
-    } else {
-      out += slip('', 'AI wording kept', '\u2013', '', 'Add your final version to compare it with the AI draft.', 'caret', 'copy');
-    }
+      out += slip('blue', ch.keptShare + '%', 'is still AI wording', esc(ch.counts.kept + ' of ' + plural(ch.finalSentences, 'sentence') + ' kept, ' + ch.counts.yours + ' your own.'), 'changes', 'Compare');
+    } else out += slip('', '\u2013', 'AI wording kept', 'Add your final version to compare it with the AI draft.', 'copy', 'Add final version');
     $('slips').innerHTML = out;
   }
 
   function renderHead() {
-    $('hero-art').innerHTML = heroSvg();
+    $('hero-art').innerHTML = heroHtml();
+    spaceNotes();
     var p = S.project;
-    var bits = ['Galley 1'];
-    if (p.assignment) bits.push(p.assignment);
-    if (p.person) bits.push('Reader: ' + p.person);
-    bits.push(M.longDay(today));
-    $('slug').textContent = bits.join(' \u00b7 ');
     $('pb-title').innerHTML = (S.isSample ? 'Sample project: ' : 'Project: ') + '<strong>' + esc(p.title || p.assignment || 'Untitled') + '</strong>' +
       (S.analysis && S.analysis.sentences.length ? ' \u00b7 ' + esc(plural(S.analysis.words, 'word')) + ' checked in your ' + (S.analysis.hasFinal ? 'final version' : 'AI draft') : '');
     var s = S.summary, a = S.analysis;
     var tc = $('ts-check');
     tc.textContent = s && s.claims ? (s.unchecked ? s.unchecked + ' open, ' + s.highUnchecked + ' high' : 'All marked') : 'Claims to check';
-    tc.className = 'ts' + (s && s.highUnchecked ? ' alert' : '');
+    $('tn-check').textContent = s && s.unchecked ? s.unchecked : '';
     var tr = $('ts-refs');
     tr.textContent = s && (s.refs || s.refMissing) ? (s.refUnresolved ? s.refUnresolved + ' to look at' : (s.refMissing ? s.refMissing + ' cited, not listed' : 'All looked at')) : 'Your list';
-    tr.className = 'ts' + (s && s.refUnresolved ? ' alert' : '');
+    $('tn-refs').textContent = s && s.refUnresolved ? s.refUnresolved : '';
     $('ts-changes').textContent = a && a.changes ? a.changes.keptShare + '% AI wording' : 'AI draft to final';
     $('ts-declare').textContent = S.sessions.length ? plural(M.sessionsFor(S.sessions, p.assignment).length, 'session') : 'Log and statement';
   }
@@ -302,7 +231,7 @@
     var n = $('notice');
     if (S.restoreOffer) n.innerHTML = S.restoreOffer;
     else if (S.isSample) {
-      n.innerHTML = '<div class="note-card"><p>You are looking at an invented student\'s essay section and AI session log, partly checked: four statements verified, the rest still open. Everything is made up, including the AI tools.</p><button type="button" class="btn small" data-own="1">Use your own text</button></div>';
+      n.innerHTML = '<p class="note-plain">An invented student\'s essay, partly checked: four claims verified, the rest open. Everything in it is made up, including the AI tools.</p>';
     } else n.innerHTML = '';
   }
 
@@ -396,11 +325,17 @@
   // ---------------------------------------------------------------- check
 
   var STATUS_SVG = {
-    verified: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13 l5 5 l11 -12" fill="none" stroke="#2c7149" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    corrected: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 l7 -14 l7 14" fill="none" stroke="#285a9c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    removed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18 c-2 -9 9 -12 10 -5 c1 5 -6 6 -5 1 c1 -4 6 -6 9 -10" fill="none" stroke="#b8322a" stroke-width="2.2" stroke-linecap="round"/></svg>',
-    checked: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13 l5 5 l11 -12" fill="none" stroke="#2c7149" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    fixed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 l7 -14 l7 14" fill="none" stroke="#285a9c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    verified: '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 13 l5 5 l11 -12" fill="none" stroke="#17693f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    corrected: '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 19 l7 -14 l7 14" fill="none" stroke="#1d4fb8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    removed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 18 c-2 -9 9 -12 10 -5 c1 5 -6 6 -5 1 c1 -4 6 -6 9 -10" fill="none" stroke="#c01f2e" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    checked: '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 13 l5 5 l11 -12" fill="none" stroke="#17693f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    fixed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 19 l7 -14 l7 14" fill="none" stroke="#1d4fb8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+  // The same marks, larger, drawn over a query's number once it is dealt with.
+  var PEN = {
+    verified: '<svg class="pen" viewBox="0 0 62 58" aria-hidden="true"><path pathLength="1" d="M8 32 L23 48 L54 8" stroke="#17693f"/></svg>',
+    corrected: '<svg class="pen" viewBox="0 0 62 58" aria-hidden="true"><path pathLength="1" d="M12 46 L31 10 L50 46" stroke="#1d4fb8"/></svg>',
+    removed: '<svg class="pen" viewBox="0 0 62 58" aria-hidden="true"><path pathLength="1" d="M6 40 C10 12 40 10 34 30 C30 46 16 40 24 28 C32 18 44 20 56 10" stroke="#c01f2e"/></svg>'
   };
   var STATUS_WORD = { verified: 'Verified', corrected: 'Corrected', removed: 'Removed', checked: 'Checked', fixed: 'Fixed' };
   var KIND_PRIORITY = ['leftover', 'statistic', 'financial', 'quote', 'legal', 'medical', 'vague', 'absolute', 'citation', 'person', 'org', 'study', 'date', 'url'];
@@ -423,7 +358,6 @@
   }
 
   var ORIGIN_WORD = { kept: 'Kept from the AI', edited: 'Edited from the AI', reworded: 'Reworded from the AI', yours: 'Your own words' };
-  var NOTES_WORD = { conflict: 'Notes disagree', match: 'Matches your notes', partial: 'Partly in your notes', missing: 'Not in your notes', related: 'Related note' };
 
   function versionOf(c) {
     var v = S.versions;
@@ -435,15 +369,15 @@
 
   function claimHtml(c) {
     var ck = S.checks[c.key] || {}, st = M.statusOf(S.checks, c.key);
-    var tags = c.kinds.map(function (k) { return '<li class="tag k-' + k + '">' + esc(M.KIND_LABELS[k]) + '</li>'; }).join('');
+    var words = c.kinds.map(function (k) { return M.KIND_LABELS[k]; });
     var ver = versionOf(c), verBox = '';
-    if (ver) tags = '<li class="tag v-' + ver.kind + '">' + (ver.kind === 'new' ? 'New since last check' : 'Edited since last check') + '</li>' + tags;
     if (ver && ver.kind === 'edited') {
       var was = ver.info.status !== 'unchecked' ? 'Before your edit it was marked ' + STATUS_WORD[ver.info.status].toLowerCase() + (ver.info.note ? ' ("' + ver.info.note + '")' : '') + '. That mark belonged to the old wording, so check it again.' : 'The old wording was not marked.';
       verBox = '<div class="q-note-box was"><b>Since your last check</b><p class="sx">' + opsHtml(ver.info.ops) + '</p><p>' + esc(was) + '</p></div>';
     }
-    if (c.origin) tags += '<li class="tag o-' + c.origin + '">' + esc(ORIGIN_WORD[c.origin]) + '</li>';
-    if (c.notes.status !== 'none') tags += '<li class="tag n-' + c.notes.status + '">' + esc(NOTES_WORD[c.notes.status]) + '</li>';
+    var tags = (ver ? '<span class="tag v-' + ver.kind + '">' + (ver.kind === 'new' ? 'New since your last check' : 'Edited since your last check') + '</span>' : '') +
+      esc(words.map(function (w, i) { return i ? w.charAt(0).toLowerCase() + w.slice(1) : w; }).join(', ') + '.' + (c.origin ? ' ' + ORIGIN_WORD[c.origin] + '.' : '') +
+        (c.notes.status === 'missing' ? ' Not in your notes.' : ''));
     var noteBox = '';
     var nt = c.notes;
     if (nt.status === 'conflict') {
@@ -463,11 +397,15 @@
     var acts = ['verified', 'corrected', 'removed'].map(function (k) {
       return '<button type="button" class="mark-btn m-' + k + '" id="mk-' + c.key + '-' + k + '" data-act="mark" data-key="' + c.key + '" data-status="' + k + '" aria-pressed="' + (st === k ? 'true' : 'false') + '">' + STATUS_SVG[k] + '<span>' + STATUS_WORD[k] + '</span></button>';
     }).join('');
-    return '<li class="query lvl-' + c.level + ' st-' + st + '" id="q' + c.q + '">' +
-      '<div class="q-left"><span class="qy"><span>Qy</span><b>' + c.q + '</b></span><span class="q-risk">' + c.level + ' \u00b7 ' + c.score + '</span></div>' +
-      '<div class="q-body"><p class="q-text">' + markedText(c.text, c.spans) + '</p><ul class="q-tags">' + tags + '</ul>' + verBox + noteBox +
-      '<ul class="q-todo">' + c.checks.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
-      '<details class="q-why"><summary>Why it is flagged: score ' + c.score + '</summary><ul class="why">' + why + '</ul></details></div>' +
+    // What to look up is in the open while a claim is open; on a phone the first step shows and the rest folds away.
+    var steps = c.checks.map(function (t) { return '<li>' + esc(t) + '</li>'; }), keep = st !== 'unchecked' ? 0 : (wide.matches ? steps.length : 1);
+    var rest = steps.length - keep;
+    return '<li class="query lvl-' + c.level + ' st-' + st + (S.just === c.key ? ' just' : '') + '" id="q' + c.q + '">' +
+      '<div class="q-left"><span class="qy">Qy<b>' + c.q + '</b></span><span class="q-risk">' + c.level + ' risk</span>' + (st === 'unchecked' ? '' : PEN[st]) + '</div>' +
+      '<div class="q-body"><p class="q-text">' + markedText(c.text, c.spans) + '</p><p class="q-tags">' + tags + '</p>' + verBox + noteBox +
+      (keep ? '<ul class="q-todo">' + steps.slice(0, keep).join('') + '</ul>' : '') +
+      '<details class="q-why fold"><summary>' + (rest ? (keep ? plural(rest, 'more thing') + ' to look up, and why' : 'What to look up, and why') : 'Why it is flagged') + ': score ' + c.score + '</summary>' +
+      (rest ? '<ul class="q-todo">' + steps.slice(keep).join('') + '</ul>' : '') + '<ul class="why">' + why + '</ul></details></div>' +
       '<div class="q-right"><div class="q-acts" role="group" aria-label="Mark query ' + c.q + '">' + acts + '</div>' +
       '<label class="q-note-field" for="nt-' + c.key + '"><span>Source or note</span><input type="text" id="nt-' + c.key + '" data-act="note" data-key="' + c.key + '" value="' + esc(ck.note || '') + '" placeholder="Where you checked it"></label>' +
       (st !== 'unchecked' && ck.on ? '<p class="q-done">' + esc(STATUS_WORD[st]) + ' on ' + esc(ck.on) + '</p>' : '') + '</div></li>';
@@ -500,28 +438,27 @@
     var bar = segs.map(function (g) { return g[1] ? '<span class="c-' + g[0] + '" style="width:' + (g[1] * 100 / total) + '%" title="' + esc(g[0] + ': ' + g[1]) + '"></span>' : ''; }).join('');
     var legend = segs.map(function (g) {
       var label = { verified: 'verified', corrected: 'corrected', removed: 'removed', high: 'open, high', medium: 'open, medium', low: 'open, low' }[g[0]];
-      return '<span><i class="sw c-' + g[0] + '"></i>' + g[1] + ' ' + label + '</span>';
+      return g[1] ? '<span><i class="sw c-' + g[0] + '"></i>' + g[1] + ' ' + label + '</span>' : '';
     }).join('');
     var kindsPresent = M.KIND_ORDER.filter(function (k) { return a.claims.some(function (c) { return c.kinds.indexOf(k) >= 0; }); });
     var lede = s.unchecked
       ? plural(s.claims, 'statement') + ' worth checking, <strong>' + s.high + ' high risk</strong>. ' + s.resolved + ' marked, ' + s.unchecked + ' to go.'
       : 'All ' + plural(s.claims, 'statement') + ' are marked. ' + (s.refUnresolved ? 'Now look at the references.' : 'Ready to sign off.');
-    var html = '<div class="ledger"><div><p class="ledger-lede">' + lede + '</p><div class="meter"><div class="meter-bar" role="img" aria-label="' + esc(s.resolved + ' of ' + s.claims + ' marked') + '">' + bar + '</div><div class="meter-legend">' + legend + '</div></div></div>' +
-      '<div><p class="small">Each <strong>Qy</strong> (a proofreader\'s query) is one statement to look up. Work down from the top. Mark <strong>Verified</strong> only when you have seen the original source, <strong>Corrected</strong> when you fixed the text, or <strong>Removed</strong> when you cut it. Your marks are kept with the project; the checker itself looks nothing up.</p>' +
-      '<div class="tools-row"><button type="button" class="btn small" data-act="md-proof">Proof copy (.md)</button><button type="button" class="btn small" data-act="csv-claims">Checklist (.csv)</button><button type="button" class="btn small" data-act="print">Print the proof report</button></div></div></div>';
+    var html = '<p class="ledger-lede">' + lede + '</p><div class="meter"><div class="meter-bar" role="img" aria-label="' + esc(s.resolved + ' of ' + s.claims + ' marked') + '">' + bar + '</div><div class="meter-legend">' + legend + '</div></div>' +
+      '<p class="rule-of-thumb"><strong>Verified</strong> means you have seen the original source. <strong>Corrected</strong> means you fixed the text. <strong>Removed</strong> means you cut it.</p>';
     html += sinceHtml();
     html += '<div class="filters" role="group" aria-label="Filter the checklist"><fieldset><legend>Risk</legend><div class="chips">' +
       ['all', 'high', 'medium', 'low'].map(function (r) { return '<button type="button" class="chip" id="fr-' + r + '" data-act="risk" data-risk="' + r + '" aria-pressed="' + (f.risk === r) + '">' + (r === 'all' ? 'All' : r.charAt(0).toUpperCase() + r.slice(1)) + '</button>'; }).join('') + '</div></fieldset>' +
-      '<label><span>What it is</span><select id="f-kind" data-act="kind"><option value="all">Everything</option>' + kindsPresent.map(function (k) { return '<option value="' + k + '"' + (f.kind === k ? ' selected' : '') + '>' + esc(M.KIND_LABELS[k]) + '</option>'; }).join('') + '</select></label>' +
-      '<label><span>Status</span><select id="f-status" data-act="status-filter">' + [['all', 'Any'], ['open', 'Still open'], ['verified', 'Verified'], ['corrected', 'Corrected'], ['removed', 'Removed']].map(function (o) { return '<option value="' + o[0] + '"' + (f.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
-      '<label><span>Order</span><select id="f-order" data-act="order"><option value="risk"' + (f.order === 'risk' ? ' selected' : '') + '>Highest risk first</option><option value="text"' + (f.order === 'text' ? ' selected' : '') + '>As in the text</option></select></label>' +
       (a.notesGiven ? '<label class="check-inline"><input type="checkbox" id="f-conf" data-act="conflicts"' + (f.conflicts ? ' checked' : '') + '> Only where my notes disagree</label>' : '') +
       (S.versions ? '<label class="check-inline"><input type="checkbox" id="f-since" data-act="since"' + (f.since ? ' checked' : '') + '> Only new or edited since my last check</label>' : '') +
-      '<span class="filters-count">' + list.length + ' of ' + a.claims.length + ' match</span></div>';
+      '<details class="more-filters fold" id="more-filters"' + (S.moreFilters || f.kind !== 'all' || f.status !== 'all' || f.order !== 'risk' ? ' open' : '') + '><summary id="more-filters-sum">Filter and sort</summary><div><label><span>What it is</span><select id="f-kind" data-act="kind"><option value="all">Everything</option>' + kindsPresent.map(function (k) { return '<option value="' + k + '"' + (f.kind === k ? ' selected' : '') + '>' + esc(M.KIND_LABELS[k]) + '</option>'; }).join('') + '</select></label>' +
+      '<label><span>Status</span><select id="f-status" data-act="status-filter">' + [['all', 'Any'], ['open', 'Still open'], ['verified', 'Verified'], ['corrected', 'Corrected'], ['removed', 'Removed']].map(function (o) { return '<option value="' + o[0] + '"' + (f.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label><span>Order</span><select id="f-order" data-act="order"><option value="risk"' + (f.order === 'risk' ? ' selected' : '') + '>Highest risk first</option><option value="text"' + (f.order === 'text' ? ' selected' : '') + '>As in the text</option></select></label></div></details>' +
+      '<span class="filters-count">' + list.length + ' of ' + a.claims.length + ' shown</span></div>';
     var shown = list.slice(0, S.limit);
     html += list.length ? '<ol class="queries">' + shown.map(claimHtml).join('') + '</ol>' : '<div class="empty"><p>No statement matches these filters.</p></div>';
     if (list.length > shown.length) {
-      html += '<div class="more-row"><button type="button" class="btn" id="btn-more" data-act="more">Show ' + Math.min(100, list.length - shown.length) + ' more</button><span class="small">' +
+      html += '<div class="more-row"><button type="button" class="btn" id="btn-more" data-act="more">Show ' + Math.min(100 - S.limit % 100, list.length - shown.length) + ' more</button><span class="small">' +
         esc(plural(list.length - shown.length, 'statement') + ' further down the list') + '</span></div>';
     }
     var keys = {};
@@ -529,7 +466,9 @@
     if (S.versions) S.versions.changed.concat(S.versions.gone).forEach(function (x) { keys[x.key] = true; });
     var orphans = Object.keys(S.checks).filter(function (k) { return !keys[k] && S.checks[k].status !== 'unchecked'; });
     if (orphans.length) html += '<p class="orphans">' + esc(plural(orphans.length, 'mark') + ' from earlier ' + (orphans.length === 1 ? 'belongs' : 'belong') + ' to a sentence that has since changed or gone. ' + (orphans.length === 1 ? 'It is' : 'They are') + ' kept in the project but no longer counted.') + '</p>';
+    html += '<div class="tools-row takeaway"><h3>Take it with you</h3><button type="button" class="btn small" data-act="md-proof">Proof copy (.md)</button><button type="button" class="btn small" data-act="csv-claims">Checklist (.csv)</button><button type="button" class="btn small" data-act="print">Print the proof report</button></div>';
     keepFocus(function () { box.innerHTML = html; });
+    $('more-filters').addEventListener('toggle', function () { S.moreFilters = this.open; });
   }
 
   // The strip at the top of the checklist: what changed since the version you recorded as checked.
@@ -537,7 +476,7 @@
     var v = S.versions, b = S.baseline;
     var record = '<button type="button" class="btn small" data-act="record">Record this version as checked</button>';
     if (!b.text) {
-      return '<div class="since quiet"><p>When you have worked through this version, record it. Next time you revise, the checklist shows only what is new or edited since then, and marks on unchanged sentences carry over.</p>' + record + '</div>';
+      return '<div class="since quiet"><p>Worked through this version? Record it, and after your next revision you will see only what is new or edited.</p>' + record + '</div>';
     }
     var when = b.on && M.parseDate(b.on).day !== null ? M.longDay(M.parseDate(b.on).day) : 'earlier';
     if (!v) return '<div class="since quiet"><p>This is the version you recorded as checked on ' + esc(when) + '.</p></div>';
@@ -547,7 +486,7 @@
     return '<div class="since"><div><h3>Since the version you checked on ' + esc(when) + '</h3><p>' +
       esc(plural(v.newClaims.length, 'new statement') + ', ' + plural(v.changed.length, 'edited statement') + ' and ' + plural(v.gone.length, 'statement') + ' gone; ' +
         plural(v.unchanged.length, 'statement') + ' unchanged, whose marks still apply.') + '</p>' +
-      (gone ? '<p class="small">Gone since then:</p><ul class="gone">' + gone + '</ul>' : '') + '</div>' + record + '</div>';
+      (gone ? '<details class="fold"><summary>What has gone</summary><ul class="gone">' + gone + '</ul></details>' : '') + '</div>' + record + '</div>';
   }
 
   function setMark(key, status) {
@@ -561,7 +500,9 @@
     if (next === 'unchecked' && !rec.note) delete S.checks[key]; else S.checks[key] = rec;
     S.summary = summed();
     changed();
+    S.just = next === 'unchecked' ? null : key;
     renderHead(); renderSlips(); renderNotice(); renderView();
+    S.just = null;
     say(c ? 'Query ' + c.q + ' marked ' + (next === 'unchecked' ? 'unchecked' : STATUS_WORD[next].toLowerCase()) : 'Marked');
   }
 
@@ -569,10 +510,10 @@
 
   var VERDICT_WORD = { ok: 'Looks fine', warn: 'Worth a look', fix: 'Needs fixing', suspect: 'Look it up by hand' };
   var VERDICT_SVG = {
-    ok: '<svg viewBox="0 0 44 44" width="40" height="40" aria-hidden="true"><path d="M10 23 l8 8 l16 -18" fill="none" stroke="#2c7149" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    warn: '<svg viewBox="0 0 44 44" width="40" height="40" aria-hidden="true"><circle cx="22" cy="22" r="16" fill="none" stroke="#a86d17" stroke-width="2.4" stroke-dasharray="4 3"/><text x="22" y="28" text-anchor="middle" font-family="Spline Sans Mono, monospace" font-weight="600" font-size="16" fill="#a86d17">?</text></svg>',
-    fix: '<svg viewBox="0 0 44 44" width="40" height="40" aria-hidden="true"><circle cx="22" cy="22" r="16" fill="none" stroke="#b8322a" stroke-width="2.6"/><path d="M15 15 l14 14 M29 15 l-14 14" stroke="#b8322a" stroke-width="2.6" stroke-linecap="round"/></svg>',
-    suspect: '<svg viewBox="0 0 44 44" width="40" height="40" aria-hidden="true"><circle cx="22" cy="22" r="17" fill="#fbe9e3" stroke="#b8322a" stroke-width="3"/><text x="22" y="29" text-anchor="middle" font-family="Instrument Serif, Georgia, serif" font-size="22" fill="#b8322a">?!</text></svg>'
+    ok: '<svg viewBox="0 0 44 44" width="40" height="40" aria-hidden="true"><path d="M10 23 l8 8 l16 -18" fill="none" stroke="#17693f" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    warn: '<svg viewBox="0 0 44 44" width="40" height="40" aria-hidden="true"><circle cx="22" cy="22" r="16" fill="none" stroke="#8a5300" stroke-width="2.4" stroke-dasharray="4 3"/><text x="22" y="28" text-anchor="middle" font-family="Libre Franklin, sans-serif" font-weight="600" font-size="16" fill="#8a5300">?</text></svg>',
+    fix: '<svg viewBox="0 0 44 44" width="40" height="40" aria-hidden="true"><circle cx="22" cy="22" r="16" fill="none" stroke="#c01f2e" stroke-width="2.6"/><path d="M15 15 l14 14 M29 15 l-14 14" stroke="#c01f2e" stroke-width="2.6" stroke-linecap="round"/></svg>',
+    suspect: '<svg viewBox="0 0 44 44" width="40" height="40" aria-hidden="true"><circle cx="22" cy="22" r="17" fill="#fbe6e7" stroke="#c01f2e" stroke-width="3"/><text x="22" y="29" text-anchor="middle" font-family="Libre Franklin, sans-serif" font-weight="900" font-size="18" fill="#c01f2e">?!</text></svg>'
   };
 
   // What Crossref says about each DOI, asked for only when the button is pressed. Kept until the page closes.
@@ -590,6 +531,19 @@
       lines = c.lines.concat('Crossref: ' + [got.author, got.years[0], got.title, got.container].filter(Boolean).join(', ') + '.');
     }
     return '<div class="lookup l-' + state + '"><b>' + head + '</b>' + lines.map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('') + '</div>';
+  }
+
+  // One line on what the lookups found, worst first.
+  function lookupTotals(dois) {
+    var n = { retracted: 0, differs: 0, none: 0, failed: 0, match: 0 }, seen = {};
+    S.analysis.refs.entries.forEach(function (r) {
+      var k = r.entry.doi ? r.entry.doi.toLowerCase() : '', got = S.lookups[k];
+      if (!got || seen[k] || dois.indexOf(k) < 0) return;
+      seen[k] = true;
+      n[typeof got === 'string' ? got : M.compareCrossref(r.entry, got).state]++;
+    });
+    return [[n.retracted, 'retracted'], [n.differs, n.differs === 1 ? 'does not match its record' : 'do not match their records'], [n.none, 'with no record there'], [n.failed, 'could not be looked up'],
+      [n.match, n.match === 1 ? 'matches its record' : 'match their records']].filter(function (x) { return x[0]; }).map(function (x) { return x[0] + ' ' + x[1]; }).join(', ') + '.';
   }
 
   // A reference that looks fine by shape is not fine if its DOI leads to a retracted or different work.
@@ -643,15 +597,14 @@
     function f(label, v) { if (v) fields.push('<li><i>' + label + '</i>' + esc(v) + '</li>'); }
     f('type', e.type); f('authors', e.authors); f('year', e.year); f('title', e.title); f('in', e.container);
     f('vol', e.volume + (e.issue ? '(' + e.issue + ')' : '')); f('pages', e.pages); f('publisher', e.publisher); f('doi', e.doi); f('url', e.url + (e.urlTail ? ' ' + e.urlTail : '')); f('accessed', e.accessed);
-    f('key', e.citeKey);
     f('cited', r.cited ? plural(r.cited, 'time') : '');
     var issues = r.issues.map(function (x) { return '<li class="' + x.severity + '">' + esc(x.text) + '</li>'; }).join('');
-    var acts = verdict === 'ok' ? '<p class="small">Nothing to fix by shape. You still need to have read it.</p>' : '<div class="ref-acts" role="group" aria-label="Mark reference ' + r.number + '">' + ['checked', 'fixed', 'removed'].map(function (k) {
+    var acts = verdict === 'ok' ? '<p class="small">Nothing to fix by its shape. You still need to have read it.</p>' : '<div class="ref-acts" role="group" aria-label="Mark reference ' + r.number + '">' + ['checked', 'fixed', 'removed'].map(function (k) {
       return '<button type="button" class="mark-btn m-' + (k === 'checked' ? 'verified' : (k === 'fixed' ? 'corrected' : 'removed')) + '" id="rk-' + e.key + '-' + k + '" data-act="refmark" data-key="' + e.key + '" data-status="' + k + '" aria-pressed="' + (st === k) + '">' + STATUS_SVG[k === 'removed' ? 'removed' : k] + '<span>' + STATUS_WORD[k] + '</span></button>';
     }).join('') + '</div><label class="q-note-field" for="rn-' + e.key + '"><span>Note</span><input type="text" id="rn-' + e.key + '" data-act="refnote" data-key="' + e.key + '" value="' + esc(ck.note || '') + '" placeholder="Where you found it"></label>';
     return '<li class="ref v-' + verdict + '"><div class="ref-mark">' + VERDICT_SVG[verdict] + '<span class="ref-no">' + (e.label ? '[' + esc(e.label) + ']' : '#' + r.number) + '</span></div>' +
-      '<div class="ref-body"><p class="ref-text">' + esc(e.text) + '</p><span class="verdict">' + VERDICT_WORD[verdict] + '</span>' +
-      (issues ? '<ul class="ref-issues">' + issues + '</ul>' : '') + lookupHtml(e) + '<ul class="ref-fields" aria-label="What was read from this entry">' + fields.join('') + '</ul></div>' +
+      '<div class="ref-body"><p class="ref-text">' + esc(e.text) + '</p>' + (e.citeKey ? '<span class="ref-key">Key: ' + esc(e.citeKey) + '</span>' : '') + '<span class="verdict">' + VERDICT_WORD[verdict] + '</span>' +
+      (issues ? '<ul class="ref-issues">' + issues + '</ul>' : '') + lookupHtml(e) + '<details class="q-why fold"><summary>What was read from this entry</summary><ul class="ref-fields">' + fields.join('') + '</ul></details></div>' +
       '<div class="ref-right">' + acts + '</div></li>';
   }
 
@@ -665,15 +618,17 @@
     var src = { list: 'the reference list you pasted (box D)', final: 'the reference section of your final version', draft: 'the reference section of the AI draft', none: 'nowhere' }[a.refs.source];
     if (a.refs.format === 'ris') src = 'the RIS export from your reference manager (box D)';
     else if (a.refs.format === 'bibtex') src = 'the BibTeX export from your reference manager (box D)';
-    var html = '<div class="refs-top"><div class="tally"><b>' + s.refs + '</b><span>entries</span></div><div class="tally' + (s.refUnresolved ? ' hot' : '') + '"><b>' + s.refUnresolved + '</b><span>still to look at</span></div>' +
-      '<div class="tally' + (s.refSuspect ? ' hot' : '') + '"><b>' + s.refSuspect + '</b><span>look made up</span></div><div class="tally' + (s.refMissing ? ' hot' : '') + '"><b>' + s.refMissing + '</b><span>cited, not listed</span></div></div>';
-    html += '<p class="refs-source">Read from ' + esc(src) + ': ' + esc(plural(a.refs.entries.length, 'entry', 'entries')) + ', with ' + esc(plural(a.refs.citations, 'citation')) + ' in the text. The checks below are made on this page: search your library catalogue or the publisher\'s site for anything flagged, and check each one says what you cite it for.</p>';
+    var html = '<div class="refs-top"><div class="tally"><b>' + s.refs + '</b><span>' + (s.refs === 1 ? 'entry' : 'entries') + '</span></div><div class="tally' + (s.refUnresolved ? ' hot' : '') + '"><b>' + s.refUnresolved + '</b><span>still to look at</span></div>' +
+      '<div class="tally' + (s.refSuspect ? ' hot' : '') + '"><b>' + s.refSuspect + '</b><span>' + (s.refSuspect === 1 ? 'looks' : 'look') + ' made up</span></div><div class="tally' + (s.refMissing ? ' hot' : '') + '"><b>' + s.refMissing + '</b><span>cited, not listed</span></div></div>';
     var dois = M.doisToLookUp(a), left = dois.filter(function (d) { return !S.lookups[d] || S.lookups[d] === 'failed'; }).length;
     if (dois.length && window.fetch) {
-      html += '<div class="lookup-bar"><button type="button" class="btn" id="btn-lookup" data-act="lookup"' + (lookingUp || !left ? ' disabled' : '') + '>' +
+      html += '<div class="lookup-bar"><div><h3>' + (left ? 'Do the DOIs lead anywhere?' : 'What Crossref said') + '</h3>' + (left < dois.length && !lookingUp ? '<p class="l-found">' + esc(lookupTotals(dois)) + '</p>' : '') +
+        (left ? '<p>Find out whether each DOI exists, is the work you listed, and has not been retracted. Needs the internet. Only the DOIs are sent, never your text.</p>' : '<p>The detail is with each entry below.</p>') + '</div>' +
+        '<button type="button" class="btn blue" id="btn-lookup" data-act="lookup"' + (lookingUp || !left ? ' disabled' : '') + '>' +
         (lookingUp ? 'Looking up, ' + left + ' to go\u2026' : left ? 'Look up ' + plural(left, 'DOI') + ' at Crossref' : 'All ' + plural(dois.length, 'DOI') + ' looked up') + '</button>' +
-        '<p>Needs the internet. Shows whether each DOI exists, whether it is the work you listed, and whether it has been retracted. Only the DOIs are sent, never your text.</p></div>';
+        (lookingUp ? '<progress max="' + dois.length + '" value="' + (dois.length - left) + '" aria-label="DOIs looked up"></progress>' : '') + '</div>';
     }
+    html += '<p class="refs-source">Read from ' + esc(src) + ', with ' + esc(plural(a.refs.citations, 'citation')) + ' in the text. ' + (dois.length ? '' : 'No entry has a DOI to look up online. ') + 'Search your library catalogue for anything flagged, and check each one says what you cite it for.</p>';
     if (a.refs.missing.length) {
       html += '<div class="missing-box"><h3>Cited in the text but not in the list</h3><ul>' + a.refs.missing.map(function (m) {
         return '<li><strong>' + esc(m.text) + '</strong> in "' + esc(M.clip(a.sentences[m.sentence].text, 80)) + '"' + (m.near ? ' (your list has ' + esc(m.near) + ')' : '') + '</li>';
@@ -683,8 +638,9 @@
       var rank = { suspect: 0, fix: 1, warn: 2, ok: 3 };
       return rank[verdictOf(x)] - rank[verdictOf(y)] || x.number - y.number;
     });
-    html += '<ol class="refs">' + order.map(refHtml).join('') + '</ol>';
-    html += '<div class="tools-row" style="margin-top:14px"><button type="button" class="btn small" data-act="csv-refs">Reference report (.csv)</button></div>';
+    html += '<ol class="refs">' + order.slice(0, S.allRefs || wide.matches ? order.length : 5).map(refHtml).join('') + '</ol>';
+    if (order.length > 5 && !S.allRefs && !wide.matches) html += '<div class="more-row"><button type="button" class="btn" data-act="all-refs">Show ' + plural(order.length - 5, 'more entry', 'more entries') + '</button></div>';
+    html += '<div class="tools-row takeaway"><h3>Take it with you</h3><button type="button" class="btn small" data-act="csv-refs">Reference report (.csv)</button></div>';
     keepFocus(function () { box.innerHTML = html; });
   }
 
@@ -769,10 +725,10 @@
   }
 
   function stampSvg() {
-    return '<svg class="stamp" viewBox="0 0 180 96" aria-label="Proof stamp: passed for press, checked by me"><g filter="url(#rough2)"><rect x="4" y="4" width="172" height="88" rx="9" fill="none" stroke="#2c7149" stroke-width="4"/><rect x="11" y="11" width="158" height="74" rx="6" fill="none" stroke="#2c7149" stroke-width="1.5"/>' +
-      '<text x="90" y="32" text-anchor="middle" font-family="Spline Sans Mono, monospace" font-weight="600" font-size="11" letter-spacing="2" fill="#2c7149">PASSED FOR PRESS</text>' +
-      '<text x="90" y="58" text-anchor="middle" font-family="Instrument Serif, Georgia, serif" font-size="25" fill="#2c7149">Checked by me</text>' +
-      '<text x="90" y="76" text-anchor="middle" font-family="Spline Sans Mono, monospace" font-size="9.5" fill="#2c7149">' + esc(M.longDay(today).toUpperCase()) + '</text></g>' +
+    return '<svg class="stamp" viewBox="0 0 180 96" aria-label="Proof stamp: passed for press, checked by me"><g filter="url(#rough2)"><rect x="4" y="4" width="172" height="88" rx="9" fill="none" stroke="#17693f" stroke-width="4"/><rect x="11" y="11" width="158" height="74" rx="6" fill="none" stroke="#17693f" stroke-width="1.5"/>' +
+      '<text x="90" y="32" text-anchor="middle" font-family="Libre Franklin, sans-serif" font-weight="600" font-size="12" letter-spacing=".6" fill="#17693f">Passed for press</text>' +
+      '<text x="90" y="58" text-anchor="middle" font-family="Libre Franklin, sans-serif" font-weight="900" font-size="20" fill="#17693f">Checked by me</text>' +
+      '<text x="90" y="76" text-anchor="middle" font-family="Libre Franklin, sans-serif" font-size="11.5" fill="#17693f">' + esc(M.longDay(today)) + '</text></g>' +
       '<defs><filter id="rough2"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter></defs></svg>';
   }
 
@@ -802,20 +758,22 @@
     }).join('') + '</tbody></table></div>' : '<div class="empty"><p>No sessions logged yet. Add one for each time you used an AI tool on this work.</p></div>';
     var editing = S.editing >= 0 ? S.sessions[S.editing] : null;
     var draftSession = editing || S.newSession || { date: M.isoDay(today), assignment: p.assignment || '', person: p.person || '' };
-    var sform = '<details class="session-form"' + (editing || !S.sessions.length || S.newSession ? ' open' : '') + '><summary><h3>' + (editing ? 'Edit this session' : 'Log a session') + '</h3></summary><div class="form-grid">' + SESSION_FORM.map(function (f) {
+    var sform = '<details class="session-form fold"' + (editing || !S.sessions.length || S.newSession ? ' open' : '') + '><summary><h3>' + (editing ? 'Edit this session' : 'Log a session') + '</h3></summary><div class="form-grid">' + SESSION_FORM.map(function (f) {
       var wide = ['prompt', 'used', 'changed', 'checked'].indexOf(f[0]) >= 0;
       return '<label class="field' + (wide ? ' wide' : '') + '" for="sf-' + f[0] + '"><span>' + esc(f[1]) + '</span>' + (wide ? '<textarea id="sf-' + f[0] + '" rows="2">' + esc(draftSession[f[0]] || '') + '</textarea>' : '<input type="text" id="sf-' + f[0] + '" value="' + esc(draftSession[f[0]] || '') + '">') + '</label>';
     }).join('') + '</div><div class="form-acts"><button type="button" class="btn primary small" data-act="save-session">' + (editing ? 'Save changes' : 'Add to the log') + '</button>' +
       (S.texts.prompt ? '<button type="button" class="btn small" data-act="use-prompt">Fill in my prompt</button>' : '') +
       (editing ? '<button type="button" class="btn small ghost" data-act="cancel-session">Cancel</button>' : '') + '</div></details>';
-    var left = '<div class="decl-left"><h2>About the work</h2>' + form + '<div class="log"><div class="log-head"><h2>Session log</h2><span class="small">' + esc(plural(mine.length, 'session') + ' in this declaration, ' + S.sessions.length + ' in the log') + '</span></div>' +
-      '<div class="tools-row"><button type="button" class="btn small" data-pick="sessions">Import a log (.csv)</button><button type="button" class="btn small" data-act="csv-sessions">Download the log (.csv)</button><button type="button" class="btn small ghost" data-act="template">Template</button></div>' + table + sform + '</div></div>';
+    var logOpen = S.logOpen === undefined ? wide.matches : S.logOpen;
+    var left = '<div class="decl-left"><h3>About the work</h3>' + form + '<details class="log fold" id="log"' + (logOpen || editing || S.newSession ? ' open' : '') + '><summary id="log-sum">Session log <span class="small">' + esc(mine.length + ' of ' + plural(S.sessions.length, 'session') + ' used here') + '</span></summary>' +
+      '<div class="tools-row"><button type="button" class="btn small" data-pick="sessions">Import a log (.csv)</button><button type="button" class="btn small" data-act="csv-sessions">Download the log (.csv)</button><button type="button" class="btn small ghost" data-act="template">Template</button></div>' + table + sform + '</details></div>';
     var warn = d.warnings.length ? '<ul class="warn-list">' + d.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '';
     var complete = s && s.complete;
-    var right = '<div class="decl-right"><h2>Your declaration</h2><div class="decl-acts"><button type="button" class="btn primary small" data-act="copy-decl">Copy the text</button><button type="button" class="btn small" data-act="print">Print</button><button type="button" class="btn small" data-act="md-decl">Markdown (.md)</button><button type="button" class="btn small" data-act="txt-decl">Text (.txt)</button><button type="button" class="btn small" data-act="save">Save project</button><span class="copy-status" id="copy-status" role="status"></span></div>' + warn +
-      '<div class="proof ' + (complete ? 'has-stamp' : 'has-pending') + '">' + (complete ? stampSvg() : '<div class="stamp-pending">The sign-off stamp appears when every query and flagged reference is marked</div>') + proofHtml(d) + '</div>' +
+    var right = '<div class="decl-right"><div class="decl-acts"><button type="button" class="btn primary small" data-act="copy-decl">Copy the text</button><button type="button" class="btn small" data-act="print">Print</button><button type="button" class="btn small" data-act="md-decl">Markdown (.md)</button><button type="button" class="btn small" data-act="txt-decl">Text (.txt)</button><button type="button" class="btn small" data-act="save">Save project</button><span class="copy-status" id="copy-status" role="status"></span></div>' + warn +
+      '<div class="proof ' + (complete ? 'has-stamp' : 'has-pending') + '">' + (complete ? stampSvg() : '<div class="stamp-pending">The sign-off stamp goes here once every query and flagged reference is marked.</div>') + proofHtml(d) + '</div>' +
       '<p class="decl-count">' + esc(declCount(d)) + '</p></div>';
     keepFocus(function () { box.innerHTML = '<div class="decl-grid">' + left + right + '</div>'; });
+    $('log').addEventListener('toggle', function () { S.logOpen = this.open; });
   }
 
   function readSessionForm() {
@@ -933,10 +891,13 @@
     reader.readAsText(file);
   }
 
+  function unfold(field) { if (field !== 'draft' && field !== 'final') $('extras').open = true; }
+
   function takeFile(field, file) {
     if (!file) return;
     if (/\.json$/i.test(file.name || '')) { openProjectFile(file); return; }
     if (/\.(ris|bib|bibtex)$/i.test(file.name || '')) field = 'references';
+    unfold(field);
     readFile(file, function (err, text) {
       if (err) {
         if (field === 'sessions') { S.sessionMsgs = [{ text: err, err: true }]; }
@@ -1007,7 +968,10 @@
   function bind() {
     $('tabs').addEventListener('click', function (e) {
       var b = e.target.closest('[data-view]');
-      if (b) setView(b.getAttribute('data-view'));
+      if (!b) return;
+      setView(b.getAttribute('data-view'));
+      var top = $('main').getBoundingClientRect().top - $('tabs').offsetHeight;
+      if (top < 0) window.scrollBy(0, top);
     });
     $('tabs').addEventListener('keydown', function (e) {
       var i = VIEWS.indexOf(S.view);
@@ -1099,21 +1063,27 @@
     var t = e.target.closest('button, [data-go]');
     if (!t) return;
     if (t.hasAttribute('data-go')) { setView(t.getAttribute('data-go')); window.scrollTo(0, $('tabs').getBoundingClientRect().top + window.scrollY - 10); return; }
-    if (t.hasAttribute('data-own')) { useOwn(); return; }
+    if (t.hasAttribute('data-q')) { showQuery(+t.getAttribute('data-q')); return; }
     if (t.hasAttribute('data-pick')) { S.pickField = t.getAttribute('data-pick'); var fp = $('file-pick'); fp.accept = S.pickField === 'sessions' ? '.csv,.tsv,.txt,text/csv' : (S.pickField === 'references' ? '.txt,.md,.ris,.bib,.docx,text/plain' : '.txt,.md,.markdown,.html,.htm,.docx,text/plain,text/markdown'); fp.click(); return; }
     var act = t.getAttribute('data-act');
     if (!act) return;
     var a = S.analysis;
     if (act === 'mark') setMark(t.getAttribute('data-key'), t.getAttribute('data-status'));
     else if (act === 'refmark') setRefMark(t.getAttribute('data-key'), t.getAttribute('data-status'));
-    else if (act === 'risk') { S.filter.risk = t.getAttribute('data-risk'); S.limit = 100; renderCheck(); }
+    else if (act === 'risk') { S.filter.risk = t.getAttribute('data-risk'); S.limit = firstLimit(); renderCheck(); }
     else if (act === 'more') {
-      S.limit += 100; renderCheck();
-      var next = document.querySelectorAll('#view-check li.query')[S.limit - 100];
+      var had = S.limit;
+      S.limit += 100 - had % 100; renderCheck();
+      var next = document.querySelectorAll('#view-check li.query')[had];
       if (next) { var b = next.querySelector('button'); if (b) b.focus(); }
     }
     else if (act === 'md-proof') download(slugName(S.project.title || 'text') + '-proof-copy.md', M.annotatedMarkdown(a, S.checks, S.refChecks, S.project.title, today), 'text/markdown;charset=utf-8');
     else if (act === 'csv-claims') download(slugName(S.project.title || 'claims') + '-checklist.csv', M.claimsCsv(a, S.checks), 'text/csv;charset=utf-8');
+    else if (act === 'all-refs') {
+      S.allRefs = true; renderRefs();
+      var sixth = document.querySelectorAll('#refs-body .ref')[5];
+      if (sixth) { sixth.tabIndex = -1; sixth.focus({ preventScroll: true }); }
+    }
     else if (act === 'lookup') lookUpDois();
     else if (act === 'csv-refs') download(slugName(S.project.title || 'references') + '-references.csv', M.refsCsv(a, S.refChecks), 'text/csv;charset=utf-8');
     else if (act === 'csv-sessions') download(slugName(S.project.assignment || 'ai') + '-session-log.csv', M.sessionsCsv(S.sessions), 'text/csv;charset=utf-8');
@@ -1182,11 +1152,11 @@
 
   function onChange(e) {
     var t = e.target, act = t.getAttribute && t.getAttribute('data-act');
-    if (act === 'kind') { S.filter.kind = t.value; S.limit = 100; renderCheck(); }
-    else if (act === 'status-filter') { S.filter.status = t.value; S.limit = 100; renderCheck(); }
-    else if (act === 'order') { S.filter.order = t.value; S.limit = 100; renderCheck(); }
-    else if (act === 'conflicts') { S.filter.conflicts = t.checked; S.limit = 100; renderCheck(); }
-    else if (act === 'since') { S.filter.since = t.checked; S.limit = 100; renderCheck(); }
+    if (act === 'kind') { S.filter.kind = t.value; S.limit = firstLimit(); renderCheck(); }
+    else if (act === 'status-filter') { S.filter.status = t.value; S.limit = firstLimit(); renderCheck(); }
+    else if (act === 'order') { S.filter.order = t.value; S.limit = firstLimit(); renderCheck(); }
+    else if (act === 'conflicts') { S.filter.conflicts = t.checked; S.limit = firstLimit(); renderCheck(); }
+    else if (act === 'since') { S.filter.since = t.checked; S.limit = firstLimit(); renderCheck(); }
     else if (act === 'diff') { S.showDiff = t.checked; renderChanges(); }
     else if (act === 'project' && t.type !== 'text') {
       S.project[t.getAttribute('data-field')] = t.value;
@@ -1194,10 +1164,34 @@
     }
   }
 
+  // From the page on the desk to its place in the checklist, whatever the filters were.
+  function showQuery(q) {
+    S.filter = { risk: 'all', kind: 'all', status: 'all', conflicts: false, order: S.filter.order, since: false };
+    var a = S.analysis, at = (S.filter.order === 'risk' ? a.ranked.indexOf(q) : q - 1) + 1;
+    if (S.limit < at) S.limit = at;
+    setView('check');
+    var el = $('q' + q);
+    if (!el) return;
+    el.classList.add('hit');
+    el.scrollIntoView({ block: 'start' });
+    var b = el.querySelector('.mark-btn');
+    if (b) b.focus({ preventScroll: true });
+  }
+
+  // Secondary detail starts open where there is room and folded on a phone.
+  var wide = window.matchMedia ? window.matchMedia('(min-width: 761px)') : { matches: true };
+  function setFolds() { document.querySelectorAll('details[data-fold]').forEach(function (d) { d.open = wide.matches; }); }
+  function firstLimit() { return wide.matches ? 100 : 6; }
+
   // ---------------------------------------------------------------- start
 
   function init() {
     bind();
+    setFolds();
+    S.limit = firstLimit();
+    if (wide.addEventListener) wide.addEventListener('change', function () { setFolds(); S.limit = Math.max(S.limit, firstLimit()); renderView(); spaceNotes(); });
+    window.addEventListener('resize', function () { later('notes', 120, spaceNotes); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(spaceNotes);
     loadSample();
     var stored = storeGet();
     if (stored) {

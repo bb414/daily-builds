@@ -17,14 +17,11 @@ SRC = os.path.join(ROOT, "src")
 OUT = os.path.join(ROOT, "app", "index.html")
 
 FONTS = [
-    ("Instrument Serif", 400, "normal", "instrument-serif-latin-400-normal.woff2"),
-    ("Instrument Serif", 400, "italic", "instrument-serif-latin-400-italic.woff2"),
-    ("Instrument Sans", 400, "normal", "instrument-sans-latin-400-normal.woff2"),
-    ("Instrument Sans", 400, "italic", "instrument-sans-latin-400-italic.woff2"),
-    ("Instrument Sans", 600, "normal", "instrument-sans-latin-600-normal.woff2"),
-    ("Instrument Sans", 700, "normal", "instrument-sans-latin-700-normal.woff2"),
+    ("Libre Franklin", 400, "normal", "libre-franklin-latin-400-normal.woff2"),
+    ("Libre Franklin", 600, "normal", "libre-franklin-latin-600-normal.woff2"),
+    ("Libre Franklin", 900, "normal", "libre-franklin-latin-900-normal.woff2"),
+    ("Nanum Pen Script", 400, "normal", "nanum-pen-script-latin-400-normal.woff2"),
     ("Spline Sans Mono", 400, "normal", "spline-sans-mono-latin-400-normal.woff2"),
-    ("Spline Sans Mono", 600, "normal", "spline-sans-mono-latin-600-normal.woff2"),
 ]
 
 
@@ -34,7 +31,7 @@ def read(path):
 
 
 def font_css():
-    rules = ["/* Fonts: Instrument Serif, Instrument Sans and Spline Sans Mono (Latin subsets), each under the SIL Open Font"
+    rules = ["/* Fonts: Libre Franklin, Nanum Pen Script and Spline Sans Mono (Latin subsets), each under the SIL Open Font"
              " License 1.1. Embedded so the page works offline. Licence text: src/fonts/OFL.txt */"]
     for family, weight, style, name in FONTS:
         with open(os.path.join(SRC, "fonts", name), "rb") as f:
