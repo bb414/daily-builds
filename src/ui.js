@@ -80,6 +80,12 @@ function copyText(text, what) {
   } catch (e) { fallback(); }
 }
 function nowStamp() { var d = new Date(); return d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z'); }
+// Trades read but not yet in pounds, because their exchange rate is missing.
+function waiting() {
+  var need = R.ledger.fxNeeded || {}, ccys = Object.keys(need), n = 0;
+  ccys.forEach(function (c) { n += need[c].filter(function (t) { return t.kind === 'buy' || t.kind === 'sell'; }).length; });
+  return { n: n, ccys: ccys };
+}
 function assetName(k) { var a = R.ledger.assets[k]; return a ? a.name : k; }
 
 // ---------------------------------------------------------------- working it out
@@ -132,7 +138,7 @@ function renderHeader() {
   var wt = $('win-title');
   if (wt) wt.textContent = 'Section 104 - ' + (p.sample ? 'Sample investor' : 'Your project');
   var sc = $('status-count'), c = R.counts;
-  if (sc) sc.textContent = plural(c.files, 'file') + ', ' + plural(c.trades, 'trade') + ', ' + plural(c.disposals, 'sale');
+  if (sc) sc.textContent = plural(c.files, 'file') + ', ' + plural(c.trades + waiting().n, 'trade') + ', ' + plural(c.disposals, 'sale');
   renderExample();
 }
 // What is owed and by when: a desk calendar leaf for the date and a digital readout for the sum.
@@ -193,7 +199,7 @@ function renderExample() {
 // ---------------------------------------------------------------- lanes
 function laneStatus(id) {
   var c = R.counts;
-  if (id === 'statements') return c.files ? plural(c.files, 'file') + ', ' + plural(c.trades, 'trade') : 'Start here';
+  if (id === 'statements') return c.files ? plural(c.files, 'file') + ', ' + plural(c.trades + waiting().n, 'trade') : 'Start here';
   if (id === 'matching') return c.disposals ? plural(c.disposals, 'sale') + ' matched' : 'No sales yet';
   if (id === 'year') {
     var y = R.years[state.year];
@@ -232,9 +238,24 @@ function go(id, scroll) {
   renderLanes();
   renderView();
   if (scroll) {
-    var top = $('lanes').getBoundingClientRect().top + window.pageYOffset;
-    if (window.pageYOffset > top + 4 || $('lanes').getBoundingClientRect().top > window.innerHeight * 0.6) window.scrollTo({ top: top, behavior: reduced ? 'auto' : 'smooth' });
+    // The tabs stick to the top of the screen, so where they belong is measured from the page under them.
+    var top = Math.round($('views').getBoundingClientRect().top + window.pageYOffset - $('lanes').offsetHeight);
+    if (window.pageYOffset > top + 4 || top - window.pageYOffset > window.innerHeight * 0.6) window.scrollTo({ top: top, behavior: reduced ? 'auto' : 'smooth' });
   }
+}
+// Bring something under the tabs, unless it is already in full view.
+function reveal(el) {
+  if (!el) return;
+  var r = el.getBoundingClientRect(), under = $('lanes').offsetHeight + 10;
+  if (r.top >= under && r.bottom <= window.innerHeight - 40) return;
+  window.scrollTo({ top: Math.max(0, r.top + window.pageYOffset - under), behavior: reduced ? 'auto' : 'smooth' });
+}
+// What was made of the files, and anything to fix: where to look after adding one.
+function showReading(focus) {
+  var s = $('reading');
+  reveal(s);
+  var b = focus && s && s.querySelector('.sign button');
+  if (b) b.focus({ preventScroll: true });
 }
 
 // ---------------------------------------------------------------- views
@@ -254,6 +275,9 @@ function renderView(keep) {
   var back = key ? el.querySelector('[data-k="' + key + '"]') : null;
   if (!back && idx >= 0) back = focusables(el)[idx];
   if (back) back.focus({ preventScroll: true });
+  // The row of holdings scrolls sideways on a phone: keep the chosen one in sight.
+  var strip = el.querySelector('.holdings-pick'), on = strip && strip.querySelector('[aria-pressed="true"]');
+  if (on) strip.scrollLeft = on.offsetLeft - strip.offsetLeft - 40;
   if (!keep && !reduced) { el.classList.add('entering'); setTimeout(function () { el.classList.remove('entering'); }, 400); }
   watchReveals(el);
 }
@@ -278,6 +302,9 @@ function section(title, intro) {
   return s;
 }
 function emptyState(text) {
+  var w = waiting();
+  if (w.n) return h('div', { class: 'panel tiled' }, h('p', null, h('b', null, plural(w.n, 'trade is', 'trades are') + ' waiting for an exchange rate.'), ' ' + (w.n === 1 ? 'It is' : 'They are') + ' priced in ' + w.ccys.join(' and ') + ', and gains are worked out in pounds.'),
+    h('button', { type: 'button', class: 'btn rope', onclick: function () { go('statements', true); showReading(true); } }, 'Get the rates'));
   return h('div', { class: 'panel tiled' }, h('p', null, text), h('button', { type: 'button', class: 'btn rope', onclick: function () { go('statements', true); } }, 'Go to your statements'));
 }
 
@@ -313,12 +340,14 @@ function viewStatements(el) {
     return;
   }
   // Summary of what was read
-  var c = R.counts;
+  var c = R.counts, wait = waiting().n;
   var sum = h('div', { class: 'marker' },
-    h('span', { class: 'fig' }, String(c.trades)),
+    h('span', { class: 'fig' }, String(c.trades + wait)),
     h('span', { class: 'cap', html: '<strong>trades read</strong> in ' + plural(Object.keys(R.ledger.assets).filter(function (k) { return R.ledger.assets[k].taxable; }).length, 'holding') + ' from ' + plural(c.files, 'file') +
-      (c.duplicates ? ', with ' + plural(c.duplicates, 'repeat') + ' counted once' : '') + (c.taxFree ? ' and ' + plural(c.taxFree, 'ISA or pension trade') + ' left out' : '') + '.' }));
-  el.appendChild(section(null, null, sum, problemList()));
+      (c.duplicates ? ', with ' + plural(c.duplicates, 'repeat') + ' counted once' : '') + (c.taxFree ? ' and ' + plural(c.taxFree, 'ISA or pension trade') + ' left out' : '') + '.' + (wait ? ' <strong>' + wait + ' waiting for an exchange rate.</strong>' : '') }));
+  var read = section(null, null, sum, problemList());
+  read.id = 'reading';
+  el.appendChild(read);
   // Files
   var files = h('div', { class: 'files stagger' });
   R.reads.forEach(function (r, i) { files.appendChild(fileRow(r, i)); });
@@ -356,7 +385,7 @@ function viewStatements(el) {
     });
     el.appendChild(section('What it decided for you', 'Messy files are tidied without asking. Each decision is listed so you can change it.', tuck('Show the ' + plural(dec.length + R.ledger.suggestions.length, 'decision'), h('div', { class: 'panel' }, dl))));
   }
-  el.appendChild(holdingsSection());
+  if (Object.keys(R.ledger.assets).some(function (k) { return R.ledger.assets[k].taxable; })) el.appendChild(holdingsSection());
   el.appendChild(correctionsSection());
   if (R.reconcile.length) el.appendChild(reconcileSection());
 }
@@ -659,11 +688,20 @@ function saleCard(d, i) {
     ? h('p', { class: 'cmp' }, 'Matched with the pool alone, the way a broker\'s average-cost figure works, this sale would show ' + money(d.poolOnlyGain) + '. The matching rules move ' + money(Math.abs(d.ruleEffect)) + (d.ruleEffect < 0 ? ' off' : ' onto') + ' this sale\'s gain.') : null;
   var bk = d.broker !== null && d.broker !== undefined ? h('div', { class: 'broker' }, h('span', null, 'Your broker\'s own figure: ', h('b', null, money(d.broker)),
     Math.abs(d.brokerWhy.diff) >= 0.5 ? ', so ' + money(Math.abs(d.brokerWhy.diff)) + (d.brokerWhy.diff < 0 ? ' less' : ' more') + ' here. ' : '. '), d.brokerWhy.reasons.join(' ')) : null;
+  var facts = h('div', { class: 'sm' }, 'Sale ' + d.n + ', ' + d.taxYear + ' · proceeds ' + money(d.proceeds) + (d.fees ? ', costs of sale ' + money(d.fees) : '') + ' · allowable costs ' + money(d.allowable) + ' · ' + d.accounts.join(', '));
+  var small = narrow();
   return h('div', { class: 'sale', style: { '--i': Math.min(i, 12) } },
-    h('div', null, h('div', { class: 'sh' }, S.shortDate(d.date) + ': sold ' + qty(d.qty) + ' ' + d.assetName),
-      h('div', { class: 'sm' }, 'Sale ' + d.n + ', ' + d.taxYear + ' · proceeds ' + money(d.proceeds) + (d.fees ? ', costs of sale ' + money(d.fees) : '') + ' · allowable costs ' + money(d.allowable) + ' · ' + d.accounts.join(', '))),
+    h('div', null, h('div', { class: 'sh' }, S.shortDate(d.date) + ': sold ' + qty(d.qty) + ' ' + d.assetName), small ? null : facts),
     h('div', { class: 'sg' }, h('b', { class: d.gain < 0 ? 'loss' : 'gain' }, money(d.gain)), h('span', { class: 'muted small' }, d.gain < 0 ? 'loss' : 'gain')),
-    bar, why, narrow() && (cmp || bk) ? h('details', { class: 'fold differs' }, h('summary', null, bk ? 'Beside your broker\'s figure' : 'Beside the pool alone'), cmp, bk) : [cmp, bk]);
+    bar, small ? h('details', { class: 'fold differs', open: d.short ? true : null }, h('summary', null, matchedBy(d)), facts, why, cmp, bk) : [why, cmp, bk]);
+}
+// The matches in a few words: "58 in the next 30 days, 62 from the pool".
+function matchedBy(d) {
+  var by = {};
+  d.matches.forEach(function (m) { by[m.rule] = (by[m.rule] || 0) + m.qty; });
+  var out = [['same-day', 'the same day'], ['30-day', 'in the next 30 days'], ['pool', 'from the pool']].filter(function (r) { return by[r[0]]; }).map(function (r) { return qty(by[r[0]]) + ' ' + r[1]; });
+  if (d.short) out.push(qty(d.short) + ' not matched');
+  return out.join(', ');
 }
 function ledgerTable(res) {
   var W = { buy: 'Bought', opening: 'Opening position', vest: 'Released (RSU)', espp: 'ESPP purchase', reward: 'Reward', convert: 'From a conversion', sell: 'Sold', split: 'Split', exchange: 'Share exchange', income: 'Accumulation income' };
@@ -754,7 +792,7 @@ function viewYear(el) {
     h('div', { class: 'dialog-body' }, leaf || h('span', { class: 'big-icon', 'aria-hidden': 'true' }),
       h('div', { class: 'said' }, h('div', { class: 'vt' }, what), h('div', { class: 'vs' }, more),
         h('div', { class: 'marker' }, y.tax ? readout('Estimated tax', money(y.tax.total)) : readout('Taxable gain', money(y.taxable)), cap))));
-  var figs = h('div', { class: 'figs' },
+  var figs = narrow() ? null : h('div', { class: 'figs' },   // on a phone the same four are in the working
     h('div', { class: 'f' }, h('b', null, String(y.disposals)), h('span', null, 'Sales (disposals)')),
     h('div', { class: 'f' }, h('b', { class: y.net < 0 ? 'loss' : '' }, money(y.net)), h('span', null, 'Gains less losses')),
     h('div', { class: 'f' }, h('b', null, money(y.taxable)), h('span', null, 'Taxable gain')),
@@ -791,10 +829,12 @@ function viewYear(el) {
   if (y.accIncome) notes.push('Accumulation fund income of ' + money(y.accIncome) + ' was added to the cost of your units this year. It is taxable income, so it goes on the return as dividends or interest too.');
   if (y.dividends) notes.push('Dividends in taxable accounts this year: ' + money(y.dividends) + ' (the dividend allowance is ' + money(y.divAllowance, true) + '). They go on the return separately and are not part of this working.');
   if (y.rulesAssumed) notes.push(y.rulesAssumed);
-  el.appendChild(section('The working', null, h('div', { class: 'cols' }, tuck('Show the sum line by line', h('div', { class: 'panel' }, tbl)), h('div', null, h('h3', { class: 'sub' }, 'Do you have to report?'), reasons,
-    notes.map(function (n) { return h('p', { class: 'muted small', style: { 'margin-top': '12px' } }, n); })))));
+  notes = notes.map(function (n) { return h('p', { class: 'muted small', style: { 'margin-top': '12px' } }, n); });
+  var why = [h('h3', { class: 'sub' }, 'Do you have to report?'), reasons];
+  el.appendChild(section('The working', null, narrow() ? [tuck('Show the sum line by line', h('div', { class: 'panel' }, tbl)), tuck('Show why you do or do not report', h('div', null, reasons)), notes]
+    : h('div', { class: 'cols' }, h('div', { class: 'panel' }, tbl), h('div', null, why, notes))));
   if (y.brokerCheck && y.brokerCheck.sales) el.appendChild(brokerSection(y));
-  el.appendChild(section('Year by year', 'Gains and losses in each tax year against that year\'s allowance. Losses not used carry forward to the next year.', yearsChart()));
+  el.appendChild(section('Year by year', 'Gains and losses in each tax year against that year\'s allowance. Losses not used carry forward to the next year.', tuck('Show the chart', yearsChart())));
 }
 // Before you copy the figures: the checks, problems first, the ones that passed folded away.
 function checklist(year) {
@@ -856,7 +896,10 @@ function brokerSection(y) {
 function detailsPanel() {
   var p = state.project, ps = p.person = p.person || {};
   var inc = h('input', { type: 'number', step: '1', min: '0', value: ps.income === undefined || ps.income === null ? '' : ps.income, 'aria-describedby': 'inc-hint', 'data-k': 'income',
-    onchange: function () { ps.income = inc.value === '' ? null : parseFloat(inc.value); changed(true); } });
+    onchange: function () {
+      if (parseFloat(inc.value) < 0) { inc.value = ps.income === undefined || ps.income === null ? '' : ps.income; toast('Income cannot be below zero. Type 0 if you had none.'); return; }
+      ps.income = inc.value === '' ? null : parseFloat(inc.value); changed(true);
+    } });
   var ext = h('input', { type: 'number', step: '1', min: '0', value: ps.bandExtension || '', onchange: function () { ps.bandExtension = parseFloat(ext.value) || 0; changed(true); } });
   var lb = h('input', { type: 'number', step: '0.01', min: '0', value: ps.lossesBefore || '', onchange: function () { ps.lossesBefore = parseFloat(lb.value) || 0; changed(true); } });
   return h('div', { class: 'panel tiled' }, h('h3', null, 'Your details'),
@@ -900,7 +943,11 @@ function viewPlan(el) {
   el.appendChild(section(null, null, h('div', { class: 'marker' }, h('span', { class: 'fig dark' }, money(left)),
     h('span', { class: 'cap', html: '<strong>of the ' + esc(money(yNow ? yNow.aea : 3000, true)) + ' allowance left</strong> for ' + esc(py) + ' after this year\'s sales so far (' + esc(money(yNow ? yNow.net : 0)) + '). It runs out on ' + esc(S.longDate(end)) + '.' }))));
   // Holdings and what selling would do
-  var rows = R.holdings.filter(function (x) { return x.qty > 1e-9; }).map(function (x) {
+  var heldTable = function (body) {
+    return h('div', { class: 'tablewrap' }, h('table', { class: 'grid stack-sm' }, h('thead', null, h('tr', null, h('th', null, 'Holding'), h('th', null, 'Price (£)'), h('th', { class: 'r' }, 'Gain if all sold'), h('th', null, 'To use the allowance'), h('th', null, ''))), h('tbody', null, body)));
+  };
+  var held = R.holdings.filter(function (x) { return x.qty > 1e-9; }), names = held.map(function (x) { return x.name; });
+  var rows = held.map(function (x) {
     var listed = R.priceList && R.priceList[x.asset];
     var price = plan.prices[x.asset] !== undefined ? plan.prices[x.asset] : listed ? listed.price : (x.lastPrice ? Math.round(x.lastPrice * 100) / 100 : '');
     var pin = h('input', { type: 'number', step: 'any', min: '0', value: price, 'aria-label': 'Price today for ' + x.name, style: { width: '110px' }, 'data-k': 'price-' + x.asset, onchange: function () { plan.prices[x.asset] = parseFloat(pin.value) || 0; changed(true); } });
@@ -920,7 +967,7 @@ function viewPlan(el) {
       h('td', { class: 'wide' }, act))];
   });
   el.appendChild(section('What you hold', 'Prices start at your last trade: type today\'s price for a true picture. "Sell" uses the allowance left with no dealing costs.',
-    h('div', { class: 'tablewrap' }, h('table', { class: 'grid stack-sm' }, h('thead', null, h('tr', null, h('th', null, 'Holding'), h('th', null, 'Price (£)'), h('th', { class: 'r' }, 'Gain if all sold'), h('th', null, 'To use the allowance'), h('th', null, ''))), h('tbody', null, rows)))));
+    narrow() && rows.length > 3 ? [heldTable(rows.slice(0, 2)), tuck('Show ' + (rows.length - 2) + ' more: ' + names.slice(2).join(', '), heldTable(rows.slice(2)))] : heldTable(rows)));
   // Planned sales
   var res = {};
   R.plan.results.forEach(function (d) { res[d.plan] = d; });
@@ -930,7 +977,8 @@ function viewPlan(el) {
     var asel = h('select', { 'aria-label': 'Holding to sell', onchange: function () { upd('asset', asel.value); } }, R.holdings.filter(function (x) { return x.qty > 1e-9 || x.asset === s.asset; }).map(function (x) { return h('option', { value: x.asset }, x.name); }));
     asel.value = s.asset;
     var warns = R.plan.warnings.filter(function (w) { return w.plan === i; });
-    var resultCell = d ? h('div', null, signed(d.gain), d.ifPool !== undefined && Math.abs(d.ifPool - d.gain) >= 0.01 ? h('div', { class: 'small warn-line', style: { 'max-width': '15em', 'margin-left': 'auto' } }, 'If no purchase followed it would be ', h('span', { class: 'num' }, money(d.ifPool))) : null) : h('span', { class: 'small muted' }, 'Fill in the row');
+    var resultCell = d ? h('div', null, signed(d.gain), d.ifPool !== undefined && Math.abs(d.ifPool - d.gain) >= 0.01 ? h('div', { class: 'small warn-line', style: { 'max-width': '15em', 'margin-left': 'auto' } }, 'If no purchase followed it would be ', h('span', { class: 'num' }, money(d.ifPool))) : null) : h('span', { class: 'small muted' }, s.asset && s.date && s.qty > 0 && s.price > 0 ? 'Counted with your other sale that day' : 'Fill in the row');
+    if (d && d.short > 1e-9) warns.unshift({ text: 'You would not have that many: ' + qty(d.short) + ' of the ' + qty(d.qty) + ' are not covered by shares in your files, so the gain is for ' + qty(d.qty - d.short) + ' only.' });
     return [h('tr', { class: 'planrow' },
       h('td', { class: 'wide' }, asel),
       h('td', { 'data-l': 'Date' }, h('input', { type: 'date', value: s.date || '', 'aria-label': 'Sale date', 'data-k': 'plan-date-' + i,
@@ -952,12 +1000,12 @@ function viewPlan(el) {
     yAfter.tax ? h('div', { class: 'f' }, h('b', null, money(yAfter.tax.total)), h('span', null, 'Estimated tax')) : null) : null;
   el.appendChild(section('Planned sales', 'Matched with the same rules as your real sales. Regular purchases and share-plan releases are added where they would fall, at the planned price, because they can catch a sale.',
     planTable,
-    h('p', { style: { 'margin-top': '12px' } }, h('button', { type: 'button', class: 'btn', onclick: function () { var x = R.holdings.filter(function (q) { return q.qty > 1e-9; })[0]; addPlan(x.asset, 0, plan.prices[x.asset] || (x.lastPrice ? Math.round(x.lastPrice * 100) / 100 : 0)); } }, 'Add a sale'),
-      ' ', plan.sales.length ? h('button', { type: 'button', class: 'btn ghost', onclick: function () { var ev = S.planReminders(R); download('section-104-plan.ics', S.icsFile(ev, nowStamp()), 'text/calendar'); done('Calendar saved with ' + plural(ev.length, 'reminder'), 'Open section-104-plan.ics to add each sale date, the day it is safe to buy back, and the end of the tax year to your calendar.'); } }, 'Add the plan to your calendar') : null),
+    h('p', { class: 'acts' }, h('button', { type: 'button', class: 'btn', onclick: function () { var x = R.holdings.filter(function (q) { return q.qty > 1e-9; })[0]; addPlan(x.asset, 0, plan.prices[x.asset] || (x.lastPrice ? Math.round(x.lastPrice * 100) / 100 : 0)); } }, 'Add a sale'),
+      plan.sales.length ? h('button', { type: 'button', class: 'btn ghost', onclick: function () { var ev = S.planReminders(R); download('section-104-plan.ics', S.icsFile(ev, nowStamp()), 'text/calendar'); done('Calendar saved with ' + plural(ev.length, 'reminder'), 'Open section-104-plan.ics to add each sale date, the day it is safe to buy back, and the end of the tax year to your calendar.'); } }, 'Add the plan to your calendar') : null),
     after));
-  el.appendChild(section('Selling and buying back', null, h('div', { class: 'cols' },
+  el.appendChild(section('Selling and buying back', null, tuck('Show Bed and ISA, and the 31-day wait', h('div', { class: 'cols' },
     h('div', { class: 'sign info' }, h('span', { class: 'st' }, 'Bed and ISA'), h('p', null, 'Selling in a general account and buying the same shares back inside your ISA on the same day is not caught by the 30-day rule, because ISA holdings are kept apart. The gain is made, the allowance used, and future growth is tax-free.')),
-    h('div', { class: 'sign must' }, h('span', { class: 'st' }, 'Waiting 31 days'), h('p', null, 'Buying the same holding back in a taxable account within 30 days matches the sale with the new purchase instead of the pool, which can wipe out the gain or loss you meant to make. Pause a regular investment until the 31st day.')))));
+    h('div', { class: 'sign must' }, h('span', { class: 'st' }, 'Waiting 31 days'), h('p', null, 'Buying the same holding back in a taxable account within 30 days matches the sale with the new purchase instead of the pool, which can wipe out the gain or loss you meant to make. Pause a regular investment until the 31st day.'))))));
 }
 var EVERY = { week: 'Weekly', month: 'Monthly', quarter: 'Quarterly', 'half-year': 'Twice-yearly' };
 function addPlan(asset, q, price) {
@@ -965,7 +1013,10 @@ function addPlan(asset, q, price) {
   var d = S.addDays(asOf(), 3);
   while (new Date(d + 'T00:00:00Z').getUTCDay() % 6 === 0) d = S.addDays(d, 1);
   plan.sales.push({ asset: asset, date: d, qty: q, price: price, fee: 0 });
-  changed(true);
+  changed(true, function () {
+    var rows = document.querySelectorAll('.planrow');
+    reveal(rows[rows.length - 1]);
+  });
   toast('Sale added to the plan. Change the date, quantity or price to suit.');
 }
 
@@ -1082,10 +1133,12 @@ function addFiles(list) {
   changed(true, function () {
     var rows = document.querySelectorAll('.file');
     Array.prototype.forEach.call(rows, function (r, i) { if (i >= rows.length - list.length && !reduced) { r.classList.add('arrive'); } });
+    showReading();
   });
   var readNow = R.reads.filter(function (r) { return list.some(function (f) { return f.name === r.name; }); });
   var bad = readNow.filter(function (r) { return r.error; }).length;
-  toast('Read ' + plural(list.length, 'file') + (bad ? ': ' + bad + ' could not be read, see below.' : '.'));
+  var fix = R.problems.filter(function (x) { return x.level === 'block'; }).length;
+  toast('Read ' + plural(list.length, 'file') + (bad ? ': ' + bad + ' could not be read. The reason is on the page.' : fix ? '. ' + plural(fix, 'thing') + ' to fix before the figures are final.' : '.'));
 }
 function removeFile(name) {
   var p = state.project;

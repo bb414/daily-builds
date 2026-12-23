@@ -175,7 +175,7 @@ class AppInBrowser(unittest.TestCase):
         page.click("text=Add a sale")
         page.wait_for_timeout(200)
         box = page.locator("[data-k='plan-date-1']")
-        box.click()
+        box.click(position={"x": 14, "y": 18})   # the first part of the date
         page.keyboard.type("01152027")
         page.keyboard.press("Tab")
         page.wait_for_timeout(300)
@@ -186,7 +186,7 @@ class AppInBrowser(unittest.TestCase):
     def test_click_straight_after_an_edit_is_not_lost(self):
         ctx, page = self.open()
         page.click("#tab-plan")
-        page.locator("[data-k='plan-date-0']").click()
+        page.locator("[data-k='plan-date-0']").click(position={"x": 14, "y": 18})
         page.keyboard.type("01202027")
         with page.expect_download(timeout=5000) as dl:
             page.click("text=Add the plan to your calendar")
@@ -314,6 +314,84 @@ class AppInBrowser(unittest.TestCase):
             page.wait_for_timeout(150)
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390, tab)
         ctx.close()
+
+    def test_a_tab_pressed_far_down_opens_at_the_top_of_its_page(self):
+        for width, height in ((390, 844), (1280, 800)):
+            ctx, page = self.open(width=width, height=height)
+            page.click("#tab-matching")
+            page.evaluate("window.scrollTo(0, 2600)")
+            page.click("#tab-year")
+            page.wait_for_timeout(200)
+            title, tabs = page.locator(".view h2").first.bounding_box(), page.locator("#lanes").bounding_box()
+            self.assertGreaterEqual(title["y"], tabs["y"] + tabs["height"] - 1)
+            self.assertLess(title["y"], height / 2)
+            ctx.close()
+
+    def test_trades_waiting_for_a_rate_are_not_called_no_trades(self):
+        ctx, page = self.open(width=390, height=844)
+        page.click("#use-own")
+        page.evaluate("(f) => S104UI.addFiles([f])", {"name": "dollars.csv", "text": (
+            "Date,Type,Ticker,Quantity,Price,Currency,Fees\n2024-01-02,Buy,ZZT,10,100,USD,0\n2024-06-03,Sell,ZZT,10,128,USD,0\n")})
+        page.wait_for_timeout(200)
+        self.assertIn("2 trades", page.evaluate("document.getElementById('tab-statements').textContent"))
+        self.assertIn("2 waiting for an exchange rate", page.inner_text("#reading"))
+        self.assertIn("1 thing to fix", page.inner_text("#toast"))
+        self.assertTrue(page.evaluate("document.querySelector('#reading .sign').getBoundingClientRect().top < innerHeight / 2"))
+        for tab in ("matching", "year", "plan"):
+            page.click("#tab-" + tab)
+            page.wait_for_timeout(100)
+            self.assertIn("2 trades are waiting for an exchange rate", page.inner_text("#views"), tab)
+        page.click("text=Get the rates")
+        page.wait_for_timeout(200)
+        self.assertIn("Bank of England", page.evaluate("document.activeElement.textContent"))
+        ctx.close()
+
+    def test_a_plan_to_sell_more_than_you_hold_says_so(self):
+        ctx, page = self.open()
+        page.click("#tab-plan")
+        page.click("text=Plan: sell 80")
+        page.wait_for_timeout(200)
+        page.fill("[data-k='plan-qty-1']", "9999")
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(200)
+        self.assertIn("9,919 of the 9,999 are not covered", page.inner_text("#views"))
+        page.fill("[data-k='plan-qty-1']", "80")
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(200)
+        self.assertNotIn("are not covered", page.inner_text("#views"))
+        ctx.close()
+
+    def test_income_below_zero_is_refused(self):
+        ctx, page = self.open()
+        page.click("#tab-year")
+        page.fill("[data-k='income']", "-5")
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(200)
+        self.assertEqual(page.input_value("[data-k='income']"), "34000")
+        self.assertIn("£283.94", page.inner_text(".dialog .marker"))
+        ctx.close()
+
+    def test_phone_keeps_the_chosen_holding_in_sight(self):
+        ctx, page = self.open(width=390, height=844)
+        page.click("#tab-matching")
+        page.locator(".chip").last.click()
+        page.wait_for_timeout(200)
+        box = page.locator(".chip[aria-pressed='true']").bounding_box()
+        self.assertGreaterEqual(box["x"], 0)
+        self.assertLessEqual(box["x"] + min(box["width"], 300), 390)
+        ctx.close()
+
+    def test_the_narrowest_phones_do_not_grow_a_wider_page(self):
+        for width in (320, 360):
+            ctx = self.browser.new_context(viewport={"width": width, "height": 700}, is_mobile=True, has_touch=True, reduced_motion="reduce")
+            page = ctx.new_page()
+            page.goto(URL)
+            for tab in ("statements", "matching", "year", "plan", "out"):
+                page.tap("#tab-" + tab)
+                page.evaluate("document.querySelectorAll('#views details').forEach(d => { d.open = true; })")
+                page.wait_for_timeout(100)
+                self.assertEqual(page.evaluate("innerWidth"), width, tab)
+            ctx.close()
 
     def test_motion_never_hides_content(self):
         ctx, page = self.open(motion="no-preference")
