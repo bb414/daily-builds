@@ -42,9 +42,9 @@ What you can do in it:
 - **See the honest decision.** "Deciding in advance" compares the verdicts made with hindsight against choices made on the 28 weeks before the test year, and names the festivals those weeks did and did not include.
 - **Test a pilot.** Pick a pilot length (8, 13 or 26 weeks) and which stores, and see what a pilot starting in each week of the year would have measured.
 - **Look at one product** in one store or all stores, with festival weeks shaded and promotions marked.
-- **Share and keep.** Settings live in the page address, so "Copy a link to these settings" reopens the same world. Download every forecast as CSV or the results as JSON, and load a results file's settings back in.
+- **Share and keep.** Settings live in the page address, so "Copy a link to these settings" reopens the same world, also when pasted into a page that is already open. Download every forecast as CSV or the results as JSON, and load a results file's settings back in.
 
-On a phone the settings and the follow-up charts fold away so the answer comes first, and every control works from the keyboard.
+Each step says in a few words what it does. On a phone the one-press changes sit right under the staircase, and the settings and the follow-up charts fold away so the answer comes first, and every control works from the keyboard.
 
 ![Deciding in advance, and what a pilot would have measured](docs/pilot.png)
 

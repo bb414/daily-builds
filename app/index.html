@@ -88,7 +88,7 @@ header.top { display: flex; justify-content: space-between; align-items: center;
 
 .intro { position: relative; padding: 14px 0 4px; }
 .intro h1 { font-size: clamp(2.7rem, 5.5vw, 4.55rem); line-height: 0.98; font-weight: 700; letter-spacing: -0.022em; margin: 0 0 12px -0.03em; text-wrap: balance; }
-.intro p { max-width: 74ch; margin: 0; color: #d3e4f6; font-size: 1.06rem; line-height: 1.5; }
+.intro p { max-width: min(74ch, 100% - 290px); margin: 0; color: #d3e4f6; font-size: 1.06rem; line-height: 1.5; }
 
 /* ---------- Layout: the settings stand beside the staircase they rebuild ---------- */
 .layout { display: grid; grid-template-columns: 284px minmax(0, 1fr); grid-template-areas: "panel answer" "panel details"; grid-template-rows: auto 1fr; gap: 0 32px; align-items: start; padding: 16px 0 8px; }
@@ -141,7 +141,7 @@ p { margin: 0 0 10px; max-width: 74ch; }
 .fold > summary::-webkit-details-marker { display: none; }
 .fold > summary::after { content: ""; flex: none; width: 10px; height: 10px; margin: 0 6px 4px 0; border: solid var(--yellow); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.15s ease; }
 .fold[open] > summary::after { transform: translateY(4px) rotate(225deg); }
-.fold > summary:hover { color: var(--yellow); }
+@media (hover: hover) { .fold > summary:hover { color: var(--yellow); } }
 .fold > summary h2 { margin: 0; }
 .fold[open] > summary { margin-bottom: 8px; }
 .fold-line > summary { justify-content: flex-start; font-weight: 600; font-size: 1rem; color: var(--cyan); }
@@ -190,10 +190,12 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .control-top label { font-weight: 600; }
 .control output { font-weight: 700; color: var(--yellow); white-space: nowrap; }
 .control .help { font-size: 0.94rem; line-height: 1.4; color: var(--muted); margin: 2px 0 0; }
-.seed-row { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
+.seed-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.seed-row label { flex: 1 0 100%; }
 .seed-row label { line-height: 1.2; }
 .seed-row .btn { white-space: nowrap; padding: 10px 12px; }
-@media (max-width: 960px) { .seed-row input { flex: 1; min-width: 0; } }
+#dl-note { margin: 0; overflow-wrap: anywhere; max-width: 15em; }
+#dl-note:empty { display: none; }
 
 /* Sliders drawn as a scale rule with a compass-point marker */
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; margin: 2px 0 0; min-height: 30px; background: transparent; cursor: pointer; }
@@ -225,7 +227,7 @@ input[type=range]:focus-visible { outline-offset: 2px; }
   font: 600 0.98rem/1.2 var(--ui); color: var(--ink); background-color: var(--paper-deep);
   border: 1.5px solid var(--frame); border-radius: 0; min-height: 44px; padding: 8px 10px;
 }
-.seed-row input { width: 104px; font-variant-numeric: tabular-nums; }
+.seed-row input { flex: 1; min-width: 0; width: 80px; font-variant-numeric: tabular-nums; }
 select {
   -webkit-appearance: none; appearance: none; padding-right: 40px; cursor: pointer;
   background-image:
@@ -243,14 +245,14 @@ select option { background: var(--paper-deep); color: var(--ink); }
   padding: 10px 14px; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; gap: 6px;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
-.btn:hover { background: rgba(138, 220, 255, 0.14); }
+@media (hover: hover) { .btn:hover { background: rgba(138, 220, 255, 0.14); } }
 .btn:active { transform: translateY(1px); }
 .btn.primary { background: var(--yellow); border-color: var(--yellow); color: var(--paper-deep); }
 .btn.primary:hover { background: #fff0a6; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .panel .btn-row .btn { width: 100%; }
 .status { font-size: 0.94rem; line-height: 1.35; color: var(--cyan); min-height: 2.7em; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
-#link-note { margin-top: 8px; }
+#link-note { margin-top: 8px; scroll-margin: 28px; }
 
 /* ---------- The answer: one sentence, then the staircase that proves it ---------- */
 #details > section[aria-labelledby="dl-title"] { margin-left: var(--m); margin-right: var(--m); }
@@ -283,10 +285,12 @@ select option { background: var(--paper-deep); color: var(--ink); }
 .stairs .gain text { fill: var(--paper-deep); font-weight: 600; font-size: 15px; }
 .stairs .gain .n { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
 .stairs .person { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.step-labels { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: auto auto auto; padding-top: 8px; }
-.step { display: grid; grid-row: span 3; grid-template-rows: subgrid; text-align: center; line-height: 1.2; min-width: 0; padding: 0 3px; }
+.step-labels { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: auto auto auto auto; padding-top: 8px; }
+.step { display: grid; grid-row: span 4; grid-template-rows: subgrid; text-align: center; line-height: 1.2; min-width: 0; padding: 0 3px; }
 .step-name { font-weight: 600; font-size: 0.97rem; }
 .step-name .short { display: none; }
+.step-does { font-size: 0.88rem; color: var(--muted); padding: 4px 4px 0; }
+.steps-key { display: none; }
 .step-value { font-weight: 700; font-size: 1.3rem; margin-top: 4px; }
 .step-unit { font-size: 0.94rem; color: var(--muted); }
 .step.ai .step-name, .step.ai .step-value { color: var(--yellow); }
@@ -324,9 +328,11 @@ table.data.compact th, table.data.compact td { padding: 7px 5px; }
 table.data.compact .verdict { padding: 1px 6px; }
 table.data thead th { white-space: normal; }
 table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; min-width: 112px; }
-.sku-cards { display: none; list-style: none; margin: 0; padding: 0; border-bottom: 2px solid var(--ink); }
+.sku-cards { display: none; border-bottom: 2px solid var(--ink); }
+.sku-cards ul { list-style: none; margin: 0; padding: 0; }
+.sku-cards .fold { border-top: 1px solid var(--line); }
 .sku-card { border-top: 1px solid var(--line); padding: 10px 0; }
-.sku-card:first-child { border-top: 2px solid var(--ink); }
+.sku-cards > ul .sku-card:first-child { border-top: 2px solid var(--ink); }
 .sku-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 4px; }
 .verdict.ai { color: var(--good); background: var(--good-soft); }
 .verdict.simpler { color: var(--muted); border-style: dashed; }
@@ -434,7 +440,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
 @media (max-width: 960px) {
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "answer" "panel" "details"; grid-template-rows: none; }
   .panel { position: static; max-height: none; overflow: visible; margin-top: 26px; }
-  .tries { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tries { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
   .tries p { grid-column: 1 / -1; }
   .tries .btn { justify-content: center; text-align: center; }
   .tries .btn + .btn { margin: 0 0 0 -1.5px; }
@@ -450,13 +456,17 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
   .ov { grid-template-columns: 150px minmax(0, 1fr) 90px; gap: 6px 14px; }
   .ov p { grid-column: 1 / -1; }
 }
+@media (max-width: 700px) {
+  .intro { display: flex; flex-direction: column; }
+  .intro p { max-width: none; }
+  .stamp { position: relative; right: auto; bottom: auto; align-self: flex-end; margin: -8px 6px 16px 0; }
+}
 @media (max-width: 560px) {
   body { font-size: 16px; }
   .sheet { width: calc(100% - 16px); margin: 8px auto 16px; padding: 0 12px 14px; box-shadow: 0 0 0 3px var(--paper), 0 0 0 4px var(--line); }
   .zones { margin: 0 -12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .zones span:nth-child(n+5) { display: none; }
   .intro h1 { font-size: 2.85rem; text-wrap: wrap; max-width: 6.6em; }
-  .intro { display: flex; flex-direction: column; }
   .intro p { font-size: 1rem; line-height: 1.45; }
   .card { --m: 7px; padding: calc(var(--m) + 14px) calc(var(--m) + 12px) calc(var(--m) + 16px); }
   #details { margin-top: 40px; }
@@ -467,11 +477,16 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
   .step-name { font-size: 0.875rem; }
   .step-name .full { display: none; }
   .step-name .short { display: inline; }
+  .step-does { display: none; }
+  .steps-key { display: block; margin-top: 4px; }
+  .steps-key dl { margin: 0 0 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 0.94rem; line-height: 1.4; }
+  .steps-key dt { font-weight: 600; }
+  .steps-key dd { margin: 0; color: var(--muted); }
   .step-value { font-size: 1rem; margin-top: 2px; }
   .step-unit { font-size: 0.8rem; }
   .stairs .rise { font-size: 14px; }
   .stairs .gain .n { font-size: 20px; }
-  .stamp { position: relative; right: auto; bottom: auto; align-self: flex-end; margin: -50px 4px 14px 0; padding: 6px 9px 7px; }
+  .stamp { margin: -50px 4px 14px 0; padding: 6px 9px 7px; }
   .stamp b { font-size: 1.12rem; }
   .stamp span { font-size: 0.82rem; }
   .effects { grid-template-columns: minmax(0, 1fr); padding: 0; }
@@ -490,6 +505,11 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
   .title-block { grid-template-columns: minmax(0, 1fr); margin-top: 40px; }
   .tb-cell { border-left: 0; padding: 12px 14px; }
   .tb-cell + .tb-cell { border-top: 1px solid var(--line); }
+}
+@media (max-width: 370px) {
+  .stamp { margin: 4px 4px 16px 0; }
+  .step-value { font-size: 0.84rem; letter-spacing: -0.03em; }
+  .step-name { font-size: 0.75rem; }
 }
 </style>
 </head>
@@ -524,7 +544,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
 <section class="intro">
   <h1>Does the AI forecast earn its place?</h1>
   <div class="stamp" id="stamp" aria-hidden="true"></div>
-  <p>A confectionery chain forecasts next week's sales six ways, from "same as last week" to an AI model with planners' changes on top. The higher the step, the more error it removes: its forecast value added. Change the settings and the stairs rebuild.</p>
+  <p>A sweet shop chain guesses its coming sales six ways, from repeating the latest week to an AI model. Each step below is one way. <strong>The taller the step, the less wrong its guesses.</strong> Change something and the stairs rebuild.</p>
 </section>
 <main id="results" class="layout" tabindex="-1">
   <section id="answer" aria-labelledby="headline-title">
@@ -1224,12 +1244,15 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
   var form = document.getElementById('settings');
   var results = document.getElementById('results');
   var details = document.getElementById('details');
-  var narrow = !!(window.matchMedia && window.matchMedia('(max-width: 960px)').matches);
+  var small960 = window.matchMedia ? window.matchMedia('(max-width: 960px)') : null;
+  var narrow = !!(small960 && small960.matches);
   var statusEl = document.getElementById('status');
   var IDS = M.METHODS.map(function (m) { return m.id; });
   var NAMES = {};
   M.METHODS.forEach(function (m) { NAMES[m.id] = m.name; });
   var SHORT = { naive: 'Naive', average: 'Moving avg', seasonal: 'Last year', smoothing: 'Smooth\u00ADing', ai: 'AI model', planner: 'With planners' };
+  var DOES = { naive: 'repeats the latest week', average: 'averages the latest 8 weeks', seasonal: 'repeats the same week last year', smoothing: 'recent level, shaped by season',
+    ai: 'learns from past patterns', planner: 'people adjust the AI' };
   var MINUS = '−';
 
   var state = {
@@ -1240,7 +1263,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     pilotLength: 13,
     pilotStores: 'all',
     // Which folding parts are open. On a phone the secondary ones start closed.
-    open: { steps: false, types: !narrow, overrides: !narrow, explorer: !narrow },
+    open: { key: false, skus: false, steps: false, types: !narrow, overrides: !narrow, explorer: !narrow },
     run: null
   };
   var PILOT_STORES = {
@@ -1315,10 +1338,16 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
       '<p class="small muted" id="link-note" role="status"></p>' +
       '<div class="btn-row"><button class="btn" type="button" data-action="reset">Reset all settings</button></div>';
     form.innerHTML = html;
-    document.getElementById('tries').innerHTML = '<p>Try one change</p>' + TRIES.map(function (t, i) {
+    document.getElementById('tries').innerHTML = '<p id="tries-say">Try one change</p>' + TRIES.map(function (t, i) {
       return '<button class="btn" type="button" data-try="' + i + '" aria-pressed="false">' + esc(t.label) + '</button>';
     }).join('');
     showNow();
+    placeTries();
+  }
+  // On a narrow screen the one-press changes sit right under the staircase, so its answer to a press is in sight.
+  function placeTries() {
+    var tries = document.getElementById('tries'), more = document.getElementById('answer-more'), box = document.getElementById('settings-box');
+    if (small960 && small960.matches) { more.parentNode.insertBefore(tries, more); } else { box.parentNode.insertBefore(tries, box); }
   }
 
   // One-press changes from the starting settings. Pressing a second time goes back.
@@ -1332,9 +1361,13 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
   }
   function same(a, b) { return Object.keys(a).every(function (k) { return a[k] === b[k]; }); }
   function showNow() {
+    var any = false;
     [].forEach.call(document.querySelectorAll('[data-try]'), function (b) {
-      b.setAttribute('aria-pressed', String(same(state.settings, trySettings(Number(b.getAttribute('data-try'))))));
+      var on = same(state.settings, trySettings(Number(b.getAttribute('data-try'))));
+      any = any || on;
+      b.setAttribute('aria-pressed', String(on));
     });
+    document.getElementById('tries-say').textContent = any ? 'Press again to go back' : 'Try one change';
     [].forEach.call(form.querySelectorAll('[data-now]'), function (el) {
       var g = el.getAttribute('data-now');
       el.textContent = g === 'The world' ? '' : CONTROLS.filter(function (c) { return c.group === g; })
@@ -1345,6 +1378,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     var b = e.target.closest('[data-try]');
     if (!b) { return; }
     state.settings = trySettings(b.getAttribute('aria-pressed') === 'true' ? -1 : Number(b.getAttribute('data-try')));
+    note('');
     syncControls();
     schedule();
   });
@@ -1377,6 +1411,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     Object.keys(state.settings).forEach(function (k) { next[k] = state.settings[k]; });
     next[key] = v;
     state.settings = M.normaliseSettings(next);
+    note('');
     var c = CONTROLS.filter(function (x) { return x.key === key; })[0];
     if (c) {
       document.getElementById('out-' + key).textContent = c.fmt(state.settings[key]);
@@ -1386,7 +1421,12 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     schedule();
   });
   form.addEventListener('submit', function (e) { e.preventDefault(); });
-  function note(text) { document.getElementById('link-note').textContent = text; }
+  function note(text, bad) {
+    var el = document.getElementById('link-note');
+    el.textContent = text;
+    el.classList.toggle('lose', !!bad);
+    if (text) { el.scrollIntoView({ block: 'nearest' }); }
+  }
 
   function copyLink() {
     writeHash();
@@ -1403,21 +1443,23 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     var reader = new FileReader();
     reader.onload = function () {
       var obj;
-      try { obj = JSON.parse(String(reader.result)); } catch (err) { note('That file is not valid JSON.'); return; }
+      try { obj = JSON.parse(String(reader.result)); } catch (err) { note('That is not a results file, so nothing changed. Choose a .json file saved with Download results.', true); return; }
       var given = obj && typeof obj === 'object' && obj.settings && typeof obj.settings === 'object' ? obj.settings : obj;
       var known = given && typeof given === 'object' ? Object.keys(given).filter(function (k) { return Object.prototype.hasOwnProperty.call(M.SETTINGS, k); }) : [];
-      if (!known.length) { note('No Stairstep settings found in that file.'); return; }
+      if (!known.length) { note('No Stairstep settings found in that file, so nothing changed.', true); return; }
       state.settings = M.normaliseSettings(Object.assign({}, M.normaliseSettings({}), given));
       syncControls();
       note('Loaded ' + known.length + ' settings from ' + file.name + '.');
       schedule();
     };
-    reader.onerror = function () { note('The file could not be read.'); };
+    reader.onerror = function () { note('The file could not be read, so nothing changed.', true); };
     reader.readAsText(file);
   }
 
   form.addEventListener('change', function (e) {
     if (e.target.id === 'load-file' && e.target.files && e.target.files[0]) { loadSettingsFile(e.target.files[0]); e.target.value = ''; }
+    // An empty or out-of-range world number goes back to the one in use.
+    if (e.target.id === 'in-seed') { e.target.value = state.settings.seed; }
   });
 
   form.addEventListener('click', function (e) {
@@ -1430,6 +1472,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     } else if (btn.getAttribute('data-action') === 'reset') {
       state.settings = M.normaliseSettings({});
     }
+    note('');
     syncControls();
     schedule();
   });
@@ -1502,7 +1545,8 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
       [simple.lost - ai.lost >= 0, 'Sales met ', pct1(simple.fillRate) + ' to ' + pct1(ai.fillRate)]
     ];
     document.getElementById('answer-more').innerHTML =
-      '<p class="small muted stairs-key">The figure stands on the step with the least error. <span id="gain-note" hidden>The number on the yellow step is what the AI removes beyond ' + esc(simple.name.toLowerCase()) + ', in points. </span>Error is WAPE: total absolute error as a share of total sales.</p>' +
+      '<p class="small muted stairs-key">The figure stands on the best step. An error of ' + pct1(ai.wape) + ' means the guesses were out by ' + (ai.wape * 100).toFixed(1) + ' units for every 100 sold. <span id="gain-note" hidden>The number on the yellow step is what the AI removes beyond ' + esc(simple.name.toLowerCase()) + ', in points. </span></p>' +
+      '<div class="steps-key">' + fold('key', 'What each step does', '<dl>' + r.methods.map(function (m) { return '<dt>' + esc(m.name) + '</dt><dd>' + esc(DOES[m.id]) + '</dd>'; }).join('') + '</dl>').replace('class="fold"', 'class="fold fold-line"') + '</div>' +
       '<ul class="effects" aria-label="What the AI model changes, compared with the best simple method">' + effects.map(function (e) {
         return '<li class="' + (e[0] ? 'good' : 'bad') + '"><span>' + e[1] + '</span><b>' + e[2] + '</b></li>';
       }).join('') + '</ul>' + stepsTable(r);
@@ -1515,9 +1559,9 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
   var lastStamp = '';
   function stamp(simple, ai, threshold) {
     var el = document.getElementById('stamp');
-    var gain = simple.wape - ai.wape, bar = (threshold * 100).toFixed(1);
+    var gain = simple.wape - ai.wape, bar = (threshold * 100).toFixed(1), better = pts(gain) + ' better';
     var kind = gain <= 0 ? 'no' : (gain >= threshold ? 'yes' : 'near');
-    var words = { yes: ['Earns its place', 'clears your ' + bar + '-point bar'], near: ['Not by enough', 'under your ' + bar + '-point bar'], no: ['Not earned', 'a simple method is as good'] }[kind];
+    var words = { yes: ['Earns its place', better + ', ' + bar + ' needed'], near: ['Not by enough', (gain * 100).toFixed(1) === bar ? 'just under the ' + bar + ' points needed' : better + ', ' + bar + ' needed'], no: ['Not earned', 'a simple method is as good'] }[kind];
     el.innerHTML = '<b>' + words[0] + '</b><span>' + words[1] + '</span>';
     el.className = 'stamp ' + kind;
     if (lastStamp && lastStamp !== kind) { void el.offsetWidth; el.classList.add('hit'); }
@@ -1527,7 +1571,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
   function stepLabels(r) {
     document.getElementById('step-labels').innerHTML = r.methods.map(function (m) {
       return '<div class="step ' + m.id + '"><div class="step-name"><span class="full">' + esc(m.name) + '</span><span class="short" aria-hidden="true">' + esc(SHORT[m.id]) + '</span></div>' +
-        '<div class="step-value">' + pct1(m.wape) + '</div><div class="step-unit">error</div></div>';
+        '<div class="step-value">' + pct1(m.wape) + '</div><div class="step-unit">error</div><div class="step-does">' + esc(DOES[m.id]) + '</div></div>';
     }).join('');
   }
 
@@ -1582,7 +1626,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
       if (t !== 0) { out += '<line class="level" x1="' + left + '" x2="' + W + '" y1="' + n(y(t)) + '" y2="' + n(y(t)) + '"/>'; }
       out += '<text x="' + (left - 7) + '" y="' + n(y(t) + 5) + '" text-anchor="end">' + (t < 0 ? MINUS : '') + Math.abs(t) + '</text>';
     }
-    out += '<text x="' + left + '" y="' + n(y(hi) - 10) + '">' + (small ? 'Points of error removed' : 'Points of error removed, compared with the naive forecast') + '</text>';
+    out += '<text x="' + left + '" y="' + n(y(hi) - 10) + '">' + (small ? 'Taller = less error (points)' : W < 660 ? 'Taller is better: points of error removed' : 'Taller is better: points of error removed, compared with the naive forecast') + '</text>';
 
     // Ground: the plane the steps stand on, cut along the front edge.
     out += poly('ground', [[left, g0], [left + dx, g0 - dy], [W, g0 - dy], [right, g0]]);
@@ -1658,7 +1702,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
       '<thead><tr><th scope="col">Step</th><th scope="col">Error</th><th scope="col">Bias</th><th scope="col">Points of error removed</th>' +
       '<th scope="col">Unsold units</th><th scope="col">Lost sales units</th><th scope="col">Sales met</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="small muted" style="margin-top: 8px">Compared over the third year: ' + r.methods[0].n.toLocaleString('en-GB') + ' weekly forecasts per method (12 products in 8 stores, 52 weeks). Stock is ordered at the forecast plus ' +
-      pct0(r.settings.buffer) + ' safety stock. Positive bias means forecasts run high.</p>').replace('class="fold"', 'class="fold fold-line"');
+      pct0(r.settings.buffer) + ' safety stock. Error is WAPE: total absolute error as a share of total sales. Points of error removed is known as forecast value added. Positive bias means forecasts run high.</p>').replace('class="fold"', 'class="fold fold-line"');
   }
 
   function skuTable(r) {
@@ -1686,11 +1730,12 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
         (s.verdict === 'ai' ? '<span class="verdict ai">Use the AI</span>' : '<span class="verdict simpler">Keep ' + esc(NAMES[s.bestSimpler].toLowerCase()) + '</span>') + '</div>' +
         '<div class="small">AI <b>' + pct1(aiW) + '</b>, ' + esc(NAMES[s.bestSimpler].toLowerCase()) + ' ' + pct1(simple) + ' (' + signed((aiW - simple) * 100, 1) + ' pts), with planners ' + pct1(s.methods.planner.wape) + '.' +
         ((s.chosen === 'ai') !== (s.verdict === 'ai') ? ' <span class="lose">Chosen in advance: ' + esc(advanceName) + '.</span>' : '') + '</div></li>';
-    }).join('');
+    });
     return '<section class="card plain" aria-labelledby="sku-title"><h2 id="sku-title">Where the AI earns its place</h2>' +
       '<p class="small muted">Error by product. The outlined cell is the best simple method; green means the AI beats it by at least ' +
       (r.settings.threshold * 100).toFixed(1) + ' points; red means planners made the AI worse, or that choosing in advance would have picked differently.</p>' +
-      '<ul class="sku-cards">' + cards + '</ul>' +
+      '<div class="sku-cards"><ul>' + cards.slice(0, 4).join('') + '</ul>' +
+      fold('skus', 'The other ' + (cards.length - 4) + ' products', '<ul>' + cards.slice(4).join('') + '</ul>').replace('class="fold"', 'class="fold fold-line"') + '</div>' +
       '<div class="scroll sku-table"><table class="data compact"><caption class="visually-hidden">Forecast error for each product and method</caption><thead><tr><th scope="col">Product</th>' +
       M.METHODS.map(function (m) { return '<th scope="col">' + esc(m.name) + '</th>'; }).join('') + '<th scope="col" class="wrap">Verdict with hindsight</th>' +
       '<th scope="col" class="wrap">Chosen in advance</th></tr></thead>' +
@@ -1888,7 +1933,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
       '<p class="small muted">Before rolling out, most firms run a pilot: the AI against their current method in a few stores for a few weeks. Each bar below is what one pilot would have measured, depending on the week it started.</p>' +
       '<div class="explorer-controls"><label>Pilot length<select id="pilot-length">' + lengths + '</select></label><label>Pilot stores<select id="pilot-stores">' + stores + '</select></label></div>' +
       '<p id="pilot-summary"></p><div class="chart" id="pilot-chart"></div>' +
-      '<div class="legend"><span><span class="dot" style="background: var(--good)"></span>Clears the bar</span><span><span class="dot" style="background: var(--c-naive)"></span>Falls short</span></div></section>';
+      '<div class="legend"><span><span class="dot" style="background: var(--good)"></span>Reaches the gain needed</span><span><span class="dot" style="background: var(--c-naive)"></span>Falls short</span></div></section>';
   }
 
   function pilotChart(windows, full, threshold, width) {
@@ -1917,7 +1962,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     // Name the two lines on the chart, the higher one above its line and the lower one below.
     var above = full >= threshold;
     svg += '<text class="tag" x="' + (width - right) + '" y="' + (y(full) + (above ? -8 : 19)).toFixed(1) + '" text-anchor="end" style="fill: var(--ink)">full year ' + signed(full * 100, 1) + '</text>' +
-      '<text class="tag" x="' + (width - right) + '" y="' + (y(threshold) + (above ? 19 : -8)).toFixed(1) + '" text-anchor="end" style="fill: var(--bad)">your bar ' + (threshold * 100).toFixed(1) + '</text>';
+      '<text class="tag" x="' + (width - right) + '" y="' + (y(threshold) + (above ? 19 : -8)).toFixed(1) + '" text-anchor="end" style="fill: var(--bad); stroke-width: 9px">' + (threshold * 100).toFixed(1) + ' needed</text>';
     [0, Math.floor((n - 1) / 2), n - 1].forEach(function (i, k) {
       var anchor = k === 0 ? 'start' : (k === 2 ? 'end' : 'middle');
       var xx = k === 0 ? left : (k === 2 ? width - right : left + (i + 0.5) * bw);
@@ -1940,7 +1985,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     document.getElementById('pilot-summary').innerHTML = 'A ' + state.pilotLength + '-week pilot in ' + esc(where) + ' would have measured the AI\'s gain over the best simple method at anywhere from <strong>' +
       signed(lo * 100, 1) + '</strong> points (starting in week ' + (worst.start - run.data.testStart + 1) + ') to <strong>' + signed(hi * 100, 1) + '</strong> points (starting in week ' +
       (best.start - run.data.testStart + 1) + '). The full year says <strong>' + signed(full * 100, 1) + '</strong>. ' + clears + ' of ' + windows.length +
-      ' start weeks clear the ' + (state.settings.threshold * 100).toFixed(1) + '-point bar.';
+      ' start weeks reach the ' + (state.settings.threshold * 100).toFixed(1) + ' points needed.';
     holder.innerHTML = pilotChart(windows, full, state.settings.threshold, Math.max(300, Math.floor(holder.clientWidth || 700)));
   }
 
@@ -1948,7 +1993,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     return '<section class="card" aria-labelledby="dl-title"><h2 id="dl-title">Take the numbers with you</h2>' +
       '<p class="small muted">Every forecast for the third year, or the summary above, to check in a spreadsheet or the Python companion.</p>' +
       '<div class="btn-row"><button class="btn primary" type="button" data-action="csv">Download forecasts (CSV)</button>' +
-      '<button class="btn" type="button" data-action="json">Download results (JSON)</button></div></section>';
+      '<button class="btn" type="button" data-action="json">Download results (JSON)</button><p class="small muted" id="dl-note" role="status"></p></div></section>';
   }
 
   function renderResults() {
@@ -1974,6 +2019,7 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
   }
 
   function download(name, text, type) {
+    document.getElementById('dl-note').textContent = 'Saving ' + name;
     var blob = new Blob([text], { type: type });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -2011,6 +2057,14 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
   if (narrow) { document.getElementById('settings-box').open = false; }
   renderControls();
   compute();
+  if (small960 && small960.addEventListener) { small960.addEventListener('change', placeTries); }
+  // A settings link pasted into a page that is already open.
+  window.addEventListener('hashchange', function () {
+    state.settings = M.normaliseSettings(Object.assign({}, M.normaliseSettings({}), readHash()));
+    note('');
+    syncControls();
+    schedule();
+  });
 })();
 </script>
 </body>

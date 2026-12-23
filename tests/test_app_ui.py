@@ -49,6 +49,10 @@ class AppTests(unittest.TestCase):
         page.wait_for_selector(".stairs")
         return page
 
+    def settled(self, page):
+        """Waits for the recalculation a change has just started (the status line says so at once)."""
+        page.wait_for_function("document.getElementById('status').textContent.startsWith('Updated')")
+
     def unlabelled(self, page):
         return page.evaluate("""() => [...document.querySelectorAll('button, input, select, a[href]')].filter((el) => {
             const name = (el.getAttribute('aria-label') || '') + (el.labels && el.labels.length ? el.labels[0].textContent : '') + el.textContent;
@@ -90,17 +94,16 @@ class AppTests(unittest.TestCase):
         page.keyboard.press("Home")
         page.locator("#in-promoLift").focus()
         page.keyboard.press("Home")
-        page.wait_for_function("document.getElementById('status').textContent.startsWith('Updated')")
-        page.wait_for_timeout(300)
+        self.settled(page)
         self.assertEqual(page.locator("#out-holidays").inner_text(), "0%")
         self.assertNotEqual(page.locator(".headline").inner_text(), before)
         expected = model.run({"holidays": 0, "promoLift": 0})["results"]
         self.assertIn(report.headline(expected), page.locator(".headline").inner_text())
         page.get_by_role("button", name="Reset all settings").click()
-        page.wait_for_timeout(400)
+        self.settled(page)
         self.assertEqual(page.locator(".headline").inner_text(), before)
         page.fill("#in-seed", "42")
-        page.wait_for_timeout(400)
+        self.settled(page)
         self.assertIn(report.headline(model.run({"seed": 42})["results"]), page.locator(".headline").inner_text())
         self.assertEqual(self.problems, [])
 
@@ -109,13 +112,14 @@ class AppTests(unittest.TestCase):
         for action, settings in ((None, {}), ("Over-keen planners", {"overrideRate": 1, "optimism": 0.3})):
             if action:
                 page.get_by_role("button", name=action).click()
-                page.wait_for_function("document.getElementById('status').textContent.startsWith('Updated')")
-                page.wait_for_timeout(700)
+                self.settled(page)
             methods = model.run(settings)["results"]["methods"]
             label = page.locator(".stairs svg").get_attribute("aria-label")
             for m in methods:
                 self.assertIn("%s %s" % (m["name"], report.signed(m["fvaNaive"] * 100)), label)
             # The drawn faces are in proportion: AI step against moving average step.
+            page.wait_for_function("""want => { const tall = (m) => document.querySelector('.stairs g.' + m + ' .face').getBBox().height;
+                return Math.abs(tall('ai') / tall('average') - want) < 0.005; }""", arg=methods[4]["fvaNaive"] / methods[1]["fvaNaive"])
             tall = {m: page.locator(".stairs g.%s .face" % m).evaluate("e => e.getBBox().height") for m in ("ai", "average")}
             self.assertAlmostEqual(tall["ai"] / tall["average"], methods[4]["fvaNaive"] / methods[1]["fvaNaive"], places=2)
         self.assertEqual(page.locator("#stamp b").inner_text(), "Earns its place")
@@ -152,7 +156,7 @@ class AppTests(unittest.TestCase):
         page = self.open()
         page.locator("#in-noise").focus()
         page.keyboard.press("End")
-        page.wait_for_timeout(400)
+        self.settled(page)
         self.assertIn("noise=0.6", page.evaluate("location.hash"))
         context = self.browser.new_context()
         self.addCleanup(context.close)
@@ -169,7 +173,7 @@ class AppTests(unittest.TestCase):
                 f.write('{"settings": {"seed": 9, "insight": 0.6}, "methods": []}')
             page.locator("#load-file").set_input_files(path)
             page.wait_for_function("document.getElementById('link-note').textContent.startsWith('Loaded')")
-            page.wait_for_timeout(400)
+            self.settled(page)
             self.assertIn(report.headline(model.run({"seed": 9, "insight": 0.6})["results"]), page.locator(".headline").inner_text())
             with open(path, "w") as f:
                 f.write('{"nothing": 1}')
@@ -177,9 +181,59 @@ class AppTests(unittest.TestCase):
             page.wait_for_function("document.getElementById('link-note').textContent.startsWith('No Stairstep')")
         self.assertEqual(self.problems, [])
 
+    def test_world_number_box_always_shows_the_world_in_use(self):
+        page = self.open()
+        for typed in ("-5", ""):
+            page.fill("#in-seed", typed)
+            page.press("#in-seed", "Tab")
+            self.assertEqual(page.locator("#in-seed").input_value(), "0")
+        page.wait_for_function("location.hash === '#seed=0'")
+        self.assertEqual(self.problems, [])
+
+    def test_link_pasted_into_an_open_page_is_followed(self):
+        page = self.open()
+        page.evaluate("location.hash = '#seed=42&holidays=0.5'")
+        expected = report.headline(model.run({"seed": 42, "holidays": 0.5})["results"])
+        page.wait_for_function("t => document.querySelector('.headline').textContent.includes(t)", arg=expected)
+        self.assertEqual(page.locator("#in-seed").input_value(), "42")
+        self.assertEqual(page.locator("#out-holidays").inner_text(), "50%")
+        self.assertEqual(self.problems, [])
+
+    def test_messages_are_seen_and_do_not_go_stale(self):
+        page = self.open(1280, 800)
+        page.get_by_text("Share or reload").click()
+        page.locator("#load-file").set_input_files({"name": "sales.csv", "mimeType": "text/csv", "buffer": b"week,store"})
+        page.wait_for_function("document.getElementById('link-note').textContent.includes('nothing changed')")
+        inside = page.evaluate("""() => { const n = document.getElementById('link-note').getBoundingClientRect(),
+            p = document.querySelector('.panel').getBoundingClientRect(); return n.bottom <= p.bottom && n.top >= p.top; }""")
+        self.assertTrue(inside, "the message should be scrolled into sight inside the settings panel")
+        page.get_by_role("button", name="Reset all settings").click()
+        self.assertEqual(page.locator("#link-note").inner_text(), "")
+        self.settled(page)
+        with page.expect_download():
+            page.get_by_role("button", name="Download results (JSON)").click()
+        self.assertIn("stairstep-results-world-7.json", page.locator("#dl-note").inner_text())
+        self.assertEqual(self.problems, [])
+
+    def test_stamp_and_buttons_cover_nothing(self):
+        for width in (320, 390, 570, 700, 768, 961, 1280):
+            page = self.open(width, 800)
+            hidden = page.evaluate("""() => {
+                const text = (el) => { const r = document.createRange(); r.selectNodeContents(el); return [...r.getClientRects()]; };
+                const s = document.getElementById('stamp').getBoundingClientRect();
+                return text(document.querySelector('.intro p')).filter((r) => r.right > s.left && r.left < s.right && r.bottom > s.top && r.top < s.bottom).length; }""")
+            self.assertEqual(hidden, 0, "the stamp covers the introduction at %d" % width)
+            if width >= 961:
+                fits = page.evaluate("(() => { const p = document.querySelector('.panel'); return p.scrollWidth <= p.clientWidth; })()")
+                self.assertTrue(fits, "the settings panel is wider than its frame at %d" % width)
+        self.assertEqual(self.problems, [])
+
     def test_phone_layout(self):
         page = self.open(390, 844)
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
+        # The one-press changes sit under the staircase, so both fit on one phone screen.
+        gap = page.evaluate("document.getElementById('tries').getBoundingClientRect().bottom - document.getElementById('stairs-chart').getBoundingClientRect().top")
+        self.assertLess(gap, 844)
         self.assertEqual(self.problems, [])
 
 
