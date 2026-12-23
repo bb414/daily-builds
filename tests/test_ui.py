@@ -189,6 +189,27 @@ class AppInBrowser(unittest.TestCase):
             .map(t => parseFloat(getComputedStyle(t).fontSize)).filter(s => s < 11).length""")
         self.assertEqual(small, 0)
 
+    def test_the_biggest_change_has_the_first_sheet_to_itself(self):
+        page = self.page()
+        self.assertIn("−£192,500", page.inner_text("#heroBig"))
+        self.assertIn("pushed into next year", page.inner_text("#heroBig"))
+        page.click("#tab-forecast")
+        self.assertFalse(page.is_visible("#heroBig"))
+        self.assertIn("130500", page.inner_text("#formula") + page.inner_text("#statusSel").replace(",", ""))
+        self.assertEqual(page.errors, [])
+
+    def test_phone_shows_a_formula_when_a_figure_is_tapped(self):
+        page = self.page(width=390, height=844)
+        self.assertFalse(page.is_visible("#fbar"))
+        page.click("#heroBig [data-cell]")
+        self.assertIn("=43250+38500", page.inner_text("#formula"))
+        page.click("#fxMore")
+        self.assertFalse(page.is_visible("#fbar"))
+        self.assertEqual(page.locator("#view-moved .flow-group[open]").count(), 1)
+        small = page.evaluate("""() => [...document.querySelectorAll('body *')].filter(e => e.getClientRects().length &&
+            [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).length""")
+        self.assertEqual(small, 0)
+
     def test_nothing_waits_hidden_for_motion(self):
         page = self.page(motion="no-preference")
         page.click("#tab-forecast")

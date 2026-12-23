@@ -20,7 +20,7 @@
   const state = {
     project: null, r: null, view: 'moved', sample: true,
     owner: 'all', flow: null, group: 'owner', sev: 'all', checkOwner: 'all', showDone: true,
-    agreeOpen: null, mapOpen: {}, pasteOpen: false, lastError: '', showAll: {}, bSet: new Set(),
+    agreeOpen: null, foldOpen: {}, mapOpen: {}, pasteOpen: false, lastError: '', showAll: {}, bSet: new Set(),
   };
 
   /* ------------------------------------------------------------ helpers */
@@ -74,17 +74,31 @@
   function cfOf(flow) { return { new: 'in', pulled: 'in', back: 'in', increased: 'in', pushed: 'pushed', won: 'won', lost: 'lost', gone: 'gone', decreased: 'gone' }[flow] || ''; }
   function cfCoverage(c) { return c == null ? 'won' : c < 1 ? 'lost' : c < 3 ? 'pushed' : 'won'; }
 
+  /* The one thing to see first: the biggest change of the week, in a merged cell of its own. */
+  const flowWords = (f, w) => ({
+    pushed: /-12-31$/.test(w.end) ? 'pushed into next year' : 'pushed past ' + fd(w.end),
+    won: 'won', lost: 'lost', gone: 'taken out of the export or re-dated', decreased: 'cut from deal values',
+  })[f];
+  function heroBig(f, value, r) {
+    const n = plural(r.cmp.counts[f], 'deal'), v = MINUS + money(value);
+    return '<div class="big-l">Biggest change since ' + esc(longDate(r.A.date)) + '</div>' +
+      '<div class="big-c cf-' + cfOf(f) + '"' + cell('hero-out', flowFormula(r, f), n + ': ' + flowHelp(f, r) + ' The biggest change this week.', true, v) + '>' +
+      '<span class="big-n' + (v.length > 10 ? ' long' : '') + '">' + esc(v) + '</span><span class="big-w">' + esc(flowWords(f, r.window)) + '<span>' + esc(n) + '</span></span></div>';
+  }
+
   function heroCells(r) {
+    $('#heroBig').hidden = true;
     if (!r || !r.ok) return '';
     const b = r.cmp.bridge, t = r.forecastB.total, w = r.window;
     const ws = /^(quarter|next-quarter)$/.test(w.mode) ? w.label.split(' ')[0] : w.mode === 'month' ? w.short : '';
     const cells = [];
+    let big = '';
     if (r.A) {
       cells.push(['hero-start', 'Start, ' + fd(r.A.date, false), money(b.start), sumifsOpen(r), 'The ' + fd(r.A.date) + ' export: ' + inWindowWords(w) + '.', '']);
       const h = WM.headline(r);
       if (h.biggestOut) {
         const f = h.biggestOut.flow;
-        cells.push(['hero-out', WM.FLOW_LABEL[f] + ' (' + r.cmp.counts[f] + ')', MINUS + money(h.biggestOut.value), flowFormula(r, f), plural(r.cmp.counts[f], 'deal') + ': ' + flowHelp(f, r) + ' The biggest change this week.', cfOf(f)]);
+        big = heroBig(f, h.biggestOut.value, r);
       }
       cells.push(['hero-end', 'End, ' + fd(r.B.date, false), money(b.end), endFormula(r), endNote(r), '']);
     } else {
@@ -96,6 +110,8 @@
       cells.push(['hero-cov', 'Coverage', t.coverage == null ? 'met' : cov(t.coverage) + '×', t.coverage == null ? '=IF(' + amt(t.gap) + '=0, "met")' : '=' + amt(t.open) + '/' + amt(t.gap),
         'Open deals in ' + w.label + ' divided by what is left to target. Under 1 means even winning every one would miss.', cfCoverage(t.coverage)]);
     }
+    $('#heroBig').innerHTML = big;
+    $('#heroBig').hidden = !big;
     return cells.map(c => '<div class="kc-col"><dt>' + esc(c[1]) + '</dt><dd class="kc-v' + (c[5] ? ' cf-' + c[5] : '') + '"' + cell(c[0], c[3], c[4], true, c[2]) + '>' + esc(c[2]) + '</dd></div>').join('');
   }
 
@@ -173,6 +189,12 @@
   }
   /* Long lists show their first rows, biggest first, with a button for the rest. */
   let CAP = 40;
+  /* On a phone only the group that matters most starts open; the rest are one tap away. */
+  function phone() { return window.innerWidth <= 640; }
+  function foldAttr(key, main) {
+    const open = key in state.foldOpen ? state.foldOpen[key] : main || !phone();
+    return ' data-fold="' + esc(key) + '"' + (open ? ' open' : '');
+  }
   function capped(list, key) { return state.showAll[key] || list.length <= CAP ? list : list.slice(0, CAP); }
   function moreButton(list, key, what) {
     return !state.showAll[key] && list.length > CAP ? '<button type="button" class="btn small ghost more" data-act="show-all" data-key="' + esc(key) + '">Show all ' + list.length + ' ' + esc(what) + '</button>' : '';
@@ -282,7 +304,7 @@
     render();
     if (focus) {
       const el = $('#view-' + view);
-      const top = $('#views').getBoundingClientRect().top + window.pageYOffset - frozenHeight();
+      const top = $('.hero').hidden ? 0 : $('#views').getBoundingClientRect().top + window.pageYOffset - (phone() ? 0 : frozenHeight());
       window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? 'auto' : 'smooth' });
       const h = el.querySelector('h2');
       if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
@@ -292,6 +314,8 @@
   function render() {
     const r = state.r;
     renderChrome();
+    // The week's headline belongs to the first sheet; the others start with their own figures.
+    $('.hero').hidden = state.view !== 'moved' && !!(r && r.ok);
     VIEWS.forEach(v => {
       const el = $('#view-' + v);
       const on = v === state.view;
@@ -319,11 +343,7 @@
     }
     const h = WM.headline(r);
     const out = h.biggestOut;
-    const yearEnd = /-12-31$/.test(w.end);
-    const words = out ? ({
-      pushed: yearEnd ? 'pushed into next year' : 'pushed past ' + fd(w.end),
-      won: 'won', lost: 'lost', gone: 'taken out of the export or re-dated', decreased: 'cut from deal values',
-    })[out.flow] : '';
+    const words = out ? flowWords(out.flow, w) : '';
     const short = /^(quarter|next-quarter)$/.test(w.mode) ? w.label.split(' ')[0] : w.mode === 'month' ? w.short : w.mode === 'all' ? 'open' : w.mode === 'custom' ? '' : w.label;
     const noun = state.sample ? 'the sample team’s ' + (short ? short + ' ' : '') + 'pipeline'
       : w.mode === 'all' ? 'the open pipeline' : short ? short + '’s pipeline' : 'the pipeline in this window';
@@ -349,7 +369,7 @@
     $('#heroLede').innerHTML = heroSentence(r);
     $('#heroCells').innerHTML = heroCells(r);
     $('#heroNote').textContent = state.sample
-      ? 'The company, salespeople and deals in the sample are invented. Choose Compare your own exports to read yours: they are read on this page and never leave your device.'
+      ? 'The sample company, people and deals are invented. Your own exports are read on this page and never leave your device.'
       : 'Reading your own exports. They stay on this device: nothing is uploaded, and the review is saved only where you save it.';
     const sub = {};
     if (r && r.ok) {
@@ -590,7 +610,7 @@
     const rows = bridgeRows(r);
     const W = Math.max(300, Math.floor(width));
     const narrow = W < 560;
-    const labelW = narrow ? 104 : 168, valW = narrow ? 92 : 132, rowH = narrow ? 44 : 42, top = 8;
+    const labelW = narrow ? 104 : 168, valW = narrow ? 92 : 132, rowH = narrow ? 44 : 38, top = 4;
     const x0 = labelW + 6, x1 = W - valW - 8;
     let level = 0, peak = 0;
     rows.forEach(row => {
@@ -603,7 +623,7 @@
     svg += '<line class="axis" x1="' + x0 + '" x2="' + x0 + '" y1="' + top + '" y2="' + (H - 6) + '"/>';
     level = 0;
     rows.forEach((row, i) => {
-      const y = top + i * rowH, bh = rowH - 16, by = y + 8;
+      const y = top + i * rowH, bh = rowH - 14, by = y + 7;
       let a, z;
       if (row.total) { a = 0; z = row.value; level = row.value; }
       else if (row.sign > 0) { a = level; z = level + row.value; level = z; }
@@ -646,7 +666,7 @@
     const stage = a && b && a.stageName !== b.stageName ? esc(a.stageName) + '<span class="arrow">→</span>' + esc(b.stageName) : esc(d.stageName);
     const ag0 = (state.project.agreed || {})[d.key];
     const ag = ag0 && (!ag0.on || ag0.on === r.B.date) ? ag0 : null;
-    let html = '<li class="move' + (animate ? ' rise' : '') + '" data-key="' + esc(d.key) + '"><div><div class="move-name">' + esc(d.name) + '</div><div class="move-sub">' + esc(d.ownerName) + ' · ' + stage + (d.close ? ' · closes ' + esc(fd(d.close)) : '') + (p.how && p.how !== 'id' ? ' · <span title="Matched to last week’s row by its name">matched by ' + esc(p.how) + '</span>' : '') + '</div></div>' +
+    let html = '<li class="move' + (animate ? ' rise' : '') + '" data-key="' + esc(d.key) + '"><div><div class="move-name">' + esc(d.name) + '</div><div class="move-sub">' + esc(d.ownerName) + ' · ' + stage + (d.close && ['pushed', 'pulled', 'won', 'lost'].indexOf(p.flow) < 0 ? ' · closes ' + esc(fd(d.close)) : '') + (p.how && p.how !== 'id' ? ' · <span title="Matched to last week’s row by its name">matched by ' + esc(p.how) + '</span>' : '') + '</div></div>' +
       '<div class="move-val cf-' + cfOf(p.flow) + '"' + (p.delta ? cell('move-' + d.key, p.ain && p.bin ? '=' + amt(b.pence) + '-' + amt(a.pence) : p.ain ? '=-' + amt(a.pence) : '=' + amt(b.pence),
         (p.text ? p.text + '. ' : '') + 'Change to the ' + r.window.label + ' pipeline: ' + signed(p.delta) + '.', false, signed(p.delta)) : '') + '><span class="num">' + dealValue(d) + '</span><span class="num delta">' + (p.delta ? esc(windowShort(r)) + ' ' + esc(signed(p.delta)) : '') + '</span></div>' +
       '<div class="move-what">' + what + '</div>';
@@ -686,7 +706,7 @@
       return '<header><h2>What moved</h2><p class="lede">Only one export so far (' + esc(fd(r.B.date)) + '). Add last week’s export on the Exports step to see what came in, what slipped and what closed.</p></header><button type="button" class="btn primary big" data-act="go" data-view="exports">Add last week’s export</button>';
     }
     const h = WM.headline(r);
-    parts.push('<header class="enter"><h2>What moved</h2><p class="lede">' + esc(h.text) + '</p><p class="help">The pipeline here is every open deal with a close date in ' + esc(r.window.label) + ' (' + esc(r.window.span) + '). Each bar is one kind of change; pick one to see its deals. ' + (r.cmp.bridge.balanced ? 'Start plus every change comes to the end figure exactly.' : '') + '</p></header>');
+    parts.push('<header class="enter moved-head"><h2>Where it went</h2><p class="lede">' + esc(h.text) + '</p><p class="help">Open deals closing in ' + esc(r.window.label) + ' (' + esc(r.window.span) + '). Press a bar to see its deals.</p></header>');
     parts.push('<figure class="chart enter" style="--d:60ms"><figcaption class="chart-t">' + esc(r.window.label) + ' pipeline, ' + esc(fd(r.A.date, false)) + ' to ' + esc(fd(r.B.date, false)) + '</figcaption><div class="bridge-wrap" id="bridgeWrap">' + bridgeSVG(r, chartWidth()) + '</div></figure>');
     const owners = r.owners;
     parts.push('<section class="section enter" style="--d:120ms"><div class="section-head"><h3>' + (state.flow && state.flow !== 'start' && state.flow !== 'end' ? esc(WM.FLOW_LABEL[state.flow]) + ' deals' : 'Every deal that moved') + '</h3>' +
@@ -700,8 +720,8 @@
       if (!list.length) return;
       any = true;
       const sum = list.reduce((s, p) => s + Math.abs(p.delta), 0);
-      parts.push('<div class="flow-group f-' + f + '"><div class="flow-head"><span class="tag ' + f + '">' + esc(WM.FLOW_LABEL[f]) + '</span><h3>' + esc(plural(list.length, 'deal')) + ', ' + (WM.FLOW_SIGN[f] > 0 ? '+' : MINUS) + esc(money(sum)) + '</h3><span class="muted small">' + esc(flowHelp(f, r)) + '</span></div><ul class="moves">' +
-        capped(list, 'flow:' + f + ':' + state.owner).map((p, k) => moveRow(p, r, k < 12)).join('') + '</ul>' + moreButton(list, 'flow:' + f + ':' + state.owner, WM.FLOW_LABEL[f].toLowerCase() + ' deals') + '</div>');
+      parts.push('<details class="flow-group f-' + f + '"' + (state.flow ? ' open' : foldAttr('flow-' + f, h.biggestOut && h.biggestOut.flow === f)) + '><summary class="flow-head"><span class="tag ' + f + '">' + esc(WM.FLOW_LABEL[f]) + '</span><h3>' + esc(plural(list.length, 'deal')) + ', ' + (WM.FLOW_SIGN[f] > 0 ? '+' : MINUS) + esc(money(sum)) + '</h3><span class="muted small">' + esc(flowHelp(f, r)) + '</span></summary><ul class="moves">' +
+        capped(list, 'flow:' + f + ':' + state.owner).map((p, k) => moveRow(p, r, k < 12)).join('') + '</ul>' + moreButton(list, 'flow:' + f + ':' + state.owner, WM.FLOW_LABEL[f].toLowerCase() + ' deals') + '</details>');
     });
     if (!any) parts.push('<p class="empty-state">Nothing ' + (state.owner === 'all' ? '' : 'for ' + esc(state.owner) + ' ') + 'moved in ' + esc(r.window.label) + ' between these two exports.</p>');
     parts.push('</section>');
@@ -806,8 +826,8 @@
       items.forEach(i => { const k = state.group === 'owner' ? i.key : i.id; if (!byDeal.has(k)) byDeal.set(k, []); byDeal.get(k).push(i); });
       const grps = [...byDeal.values()];
       CAP = keys.length > 6 ? 10 : 40;
-      parts.push('<section class="owner-block"><div class="owner-head"><h3>' + esc(g) + '</h3><span class="muted">' + open + ' of ' + items.length + ' still to deal with</span></div><ul class="issues">' +
-        capped(grps, 'checks:' + g).map(grp => issueRow(grp, r, rev, shown++ < 12)).join('') + '</ul>' + moreButton(grps, 'checks:' + g, 'deals') + '</section>');
+      parts.push('<section class="owner-block"><details' + foldAttr('checks-' + g, g === keys[0]) + '><summary class="owner-head"><h3>' + esc(g) + '</h3><span class="muted">' + open + ' of ' + items.length + ' still to deal with</span></summary><ul class="issues">' +
+        capped(grps, 'checks:' + g).map(grp => issueRow(grp, r, rev, shown++ < 12)).join('') + '</ul>' + moreButton(grps, 'checks:' + g, 'deals') + '</details></section>');
       CAP = 40;
     });
     parts.push('<p class="check-key">Red: urgent, it changes this window’s numbers. Yellow: worth asking. Grey: tidy-up. Thresholds such as how many quiet days count as gone quiet are under Exports, Window, currency and checks.</p>');
@@ -1051,7 +1071,7 @@
     if (el) el.classList.add('cell-sel');
     const f = $('#formula');
     const html = el ? '<code class="fx-f">' + esc(el.getAttribute('data-f')) + '</code>' + (el.getAttribute('data-n') ? '<span class="fx-n">' + esc(el.getAttribute('data-n')) + '</span>' : '')
-      : '<span class="fx-n">Add this week’s and last week’s exports to fill the sheet.</span>';
+      : '<span class="fx-n">' + (state.r && state.r.ok ? 'Pick a figure on the sheet to see how it was worked out.' : 'Add this week’s and last week’s exports to fill the sheet.') + '</span>';
     if (f.innerHTML !== html) f.innerHTML = html;
     const v = el && el.getAttribute('data-v');
     $('#statusSel').textContent = v ? (/[×%]/.test(v) ? 'Value: ' : 'Sum: ') + v : '';
@@ -1079,7 +1099,7 @@
   }
   function sheetAfterRender() {
     let el = findCell(state.cell);
-    if (!isShown(el)) el = findCell('hero-out') || $('#heroCells [data-cell]');
+    if (!isShown(el)) el = [findCell('hero-out'), $('#heroCells [data-cell]'), $('#view-' + state.view + ' [data-cell]')].find(isShown) || null;
     selectCell(el);
     syncTabs();
     scheduleSnap();
@@ -1119,12 +1139,16 @@
   }
   if ('ResizeObserver' in window) new ResizeObserver(scheduleSnap).observe($('#cells'));
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleSnap);
-  document.addEventListener('toggle', scheduleSnap, true);
+  document.addEventListener('toggle', e => {
+    const k = e.target.getAttribute && e.target.getAttribute('data-fold');
+    if (k) state.foldOpen[k] = e.target.open;
+    scheduleSnap();
+  }, true);
 
   /* Selecting a cell, by pointer or keyboard, shows its formula. */
   document.addEventListener('click', e => {
     const c = e.target.closest && e.target.closest('[data-cell]');
-    if (c) selectCell(c);
+    if (c) { selectCell(c); document.body.classList.add('fx-open'); }   // on a phone the formula slides up over the tabs
   }, true);
   document.addEventListener('focusin', e => {
     const c = e.target.closest && e.target.closest('[data-cell]');
@@ -1214,6 +1238,7 @@
       }
       case 'print': printPack(); break;
       case 'fx-more': {
+        if (phone()) { document.body.classList.remove('fx-open'); break; }
         const open = t.getAttribute('aria-expanded') !== 'true';
         t.setAttribute('aria-expanded', open ? 'true' : 'false');
         t.setAttribute('aria-label', open ? 'Show the formula on one line' : 'Show the whole formula');
