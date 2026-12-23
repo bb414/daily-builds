@@ -26,12 +26,11 @@ def main(out_dir, dark=False, scale=2, review=False):
         if review:
             desktop.screenshot(path=str(out / ("full-page%s.png" % suffix)), full_page=True)
         for section, name in (("#map-title", "ladder"), ("#outlook-title", "outlook"), ("#card-title", "card"), ("#robust-title", "robust")):
-            desktop.locator(section).locator("xpath=ancestor::section[1]").screenshot(path=str(out / ("%s%s.png" % (name, suffix))))
+            desktop.locator(section).locator("xpath=ancestor::*[self::section or self::details][1]").screenshot(path=str(out / ("%s%s.png" % (name, suffix))))
         phone = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=scale, color_scheme="dark" if dark else "light")
         phone.goto(APP_URL)
         if review:
             phone.screenshot(path=str(out / ("phone-full%s.png" % suffix)), full_page=True)
-        phone.evaluate("document.getElementById('summary-title').scrollIntoView({block: 'start'})")
         phone.screenshot(path=str(out / ("phone%s.png" % suffix)))
         browser.close()
     print("Screenshots written to %s" % out)
@@ -39,4 +38,4 @@ def main(out_dir, dark=False, scale=2, review=False):
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    main(args[0] if args else ROOT / "docs", dark="--dark" in sys.argv, scale=1 if args else 2, review=bool(args))
+    main(args[0] if args else ROOT / "docs", dark="--dark" in sys.argv, scale=1 if args else 1.5, review=bool(args))

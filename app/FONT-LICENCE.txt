@@ -1,11 +1,11 @@
 Fonts embedded in app/index.html
 
-- DM Serif Display (regular and italic, Latin subset), from the @fontsource/dm-serif-display package
+- Shrikhand (regular, Latin subset), from the @fontsource/shrikhand package
 - Nunito (regular and bold, Latin subset), from the @fontsource/nunito package
 
 Both are licensed under the SIL Open Font License, Version 1.1, reproduced below.
 
-DM Serif Display: Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC. DMSerifDisplay-Italic.ttf: Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC.
+Shrikhand: Copyright (c) 2015 Jonny Pinhorn (jonpinhorn.typedesign@gmail.com)
 Nunito: Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito) Nunito-Italic[wght].ttf: Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
 
 
