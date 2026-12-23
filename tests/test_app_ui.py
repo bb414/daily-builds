@@ -104,6 +104,25 @@ class AppTests(unittest.TestCase):
         self.assertIn(report.headline(model.run({"seed": 42})["results"]), page.locator(".headline").inner_text())
         self.assertEqual(self.problems, [])
 
+    def test_staircase_heights_are_the_error_removed(self):
+        page = self.open()
+        for action, settings in ((None, {}), ("Over-keen planners", {"overrideRate": 1, "optimism": 0.3})):
+            if action:
+                page.get_by_role("button", name=action).click()
+                page.wait_for_function("document.getElementById('status').textContent.startsWith('Updated')")
+                page.wait_for_timeout(700)
+            methods = model.run(settings)["results"]["methods"]
+            label = page.locator(".stairs svg").get_attribute("aria-label")
+            for m in methods:
+                self.assertIn("%s %s" % (m["name"], report.signed(m["fvaNaive"] * 100)), label)
+            # The drawn faces are in proportion: AI step against moving average step.
+            tall = {m: page.locator(".stairs g.%s .face" % m).evaluate("e => e.getBBox().height") for m in ("ai", "average")}
+            self.assertAlmostEqual(tall["ai"] / tall["average"], methods[4]["fvaNaive"] / methods[1]["fvaNaive"], places=2)
+        self.assertEqual(page.locator("#stamp b").inner_text(), "Earns its place")
+        page.get_by_role("button", name="Steady sales").click()
+        page.wait_for_function("document.querySelector('#stamp b').textContent === 'Not by enough'")
+        self.assertEqual(self.problems, [])
+
     def test_explorer(self):
         page = self.open()
         page.select_option("#ex-sku", label="Gummy bears")

@@ -37,13 +37,14 @@ What you can do in it:
 
 - **Change the world.** Festival strength, promotion lift, random noise, growth, and the world number (seed) for a different random chain.
 - **Change the forecasting and the people.** How many weeks ahead forecasts are made; how often planners override the AI, how optimistic they are, and how much real local knowledge they have; how much safety stock is ordered; and how big a gain the AI must show to be worth using.
-- **Read the answer.** A headline, the stairstep chart with each step's change in error, stock wasted and sales met for each step, and a verdict for every product.
+- **Read the answer.** A staircase drawn to scale: each step's height is the error it removes compared with the naive forecast, and the rise from the step before is its value added. A step worse than the naive forecast is dug below ground. A stamp answers the question in the title, and stock wasted, sales met and a verdict for every product sit underneath.
+- **Try one change.** "Steady sales", "Over-keen planners" and "Expert planners" each rebuild the staircase in one press; press again to go back.
 - **See the honest decision.** "Deciding in advance" compares the verdicts made with hindsight against choices made on the 28 weeks before the test year, and names the festivals those weeks did and did not include.
 - **Test a pilot.** Pick a pilot length (8, 13 or 26 weeks) and which stores, and see what a pilot starting in each week of the year would have measured.
 - **Look at one product** in one store or all stores, with festival weeks shaded and promotions marked.
 - **Share and keep.** Settings live in the page address, so "Copy a link to these settings" reopens the same world. Download every forecast as CSV or the results as JSON, and load a results file's settings back in.
 
-On a phone the settings fold away so the answer comes first, and every control works from the keyboard.
+On a phone the settings and the follow-up charts fold away so the answer comes first, and every control works from the keyboard.
 
 ![Deciding in advance, and what a pilot would have measured](docs/pilot.png)
 
@@ -92,9 +93,9 @@ The browser tests need Playwright with Chromium (`pip install -r requirements-de
 
 | Part | Language | Roughly | What it does |
 |---|---|---|---|
-| `app/index.html` | HTML, CSS, JavaScript | 1,900 lines: 470 of styles and embedded fonts, 650 of model, 620 of interface | The whole analysis for the synthetic chain, interactive, in one offline file |
+| `app/index.html` | HTML, CSS, JavaScript | 2,000 lines: 500 of styles and embedded fonts, 650 of model, 800 of interface | The whole analysis for the synthetic chain, interactive, in one offline file |
 | `stairstep/` | Python | 1,150 lines | The same model line for line, CSV input for real data, the robustness sweep, and text, CSV, JSON and HTML reports |
-| `tests/` | Python and JavaScript | 840 lines | Unit tests for both, agreement tests, and browser tests |
+| `tests/` | Python and JavaScript | 860 lines | Unit tests for both, agreement tests, and browser tests |
 
 The app is for exploring one world at a time. Python does what a page cannot do well: run on a company's own sales file, run dozens of worlds in a batch, and write reports to keep. Because the model exists in both languages, `tests/test_agreement.py` runs the app's own model block in Node.js and checks that it produces **exactly** the same sales, the same forecasts from every method (bit for bit), the same pilot windows and the same results as Python across four very different scenarios. The browser test also checks that the forecasts CSV downloaded from the app is byte-for-byte the same file Python writes.
 

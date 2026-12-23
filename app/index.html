@@ -27,11 +27,9 @@
   --good: #8cf0b8;
   --good-soft: rgba(140, 240, 184, 0.14);
   --bad: #ff9d92;
-  --bad-soft: rgba(255, 157, 146, 0.14);
   --warn: #ffa3d6;
   --festival: rgba(255, 224, 102, 0.14);
   --c-naive: #9db4cd;
-  --c-naive-soft: rgba(157, 180, 205, 0.3);
   --c-average: #7fd6ff;
   --c-seasonal: #dcc28e;
   --c-smoothing: #c4b3ff;
@@ -77,62 +75,26 @@ strong { font-weight: 700; }
   border: 1.5px solid var(--frame);
   box-shadow: 0 0 0 6px var(--paper), 0 0 0 7px var(--line);
   width: calc(100% - 36px);
+  background: radial-gradient(1100px 720px at 12% 0, rgba(122, 190, 245, 0.2), transparent 70%);
 }
-.zones { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 0 -22px; height: 18px; border-bottom: 1px solid var(--line); }
-.zones span { border-left: 1px solid var(--line); font-size: 0.64rem; font-weight: 600; letter-spacing: 0.16em; color: var(--cyan); text-align: center; line-height: 17px; }
+.zones { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 0 -22px; height: 20px; border-bottom: 1px solid var(--line); }
+.zones span { border-left: 1px solid var(--line); font-size: 0.75rem; font-weight: 600; color: var(--cyan); text-align: center; line-height: 19px; }
 .zones span:first-child { border-left: 0; }
 
-header.top { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 16px 0 10px; border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.22em; text-transform: uppercase; }
-.brand svg { width: 28px; height: 28px; color: var(--yellow); }
-.top-note { font-family: var(--hand); color: var(--cyan); font-size: 0.95rem; }
+header.top { display: flex; justify-content: space-between; align-items: center; gap: 4px 16px; flex-wrap: wrap; padding: 12px 0 0; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.02em; }
+.brand svg { width: 26px; height: 26px; color: var(--yellow); }
+.top-note { color: var(--muted); font-size: 0.94rem; }
 
-.intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 500px); gap: 24px 40px; align-items: center; padding: 18px 0 22px; }
-.sheet-no { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 0.74rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); }
-.sheet-no b { flex: none; white-space: nowrap; border: 1px solid var(--cyan); padding: 2px 7px; font-weight: 700; color: var(--ink); }
-.intro h1 { font-size: clamp(2.1rem, 4.6vw, 3.4rem); line-height: 1.04; font-weight: 600; letter-spacing: -0.012em; margin: 0 0 18px; max-width: 13em; }
-.intro p { max-width: 60ch; margin: 0; color: #d3e4f6; font-size: 1.06rem; }
-.intro p strong { color: var(--ink); text-decoration: underline 2px var(--yellow); text-underline-offset: 4px; }
-.plate { margin: 0; }
-.plate svg { display: block; width: 100%; height: auto; overflow: visible; }
-.plate * { fill: none; }
-.plate .ln { stroke: var(--ink); stroke-width: 1.1; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.plate .ln-faint, .plate .ln-faint * { stroke: var(--cyan); stroke-opacity: 0.75; stroke-width: 0.75; vector-effect: non-scaling-stroke; }
-.plate .fill-paper, .plate .fill-riser { fill: var(--paper); }
-.plate .fill-tread { fill: #154a7d; }
-.plate .fill-hatch { fill: url(#plate-hatch); }
-.plate .riser-label { font-family: var(--ui); font-weight: 600; font-size: 8.6px; letter-spacing: 0.05em; fill: var(--ink); }
-.plate .pstep-ai .riser-label { fill: var(--yellow); }
-.plate .pstep-ai .fill-riser { fill: #183f5e; }
-.plate .dim * { stroke: var(--cyan); stroke-width: 0.8; }
-.plate .dim path { fill: var(--cyan); stroke: none; }
-.plate .dim-label { font-family: var(--ui); font-weight: 600; font-size: 7.6px; letter-spacing: 0.12em; fill: var(--cyan); }
-.plate .note text { font-family: var(--hand); font-size: 13px; fill: var(--yellow); }
-.plate .note .leader { stroke: var(--yellow); stroke-width: 1.1; }
-.plate .note circle { fill: var(--yellow); }
-.plate .note-quiet text { fill: #d7e9fb; }
-.plate .note-quiet .leader { stroke: #d7e9fb; }
-.plate .note-quiet circle { fill: #d7e9fb; }
+.intro { position: relative; padding: 14px 0 4px; }
+.intro h1 { font-size: clamp(2.7rem, 5.5vw, 4.55rem); line-height: 0.98; font-weight: 700; letter-spacing: -0.022em; margin: 0 0 12px -0.03em; text-wrap: balance; }
+.intro p { max-width: 74ch; margin: 0; color: #d3e4f6; font-size: 1.06rem; line-height: 1.5; }
 
-/* Title block, as on a technical drawing */
-.title-block { position: relative; display: grid; grid-template-columns: 1fr 1.5fr 2.1fr 1fr 0.9fr auto; border: 2px solid var(--frame); background: var(--panel); }
-.tb-cell { padding: 8px 14px 10px; border-left: 1px solid var(--line); min-width: 0; }
-.tb-cell:first-child { border-left: 0; }
-.tb-k { display: block; font-size: 0.64rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); }
-.tb-v { display: block; font-weight: 600; font-size: 0.98rem; line-height: 1.3; }
-.tb-project .tb-v { font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
-.tb-north { display: flex; align-items: center; padding: 6px 14px; }
-.tb-north svg { width: 132px; height: 40px; }
-.tb-north svg * { fill: none; stroke: var(--ink); stroke-width: 1; }
-.tb-north svg .solid { fill: var(--ink); }
-.tb-north svg text { fill: var(--cyan); stroke: none; font-family: var(--ui); font-weight: 600; font-size: 7px; letter-spacing: 0.08em; }
-.stamp { position: absolute; right: 12px; top: -40px; transform: rotate(-6deg); border: 2px solid var(--bad); outline: 1px solid var(--bad); outline-offset: 2px; color: var(--bad); background: rgba(13, 58, 102, 0.85); padding: 5px 12px 6px; text-align: center; line-height: 1; }
-.stamp b { display: block; font-size: 1.1rem; font-weight: 700; letter-spacing: 0.22em; }
-.stamp span { display: block; font-size: 0.56rem; font-weight: 600; letter-spacing: 0.22em; margin-top: 4px; text-transform: uppercase; }
-
-/* ---------- Layout ---------- */
-.layout { display: grid; grid-template-columns: 284px minmax(0, 1fr); gap: 28px; align-items: start; padding: 34px 0 8px; }
-.panel { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+/* ---------- Layout: the settings stand beside the staircase they rebuild ---------- */
+.layout { display: grid; grid-template-columns: 284px minmax(0, 1fr); grid-template-areas: "panel answer" "panel details"; grid-template-rows: auto 1fr; gap: 0 32px; align-items: start; padding: 16px 0 8px; }
+#answer { grid-area: answer; min-width: 0; }
+#details { grid-area: details; min-width: 0; margin-top: 52px; }
+.panel { grid-area: panel; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
 /* A drawn frame: four hairlines inset from the box, with crop marks past each corner */
 .card {
@@ -156,29 +118,37 @@ header.top { display: flex; justify-content: space-between; align-items: center;
     linear-gradient(var(--panel), var(--panel)) left var(--m) top var(--m) / calc(100% - 2 * var(--m)) calc(100% - 2 * var(--m)) no-repeat;
 }
 .stack { counter-reset: detail; }
-.stack > * + * { margin-top: 46px; }
-h2 { font-size: 1.32rem; line-height: 1.2; font-weight: 600; margin: 0 0 10px; letter-spacing: 0; }
-h3 { font-size: 0.98rem; font-weight: 600; margin: 0 0 8px; }
-p { margin: 0 0 10px; }
+.stack > * + * { margin-top: 56px; }
+h2 { font-size: 1.62rem; line-height: 1.15; font-weight: 600; margin: 0 0 10px; letter-spacing: -0.005em; }
+h3 { font-size: 1.05rem; font-weight: 600; margin: 0 0 8px; }
+p { margin: 0 0 10px; max-width: 74ch; }
 .muted { color: var(--muted); }
-.small { font-size: 0.9rem; }
-.eyebrow { font-family: var(--hand); font-size: 1.1rem; color: var(--yellow); margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }
-.eyebrow::before { content: "Note"; font-family: var(--ui); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--paper-deep); background: var(--yellow); padding: 2px 7px; }
+.small { font-size: 0.94rem; line-height: 1.5; }
 
-/* Detail titles: a numbered callout bubble, the title, then a rule to the edge */
-.stack > section > h2 { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.stack > section > h2::before {
+/* Detail titles: a numbered callout bubble, then the title */
+.stack > section h2 { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.stack > section h2::before {
   counter-increment: detail;
   content: counter(detail);
   flex: none; width: 32px; height: 32px; border: 1.5px solid var(--ink); border-radius: 50%;
-  display: grid; place-items: center; font-size: 0.95rem; font-weight: 700; line-height: 1;
+  display: grid; place-items: center; font-size: 1rem; font-weight: 700; line-height: 1;
 }
-.stack > section > h2::after { content: ""; flex: 1 1 24px; min-width: 24px; height: 1px; background: var(--line); }
+/* Sections that carry their own rules need no frame */
+#results .plain { background: none; padding: 0; }
+
+/* Folding parts: open on a desk, closed on a phone */
+.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ""; flex: none; width: 10px; height: 10px; margin: 0 6px 4px 0; border: solid var(--yellow); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.15s ease; }
+.fold[open] > summary::after { transform: translateY(4px) rotate(225deg); }
+.fold > summary:hover { color: var(--yellow); }
+.fold > summary h2 { margin: 0; }
+.fold[open] > summary { margin-bottom: 8px; }
+.fold-line > summary { justify-content: flex-start; font-weight: 600; font-size: 1rem; color: var(--cyan); }
 
 /* Dimension lines above the chart frames */
-#results > section[aria-labelledby="stairs-title"]::before,
-#results > section[aria-labelledby="pilot-title"]::before,
-#results > section[aria-labelledby="ex-h"]::before {
+#details > section[aria-labelledby="pilot-title"]::before,
+#details > section[aria-labelledby="ex-h"]::before {
   content: ""; position: absolute; left: calc(var(--m) - 6px); right: calc(var(--m) - 6px); top: -22px; height: calc(22px + var(--m) - 3px);
   background:
     linear-gradient(var(--cyan), var(--cyan)) 0 8px / 100% 1px no-repeat,
@@ -187,34 +157,43 @@ p { margin: 0 0 10px; }
     linear-gradient(45deg, transparent calc(50% - 0.8px), var(--cyan) calc(50% - 0.8px) calc(50% + 0.8px), transparent calc(50% + 0.8px)) 1.5px 3.5px / 10px 10px no-repeat,
     linear-gradient(45deg, transparent calc(50% - 0.8px), var(--cyan) calc(50% - 0.8px) calc(50% + 0.8px), transparent calc(50% + 0.8px)) calc(100% - 1.5px) 3.5px / 10px 10px no-repeat;
 }
-#results > section[aria-labelledby="stairs-title"]::after,
-#results > section[aria-labelledby="pilot-title"]::after,
-#results > section[aria-labelledby="ex-h"]::after {
+#details > section[aria-labelledby="pilot-title"]::after,
+#details > section[aria-labelledby="ex-h"]::after {
   position: absolute; left: 50%; top: -22px; transform: translate(-50%, 0); background: var(--paper); padding: 0 10px;
-  font-size: 0.66rem; font-weight: 600; letter-spacing: 0.18em; line-height: 16px; color: var(--cyan); white-space: nowrap;
+  font-size: 0.8rem; font-weight: 600; line-height: 16px; color: var(--cyan); white-space: nowrap;
 }
-#results > section[aria-labelledby="stairs-title"]::after { content: "SIX STEPS, SIMPLEST TO MOST ELABORATE"; }
-#results > section[aria-labelledby="pilot-title"]::after { content: "TEST YEAR, 52 WEEKS"; }
-#results > section[aria-labelledby="ex-h"]::after { content: "TEST YEAR, 52 WEEKS"; }
+#details > section[aria-labelledby="pilot-title"]::after { content: "Test year, 52 weeks"; }
+#details > section[aria-labelledby="ex-h"]::after { content: "Test year, 52 weeks"; }
 
 /* ---------- Settings panel ---------- */
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-fieldset + fieldset { margin-top: 20px; padding-top: 16px; border-top: 1px dashed var(--line); }
-legend { float: left; width: 100%; padding: 0; margin: 0 0 4px; font-size: 0.74rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); display: flex; align-items: center; gap: 8px; }
-legend::before { content: ""; flex: none; width: 13px; height: 13px; border: 1.5px solid var(--cyan); border-radius: 50%; background: linear-gradient(var(--cyan), var(--cyan)) 50% 50% / 100% 1.5px no-repeat; }
-legend + * { clear: both; }
-#settings-box > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
-#settings-box > summary::-webkit-details-marker { display: none; }
-#settings-box > summary h2 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; }
-.summary-hint { font-family: var(--hand); font-size: 0.95rem; color: var(--yellow); }
-#settings-box[open] > summary { margin-bottom: 14px; }
-.control { margin: 12px 0 0; }
-.control-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 0.95rem; }
+.group { border-top: 1px solid var(--line); }
+.group > summary { font-size: 1rem; font-weight: 600; justify-content: flex-start; gap: 10px; }
+.group > summary::after { margin-left: auto; }
+.group > summary .now { margin-left: auto; font-size: 0.88rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.group > summary .now + * { margin-left: 0; }
+.group > summary:has(.now)::after { margin-left: 0; }
+.group[open] > summary .now { visibility: hidden; }
+.group[open] { padding-bottom: 14px; }
+.group[open] > summary { margin-bottom: 0; }
+#settings-box > summary { padding-bottom: 6px; }
+#settings-box > summary h2 { margin: 0; font-size: 1.3rem; }
+
+/* One-press changes, for seeing the staircase move before learning the sliders */
+.tries { margin: 0 0 12px; }
+.tries p { margin: 0 0 6px; font-weight: 600; font-size: 1rem; }
+.tries .btn { display: flex; width: 100%; font-size: 0.98rem; justify-content: space-between; padding: 8px 12px; }
+.tries .btn + .btn { margin-top: -1.5px; }
+.tries .btn[aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); color: var(--paper-deep); position: relative; }
+.control { margin: 10px 0 0; }
+.control-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 1rem; }
 .control-top label { font-weight: 600; }
 .control output { font-weight: 700; color: var(--yellow); white-space: nowrap; }
-.control .help { font-size: 0.84rem; line-height: 1.45; color: var(--muted); margin: 2px 0 0; }
+.control .help { font-size: 0.94rem; line-height: 1.4; color: var(--muted); margin: 2px 0 0; }
 .seed-row { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
 .seed-row label { line-height: 1.2; }
+.seed-row .btn { white-space: nowrap; padding: 10px 12px; }
+@media (max-width: 960px) { .seed-row input { flex: 1; min-width: 0; } }
 
 /* Sliders drawn as a scale rule with a compass-point marker */
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; margin: 2px 0 0; min-height: 30px; background: transparent; cursor: pointer; }
@@ -227,8 +206,8 @@ input[type=range]::-webkit-slider-runnable-track {
     linear-gradient(var(--ink), var(--ink)) calc(100% - 8px) 100% / 1px 9px no-repeat;
 }
 input[type=range]::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: 3px; border-radius: 50%;
-  border: 2px solid var(--yellow); background: radial-gradient(circle, var(--yellow) 0 2px, var(--paper) 2.5px);
+  -webkit-appearance: none; appearance: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%;
+  border: 2px solid var(--yellow); background: radial-gradient(circle, var(--yellow) 0 3px, var(--paper) 3.5px);
 }
 input[type=range]::-moz-range-track {
   height: 12px; background:
@@ -237,8 +216,8 @@ input[type=range]::-moz-range-track {
     repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 5%) 8px 100% / calc(100% - 16px) 5px no-repeat,
     linear-gradient(var(--ink), var(--ink)) calc(100% - 8px) 100% / 1px 9px no-repeat;
 }
-input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--yellow); background: radial-gradient(circle, var(--yellow) 0 2px, var(--paper) 2.5px); }
-input[type=range]:hover::-webkit-slider-thumb { background: radial-gradient(circle, var(--yellow) 0 3px, var(--paper) 3.5px); }
+input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--yellow); background: radial-gradient(circle, var(--yellow) 0 2px, var(--paper) 2.5px); }
+input[type=range]:hover::-webkit-slider-thumb, input[type=range]:active::-webkit-slider-thumb { background: var(--yellow); }
 input[type=range]:focus-visible { outline-offset: 2px; }
 
 /* Inputs, selects and buttons */
@@ -260,7 +239,7 @@ select {
 select option { background: var(--paper-deep); color: var(--ink); }
 .btn {
   appearance: none; border: 1.5px solid var(--frame); border-radius: 0; background: transparent; color: var(--ink);
-  font: 600 0.8rem/1.2 var(--ui); letter-spacing: 0.12em; text-transform: uppercase; text-align: left;
+  font: 600 1rem/1.2 var(--ui); text-align: left;
   padding: 10px 14px; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; gap: 6px;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
@@ -270,63 +249,91 @@ select option { background: var(--paper-deep); color: var(--ink); }
 .btn.primary:hover { background: #fff0a6; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .panel .btn-row .btn { width: 100%; }
-.status { font-size: 0.82rem; color: var(--cyan); min-height: 1.3em; margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.status { font-size: 0.94rem; line-height: 1.35; color: var(--cyan); min-height: 2.7em; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
 #link-note { margin-top: 8px; }
 
-/* ---------- The answer: a general note between double rules ---------- */
-#results > section[aria-labelledby="headline-title"],
-#results > section[aria-labelledby="ov-title"],
-#results > section[aria-labelledby="dl-title"] { margin-left: var(--m); margin-right: var(--m); }
-#results > section[aria-labelledby="headline-title"] { background: none; padding: 18px 0 20px; border-top: 5px double var(--ink); border-bottom: 1px solid var(--ink); }
-.headline { font-size: clamp(1.3rem, 2.5vw, 1.75rem); line-height: 1.28; font-weight: 600; margin: 0 0 16px; max-width: 40em; }
-.chips { display: flex; flex-wrap: wrap; gap: 10px; }
-.chip { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 24px; font-size: 0.92rem; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; color: var(--ink); }
-.chip::before { content: ""; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; border: 1.5px solid currentColor; }
-.chip.good { color: var(--good); background: var(--good-soft); }
-.chip.bad { color: var(--bad); background: var(--bad-soft); }
+/* ---------- The answer: one sentence, then the staircase that proves it ---------- */
+#details > section[aria-labelledby="dl-title"] { margin-left: var(--m); margin-right: var(--m); }
+.headline { font-size: clamp(1.3rem, 2.2vw, 1.7rem); line-height: 1.25; font-weight: 600; margin: 0; max-width: 46em; text-wrap: pretty; }
 .dot { width: 16px; height: 3px; display: inline-block; flex: none; vertical-align: middle; }
 
-/* ---------- The stairstep ---------- */
-.stairs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; align-items: start; margin-top: 18px; }
-.step { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; }
-.step-delta { text-align: center; font-family: var(--hand); font-size: 1.14rem; line-height: 1.3; color: var(--muted); min-height: 1.3em; }
-.step-delta.good { color: var(--good); }
-.step-delta.bad { color: var(--bad); }
-.step-value { text-align: center; font-weight: 700; font-size: 1.08rem; font-variant-numeric: tabular-nums; padding-bottom: 4px; }
-.step-bar-wrap { height: 220px; display: flex; align-items: flex-end; border-bottom: 2px solid var(--ink); background: repeating-linear-gradient(to top, var(--grid-major) 0 1px, transparent 1px 22px); }
-.step:not(:last-child) .step-bar-wrap { margin-right: -1.5px; position: relative; }
-.step-bar { width: 100%; min-height: 2px; border: 1.5px solid var(--ink); border-bottom: 0; background-image: var(--hatch) !important; transform-origin: bottom; }
-.step-name { text-align: center; font-size: 0.88rem; font-weight: 600; line-height: 1.25; min-height: 2.5em; hyphens: manual; padding: 12px 4px 0; background: repeating-linear-gradient(135deg, var(--line) 0 1px, transparent 1px 5px) top / 100% 8px no-repeat; }
+.stairs { position: relative; margin-top: 4px; }
+.stairs svg { display: block; width: 100%; height: auto; overflow: visible; }
+.stairs text { font-family: var(--ui); font-size: 14px; fill: var(--muted); }
+.stairs .far use { stroke: var(--cyan); stroke-opacity: 0.42; stroke-width: 1; fill: none; }
+.stairs .level { stroke: var(--grid-major); stroke-width: 1; }
+.stairs .ground { fill: #0b3158; }
+.stairs .earth { fill: url(#hatch-earth); }
+.stairs .ground-line { stroke: var(--ink); stroke-width: 2.5; }
+.stairs .face { fill: #1b568f; }
+.stairs .tread { fill: #3d83c2; }
+.stairs .side { fill: url(#hatch-side); }
+.stairs .ai .face { fill: var(--yellow); }
+.stairs .ai .tread { fill: #fff4bd; }
+.stairs .ai .side { fill: url(#hatch-side-ai); }
+.stairs .cutline { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.stairs .pit { fill: #08284a; stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.stairs .pit-floor { fill: #7c4a55; stroke: var(--bad); stroke-width: 1.5; stroke-linejoin: round; }
+.stairs text:not(.gain text) { paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
+.stairs .rise { font-family: var(--hand); font-size: 19px; fill: var(--ink); text-anchor: middle; }
+.stairs .rise.good { fill: var(--good); }
+.stairs .rise.bad { fill: var(--bad); }
+.stairs .datum { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 7 5; }
+.stairs .gain line { stroke: var(--paper-deep); stroke-width: 1.5; }
+.stairs .gain text { fill: var(--paper-deep); font-weight: 600; font-size: 15px; }
+.stairs .gain .n { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+.stairs .person { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.step-labels { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: auto auto auto; padding-top: 8px; }
+.step { display: grid; grid-row: span 3; grid-template-rows: subgrid; text-align: center; line-height: 1.2; min-width: 0; padding: 0 3px; }
+.step-name { font-weight: 600; font-size: 0.97rem; }
 .step-name .short { display: none; }
+.step-value { font-weight: 700; font-size: 1.3rem; margin-top: 4px; }
+.step-unit { font-size: 0.94rem; color: var(--muted); }
+.step.ai .step-name, .step.ai .step-value { color: var(--yellow); }
+.stairs-key { margin: 10px 0 0; }
+
+/* The verdict, stamped on the drawing. It answers the question in the title. */
+.stamp { position: absolute; right: 18px; bottom: 14px; transform: rotate(-5deg); border: 2.5px solid currentColor; outline: 1px solid currentColor; outline-offset: 3px; color: var(--good); background: rgba(10, 48, 88, 0.88); padding: 10px 20px 11px; text-align: center; line-height: 1.1; pointer-events: none; }
+.stamp b { display: block; font-size: 2.1rem; font-weight: 700; letter-spacing: 0.01em; }
+.stamp span { display: block; font-size: 1rem; font-weight: 600; margin-top: 3px; }
+.stamp.near { color: var(--yellow); }
+.stamp.no { color: var(--bad); }
+@keyframes stamped { from { transform: rotate(-9deg) scale(1.35); } to { transform: rotate(-5deg); } }
+.stamp.hit { animation: stamped 0.22s cubic-bezier(0.3, 0, 0.4, 1.3); }
+
+/* What it means in the shops: one ruled line, not a row of boxes */
+.effects { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 28px; margin: 18px 0 4px; padding: 12px 0; list-style: none; border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--line); font-size: 1rem; }
+.effects b { white-space: nowrap; font-weight: 700; }
+.effects .good b { color: var(--good); }
+.effects .bad b { color: var(--bad); }
 
 /* Schedules (tables) */
-table.data { width: 100%; border-collapse: collapse; font-size: 0.95rem; font-variant-numeric: tabular-nums; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+table.data { width: 100%; border-collapse: collapse; font-size: 1rem; font-variant-numeric: tabular-nums; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
 table.data th, table.data td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
 table.data th:first-child, table.data td:first-child { text-align: left; white-space: normal; }
-table.data thead th { color: var(--cyan); font-weight: 600; font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; vertical-align: bottom; border-bottom: 1px solid var(--ink); line-height: 1.3; }
+table.data thead th { color: var(--cyan); font-weight: 600; font-size: 0.88rem; vertical-align: bottom; border-bottom: 1px solid var(--ink); line-height: 1.3; }
 table.data tbody th { font-weight: 600; }
 table.data tbody tr:hover { background: rgba(138, 220, 255, 0.06); }
 .scroll { overflow-x: auto; }
 td.best { outline: 1.5px dashed var(--cyan); outline-offset: -4px; }
 td.win { background: var(--good-soft); color: var(--good); font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--good); }
-td.lose { color: var(--bad); }
-.verdict { display: inline-block; padding: 2px 8px; font-weight: 700; font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; border: 1.5px solid currentColor; }
-table.data.compact { font-size: 0.9rem; }
+td.lose, .lose { color: var(--bad); }
+.verdict { display: inline-block; padding: 2px 8px; font-weight: 700; font-size: 0.94rem; white-space: nowrap; border: 1.5px solid currentColor; }
+table.data.compact { font-size: 0.97rem; }
 table.data.compact th, table.data.compact td { padding: 7px 5px; }
-table.data.compact thead th { letter-spacing: 0.07em; }
-table.data.compact .verdict { letter-spacing: 0.06em; font-size: 0.7rem; padding: 2px 6px; }
+table.data.compact .verdict { padding: 1px 6px; }
 table.data thead th { white-space: normal; }
-table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; min-width: 120px; }
+table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; min-width: 112px; }
 .sku-cards { display: none; list-style: none; margin: 0; padding: 0; border-bottom: 2px solid var(--ink); }
 .sku-card { border-top: 1px solid var(--line); padding: 10px 0; }
 .sku-card:first-child { border-top: 2px solid var(--ink); }
 .sku-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 4px; }
-.verdict.ai { color: var(--good); transform: rotate(-2deg); background: var(--good-soft); }
+.verdict.ai { color: var(--good); background: var(--good-soft); }
 .verdict.simpler { color: var(--muted); border-style: dashed; }
 
 /* Horizontal bars, drawn like dimension strings */
 .hbars { display: grid; gap: 8px; }
-.hrow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 56px; gap: 12px; align-items: center; font-size: 0.92rem; }
+.hrow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 56px; gap: 12px; align-items: center; font-size: 1rem; }
 .htrack { position: relative; height: 14px; background:
   linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat,
   linear-gradient(var(--line), var(--line)) 0 0 / 1px 100% no-repeat,
@@ -339,12 +346,12 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
 .types > div:last-child { padding-right: 0; }
 .types h3 { margin-bottom: 8px; }
 .types .hbars { gap: 6px; }
-.types .hrow { grid-template-columns: minmax(0, 1fr) 52px; gap: 2px 8px; font-size: 0.88rem; }
+.types .hrow { grid-template-columns: minmax(0, 1fr) 52px; gap: 2px 8px; font-size: 0.97rem; }
 .types .hrow .htrack { grid-column: 1 / -1; grid-row: 2; }
 .hrow.wide { grid-template-columns: 260px minmax(0, 1fr) 56px; }
 
 /* Deciding in advance: a proposal, so drawn with dashed (proposed-work) lines */
-#results > section[aria-labelledby="adv-title"] {
+#details > section[aria-labelledby="adv-title"] {
   background:
     repeating-linear-gradient(90deg, var(--frame) 0 9px, transparent 9px 15px) left var(--m) top var(--m) / calc(100% - 2 * var(--m)) 1px no-repeat,
     repeating-linear-gradient(90deg, var(--frame) 0 9px, transparent 9px 15px) left var(--m) bottom var(--m) / calc(100% - 2 * var(--m)) 1px no-repeat,
@@ -353,26 +360,25 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     linear-gradient(rgba(8, 41, 76, 0.5), rgba(8, 41, 76, 0.5)) left var(--m) top var(--m) / calc(100% - 2 * var(--m)) calc(100% - 2 * var(--m)) no-repeat;
 }
 
-/* Overrides: four detail tags without an outer frame */
-#results > section[aria-labelledby="ov-title"] { background: none; padding: 0; }
-.ov-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 4px 0 6px; }
-.ov { position: relative; border: 1px solid var(--frame); background: var(--panel); padding: 0 14px 12px; }
-.ov h3 { margin: 0 -14px 10px; padding: 6px 14px; font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-deep); background: var(--frame); }
-.ov .big { font-size: 1.9rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; margin-bottom: 6px; }
-.ov.good { border-color: var(--good); }
-.ov.good h3 { background: var(--good); }
+/* Overrides: what each kind of change did, either side of a datum line */
+.ov-rows { margin: 14px 0; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+.ov { display: grid; grid-template-columns: 200px minmax(0, 1fr) 96px 220px; gap: 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.ov:first-child { border-top: 0; }
+.ov h3 { margin: 0; }
+.ov .big { font-size: 1.4rem; font-weight: 700; line-height: 1.1; text-align: right; white-space: nowrap; }
 .ov.good .big { color: var(--good); }
-.ov.bad { border-color: var(--bad); }
-.ov.bad h3 { background: var(--bad); }
 .ov.bad .big { color: var(--bad); }
-.ov .small { margin: 0; }
+.ov p { margin: 0; }
+.ov-track { position: relative; height: 26px; background: linear-gradient(var(--ink), var(--ink)) 50% 0 / 1.5px 100% no-repeat; }
+.ov-track i { position: absolute; top: 5px; height: 16px; border: 1.5px solid currentColor; }
+.ov.good .ov-track i { right: 50%; color: var(--good); background: rgba(140, 240, 184, 0.35); }
+.ov.bad .ov-track i { left: 50%; color: var(--bad); background: repeating-linear-gradient(135deg, currentColor 0 1.5px, transparent 1.5px 6px); }
 
 /* Charts */
 .explorer-controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin: 6px 0 12px; }
-.explorer-controls label { display: grid; gap: 4px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--cyan); }
-.explorer-controls select { letter-spacing: 0; }
-.toggles { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.92rem; }
-.toggles label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; min-height: 34px; }
+.explorer-controls label { display: grid; gap: 4px; font-size: 0.94rem; font-weight: 600; color: var(--cyan); }
+.toggles { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 1rem; }
+.toggles label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; min-height: 44px; }
 .toggles input[type=checkbox] {
   -webkit-appearance: none; appearance: none; margin: 0; width: 18px; height: 18px; flex: none; cursor: pointer;
   border: 1.5px solid var(--frame); background: transparent;
@@ -384,105 +390,106 @@ table.data td.wrap, table.data th.wrap { white-space: normal; text-align: left; 
     linear-gradient(-45deg, transparent calc(50% - 1px), var(--yellow) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
 }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart text { fill: var(--muted); font-family: var(--ui); font-size: 12px; letter-spacing: 0.02em; }
+.chart text { fill: var(--muted); font-family: var(--ui); font-size: 14px; }
+.chart .tag { font-weight: 600; font-size: 15px; paint-order: stroke; stroke: var(--paper-deep); stroke-width: 5px; stroke-linejoin: round; }
 .chart .grid { stroke: var(--grid-major); stroke-width: 1; }
 #ex-chart path[fill="none"] { stroke-linejoin: round; stroke-linecap: round; }
 #ex-chart rect[fill="var(--festival)"] { fill: url(#hatch-festival); }
 #pilot-chart rect { fill-opacity: 0.32; stroke-width: 1.25px; }
 #pilot-chart rect[fill="var(--good)"] { stroke: var(--good); }
-#pilot-chart rect[fill="var(--c-naive)"] { stroke: var(--c-naive); }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.88rem; color: var(--muted); margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+#pilot-chart rect[fill="var(--c-naive)"] { stroke: var(--c-naive); fill-opacity: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.94rem; color: var(--muted); margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .legend > span { display: inline-flex; align-items: center; gap: 8px; }
 .legend .dot[style*="--festival"] { width: 14px; height: 12px; outline: 0 !important; box-shadow: inset 0 0 0 1px rgba(255, 224, 102, 0.6); background: repeating-linear-gradient(45deg, rgba(255, 224, 102, 0.6) 0 1.2px, transparent 1.2px 4px) !important; }
 .legend .dot[style*="--warn"] { width: 12px; height: 9px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .legend .dot[style*="--good"] { width: 12px; height: 12px; background: var(--good-soft) !important; box-shadow: inset 0 0 0 1.5px var(--good); }
-.legend .dot[style*="--c-naive"] { width: 12px; height: 12px; background: var(--c-naive-soft) !important; box-shadow: inset 0 0 0 1.5px var(--c-naive); }
-.line-key { width: 24px; height: 8px; flex: none; }
+.legend .dot[style*="--c-naive"] { width: 12px; height: 12px; background: none !important; box-shadow: inset 0 0 0 1.5px var(--c-naive); }
 #pilot-summary { font-size: 1.02rem; }
 #pilot-summary strong { color: var(--yellow); }
 
 /* Take the numbers with you: a title-block strip */
-#results > section[aria-labelledby="dl-title"] { background: var(--panel); border: 2px solid var(--frame); padding: 0; display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 1fr) auto; align-items: stretch; }
-#results > section[aria-labelledby="dl-title"] > * { margin: 0; padding: 16px 20px; align-self: stretch; display: flex; align-items: center; }
-#results > section[aria-labelledby="dl-title"] > p { display: block; align-self: center; }
-#results > section[aria-labelledby="dl-title"] .btn-row { flex-direction: column; align-items: stretch; justify-content: center; }
-#results > section[aria-labelledby="dl-title"] > * + * { border-left: 1px solid var(--line); }
-#results > section[aria-labelledby="dl-title"] > h2::after { display: none; }
+#details > section[aria-labelledby="dl-title"] { background: var(--panel); border: 2px solid var(--frame); padding: 0; display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 1fr) auto; align-items: stretch; }
+#details > section[aria-labelledby="dl-title"] > * { margin: 0; padding: 16px 20px; align-self: stretch; display: flex; align-items: center; }
+#details > section[aria-labelledby="dl-title"] > p { display: block; align-self: center; }
+#details > section[aria-labelledby="dl-title"] .btn-row { flex-direction: column; align-items: stretch; justify-content: center; }
+#details > section[aria-labelledby="dl-title"] > * + * { border-left: 1px solid var(--line); }
+#details > section[aria-labelledby="dl-title"] > h2::after { display: none; }
 
-footer.foot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; align-items: start; margin-top: 36px; padding: 16px 0 0; border-top: 2px solid var(--ink); color: var(--muted); font-size: 0.9rem; }
-footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); padding-top: 2px; }
+/* Title block, bottom of the sheet, where a drawing keeps it */
+.title-block { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; margin-top: 56px; border: 2px solid var(--frame); background: var(--panel); }
+.tb-cell { padding: 14px 18px; border-left: 1px solid var(--line); min-width: 0; }
+.tb-cell:first-child { border-left: 0; }
+.tb-cell p { margin: 0; color: var(--muted); font-size: 0.94rem; line-height: 1.5; }
+.tb-cell b { display: block; font-size: 1.15rem; color: var(--ink); }
+.tb-north { display: flex; align-items: center; }
+.tb-north svg { width: 176px; height: 54px; }
+.tb-north svg * { fill: none; stroke: var(--ink); stroke-width: 1; }
+.tb-north svg .solid { fill: var(--ink); }
+.tb-north svg text { fill: var(--cyan); stroke: none; font-family: var(--ui); font-weight: 600; font-size: 9.5px; }
 
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.plate .pstep { animation: rise 0.5s ease-out both; }
-.plate .pstep:nth-last-child(1) { animation-delay: 0.05s; }
-.plate .pstep:nth-last-child(2) { animation-delay: 0.13s; }
-.plate .pstep:nth-last-child(3) { animation-delay: 0.21s; }
-.plate .pstep:nth-last-child(4) { animation-delay: 0.29s; }
-.plate .pstep:nth-last-child(5) { animation-delay: 0.37s; }
-.plate .pstep:nth-last-child(6) { animation-delay: 0.45s; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-@media (max-width: 1080px) {
-  .title-block { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tb-cell:nth-child(4) { border-left: 0; }
-  .tb-cell:nth-child(n+4) { border-top: 1px solid var(--line); }
-}
 @media (max-width: 960px) {
-  .intro { grid-template-columns: minmax(0, 1fr); }
-  .plate { max-width: 560px; }
-  .layout { grid-template-columns: minmax(0, 1fr); }
-  .panel { position: static; max-height: none; }
-  .ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "answer" "panel" "details"; grid-template-rows: none; }
+  .panel { position: static; max-height: none; overflow: visible; margin-top: 26px; }
+  .tries { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tries p { grid-column: 1 / -1; }
+  .tries .btn { justify-content: center; text-align: center; }
+  .tries .btn + .btn { margin: 0 0 0 -1.5px; }
+  .panel input[type=range] { min-height: 44px; }
+  .control .help { margin-top: -6px; }
+  /* Keeps the answer in sight while a slider is being dragged */
+  #settings-box[open] ~ .status { position: sticky; bottom: 0; background: var(--paper-deep); border: 1.5px solid var(--frame); padding: 10px 12px; min-height: 0; z-index: 2; color: var(--ink); }
   .types { grid-template-columns: minmax(0, 1fr); }
   .types > div { padding: 14px 0 0; border-left: 0; }
   .types > div + div { margin-top: 14px; border-top: 1px solid var(--line); }
   .types .hrow { grid-template-columns: 150px minmax(0, 1fr) 56px; gap: 12px; }
   .types .hrow .htrack { grid-column: auto; grid-row: auto; }
+  .ov { grid-template-columns: 150px minmax(0, 1fr) 90px; gap: 6px 14px; }
+  .ov p { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
   body { font-size: 16px; }
-  .sheet { width: calc(100% - 16px); margin: 8px auto 16px; padding: 0 12px 18px; box-shadow: 0 0 0 3px var(--paper), 0 0 0 4px var(--line); }
-  .zones { margin: 0 -12px; }
+  .sheet { width: calc(100% - 16px); margin: 8px auto 16px; padding: 0 12px 14px; box-shadow: 0 0 0 3px var(--paper), 0 0 0 4px var(--line); }
+  .zones { margin: 0 -12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .zones span:nth-child(n+5) { display: none; }
-  .zones { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  header.top { padding-top: 12px; }
-  .intro { padding: 14px 0 18px; gap: 18px; }
-  .intro h1 { font-size: 2.1rem; }
-  .intro p { font-size: 1rem; }
-  .title-block { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tb-cell, .tb-cell:nth-child(n) { padding: 7px 10px 8px; border-left: 0; border-top: 1px solid var(--line); }
-  .tb-cell:nth-child(-n+2) { border-top: 0; }
-  .tb-cell:nth-child(2), .tb-cell:nth-child(5) { border-left: 1px solid var(--line); }
-  .tb-cell:nth-child(3), .tb-cell:nth-child(6) { grid-column: 1 / -1; }
-  .stamp { top: auto; bottom: 12px; right: 12px; }
-  .sheet-no { letter-spacing: 0.12em; font-size: 0.7rem; }
-  .top-note { font-size: 0.88rem; }
-  .layout { padding-top: 26px; gap: 28px; }
+  .intro h1 { font-size: 2.85rem; text-wrap: wrap; max-width: 6.6em; }
+  .intro { display: flex; flex-direction: column; }
+  .intro p { font-size: 1rem; line-height: 1.45; }
   .card { --m: 7px; padding: calc(var(--m) + 14px) calc(var(--m) + 12px) calc(var(--m) + 16px); }
+  #details { margin-top: 40px; }
   .stack > * + * { margin-top: 40px; }
-  .stack > section > h2 { gap: 10px; font-size: 1.18rem; }
-  .stack > section > h2::before { width: 28px; height: 28px; font-size: 0.85rem; }
-  #results > section[aria-labelledby="stairs-title"]::after { content: "SIX STEPS"; }
-  .stairs { margin-top: 12px; }
-  .step-bar-wrap { height: 160px; background-size: 100% 16px; }
-  .step-name { font-size: 0.74rem; padding: 10px 1px 0; }
+  .stack > section h2 { gap: 10px; font-size: 1.4rem; }
+  .stack > section h2::before { width: 28px; height: 28px; font-size: 0.94rem; }
+  .step { padding: 0 1px; }
+  .step-name { font-size: 0.875rem; }
   .step-name .full { display: none; }
   .step-name .short { display: inline; }
-  .step-value { font-size: 0.86rem; }
-  .step-delta { font-size: 0.86rem; }
-  .hrow, .types .hrow { grid-template-columns: 96px minmax(0, 1fr) 48px; gap: 10px; font-size: 0.84rem; }
+  .step-value { font-size: 1rem; margin-top: 2px; }
+  .step-unit { font-size: 0.8rem; }
+  .stairs .rise { font-size: 14px; }
+  .stairs .gain .n { font-size: 20px; }
+  .stamp { position: relative; right: auto; bottom: auto; align-self: flex-end; margin: -50px 4px 14px 0; padding: 6px 9px 7px; }
+  .stamp b { font-size: 1.12rem; }
+  .stamp span { font-size: 0.82rem; }
+  .effects { grid-template-columns: minmax(0, 1fr); padding: 0; }
+  .effects li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; }
+  .effects li + li { border-top: 1px solid var(--line); }
+  .hrow, .types .hrow { grid-template-columns: 116px minmax(0, 1fr) 52px; gap: 10px; font-size: 0.97rem; }
   .hrow.wide { grid-template-columns: minmax(0, 1fr) 56px; }
   .hrow.wide .htrack { grid-column: 1 / -1; grid-row: 2; }
-  .ov-grid { grid-template-columns: minmax(0, 1fr); }
   .sku-cards { display: block; }
   .sku-table { display: none; }
-  .hide-sm { display: none; }
-  #results > section[aria-labelledby="dl-title"] { grid-template-columns: minmax(0, 1fr); }
-  #results > section[aria-labelledby="dl-title"] > * { padding: 12px 14px; }
-  #results > section[aria-labelledby="dl-title"] > * + * { border-left: 0; border-top: 1px solid var(--line); }
-  footer.foot { grid-template-columns: minmax(0, 1fr); }
+  .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .explorer-controls > label, .explorer-controls select { width: 100%; }
+  #details > section[aria-labelledby="dl-title"] { grid-template-columns: minmax(0, 1fr); }
+  #details > section[aria-labelledby="dl-title"] > * { padding: 12px 14px; }
+  #details > section[aria-labelledby="dl-title"] > * + * { border-left: 0; border-top: 1px solid var(--line); }
+  .title-block { grid-template-columns: minmax(0, 1fr); margin-top: 40px; }
+  .tb-cell { border-left: 0; padding: 12px 14px; }
+  .tb-cell + .tb-cell { border-top: 1px solid var(--line); }
 }
 </style>
 </head>
@@ -494,6 +501,18 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
       <rect width="6" height="6" fill="#ffe066" fill-opacity="0.07"/>
       <line x1="0" y1="0" x2="0" y2="6" stroke="#ffe066" stroke-opacity="0.42" stroke-width="1.2"/>
     </pattern>
+    <pattern id="hatch-side" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="5" height="5" fill="#0a3058"/><line x1="0" y1="0" x2="0" y2="5" stroke="#8adcff" stroke-opacity="0.55" stroke-width="1.2"/>
+    </pattern>
+    <pattern id="hatch-side-ai" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="5" height="5" fill="#5d5327"/><line x1="0" y1="0" x2="0" y2="5" stroke="#ffe066" stroke-opacity="0.75" stroke-width="1.2"/>
+    </pattern>
+    <pattern id="hatch-earth" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="9" stroke="#bee0ff" stroke-opacity="0.3" stroke-width="1.2"/>
+    </pattern>
+    <g id="house-0"><path vector-effect="non-scaling-stroke" d="M0 0V-88H10L18 -96L26 -88H36V0Z"/><path vector-effect="non-scaling-stroke" d="M3 0V-84M33 0V-84M0 -84H36M0 -81H36M5 -38H31V-33H5ZM5 0V-24Q18 -34 31 -24V0M12 0V-19H24V0M18 0V-19M8 -46V-66A4 4 0 0 1 16 -66V-46ZM12 -46V-70M8 -53H16M8 -60H16M20 -46V-66A4 4 0 0 1 28 -66V-46ZM24 -46V-70M20 -53H28M20 -60H28M3 -74H33"/></g>
+    <g id="house-1"><path vector-effect="non-scaling-stroke" d="M0 0V-90H36V0Z"/><path vector-effect="non-scaling-stroke" d="M3 0V-84M33 0V-84M0 -84H36M0 -81H36M5 -38H31V-33H5ZM5 0V-24Q18 -34 31 -24V0M12 0V-19H24V0M18 0V-19M8 -46V-66A4 4 0 0 1 16 -66V-46ZM12 -46V-70M8 -53H16M8 -60H16M20 -46V-66A4 4 0 0 1 28 -66V-46ZM24 -46V-70M20 -53H28M20 -60H28M3 -74H33"/></g>
+    <g id="house-2"><path vector-effect="non-scaling-stroke" d="M0 0V-88H9Q18 -98 27 -88H36V0Z"/><path vector-effect="non-scaling-stroke" d="M3 0V-84M33 0V-84M0 -84H36M0 -81H36M5 -38H31V-33H5ZM5 0V-24Q18 -34 31 -24V0M12 0V-19H24V0M18 0V-19M8 -46V-66A4 4 0 0 1 16 -66V-46ZM12 -46V-70M8 -53H16M8 -60H16M20 -46V-66A4 4 0 0 1 28 -66V-46ZM24 -46V-70M20 -53H28M20 -60H28M3 -74H33"/></g>
   </defs>
 </svg>
 <div class="sheet">
@@ -503,159 +522,49 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
   <div class="top-note">Works offline. Every number is calculated in this page.</div>
 </header>
 <section class="intro">
-  <div class="intro-text">
-    <p class="sheet-no" aria-hidden="true"><b>A-01</b>Forecast value added</p>
-    <h1>Does the AI forecast earn its place?</h1>
-    <p>A confectionery chain with eight stores and twelve products forecasts next week's sales in six ways, from "same as last week" to an AI model with planners' overrides on top. Each step is judged by how much it cuts forecast error compared with the step before it: its <strong>forecast value added</strong>. Change the world and the people, and see where the AI is worth it.</p>
-  </div>
-  <figure class="plate" aria-hidden="true">
-    <svg viewBox="8 10 474 352" width="474" height="352" focusable="false">
-      <defs>
-        <pattern id="plate-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="5" height="5" fill="#0d3a66"/>
-          <line x1="0" y1="0" x2="0" y2="5" stroke="#8adcff" stroke-opacity="0.8" stroke-width="1"/>
-        </pattern>
-      </defs>
-      <g class="ln-faint">
-      <polyline points="16.6,267.0 141.3,339.0"/>
-      </g>
-      <g class="dim"><path d="M34.6 276.0 l-5 -8 h10 z"/></g>
-      <text class="dim-label" x="43.6" y="273.0">GL 0.00</text>
-      <g class="houses">
-      <polygon class="fill-paper ln" points="307.6,75.0 338.8,57.0 299.0,18.0 267.8,36.0"/><g class="ln-faint"><polyline points="312.8,72.0 273.0,33.0"/><polyline points="318.0,69.0 278.2,30.0"/><polyline points="323.2,66.0 283.4,27.0"/><polyline points="328.4,63.0 288.6,24.0"/><polyline points="333.6,60.0 293.8,21.0"/><polyline points="294.3,62.0 325.5,44.0"/><polyline points="281.1,49.0 312.2,31.0"/></g>
-      <polygon class="fill-paper ln" points="276.4,93.0 307.6,75.0 267.8,36.0 236.6,54.0"/><g class="ln-faint"><polyline points="281.6,90.0 241.8,51.0"/><polyline points="286.8,87.0 247.0,48.0"/><polyline points="292.0,84.0 252.2,45.0"/><polyline points="297.2,81.0 257.4,42.0"/><polyline points="302.4,78.0 262.6,39.0"/><polyline points="263.2,80.0 294.3,62.0"/><polyline points="249.9,67.0 281.1,49.0"/></g>
-      <polygon class="fill-paper ln" points="245.3,111.0 276.4,93.0 236.6,54.0 205.4,72.0"/><g class="ln-faint"><polyline points="250.5,108.0 210.6,69.0"/><polyline points="255.7,105.0 215.8,66.0"/><polyline points="260.9,102.0 221.0,63.0"/><polyline points="266.0,99.0 226.2,60.0"/><polyline points="271.2,96.0 231.4,57.0"/><polyline points="232.0,98.0 263.2,80.0"/><polyline points="218.7,85.0 249.9,67.0"/></g>
-      <polygon class="fill-paper ln" points="214.1,129.0 245.3,111.0 205.4,72.0 174.2,90.0"/><g class="ln-faint"><polyline points="219.3,126.0 179.4,87.0"/><polyline points="224.5,123.0 184.6,84.0"/><polyline points="229.7,120.0 189.8,81.0"/><polyline points="234.9,117.0 195.0,78.0"/><polyline points="240.1,114.0 200.2,75.0"/><polyline points="200.8,116.0 232.0,98.0"/><polyline points="187.5,103.0 218.7,85.0"/></g>
-      <polygon class="fill-paper ln" points="182.9,147.0 214.1,129.0 174.2,90.0 143.1,108.0"/><g class="ln-faint"><polyline points="188.1,144.0 148.3,105.0"/><polyline points="193.3,141.0 153.5,102.0"/><polyline points="198.5,138.0 158.7,99.0"/><polyline points="203.7,135.0 163.9,96.0"/><polyline points="208.9,132.0 169.1,93.0"/><polyline points="169.6,134.0 200.8,116.0"/><polyline points="156.4,121.0 187.5,103.0"/></g>
-      <polygon class="fill-paper ln" points="151.7,165.0 182.9,147.0 143.1,108.0 111.9,126.0"/><g class="ln-faint"><polyline points="156.9,162.0 117.1,123.0"/><polyline points="162.1,159.0 122.3,120.0"/><polyline points="167.3,156.0 127.5,117.0"/><polyline points="172.5,153.0 132.7,114.0"/><polyline points="177.7,150.0 137.9,111.0"/><polyline points="138.5,152.0 169.6,134.0"/><polyline points="125.2,139.0 156.4,121.0"/></g>
-      <polygon class="fill-paper ln" points="120.6,183.0 151.7,165.0 111.9,126.0 80.7,144.0"/><g class="ln-faint"><polyline points="125.8,180.0 85.9,141.0"/><polyline points="130.9,177.0 91.1,138.0"/><polyline points="136.1,174.0 96.3,135.0"/><polyline points="141.3,171.0 101.5,132.0"/><polyline points="146.5,168.0 106.7,129.0"/><polyline points="107.3,170.0 138.5,152.0"/><polyline points="94.0,157.0 125.2,139.0"/></g>
-      <polygon class="fill-paper ln" points="89.4,201.0 120.6,183.0 80.7,144.0 49.5,162.0"/><g class="ln-faint"><polyline points="94.6,198.0 54.7,159.0"/><polyline points="99.8,195.0 59.9,156.0"/><polyline points="105.0,192.0 65.1,153.0"/><polyline points="110.2,189.0 70.3,150.0"/><polyline points="115.4,186.0 75.5,147.0"/><polyline points="76.1,188.0 107.3,170.0"/><polyline points="62.8,175.0 94.0,157.0"/></g>
-      <g transform="matrix(0.87 -0.5 0 1 307.62 159)"><path class="fill-paper ln" d="M0 0 V-88 H10.08 L18 -96 L25.92 -88 H36 V0 Z"/><path class="ln" d="M3 0 V-84 M33 0 V-84"/><path class="ln" d="M0 -84 H36 M0 -81 H36"/><rect class="ln" x="5" y="-38" width="26" height="5"/><path class="ln" d="M5 0 V-24 Q18 -34 31 -24 V0"/><path class="ln-faint" d="M12 0 V-19 H24 V0 M18 0 V-19 M12 -22 H24"/><path class="ln" d="M8 -46 V-66 A4 4 0 0 1 16 -66 V-46 Z"/><path class="ln-faint" d="M12 -46 V-66 M8 -49 H16 M8 -52 H16 M8 -55 H16 M8 -58 H16 M8 -61 H16 M8 -64 H16 "/><path class="ln" d="M20 -46 V-66 A4 4 0 0 1 28 -66 V-46 Z"/><path class="ln-faint" d="M24 -46 V-66 M20 -49 H28 M20 -52 H28 M20 -55 H28 M20 -58 H28 M20 -61 H28 M20 -64 H28 "/><path class="ln-faint" d="M3 -74 H33 M3 -42 H33"/></g>
-      <g transform="matrix(0.87 -0.5 0 1 276.44 177)"><path class="fill-paper ln" d="M0 0 V-90 H36 V0 Z"/><path class="ln" d="M3 0 V-84 M33 0 V-84"/><path class="ln" d="M0 -84 H36 M0 -81 H36"/><rect class="ln" x="5" y="-38" width="26" height="5"/><path class="ln" d="M5 0 V-24 Q18 -34 31 -24 V0"/><path class="ln-faint" d="M12 0 V-19 H24 V0 M18 0 V-19 M12 -22 H24"/><path class="ln" d="M8 -46 V-66 A4 4 0 0 1 16 -66 V-46 Z"/><path class="ln-faint" d="M12 -46 V-66 M8 -49 H16 M8 -52 H16 M8 -55 H16 M8 -58 H16 M8 -61 H16 M8 -64 H16 "/><path class="ln" d="M20 -46 V-66 A4 4 0 0 1 28 -66 V-46 Z"/><path class="ln-faint" d="M24 -46 V-66 M20 -49 H28 M20 -52 H28 M20 -55 H28 M20 -58 H28 M20 -61 H28 M20 -64 H28 "/><path class="ln-faint" d="M3 -74 H33 M3 -42 H33"/><circle class="ln-faint" cx="18" cy="-79" r="2.2"/></g>
-      <g transform="matrix(0.87 -0.5 0 1 245.26 195)"><path class="fill-paper ln" d="M0 0 V-88 H9 Q18 -98 27 -88 H36 V0 Z"/><path class="ln" d="M3 0 V-84 M33 0 V-84"/><path class="ln" d="M0 -84 H36 M0 -81 H36"/><rect class="ln" x="5" y="-38" width="26" height="5"/><path class="ln" d="M5 0 V-24 Q18 -34 31 -24 V0"/><path class="ln-faint" d="M12 0 V-19 H24 V0 M18 0 V-19 M12 -22 H24"/><path class="ln" d="M8 -46 V-66 A4 4 0 0 1 16 -66 V-46 Z"/><path class="ln-faint" d="M12 -46 V-66 M8 -49 H16 M8 -52 H16 M8 -55 H16 M8 -58 H16 M8 -61 H16 M8 -64 H16 "/><path class="ln" d="M20 -46 V-66 A4 4 0 0 1 28 -66 V-46 Z"/><path class="ln-faint" d="M24 -46 V-66 M20 -49 H28 M20 -52 H28 M20 -55 H28 M20 -58 H28 M20 -61 H28 M20 -64 H28 "/><path class="ln-faint" d="M3 -74 H33 M3 -42 H33"/></g>
-      <g transform="matrix(0.87 -0.5 0 1 214.09 213)"><path class="fill-paper ln" d="M0 0 V-88 H10.08 L18 -96 L25.92 -88 H36 V0 Z"/><path class="ln" d="M3 0 V-84 M33 0 V-84"/><path class="ln" d="M0 -84 H36 M0 -81 H36"/><rect class="ln" x="5" y="-38" width="26" height="5"/><path class="ln" d="M5 0 V-24 Q18 -34 31 -24 V0"/><path class="ln-faint" d="M12 0 V-19 H24 V0 M18 0 V-19 M12 -22 H24"/><path class="ln" d="M8 -46 V-66 A4 4 0 0 1 16 -66 V-46 Z"/><path class="ln-faint" d="M12 -46 V-66 M8 -49 H16 M8 -52 H16 M8 -55 H16 M8 -58 H16 M8 -61 H16 M8 -64 H16 "/><path class="ln" d="M20 -46 V-66 A4 4 0 0 1 28 -66 V-46 Z"/><path class="ln-faint" d="M24 -46 V-66 M20 -49 H28 M20 -52 H28 M20 -55 H28 M20 -58 H28 M20 -61 H28 M20 -64 H28 "/><path class="ln-faint" d="M3 -74 H33 M3 -42 H33"/></g>
-      <g transform="matrix(0.87 -0.5 0 1 182.91 231)"><path class="fill-paper ln" d="M0 0 V-90 H36 V0 Z"/><path class="ln" d="M3 0 V-84 M33 0 V-84"/><path class="ln" d="M0 -84 H36 M0 -81 H36"/><rect class="ln" x="5" y="-38" width="26" height="5"/><path class="ln" d="M5 0 V-24 Q18 -34 31 -24 V0"/><path class="ln-faint" d="M12 0 V-19 H24 V0 M18 0 V-19 M12 -22 H24"/><path class="ln" d="M8 -46 V-66 A4 4 0 0 1 16 -66 V-46 Z"/><path class="ln-faint" d="M12 -46 V-66 M8 -49 H16 M8 -52 H16 M8 -55 H16 M8 -58 H16 M8 -61 H16 M8 -64 H16 "/><path class="ln" d="M20 -46 V-66 A4 4 0 0 1 28 -66 V-46 Z"/><path class="ln-faint" d="M24 -46 V-66 M20 -49 H28 M20 -52 H28 M20 -55 H28 M20 -58 H28 M20 -61 H28 M20 -64 H28 "/><path class="ln-faint" d="M3 -74 H33 M3 -42 H33"/><circle class="ln-faint" cx="18" cy="-79" r="2.2"/></g>
-      <g transform="matrix(0.87 -0.5 0 1 151.73 249)"><path class="fill-paper ln" d="M0 0 V-88 H9 Q18 -98 27 -88 H36 V0 Z"/><path class="ln" d="M3 0 V-84 M33 0 V-84"/><path class="ln" d="M0 -84 H36 M0 -81 H36"/><rect class="ln" x="5" y="-38" width="26" height="5"/><path class="ln" d="M5 0 V-24 Q18 -34 31 -24 V0"/><path class="ln-faint" d="M12 0 V-19 H24 V0 M18 0 V-19 M12 -22 H24"/><path class="ln" d="M8 -46 V-66 A4 4 0 0 1 16 -66 V-46 Z"/><path class="ln-faint" d="M12 -46 V-66 M8 -49 H16 M8 -52 H16 M8 -55 H16 M8 -58 H16 M8 -61 H16 M8 -64 H16 "/><path class="ln" d="M20 -46 V-66 A4 4 0 0 1 28 -66 V-46 Z"/><path class="ln-faint" d="M24 -46 V-66 M20 -49 H28 M20 -52 H28 M20 -55 H28 M20 -58 H28 M20 -61 H28 M20 -64 H28 "/><path class="ln-faint" d="M3 -74 H33 M3 -42 H33"/></g>
-      <g transform="matrix(0.87 -0.5 0 1 120.56 267)"><path class="fill-paper ln" d="M0 0 V-88 H10.08 L18 -96 L25.92 -88 H36 V0 Z"/><path class="ln" d="M3 0 V-84 M33 0 V-84"/><path class="ln" d="M0 -84 H36 M0 -81 H36"/><rect class="ln" x="5" y="-38" width="26" height="5"/><path class="ln" d="M5 0 V-24 Q18 -34 31 -24 V0"/><path class="ln-faint" d="M12 0 V-19 H24 V0 M18 0 V-19 M12 -22 H24"/><path class="ln" d="M8 -46 V-66 A4 4 0 0 1 16 -66 V-46 Z"/><path class="ln-faint" d="M12 -46 V-66 M8 -49 H16 M8 -52 H16 M8 -55 H16 M8 -58 H16 M8 -61 H16 M8 -64 H16 "/><path class="ln" d="M20 -46 V-66 A4 4 0 0 1 28 -66 V-46 Z"/><path class="ln-faint" d="M24 -46 V-66 M20 -49 H28 M20 -52 H28 M20 -55 H28 M20 -58 H28 M20 -61 H28 M20 -64 H28 "/><path class="ln-faint" d="M3 -74 H33 M3 -42 H33"/></g>
-      <g transform="matrix(0.87 -0.5 0 1 89.38 285)"><path class="fill-paper ln" d="M0 0 V-90 H36 V0 Z"/><path class="ln" d="M3 0 V-84 M33 0 V-84"/><path class="ln" d="M0 -84 H36 M0 -81 H36"/><rect class="ln" x="5" y="-38" width="26" height="5"/><path class="ln" d="M5 0 V-24 Q18 -34 31 -24 V0"/><path class="ln-faint" d="M12 0 V-19 H24 V0 M18 0 V-19 M12 -22 H24"/><path class="ln" d="M8 -46 V-66 A4 4 0 0 1 16 -66 V-46 Z"/><path class="ln-faint" d="M12 -46 V-66 M8 -49 H16 M8 -52 H16 M8 -55 H16 M8 -58 H16 M8 -61 H16 M8 -64 H16 "/><path class="ln" d="M20 -46 V-66 A4 4 0 0 1 28 -66 V-46 Z"/><path class="ln-faint" d="M24 -46 V-66 M20 -49 H28 M20 -52 H28 M20 -55 H28 M20 -58 H28 M20 -61 H28 M20 -64 H28 "/><path class="ln-faint" d="M3 -74 H33 M3 -42 H33"/><circle class="ln-faint" cx="18" cy="-79" r="2.2"/></g>
-      <polygon class="fill-paper ln" points="89.4,285.0 89.4,195.0 49.5,162.0 49.5,262.0"/>
-      <g transform="matrix(0.87 0.5 0 1 49.54 262)">
-      <path class="ln-faint" d="M6 -60 h10 v14 h-10 z M11 -60 v14 M40 0 V-86 M38 0 V-86" />
-      <path class="ln-faint" d="M24 -30 h10 v14 h-10 z M29 -30 v14"/>
-      </g>
-      </g>
-      <g class="stair">
-      <g class="pstep">
-      <polygon class="fill-hatch ln" points="335.3,271.0 335.3,175.0 361.3,160.0 361.3,256.0"/>
-      <polygon class="fill-tread ln" points="262.6,133.0 335.3,175.0 361.3,160.0 288.6,118.0"/>
-      <polygon class="fill-riser ln" points="262.6,229.0 335.3,271.0 335.3,175.0 262.6,133.0"/>
-      <polyline class="ln-faint" points="265.2,131.5 337.9,173.5"/>
-      <g transform="matrix(0.87 0.5 0 1 262.58 149)"><text class="riser-label" x="6" y="-4.5">06 AI + PLANNERS</text></g>
-      </g>
-      <g class="pstep pstep-ai">
-      <polygon class="fill-hatch ln" points="309.3,286.0 309.3,206.0 335.3,191.0 335.3,271.0"/>
-      <polygon class="fill-tread ln" points="236.6,164.0 309.3,206.0 335.3,191.0 262.6,149.0"/>
-      <polygon class="fill-riser ln" points="236.6,244.0 309.3,286.0 309.3,206.0 236.6,164.0"/>
-      <polyline class="ln-faint" points="239.2,162.5 311.9,204.5"/>
-      <g transform="matrix(0.87 0.5 0 1 236.6 180)"><text class="riser-label" x="6" y="-4.5">05 AI MODEL</text></g>
-      </g>
-      <g class="pstep">
-      <polygon class="fill-hatch ln" points="283.4,301.0 283.4,237.0 309.3,222.0 309.3,286.0"/>
-      <polygon class="fill-tread ln" points="210.6,195.0 283.4,237.0 309.3,222.0 236.6,180.0"/>
-      <polygon class="fill-riser ln" points="210.6,259.0 283.4,301.0 283.4,237.0 210.6,195.0"/>
-      <polyline class="ln-faint" points="213.2,193.5 286.0,235.5"/>
-      <g transform="matrix(0.87 0.5 0 1 210.62 211)"><text class="riser-label" x="6" y="-4.5">04 SMOOTHING</text></g>
-      </g>
-      <g class="pstep">
-      <polygon class="fill-hatch ln" points="257.4,316.0 257.4,268.0 283.4,253.0 283.4,301.0"/>
-      <polygon class="fill-tread ln" points="184.6,226.0 257.4,268.0 283.4,253.0 210.6,211.0"/>
-      <polygon class="fill-riser ln" points="184.6,274.0 257.4,316.0 257.4,268.0 184.6,226.0"/>
-      <polyline class="ln-faint" points="187.2,224.5 260.0,266.5"/>
-      <g transform="matrix(0.87 0.5 0 1 184.64 242)"><text class="riser-label" x="6" y="-4.5">03 SEASONAL</text></g>
-      </g>
-      <g class="pstep">
-      <polygon class="fill-hatch ln" points="231.4,331.0 231.4,299.0 257.4,284.0 257.4,316.0"/>
-      <polygon class="fill-tread ln" points="158.7,257.0 231.4,299.0 257.4,284.0 184.6,242.0"/>
-      <polygon class="fill-riser ln" points="158.7,289.0 231.4,331.0 231.4,299.0 158.7,257.0"/>
-      <polyline class="ln-faint" points="161.3,255.5 234.0,297.5"/>
-      <g transform="matrix(0.87 0.5 0 1 158.66 273)"><text class="riser-label" x="6" y="-4.5">02 MOVING AVG</text></g>
-      </g>
-      <g class="pstep">
-      <polygon class="fill-hatch ln" points="205.4,346.0 205.4,330.0 231.4,315.0 231.4,331.0"/>
-      <polygon class="fill-tread ln" points="132.7,288.0 205.4,330.0 231.4,315.0 158.7,273.0"/>
-      <polygon class="fill-riser ln" points="132.7,304.0 205.4,346.0 205.4,330.0 132.7,288.0"/>
-      <polyline class="ln-faint" points="135.3,286.5 208.0,328.5"/>
-      <g transform="matrix(0.87 0.5 0 1 132.68 304)"><text class="riser-label" x="6" y="-4.5">01 NAIVE</text></g>
-      </g>
-      </g>
-      <g class="dim">
-      <polyline points="207.2,347.0 221.0,355.0"/>
-      <polyline points="363.0,257.0 376.9,265.0"/>
-      <polyline points="217.5,353.0 373.4,263.0"/>
-      <line x1="212.4" y1="353.0" x2="222.7" y2="353.0"/>
-      <line x1="238.3" y1="338.0" x2="248.7" y2="338.0"/>
-      <line x1="264.3" y1="323.0" x2="274.7" y2="323.0"/>
-      <line x1="290.3" y1="308.0" x2="300.7" y2="308.0"/>
-      <line x1="316.3" y1="293.0" x2="326.7" y2="293.0"/>
-      <line x1="342.3" y1="278.0" x2="352.6" y2="278.0"/>
-      <line x1="368.2" y1="263.0" x2="378.6" y2="263.0"/>
-      </g>
-      <text class="dim-label" transform="matrix(0.87 -0.5 0.87 0.5 303.3 312.5)" text-anchor="middle">6 STEPS, 1 FORECAST EACH</text>
-      <g class="dim">
-      <line x1="365.3" y1="160.0" x2="396.3" y2="160.0"/>
-      <line x1="365.3" y1="256.0" x2="396.3" y2="256.0"/>
-      <line x1="391.3" y1="160.0" x2="391.3" y2="256.0"/>
-      <line x1="387.8" y1="163.5" x2="394.8" y2="156.5"/>
-      <line x1="387.8" y1="259.5" x2="394.8" y2="252.5"/>
-      </g>
-      <text class="dim-label" transform="translate(402.3 211.0) rotate(-90)" text-anchor="middle">VALUE ADDED</text>
-      <g class="note">
-      <path class="leader" d="M304.2 210.2 C374.2 206.2 357.3 156.0 377.3 128.0"/>
-      <circle cx="304.2" cy="210.2" r="2.2"/>
-      <text x="383.3" y="126.0">does this step</text><text x="383.3" y="141.0">earn its place?</text>
-      </g>
-      <g class="note note-quiet">
-      <path class="leader" d="M97.4 90.7 C107.4 114.7 119.4 130.7 149.4 136.7"/>
-      <circle cx="149.4" cy="136.7" r="2"/>
-      <text x="57.4" y="70.7">eight stores,</text><text x="57.4" y="84.7">twelve products</text>
-      </g>
-    </svg>
-  </figure>
+  <h1>Does the AI forecast earn its place?</h1>
+  <div class="stamp" id="stamp" aria-hidden="true"></div>
+  <p>A confectionery chain forecasts next week's sales six ways, from "same as last week" to an AI model with planners' changes on top. The higher the step, the more error it removes: its forecast value added. Change the settings and the stairs rebuild.</p>
 </section>
-<div class="title-block" aria-hidden="true">
-  <div class="tb-cell tb-project"><span class="tb-k">Project</span><span class="tb-v">Stairstep</span></div>
-  <div class="tb-cell"><span class="tb-k">Drawing</span><span class="tb-v">Forecast value added</span></div>
-  <div class="tb-cell"><span class="tb-k">Client</span><span class="tb-v">Confectionery chain, 8 stores, Singapore (synthetic)</span></div>
-  <div class="tb-cell"><span class="tb-k">Scale</span><span class="tb-v">1 : 52 weeks</span></div>
-  <div class="tb-cell"><span class="tb-k">Sheet</span><span class="tb-v">A-01 of 01</span></div>
-  <div class="tb-cell tb-north">
+<main id="results" class="layout" tabindex="-1">
+  <section id="answer" aria-labelledby="headline-title">
+    <h2 class="visually-hidden" id="headline-title">The answer under these settings</h2>
+    <p class="headline" id="headline"></p>
+    <div class="stairs">
+      <div id="stairs-chart"></div>
+      <div class="step-labels" id="step-labels"></div>
+    </div>
+    <div id="answer-more"></div>
+  </section>
+  <aside class="panel card" aria-labelledby="settings-title">
+    <div class="tries" role="group" aria-label="Try one change" id="tries"></div>
+    <details id="settings-box" class="fold" open>
+      <summary><h2 id="settings-title">Settings</h2></summary>
+      <form id="settings" novalidate></form>
+    </details>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </aside>
+  <div id="details" class="stack"></div>
+</main>
+<footer class="title-block">
+  <div class="tb-cell"><p><b>Stairstep</b>Sheet A-01 of 01</p></div>
+  <div class="tb-cell"><p>The chain of eight stores in Singapore, its sales and its planners are synthetic: generated in this page from a random seed. Festival weeks follow an invented three-year calendar in which Chinese New Year, Hari Raya and Deepavali move from year to year, as they do in real life.</p></div>
+  <div class="tb-cell tb-north" aria-hidden="true">
     <svg viewBox="0 0 132 40" focusable="false">
-      <circle cx="15" cy="23" r="11"/>
-      <path class="solid" d="M15 11 L19.5 31 L15 27 Z"/>
-      <path d="M15 11 L10.5 31 L15 27 Z"/>
-      <text x="15" y="8" text-anchor="middle">N</text>
+      <circle cx="15" cy="25" r="11"/>
+      <path class="solid" d="M15 13 L19.5 33 L15 29 Z"/>
+      <path d="M15 13 L10.5 33 L15 29 Z"/>
+      <text x="15" y="9" text-anchor="middle">N</text>
       <rect x="40" y="19" width="88" height="5"/>
       <rect class="solid" x="40" y="19" width="22" height="5"/>
       <rect class="solid" x="84" y="19" width="22" height="5"/>
       <text x="40" y="14">0</text>
       <text x="84" y="14" text-anchor="middle">26</text>
       <text x="128" y="14" text-anchor="end">52</text>
-      <text x="84" y="35" text-anchor="middle">WEEKS</text>
+      <text x="84" y="36" text-anchor="middle">weeks</text>
     </svg>
   </div>
-  <div class="stamp"><b>REV A</b><span>Issued for review</span></div>
-</div>
-<div class="layout">
-  <aside class="panel card" aria-labelledby="settings-title">
-    <details id="settings-box" open>
-      <summary><h2 id="settings-title">Settings</h2><span class="summary-hint">Show or hide</span></summary>
-      <form id="settings" novalidate></form>
-    </details>
-    <p class="status" id="status" role="status" aria-live="polite"></p>
-  </aside>
-  <main id="results" class="stack" tabindex="-1"></main>
-</div>
-<footer class="foot">The chain, its stores' sales and the planners are synthetic: generated in this page from a random seed. Festival weeks follow an invented three-year calendar in which Chinese New Year, Hari Raya and Deepavali move from year to year, as they do in real life.</footer>
+</footer>
 </div>
 <script>
 /* MODEL START */
@@ -1314,11 +1223,13 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
   var M = window.Stairstep;
   var form = document.getElementById('settings');
   var results = document.getElementById('results');
+  var details = document.getElementById('details');
+  var narrow = !!(window.matchMedia && window.matchMedia('(max-width: 960px)').matches);
   var statusEl = document.getElementById('status');
   var IDS = M.METHODS.map(function (m) { return m.id; });
   var NAMES = {};
   M.METHODS.forEach(function (m) { NAMES[m.id] = m.name; });
-  var SHORT = { naive: 'Naive', average: 'Moving avg', seasonal: 'Last year', smoothing: 'Smooth\u00ADing', ai: 'AI', planner: 'AI + planners' };
+  var SHORT = { naive: 'Naive', average: 'Moving avg', seasonal: 'Last year', smoothing: 'Smooth\u00ADing', ai: 'AI model', planner: 'With planners' };
   var MINUS = '−';
 
   var state = {
@@ -1328,6 +1239,8 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
     shown: { naive: false, average: true, seasonal: false, smoothing: false, ai: true, planner: true },
     pilotLength: 13,
     pilotStores: 'all',
+    // Which folding parts are open. On a phone the secondary ones start closed.
+    open: { steps: false, types: !narrow, overrides: !narrow, explorer: !narrow },
     run: null
   };
   var PILOT_STORES = {
@@ -1355,11 +1268,11 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
 
   var CONTROLS = [
     { group: 'The world', key: 'holidays', label: 'Festival strength', min: 0, max: 2, step: 0.1,
-      fmt: function (v) { return pct0(v); }, help: 'Size of the Chinese New Year, Hari Raya, Deepavali, Valentine\'s and Christmas peaks. 0% removes them.' },
+      fmt: function (v) { return pct0(v); }, help: 'Size of the festival peaks, from Chinese New Year to Christmas. 0% removes them.' },
     { group: 'The world', key: 'promoLift', label: 'Promotion lift', min: 0, max: 1.5, step: 0.05,
-      fmt: function (v) { return '+' + pct0(v); }, help: 'Extra sales in a chain-wide promotion week, before each product\'s own response.' },
+      fmt: function (v) { return '+' + pct0(v); }, help: 'Extra sales in a promotion week, before each product\'s own response.' },
     { group: 'The world', key: 'noise', label: 'Random noise', min: 0, max: 0.6, step: 0.05,
-      fmt: function (v) { return pct0(v); }, help: 'Week-to-week randomness that no method can predict, on top of the randomness that small sales numbers always have.' },
+      fmt: function (v) { return pct0(v); }, help: 'Week-to-week swings no method can predict, beyond those small numbers always have.' },
     { group: 'The world', key: 'growth', label: 'Growth per year', min: -0.2, max: 0.3, step: 0.01,
       fmt: function (v) { return signed(v * 100, 0, '%'); }, help: '' },
     { group: 'Forecasting', key: 'horizon', label: 'Weeks ahead', min: 1, max: 4, step: 1,
@@ -1379,7 +1292,7 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
   function renderControls() {
     var groups = [];
     CONTROLS.forEach(function (c) { if (groups.indexOf(c.group) < 0) { groups.push(c.group); } });
-    var html = groups.map(function (g) {
+    var html = groups.map(function (g, gi) {
       var inner = CONTROLS.filter(function (c) { return c.group === g; }).map(function (c) {
         var v = state.settings[c.key];
         return '<div class="control"><div class="control-top"><label for="in-' + c.key + '">' + esc(c.label) + '</label>' +
@@ -1393,15 +1306,48 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
           '<input type="number" id="in-seed" name="seed" min="0" max="4294967295" step="1" value="' + state.settings.seed + '">' +
           '<button class="btn" type="button" data-action="new-world">New world</button></div>';
       }
-      return '<fieldset><legend>' + esc(g) + '</legend>' + inner + '</fieldset>';
+      // The first group is open; the others say what they are set to while closed.
+      return '<details class="fold group"' + (gi === 0 ? ' open' : '') + '><summary>' + esc(g) + '<span class="now" data-now="' + esc(g) + '"></span></summary>' + inner + '</details>';
     }).join('');
-    html += '<div class="btn-row" style="margin-top: 18px"><button class="btn" type="button" data-action="reset">Reset all settings</button>' +
-      '<button class="btn" type="button" data-action="copy-link">Copy a link to these settings</button>' +
+    html += '<details class="fold group"><summary>Share or reload</summary><div class="btn-row"><button class="btn" type="button" data-action="copy-link">Copy a link to these settings</button>' +
       '<button class="btn" type="button" data-action="load">Load settings from a results file</button>' +
-      '<input type="file" id="load-file" accept=".json,application/json" class="visually-hidden" tabindex="-1" aria-hidden="true" aria-label="Settings or results file"></div>' +
-      '<p class="small muted" id="link-note" role="status"></p>';
+      '<input type="file" id="load-file" accept=".json,application/json" class="visually-hidden" tabindex="-1" aria-hidden="true" aria-label="Settings or results file"></div></details>' +
+      '<p class="small muted" id="link-note" role="status"></p>' +
+      '<div class="btn-row"><button class="btn" type="button" data-action="reset">Reset all settings</button></div>';
     form.innerHTML = html;
+    document.getElementById('tries').innerHTML = '<p>Try one change</p>' + TRIES.map(function (t, i) {
+      return '<button class="btn" type="button" data-try="' + i + '" aria-pressed="false">' + esc(t.label) + '</button>';
+    }).join('');
+    showNow();
   }
+
+  // One-press changes from the starting settings. Pressing a second time goes back.
+  var TRIES = [
+    { label: 'Steady sales', set: { holidays: 0, promoLift: 0 } },
+    { label: 'Over-keen planners', set: { overrideRate: 1, optimism: 0.3 } },
+    { label: 'Expert planners', set: { overrideRate: 1, optimism: 0, insight: 1 } }
+  ];
+  function trySettings(i) {
+    return M.normaliseSettings(Object.assign({}, M.normaliseSettings({}), { seed: state.settings.seed }, i < 0 ? {} : TRIES[i].set));
+  }
+  function same(a, b) { return Object.keys(a).every(function (k) { return a[k] === b[k]; }); }
+  function showNow() {
+    [].forEach.call(document.querySelectorAll('[data-try]'), function (b) {
+      b.setAttribute('aria-pressed', String(same(state.settings, trySettings(Number(b.getAttribute('data-try'))))));
+    });
+    [].forEach.call(form.querySelectorAll('[data-now]'), function (el) {
+      var g = el.getAttribute('data-now');
+      el.textContent = g === 'The world' ? '' : CONTROLS.filter(function (c) { return c.group === g; })
+        .map(function (c) { return c.fmt(state.settings[c.key]); }).join(', ');
+    });
+  }
+  document.getElementById('tries').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-try]');
+    if (!b) { return; }
+    state.settings = trySettings(b.getAttribute('aria-pressed') === 'true' ? -1 : Number(b.getAttribute('data-try')));
+    syncControls();
+    schedule();
+  });
 
   function syncControls() {
     CONTROLS.forEach(function (c) {
@@ -1412,6 +1358,7 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
       document.getElementById('out-' + c.key).textContent = c.fmt(v);
     });
     document.getElementById('in-seed').value = state.settings.seed;
+    showNow();
   }
 
   var timer = null;
@@ -1435,6 +1382,7 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
       document.getElementById('out-' + key).textContent = c.fmt(state.settings[key]);
       e.target.setAttribute('aria-valuetext', c.fmt(state.settings[key]));
     }
+    showNow();
     schedule();
   });
   form.addEventListener('submit', function (e) { e.preventDefault(); });
@@ -1520,12 +1468,11 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
   }
 
   function compute() {
-    var t0 = performance.now();
     writeHash();
     state.run = M.run(state.settings);
     renderResults();
-    var n = state.run.results.methods[0].n;
-    statusEl.textContent = 'Updated: ' + n.toLocaleString('en-GB') + ' forecasts per method in ' + Math.round(performance.now() - t0) + ' ms.';
+    var m = state.run.results.methods, simple = bestSimple(m);
+    statusEl.textContent = 'Updated. Error: AI model ' + pct1(m[4].wape) + ', with planners ' + pct1(m[5].wape) + ', ' + simple.name.toLowerCase() + ' ' + pct1(simple.wape) + '.';
   }
 
   function bestSimple(methods) {
@@ -1534,7 +1481,7 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
     return best;
   }
 
-  function headline(r) {
+  function answer(r) {
     var methods = r.methods;
     var simple = bestSimple(methods), ai = methods[4], planner = methods[5];
     var text;
@@ -1548,45 +1495,170 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
     else if (planner.fvaPrevious > 0.0005) { text += ' Planners\' overrides take off another ' + pts(planner.fvaPrevious) + '.'; }
     else { text += ' Planners\' overrides make almost no difference.'; }
     var wasteSaved = simple.waste - ai.waste;
-    var chips = '<span class="chip ' + (r.deployOn ? 'good' : 'bad') + '">Worth using on ' + r.deployOn + ' of ' + r.bySku.length + ' products</span>' +
-      '<span class="chip ' + (wasteSaved >= 0 ? 'good' : 'bad') + '">' + (wasteSaved >= 0 ? 'Unsold stock down ' : 'Unsold stock up ') + units(Math.abs(wasteSaved)) + ' units a year</span>' +
-      '<span class="chip ' + (simple.lost - ai.lost >= 0 ? 'good' : 'bad') + '">Sales met: ' + pct1(simple.fillRate) + ' to ' + pct1(ai.fillRate) + '</span>';
-    return '<section class="card" aria-labelledby="headline-title"><p class="eyebrow" id="headline-title">The answer under these settings</p>' +
-      '<p class="headline">' + esc(text) + '</p><div class="chips">' + chips + '</div>' +
-      '<p class="small muted" style="margin-top: 10px">Compared over the third year: ' + r.methods[0].n.toLocaleString('en-GB') +
-      ' weekly forecasts per method (12 products in 8 stores, 52 weeks). Error is WAPE: total absolute error as a share of total sales.</p></section>';
+    document.getElementById('headline').textContent = text;
+    var effects = [
+      [r.deployOn > 0, 'Worth using on ', r.deployOn + ' of ' + r.bySku.length + ' products'],
+      [wasteSaved >= 0, 'Unsold stock ' + (wasteSaved >= 0 ? 'down ' : 'up '), units(Math.abs(wasteSaved)) + ' units a year'],
+      [simple.lost - ai.lost >= 0, 'Sales met ', pct1(simple.fillRate) + ' to ' + pct1(ai.fillRate)]
+    ];
+    document.getElementById('answer-more').innerHTML =
+      '<p class="small muted stairs-key">The figure stands on the step with the least error. <span id="gain-note" hidden>The number on the yellow step is what the AI removes beyond ' + esc(simple.name.toLowerCase()) + ', in points. </span>Error is WAPE: total absolute error as a share of total sales.</p>' +
+      '<ul class="effects" aria-label="What the AI model changes, compared with the best simple method">' + effects.map(function (e) {
+        return '<li class="' + (e[0] ? 'good' : 'bad') + '"><span>' + e[1] + '</span><b>' + e[2] + '</b></li>';
+      }).join('') + '</ul>' + stepsTable(r);
+    stepLabels(r);
+    drawStairs(true);
+    stamp(simple, ai, r.settings.threshold);
   }
 
-  function stairstep(r) {
-    var max = 0;
-    r.methods.forEach(function (m) { if (m.wape > max) { max = m.wape; } });
-    max = max * 1.08;
-    var steps = r.methods.map(function (m, i) {
-      var h = max > 0 ? (m.wape / max) * 100 : 0;
-      var delta = '';
-      if (i > 0 && m.fvaPrevious !== null) {
-        var cls = m.fvaPrevious > 0.0005 ? 'good' : (m.fvaPrevious < -0.0005 ? 'bad' : '');
-        delta = '<div class="step-delta ' + cls + '">' + signed(-m.fvaPrevious * 100, 1) + '</div>';
-      } else {
-        delta = '<div class="step-delta">start</div>';
-      }
-      return '<div class="step">' + delta + '<div class="step-value">' + pct1(m.wape) + '</div>' +
-        '<div class="step-bar-wrap"><div class="step-bar" style="height:' + h.toFixed(2) + '%; background:' + colour(m.id) + '"></div></div>' +
-        '<div class="step-name"><span class="full">' + esc(m.name) + '</span><span class="short" aria-hidden="true">' + esc(SHORT[m.id]) + '</span></div></div>';
+  // The title's question, answered with the same bar each product has to clear.
+  var lastStamp = '';
+  function stamp(simple, ai, threshold) {
+    var el = document.getElementById('stamp');
+    var gain = simple.wape - ai.wape, bar = (threshold * 100).toFixed(1);
+    var kind = gain <= 0 ? 'no' : (gain >= threshold ? 'yes' : 'near');
+    var words = { yes: ['Earns its place', 'clears your ' + bar + '-point bar'], near: ['Not by enough', 'under your ' + bar + '-point bar'], no: ['Not earned', 'a simple method is as good'] }[kind];
+    el.innerHTML = '<b>' + words[0] + '</b><span>' + words[1] + '</span>';
+    el.className = 'stamp ' + kind;
+    if (lastStamp && lastStamp !== kind) { void el.offsetWidth; el.classList.add('hit'); }
+    lastStamp = kind;
+  }
+
+  function stepLabels(r) {
+    document.getElementById('step-labels').innerHTML = r.methods.map(function (m) {
+      return '<div class="step ' + m.id + '"><div class="step-name"><span class="full">' + esc(m.name) + '</span><span class="short" aria-hidden="true">' + esc(SHORT[m.id]) + '</span></div>' +
+        '<div class="step-value">' + pct1(m.wape) + '</div><div class="step-unit">error</div></div>';
     }).join('');
+  }
+
+  /* ---------- The staircase ----------
+     Drawn in cabinet projection, so the front of every step is true to scale. A step's height is the error it removes
+     compared with the naive forecast, in points; the rise from one tread to the next is its value added over the step before. */
+  var drawn = null, frame = 0;
+  function drawStairs(animate) {
+    var host = document.getElementById('stairs-chart');
+    if (!state.run || !host.clientWidth) { return; }
+    var ms = state.run.results.methods;
+    var heights = ms.map(function (m) { return m.fvaNaive === null ? 0 : m.fvaNaive * 100; });
+    var top = Math.max.apply(null, heights), low = Math.min.apply(null, heights);
+    // The scale stays put for most settings, so a change in the world shows as a change in height.
+    var target = heights.concat([top <= 20 ? 20 : Math.ceil(top / 10) * 10, low >= -0.05 ? 0 : Math.floor(low / 5) * 5]);
+    var still = !animate || !drawn || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    cancelAnimationFrame(frame);
+    if (still) { drawn = target; paintStairs(host, ms, drawn); return; }
+    var from = drawn, t0 = 0;
+    frame = requestAnimationFrame(function tick(now) {
+      t0 = t0 || now;
+      var k = Math.min(1, (now - t0) / 420), e = 1 - Math.pow(1 - k, 3);
+      drawn = target.map(function (v, i) { return from[i] + (v - from[i]) * e; });
+      paintStairs(host, ms, drawn);
+      if (k < 1) { frame = requestAnimationFrame(tick); }
+    });
+  }
+
+  function paintStairs(host, ms, v) {
+    var W = Math.floor(host.clientWidth), small = W < 560;
+    var hi = v[6], lo = v[7];
+    var left = small ? 24 : 36, dx = small ? 9 : 30, dy = small ? 8 : 20;
+    var head = small ? 46 : 58, foot = 12, H = (small ? 290 : 350) + (lo < 0 ? 40 : 0);
+    var cw = (W - left - dx - 2) / 6;
+    function n(x) { return x.toFixed(1); }
+    function y(p) { return head + (hi - p) / (hi - lo) * (H - head - foot); }
+    function poly(cls, pts) { return '<polygon class="' + cls + '" points="' + pts.map(function (p) { return n(p[0]) + ',' + n(p[1]); }).join(' ') + '"/>'; }
+    var g0 = y(0), right = left + cw * 6;
+    var best = 0;
+    ms.forEach(function (m, i) { if (m.wape < ms[best].wape) { best = i; } });
+    var simple = ms.indexOf(bestSimple(ms));
+    var out = '';
+
+    // Far: the chain's eight shophouses, on the back edge of the ground.
+    var hs = (W - left) / 8 / 36, tall = Math.min(hs, (g0 - dy - 4) / 98), i;
+    out += '<g class="far">';
+    for (i = 0; i < 8; i++) { out += '<use href="#house-' + (i % 3) + '" transform="translate(' + n(left + i * hs * 36) + ' ' + n(g0 - dy) + ') scale(' + hs.toFixed(3) + ' ' + tall.toFixed(3) + ')"/>'; }
+    out += '</g>';
+
+    // Levels, in points of error removed.
+    for (var t = Math.ceil(lo / 5) * 5; t <= hi + 0.01; t += 5) {
+      if (t !== 0) { out += '<line class="level" x1="' + left + '" x2="' + W + '" y1="' + n(y(t)) + '" y2="' + n(y(t)) + '"/>'; }
+      out += '<text x="' + (left - 7) + '" y="' + n(y(t) + 5) + '" text-anchor="end">' + (t < 0 ? MINUS : '') + Math.abs(t) + '</text>';
+    }
+    out += '<text x="' + left + '" y="' + n(y(hi) - 10) + '">' + (small ? 'Points of error removed' : 'Points of error removed, compared with the naive forecast') + '</text>';
+
+    // Ground: the plane the steps stand on, cut along the front edge.
+    out += poly('ground', [[left, g0], [left + dx, g0 - dy], [W, g0 - dy], [right, g0]]);
+    out += '<rect class="earth" x="' + left + '" y="' + n(g0) + '" width="' + n(right - left) + '" height="' + n(H - g0) + '"/>';
+
+    for (i = 0; i < 6; i++) {
+      var x0 = left + i * cw, x1 = x0 + cw, yt = y(v[i]);
+      if (v[i] < 0) {
+        out += '<rect class="pit" x="' + n(x0 + 1) + '" y="' + n(g0) + '" width="' + n(cw - 2) + '" height="' + n(yt - g0) + '"/>';
+        var d = Math.min(dy, (yt - g0) * 0.8), q = dx * d / dy;
+        out += poly('pit-floor', [[x0 + 1, yt], [x0 + 1 + q, yt - d], [x1 - 1, yt - d], [x1 - 1, yt]]);
+        continue;
+      }
+      out += '<g class="cutline ' + ms[i].id + '">' +
+        (v[i] > 0.05 ? poly('side', [[x1, g0], [x1, yt], [x1 + dx, yt - dy], [x1 + dx, g0 - dy]]) : '') +
+        poly('tread', [[x0, yt], [x0 + dx, yt - dy], [x1 + dx, yt - dy], [x1, yt]]) +
+        (v[i] > 0.05 ? poly('face', [[x0, g0], [x0, yt], [x1, yt], [x1, g0]]) : '') + '</g>';
+    }
+    out += '<line class="ground-line" x1="' + left + '" x2="' + n(right) + '" y1="' + n(g0) + '" y2="' + n(g0) + '"/>';
+
+    // What the AI adds over the best simple method: the part of its face above that step.
+    var ax = left + 4 * cw, ys = y(v[simple]), ya = y(v[4]), gain = ms[simple].wape - ms[4].wape;
+    if (gain > 0 && ys - ya > (small ? 34 : 44)) {
+      out += '<g class="gain"><line x1="' + n(ax) + '" x2="' + n(ax + cw) + '" y1="' + n(ys) + '" y2="' + n(ys) + '" stroke-dasharray="6 4"/>';
+      var mid = (ys + ya) / 2, bx = ax + (small ? cw / 2 : 14), an = small ? 'middle' : 'start', lines = small || cw < 84 ? 0 : (ys - ya > 92 ? 2 : (ys - ya > 72 ? 1 : 0));
+      out += '<text class="n" x="' + n(bx) + '" y="' + n(mid + 10 - lines * 9) + '" text-anchor="' + an + '">' + (gain * 100).toFixed(1) + '</text>';
+      if (lines) { out += '<text x="' + n(bx) + '" y="' + n(mid + 28 - lines * 9) + '">points past</text>'; }
+      if (lines > 1 && cw >= 126) { out += '<text x="' + n(bx) + '" y="' + n(mid + 45 - lines * 9) + '">' + esc(NAMES[ms[simple].id].toLowerCase()) + '</text>'; }
+      out += '</g>';
+      if (simple < 3) { out += '<line class="datum" x1="' + n(left + (simple + 1) * cw + dx) + '" x2="' + n(ax) + '" y1="' + n(ys) + '" y2="' + n(ys) + '"/>'; }
+    }
+
+    // The figure on the best step, then each step's rise over the one before.
+    var ph = small ? 22 : 40;
+    ms.forEach(function (m, k) {
+      var cx = left + (k + 0.5) * cw + dx / 2, base = y(Math.max(0, v[k])) - dy / 2, lift = 0;
+      if (k === best) {
+        var u = ph / 40;
+        out += '<g class="person" transform="translate(' + n(cx) + ' ' + n(base) + ') scale(' + u + ')"><path d="M-6 0L-3 -15L-6 -27Q0 -32 6 -27L3 -15L7 0H3L0 -12L-2 0Z"/><path d="M6 -26L11 -16M-6 -26L-10 -15"/><circle cx="0" cy="-36" r="4.5"/></g>';
+        lift = ph + 2;
+      }
+      var f = m.fvaPrevious, cls = '', label = 'start';
+      if (k > 0 && f !== null) {
+        cls = f > 0.0005 ? ' good' : (f < -0.0005 ? ' bad' : '');
+        label = cls ? (f > 0 ? 'up ' : 'down ') + (Math.abs(f) * 100).toFixed(1) : 'no change';
+      }
+      out += '<text class="rise' + cls + '" x="' + n(cx) + '" y="' + n(base - lift - dy / 2 - (small ? 5 : 7)) + '">' + label + '</text>';
+    });
+
+    host.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' +
+      esc('Staircase of forecast methods. Points of error removed compared with the naive forecast: ' + ms.map(function (m) { return m.name + ' ' + signed((m.fvaNaive || 0) * 100, 1); }).join(', ')) + '">' + out + '</svg>';
+    var labels = document.getElementById('step-labels');
+    labels.style.marginLeft = left + 'px';
+    labels.style.marginRight = n(W - right) + 'px';
+    // On a phone the number on the AI step has no room for its words, so the note below explains it.
+    var why = document.getElementById('gain-note');
+    if (why) { why.hidden = !(small && out.indexOf('class="gain"') > 0); }
+  }
+
+  function fold(id, title, body) {
+    return '<details class="fold" data-fold="' + id + '"' + (state.open[id] ? ' open' : '') + '><summary>' + title + '</summary>' + body + '</details>';
+  }
+
+  function stepsTable(r) {
     var rows = r.methods.map(function (m) {
       return '<tr><th scope="row"><span class="dot" style="background:' + colour(m.id) + '"></span> ' + esc(m.name) + '</th>' +
-        '<td>' + pct1(m.wape) + '</td><td class="hide-sm">' + signed(m.bias * 100, 1, '%') + '</td>' +
-        '<td class="hide-sm">' + (m.fvaNaive === null ? '' : signed(m.fvaNaive * 100, 1)) + '</td>' +
-        '<td>' + units(m.waste) + '</td><td class="hide-sm">' + units(m.lost) + '</td><td>' + pct1(m.fillRate) + '</td></tr>';
+        '<td>' + pct1(m.wape) + '</td><td>' + signed(m.bias * 100, 1, '%') + '</td>' +
+        '<td>' + (m.fvaNaive === null ? '' : signed(m.fvaNaive * 100, 1)) + '</td>' +
+        '<td>' + units(m.waste) + '</td><td>' + units(m.lost) + '</td><td>' + pct1(m.fillRate) + '</td></tr>';
     }).join('');
-    return '<section class="card" aria-labelledby="stairs-title"><h2 id="stairs-title">The stairstep</h2>' +
-      '<p class="small muted">Each bar is a forecasting step\'s error. The number above it is how much it changed the error compared with the step to its left: negative is better.</p>' +
-      '<div class="stairs" role="img" aria-label="' + esc(r.methods.map(function (m) { return m.name + ' ' + pct1(m.wape); }).join(', ')) + '">' + steps + '</div>' +
-      '<div class="scroll" style="margin-top: 16px"><table class="data"><caption class="visually-hidden">Error, bias and stock for each step</caption>' +
-      '<thead><tr><th scope="col">Step</th><th scope="col">Error</th><th scope="col" class="hide-sm">Bias</th><th scope="col" class="hide-sm">Value added vs naive (pts)</th>' +
-      '<th scope="col">Unsold units</th><th scope="col" class="hide-sm">Lost sales units</th><th scope="col">Sales met</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<p class="small muted" style="margin-top: 8px">Stock is ordered at the forecast plus ' + pct0(r.settings.buffer) + ' safety stock. Positive bias means forecasts run high.</p></section>';
+    return fold('steps', 'Every step in numbers: bias, unsold stock, lost sales',
+      '<div class="scroll" tabindex="0" role="region" aria-label="Every step in numbers"><table class="data"><caption class="visually-hidden">Error, bias and stock for each step</caption>' +
+      '<thead><tr><th scope="col">Step</th><th scope="col">Error</th><th scope="col">Bias</th><th scope="col">Points of error removed</th>' +
+      '<th scope="col">Unsold units</th><th scope="col">Lost sales units</th><th scope="col">Sales met</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="small muted" style="margin-top: 8px">Compared over the third year: ' + r.methods[0].n.toLocaleString('en-GB') + ' weekly forecasts per method (12 products in 8 stores, 52 weeks). Stock is ordered at the forecast plus ' +
+      pct0(r.settings.buffer) + ' safety stock. Positive bias means forecasts run high.</p>').replace('class="fold"', 'class="fold fold-line"');
   }
 
   function skuTable(r) {
@@ -1612,12 +1684,12 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
       var advanceName = s.chosen === 'ai' ? 'the AI' : NAMES[s.chosen].toLowerCase();
       return '<li class="sku-card"><div class="sku-top"><strong>' + esc(s.name) + '</strong>' +
         (s.verdict === 'ai' ? '<span class="verdict ai">Use the AI</span>' : '<span class="verdict simpler">Keep ' + esc(NAMES[s.bestSimpler].toLowerCase()) + '</span>') + '</div>' +
-        '<div class="small">AI ' + pct1(aiW) + ' against ' + pct1(simple) + ' for ' + esc(NAMES[s.bestSimpler].toLowerCase()) + ' (' + signed((aiW - simple) * 100, 1) + ' pts). ' +
-        'With planners ' + pct1(s.methods.planner.wape) + '. Chosen in advance: ' + esc(advanceName) + '.</div></li>';
+        '<div class="small">AI <b>' + pct1(aiW) + '</b>, ' + esc(NAMES[s.bestSimpler].toLowerCase()) + ' ' + pct1(simple) + ' (' + signed((aiW - simple) * 100, 1) + ' pts), with planners ' + pct1(s.methods.planner.wape) + '.' +
+        ((s.chosen === 'ai') !== (s.verdict === 'ai') ? ' <span class="lose">Chosen in advance: ' + esc(advanceName) + '.</span>' : '') + '</div></li>';
     }).join('');
-    return '<section class="card" aria-labelledby="sku-title"><h2 id="sku-title">Where the AI earns its place</h2>' +
+    return '<section class="card plain" aria-labelledby="sku-title"><h2 id="sku-title">Where the AI earns its place</h2>' +
       '<p class="small muted">Error by product. The outlined cell is the best simple method; green means the AI beats it by at least ' +
-      (r.settings.threshold * 100).toFixed(1) + ' points; red means planners made the AI worse.</p>' +
+      (r.settings.threshold * 100).toFixed(1) + ' points; red means planners made the AI worse, or that choosing in advance would have picked differently.</p>' +
       '<ul class="sku-cards">' + cards + '</ul>' +
       '<div class="scroll sku-table"><table class="data compact"><caption class="visually-hidden">Forecast error for each product and method</caption><thead><tr><th scope="col">Product</th>' +
       M.METHODS.map(function (m) { return '<th scope="col">' + esc(m.name) + '</th>'; }).join('') + '<th scope="col" class="wrap">Verdict with hindsight</th>' +
@@ -1684,31 +1756,35 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
     var labels = { festival: 'Festival weeks', promo: 'Promotion weeks', ordinary: 'Ordinary weeks' };
     var max = 0;
     Object.keys(labels).forEach(function (k) { IDS.forEach(function (id) { var v = r.byWeekType[k][id].wape; if (v > max) { max = v; } }); });
-    return '<section class="card" aria-labelledby="types-title"><h2 id="types-title">When the AI helps most</h2>' +
+    return '<section class="card plain" aria-labelledby="types-title">' + fold('types', '<h2 id="types-title">When the AI helps most</h2>',
       '<p class="small muted">Error in three kinds of week. Festival weeks are the weeks around a festival; promotion weeks include the week after a promotion.</p><div class="types">' +
       Object.keys(labels).map(function (k) {
         var n = r.byWeekType[k].naive.n;
         return '<div><h3>' + labels[k] + ' <span class="muted small">(' + n.toLocaleString('en-GB') + ' forecasts)</span></h3>' + (n ? hbars(r.byWeekType[k], max) : '<p class="small muted">None in this world.</p>') + '</div>';
-      }).join('') + '</div></section>';
+      }).join('') + '</div>') + '</section>';
   }
 
   function overrides(r) {
     var o = r.overrides;
     var total = o.up.n + o.down.n;
     var labels = { up: 'Pushed up', down: 'Pushed down', small: 'Small changes (under 20%)', large: 'Large changes (20% or more)' };
-    var cards = ['up', 'down', 'small', 'large'].map(function (k) {
+    var keys = ['up', 'down', 'small', 'large'], most = 0;
+    keys.forEach(function (k) { if (o[k].n) { most = Math.max(most, Math.abs(o[k].improved)); } });
+    var cards = keys.map(function (k) {
       var g = o[k];
       if (!g.n) { return '<div class="ov"><h3>' + labels[k] + '</h3><p class="small muted">None.</p></div>'; }
       var good = g.improved > 0;
-      return '<div class="ov ' + (good ? 'good' : 'bad') + '"><h3>' + labels[k] + '</h3><div class="big">' + signed(-g.improved * 100, 1) + ' pts</div>' +
-        '<p class="small">' + g.n.toLocaleString('en-GB') + ' overrides. Error ' + pct1(g.wapeBefore) + ' before, ' + pct1(g.wapeAfter) + ' after.</p></div>';
+      return '<div class="ov ' + (good ? 'good' : 'bad') + '"><h3>' + labels[k] + '</h3>' +
+        '<span class="ov-track" aria-hidden="true"><i style="width:' + (most ? Math.abs(g.improved) / most * 48 : 0).toFixed(2) + '%"></i></span>' +
+        '<div class="big">' + signed(-g.improved * 100, 1) + ' pts</div>' +
+        '<p class="small muted">' + g.n.toLocaleString('en-GB') + ' overrides. Error ' + pct1(g.wapeBefore) + ' before, ' + pct1(g.wapeAfter) + ' after.</p></div>';
     }).join('');
-    return '<section class="card" aria-labelledby="ov-title"><h2 id="ov-title">Which overrides help?</h2>' +
+    return '<section class="card" aria-labelledby="ov-title">' + fold('overrides', '<h2 id="ov-title">Which overrides help?</h2>',
       '<p class="small muted">' + (total ? 'Planners changed ' + total.toLocaleString('en-GB') + ' AI forecasts (' + pct1(total / r.methods[0].n) + '). ' : 'Planners changed no forecasts. ') +
-      'Each card shows how much those overrides changed the error on the forecasts they touched: negative is better.</p>' +
-      '<div class="ov-grid">' + cards + '</div>' +
+      'Each row shows how much those overrides changed the error on the forecasts they touched: left of the line is less error, right is more.</p>' +
+      '<div class="ov-rows">' + cards + '</div>' +
       '<p style="margin-top: 12px"><strong>A simple rule:</strong> keep only the overrides that push forecasts down. Error would be ' + pct1(r.downOnly.wape) +
-      ', against ' + pct1(r.methods[4].wape) + ' for the AI alone and ' + pct1(r.methods[5].wape) + ' with every override.</p></section>';
+      ', against ' + pct1(r.methods[4].wape) + ' for the AI alone and ' + pct1(r.methods[5].wape) + ' with every override.</p>') + '</section>';
   }
 
   function seriesFor(run, p, s) {
@@ -1733,7 +1809,7 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
   }
 
   function lineChart(series, width) {
-    var height = 280, left = 44, right = 12, top = 12, bottom = 30;
+    var height = 280, left = 46, right = 12, top = 12, bottom = 30;
     var n = series.actual.length;
     var max = 1;
     series.actual.forEach(function (v) { if (v > max) { max = v; } });
@@ -1752,7 +1828,7 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
       svg += '<line class="grid" x1="' + left + '" x2="' + (width - right) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '"/>' +
         '<text x="' + (left - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end">' + v.toLocaleString('en-GB') + '</text>';
     });
-    [1, 13, 26, 39, 52].forEach(function (w, k, all) {
+    (width < 460 ? [1, 26, 52] : [1, 13, 26, 39, 52]).forEach(function (w, k, all) {
       var anchor = k === 0 ? 'start' : (k === all.length - 1 ? 'end' : 'middle');
       var xx = k === 0 ? left : (k === all.length - 1 ? width - right : x(w - 1));
       svg += '<text x="' + xx.toFixed(1) + '" y="' + (height - 8) + '" text-anchor="' + anchor + '">week ' + w + '</text>';
@@ -1788,17 +1864,17 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
     var toggles = IDS.map(function (id) {
       return '<label><input type="checkbox" data-method="' + id + '"' + (state.shown[id] ? ' checked' : '') + '> <span class="dot" style="background:' + colour(id) + '"></span>' + esc(NAMES[id]) + '</label>';
     }).join('');
-    return '<section class="card" aria-labelledby="ex-h"><h2 id="ex-h">Look at one product</h2>' +
+    return '<section class="card" aria-labelledby="ex-h">' + fold('explorer', '<h2 id="ex-h">Look at one product</h2>',
       '<div class="explorer-controls"><label>Product<select id="ex-sku">' + opts + '</select></label><label>Store<select id="ex-store">' + stores + '</select></label></div>' +
       '<div class="toggles" role="group" aria-label="Forecasts to show">' + toggles + '</div>' +
       '<div class="chart" id="ex-chart" style="margin-top: 10px"></div>' +
       '<div class="legend"><span><span class="dot" style="background: var(--c-actual)"></span>Actual sales</span><span><span class="dot" style="background: var(--festival); outline: 1px solid var(--line)"></span>Festival weeks</span><span><span class="dot" style="background: var(--warn)"></span>Promotion</span></div>' +
-      '<p class="small muted" id="ex-summary" style="margin-top: 8px"></p></section>';
+      '<p class="small muted" id="ex-summary" style="margin-top: 8px"></p>') + '</section>';
   }
 
   function drawExplorer() {
     var holder = document.getElementById('ex-chart');
-    if (!holder || !state.run) { return; }
+    if (!holder || !state.run || !holder.clientWidth) { return; }
     var series = seriesFor(state.run, state.sku, state.store);
     var width = Math.max(300, Math.floor(holder.clientWidth || 700));
     holder.innerHTML = lineChart(series, width);
@@ -1812,9 +1888,7 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
       '<p class="small muted">Before rolling out, most firms run a pilot: the AI against their current method in a few stores for a few weeks. Each bar below is what one pilot would have measured, depending on the week it started.</p>' +
       '<div class="explorer-controls"><label>Pilot length<select id="pilot-length">' + lengths + '</select></label><label>Pilot stores<select id="pilot-stores">' + stores + '</select></label></div>' +
       '<p id="pilot-summary"></p><div class="chart" id="pilot-chart"></div>' +
-      '<div class="legend"><span><span class="dot" style="background: var(--good)"></span>Clears the bar</span><span><span class="dot" style="background: var(--c-naive)"></span>Falls short</span>' +
-      '<span><svg class="line-key" viewBox="0 0 22 8" aria-hidden="true"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--ink)" stroke-width="2" stroke-dasharray="7 5"/></svg>Full year, all stores</span>' +
-      '<span><svg class="line-key" viewBox="0 0 22 8" aria-hidden="true"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--bad)" stroke-width="2" stroke-dasharray="2 4"/></svg>The bar the AI must clear</span></div></section>';
+      '<div class="legend"><span><span class="dot" style="background: var(--good)"></span>Clears the bar</span><span><span class="dot" style="background: var(--c-naive)"></span>Falls short</span></div></section>';
   }
 
   function pilotChart(windows, full, threshold, width) {
@@ -1830,16 +1904,20 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
       svg += '<line class="grid" x1="' + left + '" x2="' + (width - right) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '"/>' +
         '<text x="' + (left - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end">' + t + '</text>';
     });
-    svg += '<text x="' + left + '" y="' + (top - 2) + '" text-anchor="start" font-size="11">points</text>';
+    svg += '<text x="' + left + '" y="' + (top - 2) + '" text-anchor="start">points gained by the AI</text>';
     var bw = iw / n;
     windows.forEach(function (w, i) {
       if (w.gain === null) { return; }
       var y0 = y(0), y1 = y(w.gain);
       svg += '<rect x="' + (left + i * bw + bw * 0.15).toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + (bw * 0.7).toFixed(1) +
-        '" height="' + Math.max(1, Math.abs(y1 - y0)).toFixed(1) + '" fill="' + (w.clears ? 'var(--good)' : 'var(--c-naive)') + '"/>';
+        '" height="' + Math.max(1, Math.abs(y1 - y0)).toFixed(1) + '" fill="' + (w.clears ? 'var(--good)' : 'var(--c-naive)') + '"><title>Starting week ' + (i + 1) + ': ' + signed(w.gain * 100, 1) + ' points</title></rect>';
     });
     svg += '<line x1="' + left + '" x2="' + (width - right) + '" y1="' + y(full).toFixed(1) + '" y2="' + y(full).toFixed(1) + '" stroke="var(--ink)" stroke-width="2" stroke-dasharray="7 5"/>';
     svg += '<line x1="' + left + '" x2="' + (width - right) + '" y1="' + y(threshold).toFixed(1) + '" y2="' + y(threshold).toFixed(1) + '" stroke="var(--bad)" stroke-width="2" stroke-dasharray="2 4"/>';
+    // Name the two lines on the chart, the higher one above its line and the lower one below.
+    var above = full >= threshold;
+    svg += '<text class="tag" x="' + (width - right) + '" y="' + (y(full) + (above ? -8 : 19)).toFixed(1) + '" text-anchor="end" style="fill: var(--ink)">full year ' + signed(full * 100, 1) + '</text>' +
+      '<text class="tag" x="' + (width - right) + '" y="' + (y(threshold) + (above ? 19 : -8)).toFixed(1) + '" text-anchor="end" style="fill: var(--bad)">your bar ' + (threshold * 100).toFixed(1) + '</text>';
     [0, Math.floor((n - 1) / 2), n - 1].forEach(function (i, k) {
       var anchor = k === 0 ? 'start' : (k === 2 ? 'end' : 'middle');
       var xx = k === 0 ? left : (k === 2 ? width - right : left + (i + 0.5) * bw);
@@ -1875,7 +1953,8 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
 
   function renderResults() {
     var r = state.run.results;
-    results.innerHTML = headline(r) + stairstep(r) + skuTable(r) + advance(state.run) + pilotSection() + weekTypes(r) + overrides(r) + explorer(state.run) + downloads();
+    answer(r);
+    details.innerHTML = skuTable(r) + advance(state.run) + pilotSection() + weekTypes(r) + overrides(r) + explorer(state.run) + downloads();
     drawExplorer();
     drawPilot();
   }
@@ -1918,12 +1997,18 @@ footer.foot::before { content: "General notes"; font-size: 0.68rem; font-weight:
       download('stairstep-results-world-' + state.settings.seed + '.json', JSON.stringify(state.run.results, null, 2) + '\n', 'application/json');
     }
   });
+  results.addEventListener('toggle', function (e) {
+    var id = e.target.getAttribute && e.target.getAttribute('data-fold');
+    if (!id) { return; }
+    state.open[id] = e.target.open;
+    if (id === 'explorer') { drawExplorer(); }
+  }, true);
   var resizeTimer = null;
-  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { drawExplorer(); drawPilot(); }, 150); });
+  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { drawStairs(false); drawExplorer(); drawPilot(); }, 150); });
 
   state.settings = M.normaliseSettings(Object.assign({}, M.normaliseSettings({}), readHash()));
   // On a phone the settings start folded away, so the answer comes first.
-  if (window.matchMedia && window.matchMedia('(max-width: 960px)').matches) { document.getElementById('settings-box').open = false; }
+  if (narrow) { document.getElementById('settings-box').open = false; }
   renderControls();
   compute();
 })();
