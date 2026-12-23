@@ -112,7 +112,9 @@ class AppTest(unittest.TestCase):
         page = self.open()
         page.click('#tab-drill')
         page.click('#view-drill [data-act=start]')
-        for _ in range(60):
+        # The words due are shuffled afresh each day, so a word with ř can come anywhere in the drill: answer the
+        # others well, so that none of them comes back, until one does.
+        for _ in range(page.evaluate('HacekApp.session.queue.length')):
             cur = page.evaluate('({dir: HacekApp.session.cur.item.dir, lang: HacekApp.session.cur.card.lang, term: HacekApp.session.cur.card.term})')
             if cur['dir'] == 'produce' and cur['lang'] == 'cs' and 'ř' in cur['term'] and '/' not in cur['term']:
                 page.fill('#answer', cur['term'].replace('ř', 'r'))
@@ -126,8 +128,48 @@ class AppTest(unittest.TestCase):
                 return
             page.fill('#answer', '')
             page.press('#answer', 'Enter')
-            page.click('#suggested')
-        self.fail('no Czech word with ř came up in the first 60 cards')
+            page.keyboard.press('4')
+        self.fail('no Czech word with ř came up in the whole of the day’s drill')
+
+    def test_drill_settings_stay_open_while_you_change_them(self):
+        page = self.open()
+        page.click('#tab-drill')
+        page.click('.side details summary')
+        page.locator('[data-set=newPerDay]').fill('5')
+        page.keyboard.press('Tab')
+        page.wait_for_timeout(100)
+        self.assertTrue(page.is_visible('[data-set=directions]'))
+        self.assertEqual(page.evaluate('document.activeElement.dataset.set'), 'slipGrade')
+        page.locator('[data-set=newPerDay]').fill('3')
+        page.click('[data-act=start]')
+        page.wait_for_timeout(150)
+        self.assertTrue(page.is_visible('#answer'), 'a press straight after typing a setting is not lost')
+        self.assertFalse(page.is_visible('[data-set=directions]'), 'the settings fold away for the drill')
+
+    def test_last_answer_can_be_taken_back(self):
+        page = self.open()
+        page.click('#tab-drill')
+        page.click('#view-drill [data-act=start]')
+        state = 'JSON.stringify([HacekApp.project.states, HacekApp.project.log, HacekApp.session.queue, HacekApp.session.pos, HacekApp.session.shown])'
+        before = page.evaluate(state)
+        page.press('#answer', 'Enter')
+        page.keyboard.press('Enter')
+        self.assertNotEqual(page.evaluate(state), before)
+        page.click('[data-act=undo-grade]')
+        self.assertEqual(page.evaluate(state), before)
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'answer')
+
+    def test_a_page_left_open_overnight_moves_to_the_new_day(self):
+        ctx = _browser.new_context(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
+        self.addCleanup(ctx.close)
+        page = ctx.new_page()
+        page.clock.install(time='2026-12-23T21:00:00')
+        page.goto(APP)
+        page.click('#tab-drill')
+        self.assertIn('23 December 2026', page.inner_text('#view-drill .flash-top'))
+        page.clock.set_fixed_time('2026-12-24T08:00:00')
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        self.assertIn('24 December 2026', page.inner_text('#view-drill .flash-top'))
 
     def test_new_words_from_a_text(self):
         page = self.open()

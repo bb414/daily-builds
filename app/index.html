@@ -2733,7 +2733,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
-  const TODAY = localToday();
+  let TODAY = localToday();
   const LONG = iso => { const [y, m, d] = iso.split('-').map(Number); return d + ' ' + ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1] + ' ' + y; };
 
   // ---------------------------------------------------------------- state
@@ -2914,15 +2914,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
   }
 
   const seen = new Set();
+  // A press or a Tab that ends a change is allowed to finish before the page is drawn again under it.
+  let pressing = false;
+  function settle(fn) { if (pressing) { document.addEventListener('pointerup', () => setTimeout(fn, 60), { once: true, capture: true }); } else setTimeout(fn, 0); }
+  // A page left open overnight moves on to the new day (not in the middle of a drill).
+  function newDay() {
+    if (localToday() === TODAY || (session && !session.finished)) return;
+    TODAY = localToday(); session = null; cache = null; ui.plan = null;
+    render();
+  }
+  let drawn = '';
+  const foldName = d => { const m = d.querySelector('summary'); return m ? m.textContent.replace(/\d+/g, '#') : ''; };
   function render() {
+    const now = view + (session && !session.finished ? ' drilling' : '');
+    const same = now === drawn;
+    drawn = now;
     VIEWS.forEach(v => $('#view-' + v).classList.toggle('active', v === view));
     seen.add(view);
     const panel = $('#view-' + view);
+    // Folds you opened, and the setting you are on, are still there after the page is drawn again.
+    const folds = same ? $$('details[open]', panel).map(foldName) : [];
+    const at = same && panel.contains(document.activeElement) ? document.activeElement : null;
+    const back = at && (at.dataset.set ? '[data-set="' + at.dataset.set + '"]' : at.dataset.setLang ? '[data-set-lang="' + at.dataset.setLang + '"]' : at.id && at.id !== 'answer' ? '#' + at.id : '');
     if (view === 'in') panel.innerHTML = renderIn();
     if (view === 'check') panel.innerHTML = renderCheck();
     if (view === 'drill') panel.innerHTML = renderDrill();
     if (view === 'patterns') panel.innerHTML = renderPatterns();
     if (view === 'out') panel.innerHTML = renderOut();
+    if (folds.length) $$('details:not([open])', panel).forEach(d => { if (folds.includes(foldName(d))) d.open = true; });
+    if (back) { const el = $(back, panel); if (el) el.focus({ preventScroll: true }); }
     updateChrome();
     if (view === 'drill' && session && !session.finished && !session.answered) { const inp = $('#answer'); if (inp && !session.noFocus) inp.focus({ preventScroll: true }); }
   }
@@ -2951,7 +2971,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     const langs = derived().analysis.langs;
     const langLine = Object.keys(langs).sort((a, b) => langs[b] - langs[a]).map(k => langs[k] + ' ' + H.langName(k)).join(', ');
     let h = '<div class="view-head"><div><h2>Words in</h2><p class="result">' + (words ? plural(words, 'word') + ' from ' + plural(project.sources.length, 'file') + (problems ? ', <em>' + plural(problems, 'row') + '</em> I could not read' : '') : 'Bring in your first list') + '</p>'
-      + (langLine ? '<p class="subtle">' + esc(langLine) + '. Each file below says what I decided while reading it.</p>' : '') + '</div></div>';
+      + (langLine ? '<p class="subtle">' + esc(langLine) + '. Each file below says what I decided while reading it.</p>' : '') + (words && !isSample ? '<p class="row"><button type="button" class="btn primary" data-act="go" data-view="drill">Drill these words</button></p>' : '') + '</div></div>';
     h += '<div class="cols">';
     h += '<div class="stack">';
     h += '<div class="drop" id="drop" tabindex="-1"><h3>Drop your word lists here</h3>'
@@ -3400,7 +3420,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     let h = '<div class="flash start"><div class="flash-top"><span>' + esc(LONG(TODAY)) + '</span><span>' + plural(a.cards, 'word') + ' in the deck</span></div>';
     if (total) {
       h += '<p class="word count" style="--n:' + Math.max(3.2, String(total).length) + '">' + total + '</p><p class="prompt meaning">waiting today: ' + plural(a.dueToday, 'word') + ' to review, ' + a.newToday + ' new</p>'
-        + '<p class="prompt-note">About ' + plural(Math.max(1, Math.round(total * 9 / 60)), 'minute') + '. Writing a word comes the day after you first read it.</p>'
+        + '<p class="prompt-note">About ' + plural(Math.max(1, Math.round(total * 9 / 60)), 'minute') + '.' + (project.settings.directions === 'both' ? ' Writing a word comes the day after you first read it.' : '') + '</p>'
         + '<div class="row"><button type="button" class="btn primary big huge" data-act="start">Start the drill</button></div>';
     } else {
       const next = a.forecast.find(f => f.due > 0 && f.date > TODAY);
@@ -3510,6 +3530,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
   }
   function grade(g) {
     const { item, mark, typed } = session.cur;
+    session.undo = { pos: session.pos, queue: session.queue.slice(), shown: Object.assign({}, session.shown), results: session.results.length, log: project.log.length, id: item.id, states: JSON.stringify(project.states[item.id] || null) };
     const res = H.gradeItem(project, item, g, TODAY, mark, typed, item.kind === 'practice', item.mode);
     session.results.push({ item, g, verdict: mark ? mark.verdict : 'self' });
     session.pos++;
@@ -3519,6 +3540,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     cache = null;
     persist();
     nextCard();
+  }
+  // Take the last answer back, schedule and all, and ask that card again.
+  function undoGrade() {
+    const u = session && session.undo;
+    if (!u) return;
+    const states = JSON.parse(u.states);
+    if (states) project.states[u.id] = states; else delete project.states[u.id];
+    project.log.length = u.log;
+    Object.assign(session, { pos: u.pos, queue: u.queue, shown: u.shown, finished: false, undo: null });
+    session.results.length = u.results;
+    session.shown[u.queue[u.pos].id + u.queue[u.pos].dir]--;
+    cache = null;
+    persist();
+    nextCard();
+    announce('Last answer taken back.');
   }
   function renderDone() {
     const r = session.results;
@@ -3533,7 +3569,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     h += '<p class="prompt-note">Today so far, ready to send to a tutor or study partner:</p><div class="summary-text" id="summary-text">' + esc(summary) + '</div>';
     const firstReads = new Set(project.log.filter(e => e.t === TODAY && e.st === 'n' && e.d === 'r').map(e => e.c).filter(cid => { const st = H.getState(project, cid, 'produce'); return !st || st.st === 'new'; }));
     if (firstReads.size && session.kind !== 'write-new') h += '<p class="prompt-note">Writing today\u2019s new words starts tomorrow, so the schedule is not rushed. <button type="button" class="btn link" data-act="practice" data-kind="write-new">Try writing the ' + plural(firstReads.size, 'new word') + ' now</button> (practice only).</p>';
-    h += '<div class="row"><button type="button" class="btn primary" data-act="copy-summary">Copy the summary</button><button type="button" class="btn" data-act="go" data-view="patterns">See your patterns</button>' + (isSample ? '' : '<button type="button" class="btn" data-act="save">Save the deck</button>') + '<button type="button" class="btn link" data-act="end">Close</button></div>';
+    h += '<div class="row"><button type="button" class="btn primary" data-act="copy-summary">Copy the summary</button><button type="button" class="btn" data-act="go" data-view="patterns">See your patterns</button>' + (isSample ? '' : '<button type="button" class="btn" data-act="save">Save the deck</button>') + '<button type="button" class="btn link" data-act="end">Close</button>' + (session.undo ? '<button type="button" class="btn link" data-act="undo-grade">Take back the last answer</button>' : '') + '</div>';
     h += '</div>';
     return h;
   }
@@ -3544,7 +3580,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     if (session && !session.finished) {
       const done = session.results.length;
       const right = session.results.filter(x => x.g >= 3).length;
-      h += '<p class="run-line">' + (done ? '<b>' + right + '</b> of <b>' + done + '</b> right so far. ' : '') + (session.kind !== 'due' ? 'Practice answers count in Patterns but do not move the schedule.' : 'Stop whenever you like: your answers are kept.') + ' <button type="button" class="btn link" data-act="end">Stop here</button></p>';
+      h += '<p class="run-line">' + (done ? '<b>' + right + '</b> of <b>' + done + '</b> right so far. ' : '') + (session.kind !== 'due' ? 'Practice answers count in Patterns but do not move the schedule.' : 'Stop whenever you like: your answers are kept.') + ' <button type="button" class="btn link" data-act="end">Stop here</button>' + (session.undo ? ' <button type="button" class="btn link" data-act="undo-grade">Take back the last answer</button>' : '') + '</p>';
     } else {
       h += '<p class="run-line"><b>' + a.started + '</b> of ' + plural(a.cards, 'word') + ' started so far.</p>';
     }
@@ -3576,7 +3612,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     if (!letters.length) h += '<p class="muted">Write some words in Czech or Slovak in a drill and each accented letter is counted here.</p>';
     else {
       const max = Math.max(...letters.map(L => L.rate), 0.01);
-      h += '<div class="letters">' + letters.slice(0, 8).map((L, i) => '<div class="letter-row"><span class="glyph' + (a.top && L.letter === a.top.letter ? ' top' : '') + '" lang="cs">' + esc(L.letter) + '</span><div class="bar-line" role="img" aria-label="' + pct(L.slips, L.opp) + ' percent"><span style="width:' + Math.max(2, Math.round(100 * L.rate / max)) + '%"></span></div>'
+      h += '<div class="letters">' + letters.slice(0, 8).map((L, i) => '<div class="letter-row"><span class="glyph' + (a.top && L.letter === a.top.letter ? ' top' : '') + '" lang="cs">' + esc(L.letter) + '</span><div class="bar-line" role="img" aria-label="' + pct(L.slips, L.opp) + ' percent"><span style="width:' + (L.slips ? Math.max(2, Math.round(100 * L.rate / max)) : 0) + '%"></span></div>'
         + '<div class="letter-meta"><b>' + L.slips + ' of ' + L.opp + '</b> (' + pct(L.slips, L.opp) + '%)' + (L.dropped ? ', ' + esc(L.mark) + ' left off ' + L.dropped + '×' : '') + (L.swapped ? ', written as ' + esc(L.swapTo) + ' ' + L.swapped + '×' : '') + (L.words.length ? '<br><span class="muted">' + L.words.slice(0, 3).map(esc).join(' \u00b7 ') + '</span>' : '') + '</div></div>').join('') + '</div>';
       if (a.iy.slips) h += '<p class="subtle" style="margin-top:12px">i and y mixed up ' + plural(a.iy.slips, 'time') + ' in ' + a.iy.opp + ' answers with an i or y.</p>';
       if (a.added.length) h += '<p class="subtle">Accents added where there are none: ' + a.added.map(x => esc(x.letter) + ' ' + x.n + '×').join(', ') + '.</p>';
@@ -3605,7 +3641,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     h += '<div class="cols even"><div><h3 class="group-title">Coming up <span class="count">reviews due each day, next 30 days</span></h3>' + forecastChart(a.forecast) + '</div>';
     h += '<div><h3 class="group-title">Last four weeks <span class="count">answers a day</span></h3>' + activityChart(a.activity) + '</div></div>';
     const ret = a.retention;
-    h += '<div class="figs"><div class="fig"><b>' + a.started + '</b><span>words started of ' + a.cards + '</span></div><div class="fig"><b>' + pct(ret.recall[1], ret.recall[0]) + '%</b><span>remembered when reading (' + ret.recall[0] + ' reviews)</span></div><div class="fig"><b>' + pct(ret.produce[1], ret.produce[0]) + '%</b><span>remembered when writing (' + ret.produce[0] + ' reviews)</span></div><div class="fig"><b>' + a.daysActive + '</b><span>days drilled' + (a.streak > 1 ? ', ' + a.streak + ' in a row' : '') + '</span></div></div>';
+    h += '<div class="figs"><div class="fig"><b>' + a.started + '</b><span>words started of ' + a.cards + '</span></div>' + [[ret.recall, 'reading'], [ret.produce, 'writing']].map(([x, how]) => x[0] ? '<div class="fig"><b>' + pct(x[1], x[0]) + '%</b><span>remembered when ' + how + ' (' + plural(x[0], 'review') + ')</span></div>' : '<div class="fig"><b>\u2013</b><span>remembered when ' + how + ': no reviews yet</span></div>').join('') + '<div class="fig"><b>' + a.daysActive + '</b><span>' + (a.daysActive === 1 ? 'day' : 'days') + ' drilled' + (a.streak > 1 ? ', ' + a.streak + ' in a row' : '') + '</span></div></div>';
     h += '<hr class="rule"><div class="view-head" style="margin-bottom:6px"><div><h3 class="group-title" style="margin:0">Stubborn words <span class="count">' + plural(a.leeches.length, 'word') + ' forgotten again and again</span></h3><p class="subtle">Often two words that look alike, or a meaning that is too vague. Edit the card, add a note, or leave it out for now.</p></div>'
       + (a.leeches.length ? '<button type="button" class="btn" data-act="practice" data-kind="leeches">Practise these</button>' : '') + '</div>';
     if (!a.leeches.length) h += '<p class="muted">None yet.</p>';
@@ -3789,6 +3825,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
       case 'retry': session.cur.retried = true; session.cur.hinted = true; session.cur.typed = ''; session.answered = false; render(); break;
       case 'grade': grade(+el.dataset.g); break;
       case 'override': session.cur.mark = Object.assign({}, session.cur.mark, { verdict: 'override', grade: 3, slips: [], notes: ['Marked right by you.'] }); render(); { const s = $('#suggested'); if (s) s.focus(); } break;
+      case 'undo-grade': undoGrade(); break;
       case 'end': session = null; cache = null; render(); break;
       case 'go': setView(el.dataset.view, { scroll: true }); break;
       case 'copy-summary': { const ok = await copyText(H.sessionSummary(project, TODAY)); if (view === 'out') finishOut('summary', ok ? 'Copied. Paste it into a message to your tutor or study partner.' : 'Your browser blocked copying here; the summary is shown under Drill when you finish a drill.'); else toast(ok ? 'Summary copied: paste it into a message.' : 'Copying is blocked here; select the text and copy it instead.'); break; }
@@ -3846,13 +3883,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
       if (k === 'newPerDay') v = Math.max(0, Math.min(100, parseInt(v, 10) || 0));
       if (k === 'slipGrade') v = +v;
       project.settings[k] = v;
-      changed(); if (!session) render(); else updateChrome();
+      changed(); settle(() => { if (!session) render(); else updateChrome(); });
     }
     if (t.dataset.setLang) {
       const all = Array.from(new Set(project.cards.map(c => c.lang))).sort();
       const on = $$('[data-set-lang]').filter(x => x.checked).map(x => x.dataset.setLang);
       project.settings.langs = on.length === all.length ? [] : on;
-      changed(); if (!session) render(); else updateChrome();
+      changed(); settle(() => { if (!session) render(); else updateChrome(); });
     }
   });
   document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.act === 'notes') ui.showNotes = e.target.open; }, true);
@@ -3982,6 +4019,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => { if (Math.abs(window.innerWidth - lastWidth) > 40 && (view === 'patterns' || view === 'drill') && !(session && !session.finished)) { lastWidth = window.innerWidth; render(); } }, 200);
   });
+
+  document.addEventListener('pointerdown', () => { pressing = true; }, true);
+  ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => { pressing = false; }, true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) newDay(); });
+  window.addEventListener('focus', newDay);
 
   boot();
   render();
