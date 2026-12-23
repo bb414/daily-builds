@@ -36,7 +36,7 @@ start app\index.html       # Windows
 What you can do in it:
 
 - **Start from an example**: the student meal-kit market, an AI assistant for a support team, or a campus e-bike share. Or open [`examples/textile-reuse.json`](examples/textile-reuse.json) with "Open a model", which measures carbon in tonnes rather than money.
-- **Build your own estimate.** Each term multiplies its drivers, and terms are added or taken away. Every driver gets a low and a high value and a kind of range: skewed (for counts, prices and volumes), symmetric, a percentage, even (hard limits), or known exactly.
+- **Build your own estimate.** Each term multiplies its drivers, and terms are added or taken away. Every driver gets a low and a high value and a kind of range: skewed (for counts, prices and volumes), symmetric, a percentage, even (hard limits), or known exactly. The answer stays along the foot of the window while you edit, and anything you remove can be put back.
 - **Read the answer**: the most likely range (10th to 90th percentile), the median, the average, the chance of clearing your threshold, and a warning when plugging in midpoints would mislead.
 - **See which ranges matter**: a tornado chart and the exact share of the spread from each driver, plus the share that comes from drivers combining.
 - **Decide what to check first**: the expected value of perfect information for each driver, and how often learning it would change the call.
@@ -124,11 +124,11 @@ For the meal-kit market the app shows that about a fifth of the spread (22%) com
 |---|---|---|---|
 | Browser app model | JavaScript | Validation, distributions, Latin hypercube sampling, analysis, value of information, narrowing and number formatting, inside `app/index.html` | 400 lines |
 | Examples in the app | JavaScript (data) | A copy of `templates.json`, written in by `tools/embed_templates.py` | 220 lines |
-| Browser app interface | JavaScript | The editor, the results and charts, saving, opening, share links | 810 lines |
-| Browser app styling and layout | CSS and HTML | Layout, the two embedded typefaces (Saira Extra Condensed and Cabin), the hills and the instrument, phone layout | 290 lines |
+| Browser app interface | JavaScript | The editor, the results and charts, saving, opening, share links | 890 lines |
+| Browser app styling and layout | CSS and HTML | Layout, the two embedded typefaces (Saira Extra Condensed and Cabin), the hills and the instrument, phone layout | 300 lines |
 | Python package | Python (standard library only) | The same engine, plus text, CSV and JSON reports, the narrowing plan, Sobol indices, seed stability and the command line | 940 lines |
 | Examples | JSON | The three built-in examples and the textile reuse model | 140 lines |
-| Tests | Python (and a small Node.js runner) | Engine tests, statistical checks against brute force, browser tests in headless Chromium, and tests that run the app's model in Node.js and check it agrees with Python | 1,020 lines |
+| Tests | Python (and a small Node.js runner) | Engine tests, statistical checks against brute force, browser tests in headless Chromium, and tests that run the app's model in Node.js and check it agrees with Python | 1,110 lines |
 
 The two versions never call each other. What Python adds is the part a browser tab is not built for: Sobol indices from hundreds of thousands of runs, repeated runs under many seeds, a full narrowing plan, and files to feed into other tools.
 

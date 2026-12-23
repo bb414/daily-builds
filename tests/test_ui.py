@@ -179,16 +179,105 @@ class BrowserTests(unittest.TestCase):
         # A share link reproduces the estimate in a fresh browser.
         page.context.grant_permissions(["clipboard-read", "clipboard-write"])
         page.click("#link-btn")
-        link = page.evaluate("location.href")
-        self.assertIn("#model=", link)
+        # The link goes to the clipboard, and the address is then tidied so a reload keeps later edits.
+        page.wait_for_function("document.querySelector('#status').textContent.includes('Link copied')")
+        link = page.evaluate("navigator.clipboard.readText()")
+        self.assertTrue(link.startswith(APP_URL + "#model="), link[:120])
+        self.assertNotIn("#model=", page.url)
         other = self.browser.new_page()
         other.goto(link)
         other.wait_for_selector("#summary .range")
         self.assertEqual(other.input_value("#f-title"), "Opened from a file")
         self.assertEqual(other.inner_text("#summary .range"), page.inner_text("#summary .range"))
+        self.assertNotIn("#model=", other.url)
         other.goto(APP_URL + "#model=not-base64!")
+        other.wait_for_selector("#status.error")
+        self.assertIn("could not be read", other.inner_text("#status"))
+        self.assertEqual(other.input_value("#f-title"), "Opened from a file")
         other.close()
         self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_link_stays_in_the_address_when_it_cannot_be_copied(self):
+        page = self.open()
+        page.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('blocked')); }")
+        page.click("#link-btn")
+        page.wait_for_function("document.querySelector('#status').textContent.includes('address bar')")
+        self.assertIn("#model=", page.url)
+        page.fill("#f-title", "Changed since")
+        self.settle(page)
+        self.assertNotIn("#model=", page.url)
+        self.assertEqual(page.inner_text("#status"), "")
+        page.close()
+
+    def test_link_pasted_into_an_open_page(self):
+        page = self.open()
+        page.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('blocked')); }")
+        page.fill("#f-title", "From a friend")
+        self.settle(page)
+        page.click("#link-btn")
+        page.wait_for_function("location.hash.startsWith('#model=')")
+        link = page.url
+        page.fill("#f-title", "Mine")
+        self.settle(page)
+        page.goto(link)
+        page.wait_for_function("document.querySelector('#f-title').value === 'From a friend'")
+        page.click("#status .btn")
+        self.assertEqual(page.input_value("#f-title"), "Mine")
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_removing_can_be_undone(self):
+        for width in (1280, 390):
+            page = self.open(width)
+            page.select_option("#template", "ai-assistant")
+            self.settle(page)
+            before = page.inner_text("#summary .range")
+            page.click(".term[data-t='1'] [data-act='del-term']")
+            self.settle(page)
+            self.assertEqual(page.locator(".term").count(), 2)
+            page.click("#status .btn")
+            self.settle(page)
+            self.assertEqual(page.locator(".term").count(), 3)
+            self.assertEqual(page.inner_text("#summary .range"), before)
+            if width == 390:
+                page.click(".driver[data-t='0'][data-d='1'] .fold")
+            name = page.input_value(".driver[data-t='0'][data-d='1'] [data-f='name']")
+            page.click(".driver[data-t='0'][data-d='1'] [data-act='del-driver']")
+            self.settle(page)
+            self.assertNotEqual(page.inner_text("#summary .range"), before)
+            page.click("#status .btn")
+            self.settle(page)
+            self.assertEqual(page.input_value(".driver[data-t='0'][data-d='1'] [data-f='name']"), name)
+            self.assertEqual(page.inner_text("#summary .range"), before)
+            self.assertNotEqual(page.evaluate("document.activeElement.tagName"), "BODY")
+            page.close()
+
+    def test_the_reading_stays_in_sight_while_editing(self):
+        for width in (1280, 390):
+            page = self.open(width)
+            self.assertNotIn("away", page.get_attribute("#reading", "class"))   # the big figures are still in view
+            page.evaluate("document.querySelector('#editor').scrollIntoView()")
+            seen = "(() => { const r = document.querySelector('#reading').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; })()"
+            page.wait_for_function(seen, timeout=3000)
+            page.fill("#f-threshold", "300000")
+            self.settle(page)
+            self.assertIn("chance of clearing \u00a3300k", page.inner_text("#reading"))
+            if width == 390:
+                page.click(".driver[data-t='0'][data-d='0'] .fold")
+            page.fill(".driver[data-t='0'][data-d='0'] [data-f='low']", "40000")
+            self.settle(page)
+            self.assertIn("low value must be below the high value", page.inner_text("#reading"))
+            page.click("#link-btn")
+            self.assertIn("Fix this first", page.inner_text("#status"))
+            page.close()
+
+    def test_your_own_title_replaces_the_example_question(self):
+        page = self.open()
+        self.assertIn("meal kits", page.inner_text("#template-about"))
+        page.fill("#f-title", "Bike repair stall")
+        self.settle(page)
+        self.assertEqual(page.inner_text("#template-about"), "Bike repair stall")
         page.close()
 
     def test_switching_away_from_your_estimate_asks_first(self):

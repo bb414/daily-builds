@@ -81,7 +81,7 @@ input[aria-invalid="true"] { border-color: var(--red-ink); box-shadow: inset 0 0
 .file-btn:focus-within { outline: 3px solid var(--focus); outline-offset: 3px; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .icon-btn { appearance: none; width: 46px; height: 46px; display: inline-grid; place-items: center; flex: none; cursor: pointer; color: var(--ink-2); background: transparent; border: 2px solid transparent; border-radius: 3px; } .icon-btn:hover { color: #fff; background: var(--red-ink); }
-.status { position: fixed; z-index: 20; left: 50%; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100vw - 32px)); margin: 0; padding: 10px 12px 10px 18px; display: flex; align-items: center; gap: 12px; font-size: 1rem; line-height: 1.4; color: var(--ink); background: #fff; border-left: 8px solid #35a05e; border-radius: 3px; box-shadow: 0 8px 30px rgba(0, 12, 10, 0.5); }
+.status { position: fixed; z-index: 20; left: 50%; bottom: 82px; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100vw - 32px)); margin: 0; padding: 10px 12px 10px 18px; display: flex; align-items: center; gap: 12px; font-size: 1rem; line-height: 1.4; color: var(--ink); background: #fff; border-left: 8px solid #35a05e; border-radius: 3px; box-shadow: 0 8px 30px rgba(0, 12, 10, 0.5); }
 .status:empty { display: none; } .status.error { border-left-color: var(--red); } .status .btn { min-height: 44px; padding: 2px 14px; flex: none; }
 
 /* ---------- The field book: gridded page, yellow spine ---------- */
@@ -104,6 +104,12 @@ main { background: linear-gradient(180deg, var(--ground), var(--ground-2) 40%, v
 .note { font-size: 0.96rem; line-height: 1.45; max-width: 78ch; }
 .naming { margin-top: 14px; } .naming summary, .how summary { cursor: pointer; min-height: 46px; padding: 11px 0; font-weight: 700; } .meta-grid { display: grid; grid-template-columns: 1fr 1fr 130px; gap: 14px; margin: 4px 0 16px; }
 .editor > .btn-row { margin-top: 8px; }
+/* The reading so far, along the foot of the window once the big figures have scrolled away. */
+.reading.away { position: sticky; z-index: 3; bottom: 0; }
+.reading { display: flex; align-items: center; gap: 4px 20px; margin: 26px -34px -34px; min-height: 62px; padding: 8px 34px; color: var(--on-dark); background: #071c18; border-top: 5px solid; border-image: repeating-linear-gradient(90deg, var(--red) 0 24px, #fff 24px 48px) 5; line-height: 1.3; }
+.reading b { font: 700 1.9rem/1 var(--num); white-space: nowrap; } .reading .read > span { margin-left: 14px; } .reading a { margin-left: auto; padding: 11px 0; color: var(--yellow); font-weight: 700; white-space: nowrap; }
+.reading.stuck { color: var(--ink); background: #ffd9de; } .reading.stuck a { color: var(--ink); } .reading :focus-visible { outline-color: currentColor; }
+html { scroll-padding-bottom: 80px; }
 
 /* ---------- What to check first: a high-visibility board ---------- */
 #voi-card { margin-top: 44px; padding: 36px 38px 34px; color: var(--ink); background: linear-gradient(105deg, #ffec5c, var(--yellow) 30%, #f5c800); border-radius: 3px; box-shadow: 16px 18px 34px -8px rgba(0, 12, 10, 0.6); }
@@ -117,7 +123,7 @@ table.data thead th { font-weight: 400; font-size: 0.98rem; vertical-align: bott
 
 /* ---------- Ranging poles, straight on the ground ---------- */
 #tornado-card { margin-top: 56px; } #tornado-card h2 { font-size: clamp(2.6rem, 5vw, 4rem); } #tornado-card p { margin: 8px 0 18px; max-width: 70ch; color: var(--on-dark-2); }
-#tornado-card .lbl { font-weight: 700; font-size: 16px; } #tornado-card .val { font: 600 20px var(--num); } #tornado-card .lbl, #tornado-card .val, #tornado-card .thr-text { paint-order: stroke; stroke: #11362d; stroke-width: 5px; stroke-linejoin: round; }
+#tornado-card .lbl { font-weight: 700; font-size: 16px; } #tornado-card .val { font: 600 20px var(--num); } #tornado-card .lbl, #tornado-card .val, #tornado-card .thr-text, #tornado-card .base-text { paint-order: stroke; stroke: #11362d; stroke-width: 5px; stroke-linejoin: round; }
 #tornado-card .bar { fill: url(#rf-pole); stroke: #04120f; stroke-width: 2; } #tornado-card .shade { fill: #04120f; fill-opacity: 0.4; } #tornado-card .grid { stroke: var(--ground-line); stroke-width: 1.5; } #tornado-card .thr { stroke: var(--yellow); stroke-width: 3; stroke-dasharray: 8 5; } #tornado-card .thr-text { fill: var(--yellow); font-weight: 700; } #tornado-card .base { stroke: #fff; stroke-width: 2.5; }
 
 .pairing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; margin-top: 56px; align-items: start; }
@@ -134,7 +140,12 @@ footer { background: #071c18; color: var(--on-dark-2); font-size: 0.98rem; paddi
 
 @media (max-width: 1020px) {
   .kit { height: 340px; } #summary .facts { flex-wrap: wrap; max-width: 620px; } .cols, .driver { grid-template-columns: 18px minmax(0, 1fr) 96px 96px 160px 78px 46px; gap: 7px; } .editor { padding: 26px 22px; border-left-width: 18px; }
-  .pairing, #voi-card .two { grid-template-columns: minmax(0, 1fr); }
+  .pairing, #voi-card .two { grid-template-columns: minmax(0, 1fr); } .reading { margin: 24px -22px -26px; padding: 8px 22px; }
+}
+/* Between a phone and a desk each driver takes two lines, so its name can be read in full. */
+@media (min-width: 761px) and (max-width: 900px) {
+  .cols { display: none; } .driver { grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.9fr) minmax(0, 0.9fr) 46px; gap: 6px 10px; padding: 12px 0; border-bottom: 1px solid rgba(10, 31, 27, 0.3); }
+  .driver-top input { grid-area: 1 / 2 / 2 / 6; } .driver .times { grid-area: 1 / 1; } .driver .icon-btn { grid-area: 1 / 6; } .driver .lt { position: static; width: auto; height: auto; clip: auto; } .driver-bottom label:first-child { grid-column: 2; }
 }
 @media (max-width: 760px) {
   body { font-size: 16px; } .wrap { padding-left: 16px; padding-right: 16px; }
@@ -148,7 +159,8 @@ footer { background: #071c18; color: var(--on-dark-2); font-size: 0.98rem; paddi
   .driver { display: block; padding: 0; border-bottom: 1px solid rgba(10, 31, 27, 0.3); }
   .fold { appearance: none; width: 100%; min-height: 58px; padding: 8px 30px 8px 0; display: grid; gap: 1px; text-align: left; cursor: pointer; color: var(--ink); background: var(--caret) no-repeat right 8px center / 14px 9px; border: 0; font: 400 1.05rem/1.25 var(--text); } .fold b { font: 700 1.35rem/1.1 var(--num); }
   .driver-top, .driver-bottom { display: none; } .driver.open { padding-bottom: 16px; } .driver.open .fold { min-height: 46px; } .driver.open .fold b { display: none; }
-  .driver.open .driver-top { display: flex; gap: 8px; } .driver .times { display: none; } .driver.open .driver-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; } .driver .lt { position: static; width: auto; height: auto; clip: auto; }
+  .driver.open .driver-top { display: flex; gap: 8px; } .driver .times { display: none; } .driver.open .driver-bottom { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 10px; } .driver-bottom label { grid-column: span 3; } .driver-bottom label:nth-child(3) { grid-column: span 4; } .driver-bottom label:nth-child(4) { grid-column: span 2; } .driver .lt { position: static; width: auto; height: auto; clip: auto; }
+  .reading { margin: 22px -14px -22px; padding: 7px 14px; gap: 2px 14px; font-size: 0.95rem; } .reading b { font-size: 1.55rem; } .reading .read { display: grid; } .reading .read > span { margin: 0; }
   .term-foot { padding-left: 0; } .term-foot .btn, .editor > .btn.add { width: 100%; }
   .decision { grid-template-columns: minmax(0, 1fr); } .decision h3 { padding: 0; } .decision .note { grid-column: 1; } .meta-grid { grid-template-columns: minmax(0, 1fr); }
   #voi-card { padding: 26px 18px 22px; margin: 32px -6px 0; } #voi-card .first { font-size: 3.1rem; } #voi-card .share-bar { display: none; }
@@ -178,7 +190,7 @@ footer { background: #071c18; color: var(--on-dark-2); font-size: 0.98rem; paddi
 </svg>
 
 <!-- The view: sky, far hills, the ridge drawn from the estimate itself, and the instrument close up. -->
-<section class="view results" aria-labelledby="results-title">
+<section class="view results" id="answer" aria-labelledby="results-title">
   <div class="far" aria-hidden="true">
     <svg viewBox="0 0 1440 420" preserveAspectRatio="none" focusable="false">
       <defs>
@@ -269,6 +281,7 @@ footer { background: #071c18; color: var(--on-dark-2); font-size: 0.98rem; paddi
         <label class="btn file-btn"><input type="file" id="open-file" accept=".json,application/json" class="sr-only"> Open a model</label>
         <button class="btn" type="button" id="link-btn">Copy a link</button>
       </div>
+      <div class="reading" id="reading"></div>
     </section>
 
     <div class="card" id="voi-card"></div>
@@ -1010,6 +1023,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (el.dataset.key) {
       const k = el.dataset.key;
       m[k] = k === 'threshold' ? parseNum(el.value) : el.value;
+      if (k === 'title') state.about = '';   // the example's question no longer describes this estimate
       if (k === 'unit') m.unitPosition = /^[£$€¥]$/.test(el.value.trim()) || el.value.trim() === '' ? 'prefix' : 'suffix';
       schedule();
       return;
@@ -1073,6 +1087,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const ti = termEl ? Number(termEl.dataset.t) : -1;
     const act = b.dataset.act;
     state.narrowPick = null;
+    clearStatus();
     if (act === 'add-driver') {
       m.terms[ti].drivers.push({name: '', dist: 'lognormal', low: 1, high: 10, unit: ''});
       state.open.add(ti + ':' + (m.terms[ti].drivers.length - 1));
@@ -1080,13 +1095,15 @@ if (typeof module !== 'undefined' && module.exports) {
       focusField(ti, m.terms[ti].drivers.length - 1, 'name');
     } else if (act === 'del-driver') {
       const di = Number(b.closest('.driver').dataset.d);
-      m.terms[ti].drivers.splice(di, 1);
+      const gone = m.terms[ti].drivers.splice(di, 1)[0];
+      offerUndo(stripName(gone.name || '') || 'the driver', () => { m.terms[ti].drivers.splice(di, 0, gone); }, ti, di);
       state.open.clear();
       renderEditor();
       const next = document.querySelector('.term[data-t="' + ti + '"] [data-act="add-driver"]');
       if (next) next.focus();
     } else if (act === 'del-term') {
-      m.terms.splice(ti, 1);
+      const gone = m.terms.splice(ti, 1)[0];
+      offerUndo('the term ' + (gone.name || ti + 1), () => { m.terms.splice(ti, 0, gone); }, ti, 0);
       state.open.clear();
       renderEditor();
       $('#add-term').focus();
@@ -1094,8 +1111,26 @@ if (typeof module !== 'undefined' && module.exports) {
     schedule();
   }
 
+  // Puts back exactly what was removed. The offer goes as soon as anything else is added, removed or opened.
+  function offerUndo(what, putBack, ti, di) {
+    setStatus('Removed ' + what + '.', false, {label: 'Undo', run: () => {
+      putBack();
+      state.narrowPick = null;
+      state.open.clear();
+      renderEditor();
+      schedule();
+      clearStatus();
+      const row = document.querySelector('.driver[data-t="' + ti + '"][data-d="' + di + '"]');
+      const el = row && (row.querySelector('.fold').offsetParent ? row.querySelector('.fold') : row.querySelector('[data-f="name"]'));
+      if (el) el.focus();
+    }});
+    // After 20 seconds the offer stops covering the page.
+    state.statusTimer = setTimeout(clearStatus, 20000);
+  }
+
   function addTerm() {
     state.narrowPick = null;
+    clearStatus();
     state.open.add(state.model.terms.length + ':0');
     state.model.terms.push({name: 'New term', sign: 1, drivers: [{name: '', dist: 'lognormal', low: 1, high: 10, unit: ''}]});
     renderEditor();
@@ -1108,6 +1143,7 @@ if (typeof module !== 'undefined' && module.exports) {
   /* ---------- Running ---------- */
   function schedule() {
     state.pending = true;
+    if (!$('#status .btn')) clearStatus();   // an older confirmation or error no longer applies
     if ($('#template').value !== 'yours') setTemplateSelect('yours');
     if (/^#model=/.test(location.hash)) history.replaceState(null, '', location.href.split('#')[0]);
     clearTimeout(state.timer);
@@ -1144,6 +1180,7 @@ if (typeof module !== 'undefined' && module.exports) {
       box.innerHTML = '<strong>Fix ' + (problems.length === 1 ? 'this' : 'these') + ' to see results:</strong><ul>' + problems.slice(0, 6).map(p => '<li>' + esc(p) + '</li>').join('') + '</ul>';
       box.hidden = false;
       CARDS.forEach(id => { $(id).style.opacity = '0.35'; });
+      renderReading(null, problems);
       return;
     }
     box.hidden = true;
@@ -1151,6 +1188,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const r = analyse(m, null, null, true);
     state.result = r;
     renderSummary(r);
+    renderReading(r);
     renderDistribution(r);
     renderVoi(r);
     renderTornado(r);
@@ -1163,6 +1201,14 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   /* ---------- Results ---------- */
+  function renderReading(r, problems) {
+    const el = $('#reading');
+    el.classList.toggle('stuck', !r);
+    el.innerHTML = r ? '<div class="read"><b>' + esc(fv(r.p10)) + ' to ' + esc(fv(r.p90)) + '</b> ' +
+      (r.threshold === null ? '' : '<span>' + Math.round(r.probAbove * 100) + '% chance of clearing ' + nv(r.threshold) + '</span>') + '</div><a href="#answer">See the view</a>' :
+      '<div>' + esc(problems[0]) + (problems.length > 1 ? ' <span class="nw">And ' + (problems.length - 1) + ' more.</span>' : '') + '</div>';
+  }
+
   function renderSummary(r) {
     const m = state.model;
     let h = '<div class="label">' + esc(m.outputName || 'Estimate') + ': most likely between</div>' +
@@ -1284,8 +1330,11 @@ if (typeof module !== 'undefined' && module.exports) {
     const gy = base + 22;
     svg += '<path class="span" fill="none" d="M' + f(xa) + ' ' + gy + 'H' + f(xb) + 'M' + f(xa) + ' ' + (gy - 8) + 'v16M' + f(xb) + ' ' + (gy - 8) + 'v16"/>';
     const wide = xb - xa > (small ? 165 : 280);
-    svg += '<text class="ends" x="' + f(xa) + '" y="' + (gy + 32) + '" text-anchor="' + (xa < 60 ? 'start' : 'middle') + '">' + esc(fv(r.p10)) + '</text>' +
-      '<text class="ends" x="' + f(xb) + '" y="' + (gy + 32) + '" text-anchor="middle">' + esc(fv(r.p90)) + '</text>' +
+    // On a narrow screen the two figures can meet in the middle, so part them there.
+    const wa = fv(r.p10).length * 11, wb = fv(r.p90).length * 11, close = xb - xa < (xa < 60 ? wa : wa / 2) + wb / 2 + 10;
+    const mid = Math.max((xa + xb) / 2, wa + 14);
+    svg += '<text class="ends" x="' + f(close ? mid - 8 : xa) + '" y="' + (gy + 32) + '" text-anchor="' + (close ? 'end' : xa < 60 ? 'start' : 'middle') + '">' + esc(fv(r.p10)) + '</text>' +
+      '<text class="ends" x="' + f(close ? mid + 8 : xb) + '" y="' + (gy + 32) + '" text-anchor="' + (close ? 'start' : 'middle') + '">' + esc(fv(r.p90)) + '</text>' +
       (wide ? '<text x="' + f((xa + xb) / 2) + '" y="' + (gy + 29) + '" text-anchor="middle">' + (small ? '80% land here' : '80% of outcomes land in here') + '</text>' : '');
     niceTicks(lo, hi, small ? 3 : 6).forEach(t => {
       svg += '<line class="tick" x1="' + f(x(t)) + '" x2="' + f(x(t)) + '" y1="' + (H - 32) + '" y2="' + (H - 24) + '"/><text class="axis-t" x="' + f(x(t)) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(fv(t)) + '</text>';
@@ -1423,12 +1472,12 @@ if (typeof module !== 'undefined' && module.exports) {
     });
     const bx = x(r.atMedians);
     svg += '<line class="base" x1="' + bx.toFixed(1) + '" x2="' + bx.toFixed(1) + '" y1="' + (T - 4) + '" y2="' + (H - B) + '"/>';
-    svg += '<text x="' + bx.toFixed(1) + '" y="' + (T - 10) + '" text-anchor="' + (bx < W * 0.35 ? 'start' : bx > W * 0.7 ? 'end' : 'middle') + '">All at their medians: ' + esc(fv(r.atMedians)) + '</text>';
     if (r.threshold !== null) {
       const tx = x(r.threshold);
       svg += '<line class="thr" x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + (T - 26) + '" y2="' + (H - B) + '"/>' +
         '<text class="thr-text" x="' + (tx + (tx > W * 0.7 ? -7 : 7)).toFixed(1) + '" y="' + (T - 30) + '" text-anchor="' + (tx > W * 0.7 ? 'end' : 'start') + '">Threshold ' + esc(fv(r.threshold)) + '</text>';
     }
+    svg += '<text class="base-text" x="' + bx.toFixed(1) + '" y="' + (T - 10) + '" text-anchor="' + (bx < W * 0.35 ? 'start' : bx > W * 0.7 ? 'end' : 'middle') + '">All at their medians: ' + esc(fv(r.atMedians)) + '</text>';
     rows.forEach((d, k) => {
       const y = T + k * rowH;
       const a = Math.min(d.lowOut, d.highOut), b = Math.max(d.lowOut, d.highOut);
@@ -1528,6 +1577,7 @@ if (typeof module !== 'undefined' && module.exports) {
     }
   }
 
+  function clearStatus() { clearTimeout(state.statusTimer); $('#status').textContent = ''; }
   function setStatus(text, isError, action) {
     const el = $('#status');
     el.textContent = text;
@@ -1568,6 +1618,14 @@ if (typeof module !== 'undefined' && module.exports) {
     } catch (e) { /* nothing to restore */ }
   }
 
+  // Your estimate as it stands, or as it last worked if it is half edited.
+  function yourEstimate() {
+    if (!state.yours) return null;
+    if (!validateModel(state.model).length) return clone(state.model);
+    const stored = readLocal();
+    return stored && stored.key === 'yours' ? stored.model : null;
+  }
+
   function toBase64Url(text) {
     const bytes = new TextEncoder().encode(text);
     let bin = '';
@@ -1593,7 +1651,9 @@ if (typeof module !== 'undefined' && module.exports) {
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
-    setStatus('Downloaded ' + name + '.json. Open it here again later, or run it with the Python version.');
+    const problems = validateModel(m);
+    if (problems.length) setStatus('Downloaded ' + name + '.json, but it will not open again until this is fixed: ' + problems[0], true);
+    else setStatus('Downloaded ' + name + '.json. Open it here again later, or run it with the Python version.');
   }
 
   function openFile(e) {
@@ -1614,7 +1674,7 @@ if (typeof module !== 'undefined' && module.exports) {
         setStatus('That file could not be opened: ' + problems[0], true);
         return;
       }
-      const had = state.yours ? clone(state.model) : null;
+      const had = yourEstimate();
       setTemplateSelect('yours');
       useModel(m, '');
       if (had && JSON.stringify(had) !== JSON.stringify(m) && stashPrevious(had)) {
@@ -1631,6 +1691,12 @@ if (typeof module !== 'undefined' && module.exports) {
     const base = location.href.split('#')[0];
     const link = base + '#model=' + toBase64Url(JSON.stringify(cleanForExport(state.model)));
     history.replaceState(null, '', link);
+    const problems = validateModel(cleanForExport(state.model));
+    if (problems.length) {
+      history.replaceState(null, '', base);
+      setStatus('No link yet, because it would not open. Fix this first: ' + problems[0], true);
+      return;
+    }
     const done = () => {
       history.replaceState(null, '', base);
       setStatus('Link copied. Anyone who opens their copy of this app with the link sees the same estimate.');
@@ -1654,6 +1720,18 @@ if (typeof module !== 'undefined' && module.exports) {
     }
   }
 
+  function openLinked(linked, mine) {
+    // The link is now loaded, so drop it from the address bar: later edits are saved in the browser instead.
+    history.replaceState(null, '', location.href.split('#')[0]);
+    setTemplateSelect('yours');
+    useModel(linked, '');
+    if (mine && JSON.stringify(mine) !== JSON.stringify(linked) && stashPrevious(mine)) {
+      setStatus('Opened the estimate from the link. Your previous estimate is kept.', false, {label: 'Restore it', run: restorePrevious});
+    } else {
+      setStatus('Opened the estimate from the link.');
+    }
+  }
+
   function init() {
     $('.naming').open = WIDE;
     $('#template').innerHTML = TEMPLATES.map(t => '<option value="' + esc(t.key) + '">' + esc(t.title) + '</option>').join('');
@@ -1662,6 +1740,7 @@ if (typeof module !== 'undefined' && module.exports) {
         e.target.value = 'yours';
         return;
       }
+      clearStatus();
       loadTemplate(e.target.value);
     });
     const editor = $('.editor');
@@ -1687,6 +1766,7 @@ if (typeof module !== 'undefined' && module.exports) {
       const el = document.getElementById(e.target.id);
       if (el) el.focus();
     });
+    new IntersectionObserver(seen => { $('#reading').classList.toggle('away', !seen[seen.length - 1].isIntersecting); }).observe($('#summary'));
     let lastWidth = window.innerWidth;
     window.addEventListener('resize', () => {
       if (Math.abs(window.innerWidth - lastWidth) < 40 || !state.result) return;
@@ -1698,15 +1778,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const stored = readLocal();
     const saved = stored && stored.key === 'yours' ? stored.model : null;
     if (linked) {
-      // The link is now loaded, so drop it from the address bar: later edits are saved in the browser instead.
-      history.replaceState(null, '', location.href.split('#')[0]);
-      setTemplateSelect('yours');
-      useModel(linked, '');
-      if (saved && JSON.stringify(saved) !== JSON.stringify(linked) && stashPrevious(saved)) {
-        setStatus('Opened the estimate from the link. Your previous estimate is kept.', false, {label: 'Restore it', run: restorePrevious});
-      } else {
-        setStatus('Opened the estimate from the link.');
-      }
+      openLinked(linked, saved);
     } else if (saved) {
       setTemplateSelect('yours');
       useModel(saved, '');
@@ -1719,6 +1791,11 @@ if (typeof module !== 'undefined' && module.exports) {
     }
   }
   init();
+  // A link pasted into a page that is already open changes only the part after the #.
+  window.addEventListener('hashchange', () => {
+    const linked = modelFromLink();
+    if (linked) openLinked(linked, yourEstimate());
+  });
   // Measure again once the typefaces are ready.
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitRange(); if (state.result) renderDistribution(state.result); });
 })();
