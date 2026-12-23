@@ -13,13 +13,13 @@ There are two versions, built on the same model and checked against each other:
 
 It is a working to check, not tax advice. See HMRC's helpsheet HS284 (Shares and Capital Gains Tax).
 
-![The first screen: a teal desktop with shortcuts, a Welcome window giving the sample's result in one sentence with buttons to work out your own gains, a window listing the three matching rules with one sale's matches as a block meter, and the main window with its menu bar, toolbar and tabs](docs/01-first-screen.png)
+![The first screen: a teal desktop with shortcuts, a Welcome window giving the sample's result in one sentence with a calendar leaf for 31 January 2027 and buttons to work out your own gains or see the working, a window listing the three matching rules with one sale's matches as a block meter, and the main window with its menu bar, toolbar and tabs](docs/01-first-screen.png)
 
 ## How it looks
 
-Section 104 looks like desktop software from the late 1990s. It opens on a teal desktop with shortcuts down the side. A Welcome window says what the tool does and gives the sample's result, with buttons to start on your own files. Beside it, a smaller window lists the three matching rules and shows one sale's matches as a block meter. The main window below has a blue title bar, a menu bar (File, View, Help), a toolbar and property-sheet tabs for the five steps. Every section sits in an etched group box. Lists and tables are sunken white list views, the headline figure of each step is a green digital readout, and a status bar along the bottom says which project is open. The colours of the matching rules are the same everywhere: blue for the same day, yellow for the next 30 days, teal for the pool and red for shares not matched. On a phone the windows stack full width. Windows open in a few steps unless your device asks for less motion.
+Section 104 looks like desktop software from the late 1990s. It opens on a teal desktop, dithered into shadow the way a 256-colour screen would do it, with shortcuts down the side. A Welcome window says what you owe and by when: the estimated tax on a green digital readout beside a desk-calendar leaf for the deadline, with buttons to start on your own files or see the working. Beside it, a smaller window lists the three matching rules and shows one sale's matches as a block meter. The button on each title bar rolls the window up and opens it again. The main window below has a blue title bar, a menu bar (File, View, Help), a toolbar and property-sheet tabs for the five steps. Every section sits in an etched group box. Lists and tables are sunken white list views, the headline figure of each step is a green digital readout, and a status bar along the bottom says which project is open. The colours of the matching rules are the same everywhere: blue for the same day, yellow for the next 30 days, teal for the pool and red for shares not matched. The tax year opens on a dialog that says the same for whichever year you choose. On a phone the windows stack full width, all five tabs stay in view and long lists are folded behind one line each. Windows open in a few steps unless your device asks for less motion.
 
-The menus, toolbar, labels and figures are set in [DotGothic16](https://github.com/fontworks-fonts/DotGothic16), a bitmap-style face drawn on a 16-pixel grid, and the running text in [Arimo](https://github.com/googlefonts/arimo). Both are under the SIL Open Font License 1.1 and are inlined in the page; the licence texts are in `src/fonts`. The pixel icons are drawn as rows of characters in `src/pixels.txt` and built into the page as SVG.
+The menus, toolbar, titles and figures are set in [DotGothic16](https://github.com/fontworks-fonts/DotGothic16), a bitmap-style face drawn on a 16-pixel grid, and the running text in [Arimo](https://github.com/googlefonts/arimo). Both are under the SIL Open Font License 1.1 and are inlined in the page; the licence texts are in `src/fonts`. The pixel icons are drawn as rows of characters in `src/pixels.txt` and built into the page as SVG.
 
 ## What you put in
 
@@ -130,7 +130,7 @@ python tests/test_ui.py                                 # the app in a real brow
 | Part | Language | Lines (about) |
 |------|----------|--------------:|
 | The model: reading every layout and workbooks, the ledger, matching, tax years, checks, planning, exports (`src/model/`, the `MODEL START` block in the app) | JavaScript | 2,350 |
-| The interface (`src/ui.js`, `src/styles.css`, `src/shell.html`, `src/pixels.txt`) | JavaScript, CSS, HTML, pixel drawings | 2,100 |
+| The interface (`src/ui.js`, `src/styles.css`, `src/shell.html`, `src/pixels.txt`) | JavaScript, CSS, HTML, pixel drawings | 2,300 |
 | The same model, ported to give identical results (`companion/section104/model.py`, `jscompat.py`) | Python | 4,250 |
 | The command line, folder loading and the HTML report (`companion/section104/`, the rest) | Python | 1,450 |
 | Tests (`tests/`, `companion/tests/`) | JavaScript and Python | 3,150 |

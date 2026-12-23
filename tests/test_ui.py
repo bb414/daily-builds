@@ -108,7 +108,7 @@ class AppInBrowser(unittest.TestCase):
         page.fill("#inc-hint >> xpath=preceding-sibling::input", "90000")
         page.dispatch_event("#inc-hint >> xpath=preceding-sibling::input", "change")
         page.wait_for_timeout(200)
-        self.assertIn("£378.59", page.inner_text(".figs"))   # all at 24% once the band is used up
+        self.assertIn("£378.59", page.inner_text(".dialog .marker"))   # all at 24% once the band is used up
         ctx.close()
 
     def test_upload_own_file_and_fix_the_rate(self):
@@ -202,7 +202,7 @@ class AppInBrowser(unittest.TestCase):
         box.fill("52000")
         page.keyboard.press("Tab")
         page.wait_for_timeout(300)
-        self.assertIn("£378.59", page.inner_text(".figs"))
+        self.assertIn("£378.59", page.inner_text(".dialog .marker"))
         where = page.evaluate("document.activeElement && document.activeElement.closest('#views') ? document.activeElement.tagName : 'outside'")
         self.assertNotEqual(where, "outside")
         ctx.close()
@@ -271,6 +271,40 @@ class AppInBrowser(unittest.TestCase):
             fr.click(".out-row:has-text('Every year, every sale') button")
         self.assertTrue(os.path.getsize(dl.value.path()) > 100)
         self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_first_screen_says_what_is_owed_and_by_when(self):
+        ctx, page = self.open()
+        self.assertIn("£283.94", page.inner_text("#hero-owe"))
+        self.assertIn("31 January 2027", page.get_attribute("#hero-owe .leaf", "aria-label"))
+        page.click("#see-year")
+        page.wait_for_timeout(150)
+        self.assertIn("£283.94", page.inner_text(".dialog .marker"))
+        page.click("#use-own")
+        page.wait_for_timeout(200)
+        self.assertFalse(page.is_visible("#hero-owe"))
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_a_window_rolls_up_and_opens_again(self):
+        ctx, page = self.open()
+        button = page.locator("#rules [data-roll]")
+        button.click()
+        self.assertFalse(page.is_visible("#hero-example"))
+        self.assertEqual(button.get_attribute("aria-expanded"), "false")
+        page.click(".menu-b:has-text('Help')")
+        page.click("[data-cmd='rules']")
+        self.assertTrue(page.is_visible("#hero-example"))
+        ctx.close()
+
+    def test_a_fold_stays_open_after_an_edit(self):
+        ctx, page = self.open(width=390, height=844)
+        page.click("summary:has-text('Show the 8 holdings')")
+        name = page.locator("input[aria-label='Name for BTC']")
+        name.fill("Bitcoin")
+        name.dispatch_event("change")
+        page.wait_for_timeout(200)
+        self.assertTrue(page.is_visible("input[aria-label='Name for Bitcoin']"))
         ctx.close()
 
     def test_phone_width_has_no_sideways_scroll(self):

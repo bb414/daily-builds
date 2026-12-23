@@ -27,7 +27,7 @@
       <div class="titlebar">
         <svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-calc"/></svg>
         <span class="tt">Welcome to Section 104</span>
-        <span class="wbtns" aria-hidden="true"><span class="wb"><svg viewBox="0 0 8 7"><use href="#px-min"/></svg></span><span class="wb"><svg viewBox="0 0 9 9"><use href="#px-max"/></svg></span><span class="wb close"><svg viewBox="0 0 8 7"><use href="#px-x"/></svg></span></span>
+        <button type="button" class="wb" data-roll aria-expanded="true" aria-label="Welcome window: roll up or open"><svg class="r-min" viewBox="0 0 8 7" aria-hidden="true"><use href="#px-min"/></svg><svg class="r-max" viewBox="0 0 9 9" aria-hidden="true"><use href="#px-max"/></svg></button>
       </div>
       <div class="hero">
         <div class="banner" aria-hidden="true">
@@ -36,15 +36,16 @@
           <span class="b-ver">S104</span>
         </div>
         <div class="hero-copy">
-          <h1 id="hero-h">Section 104</h1>
-          <p class="hero-lead">Drop in your broker exports and it matches every sale the way HMRC does: shares bought the same day first, then the next 30 days, then the Section 104 pool. You get the figures for your Self Assessment return.</p>
+          <h1 id="hero-h">What you owe on what you sold</h1>
+          <p class="hero-lead">Give it the exports from your brokers. It matches every sale of shares, funds or crypto the way HMRC does and gives you the figures for your tax return.</p>
           <div class="result-field">
-            <svg class="px32" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-info"/></svg>
+            <div class="owe" id="hero-owe" hidden></div>
             <p class="hero-detail" id="hero-detail"><!--HERO_DETAIL--></p>
           </div>
           <p class="hero-actions">
             <button type="button" class="btn rope big" id="use-own">Work out your own gains</button>
-            <button type="button" class="btn" id="open-saved">Open a saved project</button>
+            <button type="button" class="btn" id="see-year" data-cmd="view:year">See the working</button>
+            <button type="button" class="btn" id="open-saved">Open a project</button>
             <button type="button" class="btn" id="reopen-last" hidden>Reopen your last project</button>
           </p>
           <p class="hero-note">The investor, holdings and prices in the sample are invented. Not tax advice: check the result against HMRC's helpsheet HS284.</p>
@@ -56,7 +57,7 @@
       <div class="titlebar idle">
         <svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-info"/></svg>
         <h2 class="tt" id="rules-h">How a sale is matched</h2>
-        <span class="wbtns" aria-hidden="true"><span class="wb close"><svg viewBox="0 0 8 7"><use href="#px-x"/></svg></span></span>
+        <button type="button" class="wb" data-roll aria-expanded="true" aria-label="How a sale is matched: roll up or open"><svg class="r-min" viewBox="0 0 8 7" aria-hidden="true"><use href="#px-min"/></svg><svg class="r-max" viewBox="0 0 9 9" aria-hidden="true"><use href="#px-max"/></svg></button>
       </div>
       <div class="win-body">
         <ol class="rule-list">
@@ -76,7 +77,7 @@
     <div class="titlebar">
       <svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-calc"/></svg>
       <span class="tt" id="win-title">Section 104 - Sample investor</span>
-      <span class="wbtns" aria-hidden="true"><span class="wb"><svg viewBox="0 0 8 7"><use href="#px-min"/></svg></span><span class="wb"><svg viewBox="0 0 9 9"><use href="#px-max"/></svg></span><span class="wb close"><svg viewBox="0 0 8 7"><use href="#px-x"/></svg></span></span>
+      <button type="button" class="wb" data-roll aria-expanded="true" aria-label="Main window: roll up or open"><svg class="r-min" viewBox="0 0 8 7" aria-hidden="true"><use href="#px-min"/></svg><svg class="r-max" viewBox="0 0 9 9" aria-hidden="true"><use href="#px-max"/></svg></button>
     </div>
     <div class="menubar" id="menubar">
       <div class="menu">
@@ -131,7 +132,7 @@
     <div class="statusbar">
       <span class="pane grow" id="bar-note">Sample investor (invented)</span>
       <span class="pane" id="status-count"></span>
-      <span class="pane">Offline</span>
+      <span class="pane">Your files stay here</span>
     </div>
   </section>
   <input type="file" id="file-input" multiple accept=".csv,.txt,.tsv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
@@ -142,11 +143,11 @@
     <div class="titlebar idle">
       <svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-info"/></svg>
       <h2 class="tt" id="about-h">About Section 104</h2>
-      <span class="wbtns" aria-hidden="true"><span class="wb close"><svg viewBox="0 0 8 7"><use href="#px-x"/></svg></span></span>
+      <button type="button" class="wb" data-roll aria-expanded="true" aria-label="About window: roll up or open"><svg class="r-min" viewBox="0 0 8 7" aria-hidden="true"><use href="#px-min"/></svg><svg class="r-max" viewBox="0 0 9 9" aria-hidden="true"><use href="#px-max"/></svg></button>
     </div>
     <div class="win-body about-body">
       <svg class="px32" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-calc"/></svg>
-      <p>Section 104 reads your files in this page and sends nothing anywhere. It follows the share identification rules in sections 104, 105 and 106A of the Taxation of Chargeable Gains Act 1992 and HMRC's helpsheet HS284, for shares, funds and cryptoassets held outside ISAs and pensions. It is a working to check, not tax advice.</p>
+      <p>Section 104 reads your files in this page and never uploads them. It goes online only if you press the button for the Bank of England's daily rates, which sends a currency and the years, never a trade. It follows the share identification rules in sections 104, 105 and 106A of the Taxation of Chargeable Gains Act 1992 and HMRC's helpsheet HS284, for shares, funds and cryptoassets held outside ISAs and pensions. It is a working to check, not tax advice.</p>
     </div>
   </footer>
 </div>

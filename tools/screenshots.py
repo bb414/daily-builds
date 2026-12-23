@@ -4,7 +4,7 @@
 
 Uses Playwright for Python with headless Chromium, with reduced motion emulated
 so nothing is caught half-way through an animation. For the long shots of each
-step the tab strip and status bar are let go of the screen edges, so they are not
+step the tab strip, status bar and wallpaper are let go of the screen edges, so they are not
 painted over the middle of a picture taller than the window.
 """
 import os
@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = "file://" + os.path.join(ROOT, "app", "index.html")
 DOCS = os.path.join(ROOT, "docs")
-UNSTICK = ".lanes, .statusbar { position: static !important; }"
+UNSTICK = ".lanes, .statusbar { position: static !important; } body { position: relative; } body::before { position: absolute !important; }"
 
 
 def view_shot(page, tab, name, height, before=None, width=1280):
