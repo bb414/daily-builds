@@ -250,6 +250,53 @@ class AppTest(unittest.TestCase):
         page.click('#tab-review')
         self.assertIn('-$0.20', page.input_value('#review-text'))
 
+        # next week's export in the same layout needs no matching
+        page.click('#tab-fills')
+        with open(odd, 'w', encoding='utf-8') as fh:
+            fh.write('Exported by desk\nWhen,Code,Way,Lots,At,Charge\n30/11/2026 09:00,QX,B,2,10.00,0.50\n30/11/2026 10:00,QX,S,2,10.40,0.50\n')
+        page.set_input_files('#file-exports', odd)
+        page.wait_for_function("document.querySelectorAll('.source').length === 2")
+        self.assertEqual(page.locator('.source.bad').count(), 0)
+
+    def test_typing_then_tab_or_a_click_keeps_your_place(self):
+        page = self.open()
+        page.click('#tab-trades')
+        page.click('[data-select] >> nth=0')
+        page.fill('#j-stop', 'abc')
+        page.keyboard.press('Tab')
+        page.wait_for_function("document.activeElement.id === 'j-risk'")
+        self.assertIn('not a price', page.inner_text('#trade-ticket'))
+        page.fill('#j-setup', 'Pullback')
+        first = page.inner_text('#trade-ticket h2')
+        page.click('[data-select] >> nth=1')  # one click is enough straight after typing
+        page.wait_for_function("t => document.querySelector('#trade-ticket h2').innerText !== t || document.querySelector('#j-setup').value !== 'Pullback'", arg=first)
+        page.click('[data-select] >> nth=0')
+        self.assertEqual(page.input_value('#j-setup'), 'Pullback')
+
+    def test_trades_in_another_currency_are_not_silently_left_out(self):
+        page = self.open()
+        uk = os.path.join(self.tmp.name, 'uk.csv')
+        with open(uk, 'w', encoding='utf-8') as fh:
+            fh.write('Date,Time,Symbol,Side,Quantity,Price,Commission,Currency\n2026-11-23,09:00:00,QX,Buy,10,5.00,1.00,GBP\n2026-11-23,10:00:00,QX,Sell,10,6.00,1.00,GBP\n')
+        page.set_input_files('#file-exports', uk)
+        page.wait_for_selector('[data-action="use-currency"]')
+        self.assertIn('Your trades are in GBP', page.inner_text('#notice'))
+        self.assertNotIn('No trades closed', page.inner_text('#headline'))
+        page.click('[data-action="use-currency"]')
+        self.assertIn('8.00', page.inner_text('#headline'))
+        self.assertEqual(page.locator('[data-action="use-currency"]').count(), 0)
+
+    def test_a_saved_journal_takes_exports_dropped_before_reopening_it(self):
+        page = self.open()
+        page.set_input_files('#file-exports', os.path.join(DATA, 'weekly', 'export-2026-11-20.csv'))
+        page.wait_for_function("document.querySelector('#notice').innerText.indexOf('invented') < 0")
+        page.wait_for_function("localStorage.getItem('round-trips-journal-v1')")
+        page.reload()
+        page.wait_for_selector('[data-action="resume"]')
+        page.set_input_files('#file-exports', os.path.join(DATA, 'weekly', 'export-2026-11-27.csv'))
+        page.click('[data-action="join"]')
+        self.assertIn('35 fills added', page.inner_text('.sources').replace('\n', ' '))
+
     def test_the_days_calendar_and_a_day_replayed(self):
         page = self.open()
         page.click('#tab-days')

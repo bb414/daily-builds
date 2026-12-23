@@ -203,6 +203,7 @@ main:focus { outline: none; }
   margin: 0 0 20px; padding: 0 0 12px; border-bottom: 2px solid var(--blue-30);
   display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; justify-content: space-between;
 }
+.field .bad-value { color: var(--plum, #7a1064); font-weight: 700; }
 .notice p { flex: 1 1 320px; margin: 0; max-width: 60em; }
 
 /* ---------- pages: printed sections and tickets ---------- */
@@ -487,6 +488,8 @@ button.cal-cell:hover { border-color: var(--blue); }
 .diagram svg { display: block; width: 100%; height: auto; }
 .diagram text { font-family: var(--mono); font-size: 13px; fill: var(--over); }
 
+.sources { scroll-margin-top: 12px; }
+
 /* ---------- footer and toast ---------- */
 
 .foot { max-width: var(--wrap); margin: 0 auto; padding: 0 24px 44px; font-size: .9rem; }
@@ -528,6 +531,8 @@ button.cal-cell:hover { border-color: var(--blue); }
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
+  .toast { left: 16px; right: 16px; max-width: none; transform: translateY(30px); }
+  .toast.show { transform: none; }
   .zine-body, .foot { padding-left: 16px; padding-right: 16px; }
   .plate { padding: 14px 16px 0; gap: 10px; }
   .plate h1 { font-size: 3.1rem; }
@@ -541,7 +546,7 @@ button.cal-cell:hover { border-color: var(--blue); }
   .split-net li { flex-direction: column; align-items: flex-start; gap: 0; padding: 6px 12px; }
   .split-net span { font-size: 1rem; }
   .landscape { margin-top: 0; }
-  .landscape figcaption, .promise { padding-left: 16px; padding-right: 16px; }
+  .landscape figcaption, .promise { position: relative; z-index: 1; padding-left: 16px; padding-right: 16px; background: var(--paper); }
   .tape-toggle { padding-left: 16px; min-width: 96px; }
   .zine-body { padding-top: 22px; }
   .tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-right: 6px; box-shadow: 5px 5px 0 var(--pink-50); }

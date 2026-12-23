@@ -7,6 +7,7 @@
 
   var M = window.RoundTrips;
   var STORE_KEY = 'round-trips-journal-v1';
+  var COLUMNS_KEY = 'round-trips-columns-v1';
   var VIEWS = ['fills', 'trades', 'review', 'days', 'rules', 'how'];
 
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -44,6 +45,7 @@
     open: {}
   };
   function isPhone() { return window.innerWidth <= 700; }
+  function glide() { return reduced() ? 'auto' : 'smooth'; }
   function reduced() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
   if (isPhone()) { S.trades.limit = 20; S.fills.limit = 15; }
 
@@ -55,11 +57,18 @@
   function autosave() {
     if (S.sample) return;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () {
+    saveTimer = setTimeout(keepCopy, 700);
+  }
+  // Write the copy kept in this browser. Also called before your journal makes way for the sample.
+  function keepCopy() {
+      clearTimeout(saveTimer);
+      if (S.sample || !S.state) return;
       var text = M.projectFile(S.state, todayIso());
       // Browser storage holds about 5 MB; a bigger journal lives only in the file you save.
       if (text.length > 4500000 || !storeSet(STORE_KEY, JSON.stringify({ when: new Date().toISOString(), journal: text }))) storeDel(STORE_KEY);
-    }, 700);
+  }
+  function readCopy() {
+    try { var kept = JSON.parse(storeGet(STORE_KEY) || 'null'); return kept && kept.journal ? kept : null; } catch (e) { return null; }
   }
 
   // Re-read every export added this session on top of the journal they were added to.
@@ -110,16 +119,31 @@
     S.trades.selected = null;
   }
 
+  // Columns chosen by hand, remembered in this browser by the headings of the file.
+  function layoutKey(src) { return src && src.headerCells ? src.headerCells.join('|') : ''; }
+  function layouts() { try { return JSON.parse(storeGet(COLUMNS_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function keepLayout(key, cols) { if (!key) return; var all = layouts(); all[key] = cols; storeSet(COLUMNS_KEY, JSON.stringify(all)); }
+
   function addFiles(list) {
     if (!list.length) return;
     if (S.sample) { startFresh(); toast('Cleared the sample: reading your files'); }
     list.forEach(function (f) { S.files.push(f); });
     reimport();
     var last = S.reports.slice(-list.length);
+    // next week's export in a layout you have already matched by hand is read the same way
+    var known = 0;
+    last.forEach(function (r, i) { var c = !r.ok && layouts()[layoutKey(r)]; if (c && !list[i].columns) { list[i].columns = c; known++; } });
+    if (known) { reimport(); last = S.reports.slice(-list.length); }
     var added = 0, dupes = 0, bad = 0;
     last.forEach(function (r) { added += r.added; dupes += r.duplicates; if (!r.ok) bad++; });
     toast(bad ? bad + (bad === 1 ? ' file' : ' files') + ' could not be read: see the import log' : M.plural(added, 'new fill') + ' added' + (dupes ? ', ' + dupes + ' already in the journal' : ''));
     show('fills');
+    showLog();
+  }
+  // Straight to what happened to the file, or to what still stops it counting.
+  function showLog() {
+    var log = leftOut() ? $('#notice') : $('#view-fills .sources');
+    if (log) log.scrollIntoView({ behavior: glide(), block: 'start' });
   }
 
   function readFiles(fileList) {
@@ -143,6 +167,7 @@
     S.review = { week: null, account: '', all: false };
     S.trades.selected = null;
     S.opened = null;
+    S.resume = null;
     reimport();
     S.opened = snapshot(label || 'the journal');
     renderNotice();
@@ -178,8 +203,9 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 3200);
+    toastTimer = setTimeout(hideToast, 3200);
   }
+  function hideToast() { $('#toast').classList.remove('show'); }
 
   function download(name, text, type) {
     var blob = new Blob([text], { type: type || 'text/csv;charset=utf-8' });
@@ -331,6 +357,10 @@
     var brokeNet = 0;
     broke.forEach(function (t) { brokeNet += t.netBase; });
     var html = '';
+    if (!st.n && list.length) {
+      $('#headline').innerHTML = '<div class="net none">Not counted</div><p class="net-note">' + M.plural(list.length, 'closed trade') + ' in ' + esc(leftOut().list.join(' and ')) + ', with no rate to ' + esc(base()) + '.</p>';
+      return;
+    }
     if (!st.n) {
       html = '<div class="net none">No trades closed</div><p class="net-note">' + (S.result.closed.length ? esc(label) + ', ' + esc(who) + '.' : 'Add your fills and this page prints itself.') + '</p>';
       $('#headline').innerHTML = html;
@@ -351,28 +381,45 @@
     $('#headline').innerHTML = html;
   }
 
-  function renderNotice() {
-    var el = $('#notice');
+  // Closed trades in a currency with no rate are missing from every total: say so on every page, and how to put it right.
+  function leftOut() {
+    var out = S.result.closed.filter(function (t) { return t.netBase === null; }), curs = {};
+    if (!out.length) return null;
+    S.result.closed.forEach(function (t) { curs[t.currency] = true; });
+    var missing = {};
+    out.forEach(function (t) { missing[t.currency] = true; });
+    return { n: out.length, list: Object.keys(missing).sort(M.cmp), only: Object.keys(curs).length === 1 };
+  }
+  function leftOutNotice() {
+    var lo = leftOut();
+    if (!lo) return '';
+    return '<p role="alert"><strong>' + (lo.only ? 'Your trades are in ' : M.plural(lo.n, 'closed trade') + (lo.n === 1 ? ' is in ' : ' are in ')) + esc(lo.list.join(' and ')) + ', but this journal reports in ' + esc(base()) + '.</strong> Until that is set right, ' + (lo.only ? 'every total here is empty.' : 'they are missing from every total.') + '</p>' +
+      '<div class="btn-row">' + (lo.only ? '<button type="button" class="btn btn-primary btn-small" data-action="use-currency" data-currency="' + esc(lo.list[0]) + '">Report in ' + esc(lo.list[0]) + '</button>' : '') +
+      '<button type="button" class="btn ' + (lo.only ? 'btn-line' : 'btn-primary') + ' btn-small" data-action="set-rate">Set an exchange rate</button></div>';
+  }
+  function renderNotice() { $('#notice').innerHTML = leftOutNotice() + otherNotice(); }
+  function otherNotice() {
     var foot = document.getElementById('foot-text');
     if (foot) foot.innerHTML = '<strong>Round trips</strong> reads exports in your browser and keeps them there. ' + (S.sample ? 'The sample is invented: the team, accounts, tickers and the Larkfield 50 index future are all made up. ' : '') + 'Not financial advice: it describes trades you have already made.';
     var since = sinceOpened();
     if (since && since.fills > 0) {
-      el.innerHTML = '<p><strong>Since you opened ' + esc(S.opened.label) + ':</strong> ' + M.plural(since.fills, 'new fill') + ', ' + M.plural(since.trades.length, 'trade') + ' closed (' + esc(m(since.net, { sign: true })) + ' after fees), ' +
+      return '<p><strong>Since you opened ' + esc(S.opened.label) + ':</strong> ' + M.plural(since.fills, 'new fill') + ', ' + M.plural(since.trades.length, 'trade') + ' closed (' + esc(m(since.net, { sign: true })) + ' after fees), ' +
         M.plural(since.breaches, 'new rule breach', 'new rule breaches') + '. ' + (since.needs ? M.plural(since.needs, 'of them needs', 'of them need') + ' a setup or a stop.' : 'All of them are written up.') + '</p>' +
         '<div class="btn-row"><button type="button" class="btn btn-ink btn-small" data-action="write-new">Write up the new trades</button><button type="button" class="btn btn-line btn-small" data-action="review-latest">Review the latest week</button><button type="button" class="btn btn-line btn-small" data-action="save">Save journal file</button></div>';
-      return;
+    }
+    if (S.resume && !S.sample) {
+      return '<p><strong>These exports are not in your saved journal yet.</strong> The one kept in this browser on ' + esc(M.fmtDayMonthYear(M.fromIso(S.resume.when.slice(0, 10)))) + ' has your earlier fills, notes and rules.</p>' +
+        '<div class="btn-row"><button type="button" class="btn btn-ink btn-small" data-action="join">Add them to it</button><button type="button" class="btn btn-line btn-small" data-action="forget">Start a new journal</button></div>';
     }
     if (S.resume) {
-      el.innerHTML = '<p><strong>Pick up where you left off.</strong> A journal you were working on is saved in this browser (' + esc(S.resume.when.slice(0, 10)) + ').</p>' +
+      return '<p><strong>Pick up where you left off.</strong> A journal you were working on is saved in this browser (' + esc(M.fmtDayMonthYear(M.fromIso(S.resume.when.slice(0, 10)))) + ').</p>' +
         '<div class="btn-row"><button type="button" class="btn btn-ink btn-small" data-action="resume">Reopen it</button><button type="button" class="btn btn-line btn-small" data-action="forget">Forget it</button></div>';
-      return;
     }
     if (S.sample) {
-      el.innerHTML = '<p><strong>You are looking at an invented trading-challenge team.</strong> Ten weeks of fills from three exports, with notes filled in. Every name and ticker is made up.</p>' +
+      return '<p><strong>You are looking at an invented trading-challenge team.</strong> Ten weeks of fills from three exports, with notes filled in. Every name and ticker is made up.</p>' +
         '<div class="btn-row"><button type="button" class="btn btn-line btn-small" data-action="clear">Clear the sample</button></div>';
-      return;
     }
-    el.innerHTML = '';
+    return '';
   }
 
   /* ---------- tabs ---------- */
@@ -477,7 +524,7 @@
       if (notes.length) html += '<ul class="chips">' + notes.map(function (n) { return '<li class="chip warn">' + esc(n) + '</li>'; }).join('') + '</ul>';
       if (session && src.headerCells && src.headerCells.length) html += columnChooser(fileIndex, src);
       if (session && !src.error && !cols.account) {
-        html += '<div class="row-fields"><label class="field"><span>This file has no account column. Account name</span><input type="text" class="inline-input" id="acct-' + fileIndex + '" data-file="' + fileIndex + '" data-role="file-account" value="' + esc(src.account) + '"></label></div>';
+        html += '<div class="row-fields" style="margin-top:14px"><label class="field"><span>This file has no account column. Account name</span><input type="text" class="inline-input" id="acct-' + fileIndex + '" data-file="' + fileIndex + '" data-role="file-account" value="' + esc(src.account) + '"></label></div>';
       }
       if (src.skipped && src.skipped.length) {
         html += '<details class="skipped"><summary>' + src.skipped.length + (src.skipped.length === 1 ? ' row' : ' rows') + ' set aside, and why</summary><ul class="skip-list">' +
@@ -717,7 +764,7 @@
     html += '<datalist id="setup-list">' + setups.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>';
     html += '<div class="form-grid">' +
       '<label class="field"><span>Setup</span><input type="text" id="j-setup" list="setup-list" value="' + esc(t.setup) + '" placeholder="e.g. Opening range break" data-role="journal"></label>' +
-      '<label class="field"><span>Stop price</span><input type="text" inputmode="decimal" id="j-stop" value="' + esc(t.stopText) + '" placeholder="e.g. ' + esc(avgPrice(t.avgEntry)) + '" data-role="journal"><small>Gives the risk at the stop and the R multiple.</small></label>' +
+      '<label class="field"><span>Stop price</span><input type="text" inputmode="decimal" id="j-stop" value="' + esc(t.stopText) + '" placeholder="e.g. ' + esc(avgPrice(t.avgEntry)) + '" data-role="journal">' + (t.stopText && !(M.parseFloatText(t.stopText) > 0) ? '<small class="bad-value">That is not a price, so it is not used.</small>' : '<small>Gives the risk at the stop and the R multiple.</small>') + '</label>' +
       '<label class="field"><span>Planned risk (' + esc(cur) + ')</span><input type="text" inputmode="decimal" id="j-risk" value="' + esc(t.riskText) + '" placeholder="' + esc(t.initialRisk ? M.plainMoney(t.initialRisk) : 'e.g. 500') + '" data-role="journal"><small>Use instead of a stop, or to override it.</small></label>' +
       '<label class="field"><span>Target price</span><input type="text" inputmode="decimal" id="j-target" value="' + esc(t.targetText) + '" data-role="journal"></label>' +
       '</div>';
@@ -1253,9 +1300,11 @@
   /* ---------- events ---------- */
 
   function onClick(e) {
+    useTyped();
     var el = e.target.closest('button, [data-go]');
     if (!el) return;
-    if (el.hasAttribute('data-go')) { show(el.getAttribute('data-go')); if (el.getAttribute('data-go') === 'fills') { var tray = document.getElementById('intray'); if (tray) tray.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
+    hideToast(); // it would sit over whatever this press opens
+    if (el.hasAttribute('data-go')) { show(el.getAttribute('data-go')); if (el.getAttribute('data-go') === 'fills') { var tray = document.getElementById('intray'); if (tray) tray.scrollIntoView({ behavior: glide(), block: 'start' }); } return; }
     if (el.hasAttribute('data-trade')) { openTrade(el.getAttribute('data-trade')); return; }
     if (el.hasAttribute('data-select')) {
       var picked = el.getAttribute('data-select');
@@ -1263,11 +1312,11 @@
       S.dirty.trades = true;
       renderView('trades');
       var row = document.querySelector('[data-select="' + (window.CSS && CSS.escape ? CSS.escape(picked) : picked) + '"]');
-      if (row && isNarrow()) row.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (row && isNarrow()) row.scrollIntoView({ behavior: glide(), block: 'start' });
       return;
     }
     if (el.hasAttribute('data-week')) { S.review.week = +el.getAttribute('data-week'); S.review.all = false; reanalyseLight(); return; }
-    if (el.hasAttribute('data-day')) { S.days.day = +el.getAttribute('data-day'); S.dirty.days = true; renderView('days'); var dt = document.getElementById('day-ticket'); if (dt) dt.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (el.hasAttribute('data-day')) { S.days.day = +el.getAttribute('data-day'); S.dirty.days = true; renderView('days'); var dt = document.getElementById('day-ticket'); if (dt) dt.scrollIntoView({ behavior: glide(), block: 'start' }); return; }
     if (el.hasAttribute('data-breakdown')) { S.breakdown = el.getAttribute('data-breakdown'); S.dirty.review = true; renderView('review'); return; }
     var action = el.getAttribute('data-action');
     if (!action) return;
@@ -1293,7 +1342,7 @@
         reimport();
         toast('Removed the export');
         break;
-      case 'sample': S.opened = null; loadSample(); show('review'); toast('Showing the invented sample again'); break;
+      case 'sample': keepCopy(); S.opened = null; S.resume = readCopy(); loadSample(); show('review'); toast('Showing the invented sample again'); break;
       case 'clear':
         if (!S.sample && el.getAttribute('data-armed') !== '1') {
           el.setAttribute('data-armed', '1');
@@ -1303,9 +1352,25 @@
           setTimeout(function () { el.removeAttribute('data-armed'); el.textContent = was; }, 5000);
           break;
         }
-        startFresh(); storeDel(STORE_KEY); reimport(); show('fills'); toast('Cleared: add your fills export to start'); break;
+        S.resume = null; startFresh(); storeDel(STORE_KEY); storeDel(COLUMNS_KEY); reimport(); show('fills'); toast('Cleared: add your fills export to start'); break;
       case 'resume': var saved = S.resume; S.resume = null; openJournal(saved.journal, 'your saved journal'); break;
-      case 'forget': S.resume = null; storeDel(STORE_KEY); renderNotice(); break;
+      case 'use-currency': S.base.settings.base = el.getAttribute('data-currency'); reanalyse(); toast('Reporting in ' + base()); break;
+      case 'set-rate':
+        show('rules');
+        var rate = $('#view-rules [data-role="fx"]');
+        if (rate) { rate.focus({ preventScroll: true }); rate.scrollIntoView({ behavior: glide(), block: 'center' }); }
+        break;
+      case 'join':
+        var kept = S.resume, files = S.files, notes = S.base.journal;
+        if (!openJournal(kept.journal, 'your saved journal')) break;
+        S.resume = null;
+        notes.forEach(function (e) { S.base.journal = M.setJournal(S.base.journal, e.id, e); });
+        S.files = files;
+        reimport();
+        show('fills');
+        toast('Added these exports to your saved journal');
+        break;
+      case 'forget': S.resume = null; if (S.sample) storeDel(STORE_KEY); renderNotice(); toast(S.sample ? 'Forgot the copy kept in this browser' : 'Keeping only the journal you have open'); break;
       case 'carry-add':
         var ci = +el.getAttribute('data-index');
         var made = M.makeCarry(S.result.unmatched[ci], document.getElementById('carry-date-' + ci).value, document.getElementById('carry-price-' + ci).value);
@@ -1373,7 +1438,7 @@
     var row = document.querySelector('[data-select="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
     if (row) row.scrollIntoView({ block: 'nearest' });
     var tk = document.getElementById('trade-ticket');
-    if (tk) tk.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (tk) tk.scrollIntoView({ behavior: glide(), block: 'start' });
   }
 
   function reanalyseLight() { VIEWS.forEach(function (v) { S.dirty[v] = true; }); renderAll(); }
@@ -1392,6 +1457,21 @@
     if (!e) { e = { name: name, start: '', currency: currencyOf(name), longOnly: false }; list.push(e); }
     e[field] = value;
     S.base.settings.accounts = list;
+  }
+
+  /* A typed value is used once focus or the click that ended it has landed. Redrawing any sooner would
+     pull the next field, or the button being pressed, out from under you. */
+  var typed = [], pressing = false;
+  function useTyped() { var list = typed; typed = []; list.forEach(onChange); }
+  function onChanged(e) {
+    if (!e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range])')) { useTyped(); onChange(e); return; }
+    typed.push({ target: e.target });
+    if (!pressing) setTimeout(useTyped, 0);
+  }
+  function initTyped() {
+    document.addEventListener('pointerdown', function () { pressing = true; }, true);
+    document.addEventListener('focusin', function () { if (!pressing) useTyped(); });
+    ['pointerup', 'pointercancel'].forEach(function (ev) { document.addEventListener(ev, function () { pressing = false; setTimeout(useTyped, 0); }, true); });
   }
 
   function onChange(e) {
@@ -1424,6 +1504,8 @@
       if (el.value === '__auto') delete cols[el.getAttribute('data-field')]; else cols[el.getAttribute('data-field')] = el.value;
       target.columns = cols;
       reimport();
+      var rep = S.reports[+el.getAttribute('data-file')];
+      if (rep && rep.ok) { keepLayout(layoutKey(rep), cols); toast('Read ' + M.plural(rep.added, 'fill') + ' with your columns'); if (leftOut()) showLog(); }
       return;
     }
     if (role === 'mult') { setMultiplier(el.getAttribute('data-key'), el.value); return; }
@@ -1548,7 +1630,8 @@
 
   function init() {
     document.addEventListener('click', onClick);
-    document.addEventListener('change', onChange);
+    document.addEventListener('change', onChanged);
+    initTyped();
     document.addEventListener('input', onInput);
     $('.tabs').addEventListener('keydown', onTabKey);
     $$('[role="tab"]').forEach(function (tab) { tab.addEventListener('click', function () { show(tab.id.slice(4)); }); });
@@ -1579,8 +1662,7 @@
       }, { passive: true });
     })();
     window.addEventListener('afterprint', function () { document.body.classList.remove('print-review'); });
-    var saved = storeGet(STORE_KEY);
-    if (saved) { try { S.resume = JSON.parse(saved); if (!S.resume || !S.resume.journal) S.resume = null; } catch (e) { S.resume = null; } }
+    S.resume = readCopy();
     S.narrow = isNarrow();
     loadSample();
     show('review');
