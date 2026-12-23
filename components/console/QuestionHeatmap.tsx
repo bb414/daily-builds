@@ -195,7 +195,7 @@ function QuestionPanel({
           <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-ink)' }}>
             {label}
           </span>
-          <span style={{ marginLeft: 10, fontSize: 12, color: 'var(--color-ink-muted)' }}>
+          <span style={{ marginLeft: 10, fontSize: 13.5, color: 'var(--color-ink-muted)' }}>
             {questions.length} question{questions.length === 1 ? '' : 's'}
           </span>
         </div>
@@ -230,17 +230,17 @@ function QuestionPanel({
               <span style={{
                 flexShrink: 0, marginTop: 2, width: 24, height: 24,
                 borderRadius: '50%', background: 'var(--color-accent-soft)',
-                color: 'var(--color-accent)', fontSize: 11, fontWeight: 600,
+                color: 'var(--color-accent-ink)', fontSize: 12.5, fontWeight: 600,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontFamily: 'var(--font-sans)',
               }}>
                 {idx + 1}
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink)', lineHeight: 1.5 }}>
+                <p style={{ margin: 0, fontSize: 14.5, color: 'var(--color-ink)', lineHeight: 1.5 }}>
                   {q.question}
                 </p>
-                <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--color-ink-muted)' }}>
+                <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--color-ink-muted)' }}>
                   {formatDate(q.asked_at)}
                 </p>
               </div>
@@ -261,13 +261,13 @@ function QuestionPanel({
             style={{
               background: page === 0 ? 'none' : 'var(--color-surface)',
               border: '1px solid var(--color-border)', borderRadius: 8,
-              padding: '6px 14px', fontSize: 13, fontFamily: 'var(--font-sans)',
+              padding: '6px 14px', fontSize: 14.5, fontFamily: 'var(--font-sans)',
               cursor: page === 0 ? 'default' : 'pointer',
               color: page === 0 ? 'var(--color-ink-muted)' : 'var(--color-ink)',
               opacity: page === 0 ? 0.45 : 1, transition: 'opacity 150ms',
             }}
           >← Previous</button>
-          <span style={{ fontSize: 12, color: 'var(--color-ink-muted)', fontFamily: 'var(--font-sans)' }}>
+          <span style={{ fontSize: 13.5, color: 'var(--color-ink-muted)', fontFamily: 'var(--font-sans)' }}>
             Page {page + 1} of {totalPages}
           </span>
           <button
@@ -275,7 +275,7 @@ function QuestionPanel({
             style={{
               background: page >= totalPages - 1 ? 'none' : 'var(--color-surface)',
               border: '1px solid var(--color-border)', borderRadius: 8,
-              padding: '6px 14px', fontSize: 13, fontFamily: 'var(--font-sans)',
+              padding: '6px 14px', fontSize: 14.5, fontFamily: 'var(--font-sans)',
               cursor: page >= totalPages - 1 ? 'default' : 'pointer',
               color: page >= totalPages - 1 ? 'var(--color-ink-muted)' : 'var(--color-ink)',
               opacity: page >= totalPages - 1 ? 0.45 : 1, transition: 'opacity 150ms',
@@ -397,16 +397,16 @@ function DrillPanel({ id, dim, barLabel, questions, onClose }: DrillPanelProps) 
           tabIndex={-1}
           style={{
             flexShrink: 0,
-            background: 'var(--color-accent)', color: '#fff',
+            background: 'var(--color-accent-strong)', color: '#fff',
             borderRadius: 6, padding: '2px 8px',
-            fontSize: 11, fontWeight: 700, letterSpacing: '0.06em',
+            fontSize: 12.5, fontWeight: 700, letterSpacing: '0.06em',
             textTransform: 'uppercase', fontFamily: 'var(--font-sans)',
             outline: 'none',
           }}
         >
           {barLabel}
         </span>
-        <span style={{ flex: 1, fontSize: 12, color: 'var(--color-ink-muted)', fontFamily: 'var(--font-sans)' }}>
+        <span style={{ flex: 1, fontSize: 13.5, color: 'var(--color-ink-muted)', fontFamily: 'var(--font-sans)' }}>
           {questions.length} question{questions.length === 1 ? '' : 's'}
           {' · '}
           {drillItems.length} {drillDimLabel}{drillItems.length === 1 ? '' : 's'}
@@ -426,7 +426,7 @@ function DrillPanel({ id, dim, barLabel, questions, onClose }: DrillPanelProps) 
 
       {/* ── Panel body: tile grid, then question list beneath ────────────── */}
       {drillItems.length === 0 ? (
-        <p style={{ margin: '16px 20px', fontSize: 13, color: 'var(--color-ink-muted)' }}>
+        <p style={{ margin: '16px 20px', fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
           No {drillDimLabel} data available.
         </p>
       ) : (
@@ -482,7 +482,7 @@ function DrillPanel({ id, dim, barLabel, questions, onClose }: DrillPanelProps) 
                     <div style={{ fontSize: 26, fontWeight: 700, color: text, lineHeight: 1, marginBottom: 6 }}>
                       {item.count}
                     </div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: text, lineHeight: 1.3 }}>
+                    <div style={{ fontSize: 14.5, fontWeight: 600, color: text, lineHeight: 1.3 }}>
                       {item.label}
                     </div>
                   </button>
@@ -552,7 +552,7 @@ function DimToggle({ dim, onSet }: DimToggleProps) {
               border:       active ? '1px solid var(--color-border)' : '1px solid transparent',
               borderRadius: 6,
               padding:      '4px 10px',
-              fontSize:     11,
+              fontSize:     12.5,
               fontWeight:   active ? 600 : 400,
               color:        active ? 'var(--color-ink)' : 'var(--color-ink-muted)',
               cursor:       active ? 'default' : 'pointer',
@@ -622,17 +622,17 @@ export default function QuestionHeatmap({ orgId, supervisorId }: Props) {
   // ── early returns ───────────────────────────────────────────────────────────
   if (!orgId || !supervisorId) return (
     <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 48 }}>
-      <p style={{ fontSize: 13, color: 'var(--color-ink-muted)' }}>Organisation ID not available.</p>
+      <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)' }}>Organisation ID not available.</p>
     </div>
   )
   if (loading) return (
     <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 48 }}>
-      <p style={{ fontSize: 13, color: 'var(--color-ink-muted)' }}>Loading question data…</p>
+      <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)' }}>Loading question data…</p>
     </div>
   )
   if (error) return (
     <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 48 }}>
-      <p style={{ fontSize: 13, color: 'var(--color-accent)' }}>Could not load questions: {error}</p>
+      <p style={{ fontSize: 14.5, color: 'var(--color-accent-ink)' }}>Could not load questions: {error}</p>
     </div>
   )
 
@@ -649,12 +649,12 @@ export default function QuestionHeatmap({ orgId, supervisorId }: Props) {
 
   return (
     <div className="thin-scroll" style={{ flex: 1, overflowY: 'auto', background: 'var(--color-page)' }}>
-      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '36px 24px' }}>
+      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '36px clamp(16px, 3vw, 24px)' }}>
 
         {/* ── Heading row: section-label left, toggle right ────────────────── */}
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          marginBottom: 6,
+          flexWrap: 'wrap', gap: 10, marginBottom: 6,
         }}>
           <span className="section-label">Question heatmap</span>
           {total > 0 && (
@@ -670,7 +670,7 @@ export default function QuestionHeatmap({ orgId, supervisorId }: Props) {
               : `${total} question${total === 1 ? '' : 's'} across ${dimCount} ${dimCount === 1 ? dimNoun : dimNounPl}`}
           </h1>
           {total > 0 && (
-            <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--color-ink-muted)' }}>
+            <p style={{ margin: '6px 0 0', fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
               {`Bars ranked by volume. Select a ${dimNoun} to see which ${otherNoun === 'problem area' ? 'problem areas' : 'platforms'} it concerns.`}
             </p>
           )}
@@ -682,12 +682,12 @@ export default function QuestionHeatmap({ orgId, supervisorId }: Props) {
             background: 'var(--color-surface)', border: '1px solid var(--color-border)',
             borderRadius: 12, padding: '48px 24px', textAlign: 'center',
           }}>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--color-ink-muted)' }}>
+            <p style={{ margin: 0, fontSize: 15, color: 'var(--color-ink-muted)' }}>
               No questions have been asked yet. They will appear here as users interact with Compass.
             </p>
           </div>
         ) : chartBars.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)' }}>
+          <p style={{ margin: 0, fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
             No {dimNounPl} data available.
           </p>
         ) : (
@@ -730,8 +730,8 @@ export default function QuestionHeatmap({ orgId, supervisorId }: Props) {
                     }}
                   >
                     <div style={{
-                      width: LABEL_W, flexShrink: 0, paddingRight: 14,
-                      textAlign: 'right', fontSize: 13, fontWeight: 400,
+                      width: `min(${LABEL_W}px, 32vw)`, flexShrink: 0, paddingRight: 14,
+                      textAlign: 'right', fontSize: 14.5, fontWeight: 400,
                       color: 'var(--color-ink-muted)', whiteSpace: 'nowrap',
                       overflow: 'hidden', textOverflow: 'ellipsis', fontFamily: 'var(--font-sans)',
                     }}>
@@ -750,7 +750,7 @@ export default function QuestionHeatmap({ orgId, supervisorId }: Props) {
                       }} />
                     </div>
                     <div style={{
-                      flexShrink: 0, paddingLeft: COUNT_GAP, fontSize: 12,
+                      flexShrink: 0, paddingLeft: COUNT_GAP, fontSize: 13.5,
                       fontWeight: 500, color: 'var(--color-ink-muted)',
                       minWidth: 32, textAlign: 'left', fontFamily: 'var(--font-sans)',
                     }}>

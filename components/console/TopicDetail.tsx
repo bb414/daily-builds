@@ -47,7 +47,7 @@ export default function TopicDetail({ topic, query, dispatch, onReport }: TopicD
           <span className="section-label">You asked</span>
           <span
             style={{
-              fontSize:           11,
+              fontSize:           12.5,
               color:              'var(--color-ink-muted)',
               fontVariantNumeric: 'tabular-nums',
               whiteSpace:         'nowrap',

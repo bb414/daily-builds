@@ -95,8 +95,8 @@ export function Lockup({
 }: LockupProps) {
   const isLarge = size === 'large'
   const ms      = markSize ?? (isLarge ? 22 : 18)
-  const wordSz  = isLarge ? 26 : 13
-  const tagSz   = isLarge ? 12 : 11
+  const wordSz  = isLarge ? 26 : 15
+  const tagSz   = 12
   const tagLS   = isLarge ? '0.14em' : '0.12em'
   const tc      = taglineColor ?? 'var(--color-ink-muted)'
 
@@ -107,6 +107,7 @@ export function Lockup({
         <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8 }}>
           <Wordmark color={wordColor} size={wordSz} weight={600} />
           <span
+            className="lockup-strap"
             style={{
               fontSize:      tagSz,
               letterSpacing: tagLS,

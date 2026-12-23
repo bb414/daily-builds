@@ -79,7 +79,7 @@ function NoteControl({ question, isActive, dispatch }: NoteControlProps) {
           display: 'flex', alignItems: 'center', gap: 6,
           background: 'none', border: '1px solid var(--color-border)',
           borderRadius: 9999, padding: '4px 12px',
-          fontSize: 12, fontWeight: 500, cursor: 'pointer',
+          fontSize: 13.5, fontWeight: 500, cursor: 'pointer',
           color: 'var(--color-ink-muted)', fontFamily: 'var(--font-sans)',
         }}
       >
@@ -101,8 +101,8 @@ function NoteControl({ question, isActive, dispatch }: NoteControlProps) {
                 onClick={() => setKind(k)}
                 style={{
                   padding: '4px 12px', borderRadius: 9999, border: 'none',
-                  cursor: 'pointer', fontSize: 12, fontWeight: 500,
-                  background: currentKind === k ? 'var(--color-violet)' : 'var(--color-sunk)',
+                  cursor: 'pointer', fontSize: 13.5, fontWeight: 500,
+                  background: currentKind === k ? 'var(--color-violet-ink)' : 'var(--color-sunk)',
                   color:      currentKind === k ? '#fff'                : 'var(--color-ink-muted)',
                   fontFamily: 'var(--font-sans)',
                   transition: 'background 150ms, color 150ms',
@@ -123,8 +123,8 @@ function NoteControl({ question, isActive, dispatch }: NoteControlProps) {
               }}
             >
               {currentKind === 'warning'
-                ? <TriangleAlert size={14} color="var(--color-waiting)" style={{ flexShrink: 0, marginTop: 2 }} />
-                : <Info          size={14} color="var(--color-accent)"  style={{ flexShrink: 0, marginTop: 2 }} />
+                ? <TriangleAlert size={14} color="var(--color-waiting-ink)" style={{ flexShrink: 0, marginTop: 2 }} />
+                : <Info          size={14} color="var(--color-accent-ink)"  style={{ flexShrink: 0, marginTop: 2 }} />
               }
               <textarea
                 rows={2}
@@ -134,7 +134,7 @@ function NoteControl({ question, isActive, dispatch }: NoteControlProps) {
                 placeholder={currentKind === 'warning' ? 'What could go wrong here?' : 'A short piece of advice.'}
                 style={{
                   flex: 1, border: 'none', background: 'transparent',
-                  outline: 'none', fontSize: 13, lineHeight: 1.6,
+                  outline: 'none', fontSize: 14.5, lineHeight: 1.6,
                   color: 'var(--color-ink)', fontFamily: 'var(--font-sans)',
                   resize: 'none',
                 }}
@@ -188,7 +188,7 @@ function QuestionCard({ question, isActive, dispatch }: QuestionCardProps) {
 
       {/* Metadata */}
       {attempted && result && (
-        <p style={{ margin: '16px 0 0', fontSize: 11, color: 'var(--color-ink-muted)' }}>
+        <p style={{ margin: '16px 0 0', fontSize: 12.5, color: 'var(--color-ink-muted)' }}>
           Attempted {result.attemptedAt} &middot; pass &ge; {result.passThreshold}%&nbsp;
           <strong style={{ color: result.score >= result.passThreshold ? 'var(--color-correct)' : 'var(--color-incorrect)' }}>
             {result.score >= result.passThreshold ? 'Pass' : 'Fail'}
@@ -212,7 +212,7 @@ function QuestionCard({ question, isActive, dispatch }: QuestionCardProps) {
             onClick={handleRephrase}
             disabled={rephrasing}
             className="btn-secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px', fontSize: 12 }}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px', fontSize: 13.5 }}
           >
             <RefreshCw
               size={13}
@@ -262,7 +262,7 @@ function ChoiceBody({ question, isActive }: { question: Question; isActive: bool
               style={{
                 display: 'flex', alignItems: 'center', gap: 14,
                 borderRadius: 14, border, background: bg,
-                padding: '14px 16px', fontSize: 13,
+                padding: '14px 16px', fontSize: 14.5,
               }}
             >
               {/* Leading disc */}
@@ -304,7 +304,7 @@ function ChoiceBody({ question, isActive }: { question: Question; isActive: bool
 
       {/* Explanation */}
       {attempted && (
-        <p style={{ margin: '16px 0 0', fontSize: 14.5, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
+        <p style={{ margin: '16px 0 0', fontSize: 15.5, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
           {question.explanation}
         </p>
       )}
@@ -369,7 +369,7 @@ function WrittenBody({ question, isActive }: { question: Question; isActive: boo
             </>
           )}
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: 11, color: 'var(--color-ink-muted)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: 12.5, color: 'var(--color-ink-muted)' }}>
           <span>0</span><span>100</span>
         </div>
       </div>
@@ -396,7 +396,7 @@ function WrittenBody({ question, isActive }: { question: Question; isActive: boo
                   borderRadius: 14,
                   background: 'var(--color-sunk)',
                   padding: 16,
-                  fontSize: 13,
+                  fontSize: 14.5,
                   lineHeight: 1.6,
                   color: 'var(--color-ink)',
                 }}
@@ -409,7 +409,7 @@ function WrittenBody({ question, isActive }: { question: Question; isActive: boo
       )}
 
       {attempted && question.missedPoint && (
-        <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--color-ink-muted)' }}>
+        <p style={{ margin: '8px 0 0', fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
           {question.missedPoint}
         </p>
       )}
@@ -462,7 +462,7 @@ function DayClosingCard({ day, days, dispatch }: DayClosingCardProps) {
         </span>
       </div>
 
-      <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)', textAlign: 'center' }}>
+      <p style={{ margin: 0, fontSize: 14.5, color: 'var(--color-ink-muted)', textAlign: 'center' }}>
         <strong style={{ color: fgColor }}>{passes ? 'Passed' : 'Below pass threshold'}</strong>
         &nbsp;&middot; {day.questions.length} {qNoun}
       </p>
@@ -477,11 +477,11 @@ function DayClosingCard({ day, days, dispatch }: DayClosingCardProps) {
           Start next topic
         </button>
       ) : nextDay ? (
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)', textAlign: 'center' }}>
+        <p style={{ margin: 0, fontSize: 14.5, color: 'var(--color-ink-muted)', textAlign: 'center' }}>
           The next topic isn&rsquo;t unlocked yet.
         </p>
       ) : (
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)', textAlign: 'center' }}>
+        <p style={{ margin: 0, fontSize: 14.5, color: 'var(--color-ink-muted)', textAlign: 'center' }}>
           That&rsquo;s every topic so far.
         </p>
       )}
@@ -546,7 +546,7 @@ export default function TutorQuestionView({
             {day.topicLabel}
           </span>
           {activeIdx < closingIdx && (
-            <span style={{ fontSize: 11, fontVariantNumeric: 'tabular-nums', color: 'var(--color-ink-muted)', whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: 'var(--color-ink-muted)', whiteSpace: 'nowrap' }}>
               Question {activeIdx + 1} of {day.questions.length}
             </span>
           )}

@@ -17,7 +17,7 @@
 
   /* Text */
   --color-ink:           #1b1b1b;
-  --color-ink-muted:     #6e6a66;
+  --color-ink-muted:     #615d59;
 
   /* Lines */
   --color-border:        #e6e1d9;
@@ -26,10 +26,14 @@
   --color-accent:        #f0563a;
   --color-accent-hover:  #d84726;
   --color-accent-soft:   #fde7e1;
+  --color-accent-strong: #ca3f20;  /* filled buttons: white text reads at 4.9:1 */
+  --color-accent-strong-hover: #ad3217;
+  --color-accent-ink:    #bf3819;  /* accent-coloured text */
 
   /* Second accent — violet */
   --color-violet:        #b08cf7;
   --color-violet-soft:   #efe6ff;
+  --color-violet-ink:    #6a3fc4;  /* violet text */
 
   /* Highlight */
   --color-yellow:        #fbc94a;
@@ -38,11 +42,12 @@
   /* Correctness */
   --color-correct:       #2e7049;
   --color-correct-soft:  #e5f0e8;
-  --color-incorrect:     #d0402a;
+  --color-incorrect:     #b93520;
   --color-incorrect-soft:#fbe6e1;
 
   /* Checklist state */
   --color-waiting:       #e2a03c;
+  --color-waiting-ink:   #855600;  /* amber text */
   --color-locked:        #b5afa6;
 
   /* Elevation */
@@ -93,6 +98,55 @@ textarea {
 
 ::selection {
   background-color: var(--color-yellow-soft);
+}
+
+/* ─── Keyboard focus ───────────────────────────────────────────────────────── */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-ink) !important; /* some controls set outline: none inline */
+  outline-offset: 2px;
+}
+.ask-bar-field input:focus-visible,
+.code-box:focus-visible,
+.field:focus-visible,
+[tabindex="-1"]:focus-visible {
+  outline: none !important; /* these show their own ring, or only take focus from the page itself */
+}
+
+/* A small tick box with a finger-sized area around it */
+.tap-box { position: relative; }
+.tap-box::after { content: ""; position: absolute; inset: -11px; }
+
+/* ─── Phones ───────────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .shell-header {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    gap: 4px 12px !important;
+    padding: 10px 16px 6px !important;
+  }
+  .shell-nav {
+    order: 3;
+    grid-column: 1 / -1;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -16px;
+    padding: 0 12px;
+  }
+  .wide-only, .shell-header .lockup-strap { display: none !important; }
+  .shell-tools { gap: 8px !important; }
+  .shell-tools .track { width: 28px !important; }
+  .shell-tools .tap { min-width: 44px; padding: 0 !important; justify-content: center; }
+  .nav-pill { min-height: 44px; flex: none; }
+  .tap { min-height: 44px; }
+  .mentor-split { flex-direction: column; overflow-y: auto !important; }
+  .mentor-split > div { overflow: visible !important; }
+  .mentor-aside {
+    width: 100% !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--color-border);
+    overflow: visible !important;
+  }
+  .btn, .btn-primary, .btn-secondary, .field { min-height: 44px; }
+  .field, .ask-bar-field input { font-size: 16px !important; } /* stops phones zooming in on focus */
 }
 
 /* ─── Thin scrollbar ───────────────────────────────────────────────────────── */
@@ -149,10 +203,11 @@ textarea {
 
   /* Primary button */
   .btn-primary {
-    @apply btn bg-accent text-white font-semibold;
+    @apply btn text-white font-semibold;
+    background-color: var(--color-accent-strong);
   }
   .btn-primary:hover:not(:disabled) {
-    @apply bg-accentHover;
+    background-color: var(--color-accent-strong-hover);
   }
 
   /* Secondary button */
@@ -188,7 +243,7 @@ textarea {
   /* Pill */
   .pill {
     @apply inline-flex items-center gap-1.5
-           rounded-full px-3 py-1 text-[11px] font-medium;
+           rounded-full px-3 py-1 text-[12.5px] font-medium;
   }
 
   /* Row item */
@@ -207,7 +262,7 @@ textarea {
 
   /* Section label */
   .section-label {
-    @apply font-sans text-[11px] font-medium uppercase tracking-[0.12em] text-inkMuted;
+    @apply font-sans text-[12px] font-medium uppercase tracking-[0.1em] text-inkMuted;
   }
 
 }
@@ -340,6 +395,12 @@ textarea {
 /* On-screen: printed sheets read as paper floating in a dark room */
 #print-root .sheet {
   box-shadow: var(--shadow-float);
+}
+
+/* The printed report keeps the inks it was designed with */
+#print-root {
+  --color-ink-muted: #6e6a66;
+  --color-incorrect: #d0402a;
 }
 
 @media print {

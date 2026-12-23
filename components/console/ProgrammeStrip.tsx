@@ -55,7 +55,7 @@ export default function ProgrammeStrip({
         }}
       >
         <span className="section-label">Onboarding programme</span>
-        <span style={{ fontSize: 11, color: 'var(--color-ink-muted)' }}>
+        <span style={{ fontSize: 12.5, color: 'var(--color-ink-muted)' }}>
           {items.length} {noun} &middot; {totalDays} days
         </span>
       </div>
@@ -112,7 +112,7 @@ export default function ProgrammeStrip({
               {showNum && (
                 <span
                   style={{
-                    fontSize:           11,
+                    fontSize:           12.5,
                     fontWeight:         600,
                     fontVariantNumeric: 'tabular-nums',
                     pointerEvents:      'none',
@@ -143,7 +143,7 @@ export default function ProgrammeStrip({
           display:        'flex',
           justifyContent: 'space-between',
           marginTop:      12,
-          fontSize:       11,
+          fontSize:       12.5,
           color:          'var(--color-ink-muted)',
         }}
       >

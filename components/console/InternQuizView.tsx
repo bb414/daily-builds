@@ -80,8 +80,8 @@ interface PublishedResultRow {
 
 const STATUS_STYLES: Record<string, { label: string; bg: string; color: string }> = {
   assigned:    { label: 'Not started',  bg: 'var(--color-sunk)',         color: 'var(--color-ink-muted)' },
-  in_progress: { label: 'In progress',  bg: 'var(--color-yellow-soft)',  color: 'var(--color-waiting)'   },
-  submitted:   { label: 'Submitted',    bg: 'var(--color-yellow-soft)',  color: 'var(--color-waiting)'   },
+  in_progress: { label: 'In progress',  bg: 'var(--color-yellow-soft)',  color: 'var(--color-waiting-ink)'   },
+  submitted:   { label: 'Submitted',    bg: 'var(--color-yellow-soft)',  color: 'var(--color-waiting-ink)'   },
   published:   { label: 'Reviewed',     bg: 'var(--color-correct-soft)', color: 'var(--color-correct)'   },
 }
 
@@ -89,7 +89,7 @@ function StatusBadge({ status }: { status: string }) {
   const s = STATUS_STYLES[status] ?? STATUS_STYLES['assigned']!
   return (
     <span style={{
-      padding: '2px 10px', borderRadius: 9999, fontSize: 11, fontWeight: 500,
+      padding: '2px 10px', borderRadius: 9999, fontSize: 12.5, fontWeight: 500,
       background: s.bg, color: s.color, whiteSpace: 'nowrap',
     }}>
       {s.label}
@@ -128,7 +128,7 @@ function ProgressDots({
           />
         )
       })}
-      <span style={{ fontSize: 11, color: 'var(--color-ink-muted)', marginLeft: 4 }}>
+      <span style={{ fontSize: 12.5, color: 'var(--color-ink-muted)', marginLeft: 4 }}>
         {current + 1} / {total}
       </span>
     </div>
@@ -145,7 +145,7 @@ function ScoreBar({ score }: { score: number | null }) {
       <div style={{ flex: 1, height: 6, borderRadius: 9999, background: 'var(--color-sunk)', overflow: 'hidden' }}>
         <div style={{ width: `${score}%`, height: '100%', background: color, borderRadius: 9999, transition: 'width 300ms' }} />
       </div>
-      <span style={{ fontSize: 12, fontWeight: 600, color, minWidth: 36, textAlign: 'right' }}>
+      <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-ink)', minWidth: 52, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
         {score}/100
       </span>
     </div>
@@ -161,12 +161,12 @@ function PublishedQuestionCard({ row, idx }: { row: PublishedResultRow; idx: num
     <div className="card" style={{ padding: 24 }}>
       {/* Header */}
       <div style={{
-        fontSize: 11, fontWeight: 600, color: 'var(--color-ink-muted)',
+        fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink-muted)',
         textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6,
       }}>
         Q{idx + 1} &middot; Multiple choice
       </div>
-      <p style={{ margin: '0 0 16px', fontSize: 14, fontWeight: 500, color: 'var(--color-ink)', lineHeight: 1.5 }}>
+      <p style={{ margin: '0 0 16px', fontSize: 15, fontWeight: 500, color: 'var(--color-ink)', lineHeight: 1.5 }}>
         {row.prompt}
       </p>
 
@@ -192,7 +192,7 @@ function PublishedQuestionCard({ row, idx }: { row: PublishedResultRow; idx: num
                 display: 'flex', alignItems: 'center', gap: 10,
                 padding: '8px 12px', borderRadius: 8,
                 border: `1.5px solid ${s.border}`,
-                background: s.bg, fontSize: 13,
+                background: s.bg, fontSize: 14.5,
               }}
             >
               <span style={{ fontWeight: 500, color: s.color, minWidth: 20 }}>
@@ -203,7 +203,7 @@ function PublishedQuestionCard({ row, idx }: { row: PublishedResultRow; idx: num
           )
         })}
         {row.selected_option === null && (
-          <p style={{ margin: 0, fontSize: 12, color: 'var(--color-ink-muted)', fontStyle: 'italic' }}>No answer selected</p>
+          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-ink-muted)', fontStyle: 'italic' }}>No answer selected</p>
         )}
       </div>
 
@@ -219,11 +219,11 @@ function PublishedQuestionCard({ row, idx }: { row: PublishedResultRow; idx: num
         <div style={{
           marginTop: 12, padding: '10px 12px', borderRadius: 8,
           background: 'var(--color-accent-soft)',
-          fontSize: 12, color: 'var(--color-ink)', lineHeight: 1.6,
+          fontSize: 13.5, color: 'var(--color-ink)', lineHeight: 1.6,
           whiteSpace: 'pre-wrap', wordBreak: 'break-word',
         }}>
           <span style={{
-            display: 'block', fontSize: 10, fontWeight: 600,
+            display: 'block', fontSize: 12, fontWeight: 600,
             color: 'var(--color-ink-muted)', textTransform: 'uppercase',
             letterSpacing: '0.08em', marginBottom: 4,
           }}>
@@ -295,17 +295,17 @@ function PublishedResultView({
           <StatusBadge status="published" />
         </div>
         {assignment.quiz.description && (
-          <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--color-ink-muted)', lineHeight: 1.5 }}>
+          <p style={{ margin: '6px 0 0', fontSize: 14.5, color: 'var(--color-ink-muted)', lineHeight: 1.5 }}>
             {assignment.quiz.description}
           </p>
         )}
       </div>
 
       {loading && (
-        <p style={{ fontSize: 13, color: 'var(--color-ink-muted)' }}>Loading results…</p>
+        <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)' }}>Loading results…</p>
       )}
       {loadError && (
-        <p style={{ fontSize: 13, color: 'var(--color-incorrect)' }}>{loadError}</p>
+        <p style={{ fontSize: 14.5, color: 'var(--color-incorrect)' }}>{loadError}</p>
       )}
 
       {!loading && !loadError && (
@@ -315,7 +315,7 @@ function PublishedResultView({
             <div className="card" style={{ padding: 20, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 20 }}>
               <div style={{ flex: 1 }}>
                 <div style={{
-                  fontSize: 11, fontWeight: 600, color: 'var(--color-ink-muted)',
+                  fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink-muted)',
                   textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6,
                 }}>
                   Total score
@@ -324,9 +324,9 @@ function PublishedResultView({
               </div>
               <div style={{
                 fontSize: 28, fontWeight: 700,
-                color: totalScore >= 80 ? 'var(--color-correct)' : totalScore >= 50 ? 'var(--color-waiting)' : 'var(--color-incorrect)',
+                color: totalScore >= 80 ? 'var(--color-correct)' : totalScore >= 50 ? 'var(--color-waiting-ink)' : 'var(--color-incorrect)',
               }}>
-                {totalScore}<span style={{ fontSize: 14, fontWeight: 400, color: 'var(--color-ink-muted)' }}>/100</span>
+                {totalScore}<span style={{ fontSize: 15, fontWeight: 400, color: 'var(--color-ink-muted)' }}>/100</span>
               </div>
             </div>
           )}
@@ -342,12 +342,12 @@ function PublishedResultView({
           {feedback?.trim() && (
             <div className="card" style={{ padding: 20 }}>
               <div style={{
-                fontSize: 11, fontWeight: 600, color: 'var(--color-ink-muted)',
+                fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink-muted)',
                 textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8,
               }}>
                 Supervisor&apos;s feedback
               </div>
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+              <p style={{ margin: 0, fontSize: 14.5, color: 'var(--color-ink)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
                 {feedback}
               </p>
             </div>
@@ -469,18 +469,18 @@ function QuizDetail({
   const isLast   = currentIdx === questions.length - 1
   const isFirst  = currentIdx === 0
   if (loading) {
-    return <p style={{ padding: '32px 0', fontSize: 13, color: 'var(--color-ink-muted)' }}>Loading…</p>
+    return <p style={{ padding: '32px 0', fontSize: 14.5, color: 'var(--color-ink-muted)' }}>Loading…</p>
   }
 
   if (loadError) {
-    return <p style={{ padding: '32px 0', fontSize: 13, color: 'var(--color-incorrect)' }}>{loadError}</p>
+    return <p style={{ padding: '32px 0', fontSize: 14.5, color: 'var(--color-incorrect)' }}>{loadError}</p>
   }
 
   if (questions.length === 0) {
     return (
       <div>
         <BackButton onBack={onBack} />
-        <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', marginTop: 24 }}>
+        <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', marginTop: 24 }}>
           This quiz has no questions yet.
         </p>
       </div>
@@ -501,7 +501,7 @@ function QuizDetail({
           <StatusBadge status={assignment.status} />
         </div>
         {assignment.quiz.description && (
-          <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--color-ink-muted)', lineHeight: 1.5 }}>
+          <p style={{ margin: '6px 0 0', fontSize: 14.5, color: 'var(--color-ink-muted)', lineHeight: 1.5 }}>
             {assignment.quiz.description}
           </p>
         )}
@@ -539,7 +539,7 @@ function QuizDetail({
                         border: `2px solid ${isSelected ? 'var(--color-accent)' : 'var(--color-border)'}`,
                         cursor: 'pointer',
                         background: isSelected ? 'var(--color-accent-soft)' : 'var(--color-surface)',
-                        fontSize: 13, color: 'var(--color-ink)',
+                        fontSize: 14.5, color: 'var(--color-ink)',
                         fontFamily: 'var(--font-sans)',
                         transition: 'border-color 120ms, background 120ms',
                       }}
@@ -555,7 +555,7 @@ function QuizDetail({
             ) : null}
 
             {/* Save feedback */}
-            <div style={{ marginTop: 12, minHeight: 18, fontSize: 12 }}>
+            <div style={{ marginTop: 12, minHeight: 18, fontSize: 13.5 }}>
               {saving    && <span style={{ color: 'var(--color-ink-muted)' }}>Saving…</span>}
               {saveError && <span style={{ color: 'var(--color-incorrect)' }}>{saveError}</span>}
             </div>
@@ -569,14 +569,14 @@ function QuizDetail({
             disabled={isFirst}
             onClick={() => setCurrentIdx(i => i - 1)}
             className="btn-secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, opacity: isFirst ? 0.4 : 1 }}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14.5, opacity: isFirst ? 0.4 : 1 }}
           >
             <ChevronLeft size={14} /> Previous
           </button>
 
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             {submitError && (
-              <span style={{ fontSize: 12, color: 'var(--color-incorrect)' }}>{submitError}</span>
+              <span style={{ fontSize: 13.5, color: 'var(--color-incorrect)' }}>{submitError}</span>
             )}
 
             {isLast ? (
@@ -588,8 +588,8 @@ function QuizDetail({
                   display: 'flex', alignItems: 'center', gap: 6,
                   padding: '9px 20px', borderRadius: 9999,
                   border: 'none', cursor: submitting ? 'default' : 'pointer',
-                  fontSize: 13, fontWeight: 600,
-                  background: 'var(--color-accent)', color: '#fff',
+                  fontSize: 14.5, fontWeight: 600,
+                  background: 'var(--color-accent-strong)', color: '#fff',
                   fontFamily: 'var(--font-sans)',
                   opacity: submitting ? 0.7 : 1,
                   transition: 'opacity 150ms',
@@ -602,7 +602,7 @@ function QuizDetail({
                 type="button"
                 onClick={() => setCurrentIdx(i => i + 1)}
                 className="btn-secondary"
-                style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14.5 }}
               >
                 Next <ArrowRight size={14} />
               </button>
@@ -624,7 +624,7 @@ function BackButton({ onBack }: { onBack: () => void }) {
       style={{
         display: 'flex', alignItems: 'center', gap: 6,
         padding: '6px 0', border: 'none', background: 'none',
-        cursor: 'pointer', fontSize: 13, fontWeight: 500,
+        cursor: 'pointer', fontSize: 14.5, fontWeight: 500,
         color: 'var(--color-ink-muted)', fontFamily: 'var(--font-sans)',
       }}
     >
@@ -644,7 +644,7 @@ function QuizList({
 }) {
   if (assignments.length === 0) {
     return (
-      <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', paddingTop: 24 }}>
+      <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', paddingTop: 24 }}>
         No quizzes assigned yet. Your supervisor will add them here.
       </p>
     )
@@ -677,18 +677,18 @@ function QuizList({
           onMouseLeave={e => (e.currentTarget.style.boxShadow = '')}
         >
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-ink)', marginBottom: 4 }}>
+            <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-ink)', marginBottom: 4 }}>
               {a.quiz.name}
             </div>
             {a.quiz.description && (
               <div style={{
-                fontSize: 12, color: 'var(--color-ink-muted)', lineHeight: 1.4,
+                fontSize: 13.5, color: 'var(--color-ink-muted)', lineHeight: 1.4,
                 overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
               }}>
                 {a.quiz.description}
               </div>
             )}
-            <div style={{ fontSize: 11, color: 'var(--color-ink-muted)', marginTop: 6 }}>
+            <div style={{ fontSize: 12.5, color: 'var(--color-ink-muted)', marginTop: 6 }}>
               Assigned {new Date(a.assigned_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
               {a.completed_at && (
                 <> &middot; Submitted {new Date(a.completed_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</>
@@ -712,7 +712,7 @@ function QuizList({
       {finished.length > 0 && (
         <div>
           <div style={{
-            fontSize: 11, fontWeight: 600, color: 'var(--color-ink-muted)',
+            fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink-muted)',
             textTransform: 'uppercase', letterSpacing: '0.08em',
             marginBottom: 10,
           }}>
@@ -780,11 +780,11 @@ export default function InternQuizView({ onActiveQuizChange }: InternQuizViewPro
   }
 
   if (loading) {
-    return <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', padding: '24px 0' }}>Loading quizzes…</p>
+    return <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', padding: '24px 0' }}>Loading quizzes…</p>
   }
 
   if (error) {
-    return <p style={{ fontSize: 13, color: 'var(--color-incorrect)', padding: '24px 0' }}>{error}</p>
+    return <p style={{ fontSize: 14.5, color: 'var(--color-incorrect)', padding: '24px 0' }}>{error}</p>
   }
 
   if (selected) {

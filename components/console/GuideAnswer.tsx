@@ -35,9 +35,9 @@ function StepCard({ step, index, showUrl }: { step: AnswerStep; index: number; s
             flexShrink: 0, marginTop: 1,
           }}
         >
-          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-violet)' }}>{index + 1}</span>
+          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-violet-ink)' }}>{index + 1}</span>
         </div>
-        <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.55, color: 'var(--color-ink)' }}>
+        <p style={{ margin: 0, fontSize: 15.5, lineHeight: 1.55, color: 'var(--color-ink)' }}>
           {renderInline(step.text)}
         </p>
       </div>
@@ -65,11 +65,13 @@ function StepCard({ step, index, showUrl }: { step: AnswerStep; index: number; s
             display:        'inline-flex',
             alignItems:     'center',
             gap:            6,
-            fontSize:       12,
+            fontSize:       13.5,
             fontWeight:     500,
-            color:          'var(--color-accent)',
+            color:          'var(--color-accent-ink)',
             textDecoration: 'none',
             alignSelf:      'flex-start',
+            overflowWrap:   'anywhere',
+            minHeight:      32,
           }}
         >
           <ExternalLink size={13} />
@@ -90,7 +92,7 @@ interface GuideAnswerProps {
 export default function GuideAnswer({ query, steps, onReport, onAskAgain }: GuideAnswerProps) {
   return (
     <div className="thin-scroll" style={{ flex: 1, overflowY: 'auto', height: '100%' }}>
-      <div style={{ maxWidth: 820, margin: '0 auto', padding: '36px 32px' }}>
+      <div style={{ maxWidth: 820, margin: '0 auto', padding: '36px clamp(16px, 4vw, 32px)' }}>
         {/* Query */}
         <span className="section-label">You asked</span>
         <h2 style={{ margin: '8px 0 28px', fontSize: 20, fontWeight: 600, lineHeight: 1.2, color: 'var(--color-ink)' }}>

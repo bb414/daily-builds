@@ -89,7 +89,7 @@ export default function InternTasks({ view = 'checklist' }: InternTasksProps) {
 
   if (loading) {
     return (
-      <div style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--color-ink-muted)', fontSize: 13 }}>
+      <div style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--color-ink-muted)', fontSize: 14.5 }}>
         Loading tasks…
       </div>
     )
@@ -97,7 +97,7 @@ export default function InternTasks({ view = 'checklist' }: InternTasksProps) {
 
   if (error) {
     return (
-      <div style={{ padding: '24px', fontSize: 13, color: 'var(--color-incorrect)' }}>
+      <div style={{ padding: '24px', fontSize: 14.5, color: 'var(--color-incorrect)' }}>
         {error}
       </div>
     )
@@ -109,7 +109,7 @@ export default function InternTasks({ view = 'checklist' }: InternTasksProps) {
   if (view === 'bar') {
     if (tasks.length === 0) {
       return (
-        <p style={{ fontSize: 13, color: 'var(--color-ink-muted)' }}>
+        <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
           No tasks assigned yet.
         </p>
       )
@@ -132,7 +132,7 @@ export default function InternTasks({ view = 'checklist' }: InternTasksProps) {
         <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--color-ink)' }}>
           No tasks assigned yet
         </p>
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)', lineHeight: 1.6 }}>
+        <p style={{ margin: 0, fontSize: 14.5, color: 'var(--color-ink-muted)', lineHeight: 1.6 }}>
           Your supervisor hasn&rsquo;t set up your onboarding tasks yet. Check back soon.
         </p>
       </div>
@@ -150,7 +150,7 @@ export default function InternTasks({ view = 'checklist' }: InternTasksProps) {
         {/* Header */}
         <div style={{ marginBottom: 20 }}>
           <h1 style={{ margin: '0 0 4px', fontSize: 20, fontWeight: 600 }}>Your tasks</h1>
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)' }}>
+          <p style={{ margin: 0, fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
             Go at your own pace — tick each item off as you complete it.
           </p>
         </div>
@@ -177,6 +177,7 @@ export default function InternTasks({ view = 'checklist' }: InternTasksProps) {
                 <button
                   type="button"
                   role="checkbox"
+                  className="tap-box"
                   aria-checked={done}
                   aria-label={done ? `Mark "${task.title}" as pending` : `Mark "${task.title}" as done`}
                   onClick={() => toggle(task)}
@@ -186,7 +187,7 @@ export default function InternTasks({ view = 'checklist' }: InternTasksProps) {
                     width: 22, height: 22, borderRadius: 6, border: 'none',
                     cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
                     background: done ? 'var(--color-accent)' : 'transparent',
-                    outline: done ? 'none' : '1.5px solid var(--color-border)',
+                    boxShadow: done ? 'none' : 'inset 0 0 0 1.5px var(--color-ink-muted)',
                     transition: 'background 150ms',
                   }}
                 >
@@ -196,19 +197,19 @@ export default function InternTasks({ view = 'checklist' }: InternTasksProps) {
                 {/* Content */}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{
-                    fontSize: 13, fontWeight: 500,
+                    fontSize: 14.5, fontWeight: 500,
                     color: done ? 'var(--color-ink-muted)' : 'var(--color-ink)',
                     textDecoration: done ? 'line-through' : 'none',
                   }}>
                     {task.title}
                   </div>
                   {task.description && (
-                    <div style={{ fontSize: 12, color: 'var(--color-ink-muted)', marginTop: 3, lineHeight: 1.5 }}>
+                    <div style={{ fontSize: 13.5, color: 'var(--color-ink-muted)', marginTop: 3, lineHeight: 1.5 }}>
                       {task.description}
                     </div>
                   )}
                   {done && task.completed_at && (
-                    <div style={{ fontSize: 11, color: 'var(--color-ink-muted)', marginTop: 4 }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--color-ink-muted)', marginTop: 4 }}>
                       Completed {new Date(task.completed_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                     </div>
                   )}

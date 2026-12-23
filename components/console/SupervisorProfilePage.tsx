@@ -60,7 +60,7 @@ export default function SupervisorProfilePage({ profile, email, internCount }: S
             style={{
               width: 64, height: 64, borderRadius: '50%',
               background: 'var(--color-accent-soft)',
-              color: 'var(--color-accent)',
+              color: 'var(--color-accent-ink)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 18, fontWeight: 600, flexShrink: 0,
             }}
@@ -71,7 +71,7 @@ export default function SupervisorProfilePage({ profile, email, internCount }: S
             <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-ink)' }}>
               {persona.name}
             </div>
-            <div style={{ fontSize: 13, color: 'var(--color-ink-muted)', marginTop: 4 }}>
+            <div style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', marginTop: 4 }}>
               Supervisor &middot; {company}
             </div>
           </div>
@@ -85,12 +85,12 @@ export default function SupervisorProfilePage({ profile, email, internCount }: S
             borderRadius: 20,
             background: 'var(--color-violet-soft)',
             padding: 24,
-            color: 'var(--color-violet)',
+            color: 'var(--color-violet-ink)',
           }}
         >
           <span
             className="section-label"
-            style={{ display: 'block', marginBottom: 6, opacity: 0.7, color: 'var(--color-violet)' }}
+            style={{ display: 'block', marginBottom: 6, color: 'var(--color-violet-ink)' }}
           >
             Onboarding
           </span>
@@ -110,7 +110,7 @@ export default function SupervisorProfilePage({ profile, email, internCount }: S
           style={{
             marginTop: 20, padding: 28,
             display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))',
             columnGap: 32, rowGap: 24,
           }}
         >
@@ -119,7 +119,7 @@ export default function SupervisorProfilePage({ profile, email, internCount }: S
               <span className="section-label">{row.label}</span>
               <div
                 style={{
-                  marginTop: 6, fontSize: 13, fontWeight: 500,
+                  marginTop: 6, fontSize: 14.5, fontWeight: 500,
                   color: 'var(--color-ink)',
                 }}
               >

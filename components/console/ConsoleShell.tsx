@@ -154,6 +154,11 @@ export default function ConsoleShell({
     setTimeout(() => window.print(), 400)
   }, [])
 
+  const handlePreview = useCallback(() => {
+    setReportOpen(false)
+    setPreviewOpen(true)
+  }, [])
+
   const handleClosePreview = useCallback(() => setPreviewOpen(false), [])
 
   // ── Escape key ────────────────────────────────────────────────────────────
@@ -197,16 +202,18 @@ export default function ConsoleShell({
       <button
         type="button"
         onClick={() => setMode(tab.id)}
+        aria-current={isActive ? 'page' : undefined}
+        className="nav-pill"
         style={{
           padding:      '8px 16px',
           borderRadius: 9999,
           border:       'none',
           cursor:       'pointer',
-          fontSize:     13,
+          fontSize:     14.5,
           fontWeight:   500,
           textTransform: 'capitalize',
           background:   isActive ? 'var(--color-accent-soft)' : 'transparent',
-          color:        isActive ? 'var(--color-accent)'      : 'var(--color-ink-muted)',
+          color:        isActive ? 'var(--color-accent-ink)'      : 'var(--color-ink-muted)',
           transition:   'background 150ms, color 150ms',
           fontFamily:   'var(--font-sans)',
           whiteSpace:   'nowrap',
@@ -256,7 +263,7 @@ export default function ConsoleShell({
             display:        'flex',
             alignItems:     'center',
             justifyContent: 'center',
-            color:          'var(--color-violet)',
+            color:          'var(--color-violet-ink)',
           }}
         >
           <Sparkles size={22} strokeWidth={1.8} />
@@ -264,8 +271,8 @@ export default function ConsoleShell({
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--color-ink)' }}>
           Ask Compass anything
         </h2>
-        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: 'var(--color-ink-muted)' }}>
-          Type a question on the left — laptop setup, time off, expenses, access — and Compass answers it
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.65, color: 'var(--color-ink-muted)' }}>
+          Type a question<span className="wide-only"> on the left</span> — laptop setup, time off, expenses, access — and Compass answers it
           the way it would for {firstName}.
         </p>
       </div>
@@ -293,13 +300,13 @@ export default function ConsoleShell({
         <Sparkles
           size={26}
           strokeWidth={1.8}
-          color="var(--color-violet)"
+          color="var(--color-violet-ink)"
           style={{ animation: 'pulse 1.2s ease-in-out infinite' }}
         />
-        <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--color-ink)' }}>
+        <p role="status" style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--color-ink)' }}>
           Compass is thinking…
         </p>
-        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
+        <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
           “{query}”
         </p>
         <style>{`@keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: 0.35 } }`}</style>
@@ -328,7 +335,7 @@ export default function ConsoleShell({
         <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--color-ink)' }}>
           Couldn&rsquo;t reach Compass
         </h2>
-        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
+        <p role="alert" style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
           {message}
         </p>
         <button
@@ -394,9 +401,10 @@ export default function ConsoleShell({
     }
     // Mentor mode
     return (
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      <div className="mentor-split" style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         {/* Sidebar */}
         <aside
+          className="mentor-aside"
           style={{
             width:        320,
             flexShrink:   0,
@@ -458,6 +466,7 @@ export default function ConsoleShell({
       >
         {/* Header */}
         <header
+          className="shell-header"
           style={{
             display:             'grid',
             gridTemplateColumns: '1fr auto 1fr',
@@ -516,6 +525,8 @@ export default function ConsoleShell({
 
           {/* Centre: nav */}
           <nav
+            aria-label="Views"
+            className="shell-nav thin-scroll"
             style={{
               display:    'flex',
               alignItems: 'center',
@@ -532,6 +543,7 @@ export default function ConsoleShell({
               would silently report a minimum of zero and let the navigation
               shift off-centre — forcing max-content restores it. */}
           <div
+            className="shell-tools"
             style={{
               display:        'flex',
               alignItems:     'center',
@@ -547,12 +559,12 @@ export default function ConsoleShell({
             {demoContent && (
               <span
                 style={{
-                  fontSize:     11,
+                  fontSize:     12.5,
                   fontWeight:   500,
                   padding:      '4px 10px',
                   borderRadius: 9999,
                   background:   'var(--color-yellow-soft)',
-                  color:        'var(--color-waiting)',
+                  color:        'var(--color-waiting-ink)',
                   whiteSpace:   'nowrap',
                   flexShrink:   0,
                 }}
@@ -564,6 +576,7 @@ export default function ConsoleShell({
               type="button"
               onClick={onSignOut}
               aria-label="Sign out"
+              className="tap"
               style={{
                 display:      'inline-flex',
                 alignItems:   'center',
@@ -573,7 +586,7 @@ export default function ConsoleShell({
                 border:       '1px solid var(--color-border)',
                 background:   'var(--color-surface)',
                 cursor:       'pointer',
-                fontSize:     12,
+                fontSize:     13.5,
                 color:        'var(--color-ink-muted)',
                 fontFamily:   'var(--font-sans)',
                 fontWeight:   400,
@@ -582,14 +595,16 @@ export default function ConsoleShell({
               }}
             >
               <LogOut size={13} strokeWidth={1.8} />
-              Sign out
+              <span className="wide-only">Sign out</span>
             </button>
           </div>
         </header>
 
         {/* Body */}
         <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-          <Body />
+          {/* Called, not mounted as <Body />: it is redefined on every render, so mounting it
+              would reset the open quiz and the question box each time this shell updates. */}
+          {Body()}
         </div>
       </div>
 
@@ -600,7 +615,7 @@ export default function ConsoleShell({
           topicCount={topics.length}
           questionCount={state.profile.quiz.length}
           onConfig={setExportConfig}
-          onPreview={handleCloseReport}
+          onPreview={handlePreview}
           onPrint={handlePrint}
           onClose={handleCloseReport}
         />

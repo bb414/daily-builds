@@ -49,7 +49,7 @@ function plural(n: number, word: string) {
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: 6 }}>
+    <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: 6 }}>
       {children}
     </label>
   )
@@ -166,14 +166,14 @@ function QuestionRow({
           flexShrink: 0, width: 22, height: 22, borderRadius: '50%',
           background: 'var(--color-sunk)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 11, fontWeight: 700, color: 'var(--color-ink-muted)',
+          fontSize: 12.5, fontWeight: 700, color: 'var(--color-ink-muted)',
         }}>
           {index + 1}
         </span>
-        <span style={{ flex: 1, fontSize: 13, fontWeight: 500, color: 'var(--color-ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span style={{ flex: 1, fontSize: 14.5, fontWeight: 500, color: 'var(--color-ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {question.prompt}
         </span>
-        <span style={{ fontSize: 11, color: 'var(--color-ink-muted)', flexShrink: 0, marginRight: 4 }}>
+        <span style={{ fontSize: 12.5, color: 'var(--color-ink-muted)', flexShrink: 0, marginRight: 4 }}>
           Multiple choice
         </span>
         {expanded ? <ChevronUp size={14} color="var(--color-ink-muted)" /> : <ChevronDown size={14} color="var(--color-ink-muted)" />}
@@ -185,7 +185,7 @@ function QuestionRow({
           {warnings.length > 0 && (
             <div style={{ marginTop: 12, marginBottom: 0 }}>
               {warnings.map(w => (
-                <p key={w} style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--color-waiting)' }}>
+                <p key={w} style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--color-waiting-ink)' }}>
                   ⚠ {w}
                 </p>
               ))}
@@ -245,7 +245,7 @@ function QuestionRow({
                 style={{
                   marginTop: 2, padding: '5px 12px',
                   borderRadius: 6, border: '1px dashed var(--color-border)',
-                  background: 'none', cursor: 'pointer', fontSize: 12,
+                  background: 'none', cursor: 'pointer', fontSize: 13.5,
                   color: 'var(--color-ink-muted)', fontFamily: 'var(--font-sans)',
                   display: 'flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start',
                 }}
@@ -415,7 +415,7 @@ export function QuizEditor({ quiz, onBack, onSaved, onDeleted }: QuizEditorProps
           style={{
             display: 'flex', alignItems: 'center', gap: 6,
             padding: '6px 12px', borderRadius: 9999, border: 'none',
-            cursor: 'pointer', fontSize: 13, fontWeight: 500,
+            cursor: 'pointer', fontSize: 14.5, fontWeight: 500,
             background: 'transparent', color: 'var(--color-ink-muted)',
             fontFamily: 'var(--font-sans)', marginBottom: 24,
             transition: 'background 150ms, color 150ms',
@@ -449,7 +449,7 @@ export function QuizEditor({ quiz, onBack, onSaved, onDeleted }: QuizEditorProps
           </div>
 
           {metaError && (
-            <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--color-incorrect)' }}>{metaError}</p>
+            <p style={{ margin: '0 0 12px', fontSize: 14.5, color: 'var(--color-incorrect)' }}>{metaError}</p>
           )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -468,7 +468,7 @@ export function QuizEditor({ quiz, onBack, onSaved, onDeleted }: QuizEditorProps
                 type="button"
                 style={{
                   background: 'none', border: 'none', cursor: 'pointer',
-                  fontSize: 12, color: 'var(--color-ink-muted)',
+                  fontSize: 13.5, color: 'var(--color-ink-muted)',
                   fontFamily: 'var(--font-sans)', padding: '4px 8px', borderRadius: 6,
                   transition: 'color 120ms',
                 }}
@@ -481,15 +481,15 @@ export function QuizEditor({ quiz, onBack, onSaved, onDeleted }: QuizEditorProps
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                 {deleteCount !== null && deleteCount > 0 && (
-                  <p style={{ margin: 0, fontSize: 12, color: 'var(--color-incorrect)' }}>
+                  <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-incorrect)' }}>
                     This quiz has {plural(deleteCount, 'active assignment')}. Deleting it will fail.
                   </p>
                 )}
                 {deleteError && (
-                  <p style={{ margin: 0, fontSize: 12, color: 'var(--color-incorrect)' }}>{deleteError}</p>
+                  <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-incorrect)' }}>{deleteError}</p>
                 )}
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="btn-secondary" style={{ fontSize: 12 }} onClick={() => { setDeleteConfirm(false); setDeleteError(null) }}>
+                  <button type="button" className="btn-secondary" style={{ fontSize: 13.5 }} onClick={() => { setDeleteConfirm(false); setDeleteError(null) }}>
                     Cancel
                   </button>
                   <button
@@ -497,7 +497,7 @@ export function QuizEditor({ quiz, onBack, onSaved, onDeleted }: QuizEditorProps
                     disabled={deleting}
                     style={{
                       padding: '6px 14px', borderRadius: 8, border: 'none',
-                      cursor: 'pointer', fontSize: 12, fontWeight: 600,
+                      cursor: 'pointer', fontSize: 13.5, fontWeight: 600,
                       background: 'var(--color-incorrect)', color: '#fff',
                       fontFamily: 'var(--font-sans)',
                       opacity: deleting ? 0.6 : 1,
@@ -517,7 +517,7 @@ export function QuizEditor({ quiz, onBack, onSaved, onDeleted }: QuizEditorProps
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
             Questions
             {questions.length > 0 && (
-              <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--color-ink-muted)', marginLeft: 8 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--color-ink-muted)', marginLeft: 8 }}>
                 {plural(questions.length, 'question')}
               </span>
             )}
@@ -525,11 +525,11 @@ export function QuizEditor({ quiz, onBack, onSaved, onDeleted }: QuizEditorProps
         </div>
 
         {loadingQs ? (
-          <p style={{ fontSize: 13, color: 'var(--color-ink-muted)' }}>Loading questions…</p>
+          <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)' }}>Loading questions…</p>
         ) : (
           <>
             {questions.length === 0 && (
-              <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', marginBottom: 20 }}>
+              <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', marginBottom: 20 }}>
                 No questions yet. Add one below.
               </p>
             )}
@@ -554,7 +554,7 @@ export function QuizEditor({ quiz, onBack, onSaved, onDeleted }: QuizEditorProps
             <button
               type="button"
               className="btn-secondary"
-              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14.5 }}
               onClick={() => handleAddQuestion()}
             >
               <Plus size={14} /> Add question
@@ -690,13 +690,13 @@ export default function QuizLibrary({ orgId }: QuizLibraryProps) {
         </div>
 
         {loading ? (
-          <p style={{ fontSize: 13, color: 'var(--color-ink-muted)' }}>Loading quizzes…</p>
+          <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)' }}>Loading quizzes…</p>
         ) : quizzes.length === 0 && !form.open ? (
           <div style={{ textAlign: 'center', padding: '48px 32px' }}>
             <p style={{ margin: '0 0 8px', fontSize: 15, fontWeight: 600, color: 'var(--color-ink)' }}>
               No quizzes yet
             </p>
-            <p style={{ margin: '0 0 24px', fontSize: 13, color: 'var(--color-ink-muted)' }}>
+            <p style={{ margin: '0 0 24px', fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
               Create a quiz once and assign it to any new starter.
             </p>
           </div>
@@ -714,11 +714,11 @@ export default function QuizLibrary({ orgId }: QuizLibraryProps) {
                 }}
               >
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-ink)', marginBottom: 2 }}>
+                  <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-ink)', marginBottom: 2 }}>
                     {q.name}
                   </div>
                   {q.description && (
-                    <div style={{ fontSize: 12, color: 'var(--color-ink-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 13.5, color: 'var(--color-ink-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {q.description}
                     </div>
                   )}
@@ -758,7 +758,7 @@ export default function QuizLibrary({ orgId }: QuizLibraryProps) {
               />
             </div>
             {form.error && (
-              <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--color-incorrect)' }}>{form.error}</p>
+              <p style={{ margin: '0 0 12px', fontSize: 13.5, color: 'var(--color-incorrect)' }}>{form.error}</p>
             )}
             <div style={{ display: 'flex', gap: 8 }}>
               <button
@@ -794,7 +794,7 @@ export default function QuizLibrary({ orgId }: QuizLibraryProps) {
 function Chip({ label, muted = false }: { label: string; muted?: boolean }) {
   return (
     <span style={{
-      padding: '3px 10px', borderRadius: 9999, fontSize: 11, fontWeight: 500,
+      padding: '3px 10px', borderRadius: 9999, fontSize: 12.5, fontWeight: 500,
       background: muted ? 'var(--color-sunk)' : 'var(--color-violet-soft)',
       color:      muted ? 'var(--color-ink-muted)' : 'var(--color-violet)',
     }}>

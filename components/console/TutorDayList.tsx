@@ -62,7 +62,7 @@ export default function TutorDayList({ days, selectedDay, dispatch }: TutorDayLi
       <div style={{ padding: '24px 20px 12px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span className="section-label">Topics</span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--color-ink-muted)' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12.5, color: 'var(--color-ink-muted)' }}>
             <ArrowDownUp size={12} strokeWidth={1.8} />
             drag to reorder
           </span>
@@ -158,10 +158,10 @@ export default function TutorDayList({ days, selectedDay, dispatch }: TutorDayLi
                 {/* Title line — wraps rather than truncates so long titles are readable */}
                 <div
                   style={{
-                    fontSize:   13,
+                    fontSize:   14.5,
                     lineHeight: 1.4,
                     fontWeight: isSelected ? 600 : 500,
-                    color:      isSelected ? 'var(--color-violet)' : day.locked ? 'var(--color-locked)' : 'var(--color-ink)',
+                    color:      isSelected ? 'var(--color-violet-ink)' : day.locked ? 'var(--color-locked)' : 'var(--color-ink)',
                   }}
                 >
                   {day.topicLabel}
@@ -174,14 +174,14 @@ export default function TutorDayList({ days, selectedDay, dispatch }: TutorDayLi
                     alignItems:         'center',
                     gap:                10,
                     marginTop:          4,
-                    fontSize:           11,
+                    fontSize:           12.5,
                     fontVariantNumeric: 'tabular-nums',
                     color:              'var(--color-ink-muted)',
                   }}
                 >
                   <span>{attempted}/{total} answered</span>
                   {day.locked ? (
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--color-locked)' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--color-ink-muted)' }}>
                       <Lock size={10} />
                       Locked
                     </span>
@@ -220,7 +220,7 @@ export default function TutorDayList({ days, selectedDay, dispatch }: TutorDayLi
         <button
           type="button"
           className="btn-secondary"
-          style={{ width: '100%', fontSize: 12, padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+          style={{ width: '100%', fontSize: 13.5, padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
           disabled={selDay?.locked ?? true}
           onClick={() => selDay && dispatch({ type: 'ADD_QUESTION', day: selDay.day })}
         >
@@ -230,7 +230,7 @@ export default function TutorDayList({ days, selectedDay, dispatch }: TutorDayLi
         <button
           type="button"
           className="btn-secondary"
-          style={{ width: '100%', fontSize: 12, padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+          style={{ width: '100%', fontSize: 13.5, padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
           onClick={() => dispatch({ type: 'ADD_DAY' })}
         >
           <Plus size={14} />

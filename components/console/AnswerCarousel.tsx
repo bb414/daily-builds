@@ -60,7 +60,7 @@ function CollapsibleRow({
           background:     'none',
           border:         'none',
           cursor:         'pointer',
-          fontSize:       13,
+          fontSize:       14.5,
           fontWeight:     500,
           color:          'var(--color-ink)',
           fontFamily:     'var(--font-sans)',
@@ -81,7 +81,7 @@ function CollapsibleRow({
           className="animate-fade-up"
           style={{
             margin:     '0 0 12px',
-            fontSize:   13,
+            fontSize:   14.5,
             lineHeight: 1.6,
             color:      'var(--color-ink-muted)',
           }}
@@ -101,7 +101,7 @@ function SourceBadge({ system }: { system: string }) {
       className="pill"
       style={{
         background:    'var(--color-violet-soft)',
-        color:         'var(--color-violet)',
+        color:         'var(--color-violet-ink)',
         letterSpacing: '0.08em',
         textTransform: 'uppercase',
         gap:           8,
@@ -180,7 +180,7 @@ export default function AnswerCarousel({ topic, dispatch, onReport }: AnswerCaro
             textAlign:      'center',
           }}
         >
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)', lineHeight: 1.6 }}>
+          <p style={{ margin: 0, fontSize: 14.5, color: 'var(--color-ink-muted)', lineHeight: 1.6 }}>
             That&rsquo;s the full answer — report it, or ask again a different way.
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%', maxWidth: 300 }}>
@@ -209,7 +209,7 @@ export default function AnswerCarousel({ topic, dispatch, onReport }: AnswerCaro
               {regenerating ? 'Rewriting…' : 'Ask differently'}
             </button>
           </div>
-          <p style={{ margin: 0, fontSize: 12, color: 'var(--color-ink-muted)' }}>
+          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-ink-muted)' }}>
             Manager summary or compliance evidence pack, covering everything Compass has covered so far.
           </p>
         </div>
@@ -239,7 +239,7 @@ export default function AnswerCarousel({ topic, dispatch, onReport }: AnswerCaro
               flexShrink:     0,
             }}
           >
-            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-violet)' }}>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-violet-ink)' }}>
               {i + 1}
             </span>
           </div>
@@ -260,7 +260,7 @@ export default function AnswerCarousel({ topic, dispatch, onReport }: AnswerCaro
         </h3>
 
         {/* Step text */}
-        <p style={{ margin: '0 0 20px', fontSize: 14.5, lineHeight: 1.6, color: 'var(--color-ink)' }}>
+        <p style={{ margin: '0 0 20px', fontSize: 15.5, lineHeight: 1.6, color: 'var(--color-ink)' }}>
           {step.text}
         </p>
 
@@ -293,7 +293,7 @@ export default function AnswerCarousel({ topic, dispatch, onReport }: AnswerCaro
                 label="Where this lives"
                 isActive={isActive}
               >
-                <span style={{ fontSize: 11, color: 'var(--color-ink-muted)' }}>shown in the report</span>
+                <span style={{ fontSize: 12.5, color: 'var(--color-ink-muted)' }}>shown in the report</span>
                 <br />
                 {topic.detail}
               </CollapsibleRow>
@@ -312,8 +312,8 @@ export default function AnswerCarousel({ topic, dispatch, onReport }: AnswerCaro
                 label={topic.note!.kind === 'warning' ? 'Warning' : 'Tip'}
                 icon={
                   topic.note!.kind === 'warning'
-                    ? <TriangleAlert size={13} color="var(--color-waiting)" />
-                    : <Info size={13} color="var(--color-accent)" />
+                    ? <TriangleAlert size={13} color="var(--color-waiting-ink)" />
+                    : <Info size={13} color="var(--color-accent-ink)" />
                 }
                 isActive={isActive}
                 last
@@ -349,7 +349,7 @@ export default function AnswerCarousel({ topic, dispatch, onReport }: AnswerCaro
         {activeIdx < steps.length && (
           <span
             style={{
-              fontSize:       11,
+              fontSize:       12.5,
               fontWeight:     500,
               color:          'var(--color-ink-muted)',
               fontVariantNumeric: 'tabular-nums',

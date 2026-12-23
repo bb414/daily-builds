@@ -27,10 +27,10 @@ module.exports = {
 
     /* ── Type scale ────────────────────────────────────────────────────────── */
     fontSize: {
-      xxs:  ['11px',  { lineHeight: '16px' }],
-      xs:   ['12px',  { lineHeight: '18px' }],
-      sm:   ['13px',  { lineHeight: '20px' }],
-      base: ['14.5px',{ lineHeight: '23px' }],
+      xxs:  ['14px',  { lineHeight: '20px' }],
+      xs:   ['13px',  { lineHeight: '19px' }],
+      sm:   ['14.5px',{ lineHeight: '22px' }],
+      base: ['15.5px',{ lineHeight: '24px' }],
       lg:   ['16px',  { lineHeight: '25px' }],
     },
 

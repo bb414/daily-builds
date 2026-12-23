@@ -48,7 +48,7 @@ function GroupLabel({ children }: { children: React.ReactNode }) {
     <p
       style={{
         margin:        0,
-        fontSize:      11,
+        fontSize:      12.5,
         fontWeight:    500,
         textTransform: 'uppercase',
         letterSpacing: '0.12em',
@@ -134,9 +134,9 @@ function KindRow({
         <span
           style={{
             display:    'block',
-            fontSize:   13,
+            fontSize:   14.5,
             fontWeight: 500,
-            color:      checked ? 'var(--color-accent)' : 'var(--color-ink)',
+            color:      checked ? 'var(--color-accent-ink)' : 'var(--color-ink)',
             lineHeight: 1.4,
           }}
         >
@@ -145,7 +145,7 @@ function KindRow({
         <span
           style={{
             display:    'block',
-            fontSize:   12,
+            fontSize:   13.5,
             color:      'var(--color-ink-muted)',
             lineHeight: 1.6,
             marginTop:  2,
@@ -189,10 +189,10 @@ function IllustrationsToggle({
       }}
     >
       <span>
-        <span style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--color-ink)' }}>
+        <span style={{ display: 'block', fontSize: 14.5, fontWeight: 500, color: 'var(--color-ink)' }}>
           {title}
         </span>
-        <span style={{ display: 'block', fontSize: 12, color: 'var(--color-ink-muted)', lineHeight: 1.6, marginTop: 2 }}>
+        <span style={{ display: 'block', fontSize: 13.5, color: 'var(--color-ink-muted)', lineHeight: 1.6, marginTop: 2 }}>
           {hint}
         </span>
       </span>
@@ -264,9 +264,9 @@ function SizeCard({
       <span
         style={{
           display:    'block',
-          fontSize:   14,
+          fontSize:   15,
           fontWeight: 600,
-          color:      selected ? 'var(--color-accent)' : 'var(--color-ink)',
+          color:      selected ? 'var(--color-accent-ink)' : 'var(--color-ink)',
           lineHeight: 1.3,
         }}
       >
@@ -275,9 +275,8 @@ function SizeCard({
       <span
         style={{
           display:  'block',
-          fontSize: 11,
-          color:    selected ? 'var(--color-accent)' : 'var(--color-ink-muted)',
-          opacity:  selected ? 0.7 : 1,
+          fontSize: 12.5,
+          color:    selected ? 'var(--color-accent-ink)' : 'var(--color-ink-muted)',
           marginTop: 3,
         }}
       >
@@ -471,12 +470,11 @@ export default function ReportPanel({
             >
               <span
                 style={{
-                  fontSize:      11,
+                  fontSize:      12.5,
                   fontWeight:    500,
                   textTransform: 'uppercase' as const,
                   letterSpacing: '0.12em',
-                  color:         'var(--color-violet)',
-                  opacity:       0.7,
+                  color:         'var(--color-violet-ink)',
                   fontFamily:    'var(--font-sans)',
                 }}
               >
@@ -484,10 +482,10 @@ export default function ReportPanel({
               </span>
               <span
                 style={{
-                  fontSize:      11,
+                  fontSize:      12.5,
                   fontWeight:    600,
                   fontVariantNumeric: 'tabular-nums',
-                  color:         'var(--color-violet)',
+                  color:         'var(--color-violet-ink)',
                   fontFamily:    'var(--font-sans)',
                 }}
               >
@@ -497,7 +495,7 @@ export default function ReportPanel({
             <p
               style={{
                 margin:     0,
-                fontSize:   12,
+                fontSize:   13.5,
                 lineHeight: 1.7,
                 color:      'var(--color-ink-muted)',
                 fontFamily: 'var(--font-sans)',

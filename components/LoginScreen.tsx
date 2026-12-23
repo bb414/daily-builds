@@ -213,6 +213,7 @@ export default function LoginScreen() {
         backgroundColor: 'var(--color-page)',
         display: 'flex',
         alignItems: 'stretch',
+        overflowX: 'clip',
       }}
     >
       <div
@@ -220,7 +221,7 @@ export default function LoginScreen() {
           width: '100%',
           maxWidth: 1240,
           margin: '0 auto',
-          padding: '64px 32px',
+          padding: 'clamp(28px, 7vw, 64px) clamp(18px, 6vw, 32px)',
           display: 'grid',
           gridTemplateColumns: '1fr',
           gap: 48,
@@ -271,7 +272,7 @@ export default function LoginScreen() {
           {/* Headline */}
           <h1
             style={{
-              fontSize: 46,
+              fontSize: 'clamp(33px, 8.6vw, 46px)',
               fontWeight: 600,
               lineHeight: 1.12,
               letterSpacing: '-0.02em',
@@ -346,7 +347,7 @@ export default function LoginScreen() {
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 6,
-                      fontSize: 13,
+                      fontSize: 14.5,
                       color: 'var(--color-ink)',
                     }}
                   >
@@ -359,12 +360,14 @@ export default function LoginScreen() {
                       placeholder="you@company.com"
                       value={email}
                       onChange={e => { setEmail(e.target.value); setEmailError('') }}
+                      aria-invalid={emailError ? true : undefined}
+                      aria-describedby={emailError ? 'email-error' : undefined}
                       disabled={isBusy}
                     />
                   </label>
 
                   {emailError && (
-                    <p style={{ margin: 0, fontSize: 12, color: 'var(--color-incorrect)', lineHeight: 1.4 }}>
+                    <p id="email-error" role="alert" style={{ margin: 0, fontSize: 13.5, color: 'var(--color-incorrect)', lineHeight: 1.4 }}>
                       {emailError}
                     </p>
                   )}
@@ -378,7 +381,7 @@ export default function LoginScreen() {
                     {isPendingSend ? 'Sending…' : 'Send code'}
                   </button>
 
-                  <p style={{ margin: 0, fontSize: 11, color: 'var(--color-ink-muted)', lineHeight: 1.5, textAlign: 'center' }}>
+                  <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)', lineHeight: 1.5, textAlign: 'center' }}>
                     If this address is registered, a code is on its way.
                   </p>
                 </div>
@@ -397,7 +400,7 @@ export default function LoginScreen() {
                     <button
                       type="button"
                       className="btn-secondary"
-                      style={{ padding: '4px 12px', fontSize: 11 }}
+                      style={{ padding: '6px 14px', fontSize: 13, minHeight: 36 }}
                       onClick={() => {
                         setStep('email')
                         setCode(Array(CODE_LENGTH).fill(''))
@@ -409,7 +412,7 @@ export default function LoginScreen() {
                   </div>
 
                   {/* Email line */}
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)', lineHeight: 1.5 }}>
+                  <p style={{ margin: 0, fontSize: 14.5, color: 'var(--color-ink-muted)', lineHeight: 1.5 }}>
                     We sent a 6-digit code to{' '}
                     <span style={{ color: 'var(--color-ink)', fontWeight: 500 }}>{email}</span>
                   </p>
@@ -446,7 +449,7 @@ export default function LoginScreen() {
                   </div>
 
                   {codeError && (
-                    <p style={{ margin: 0, fontSize: 12, color: 'var(--color-incorrect)', lineHeight: 1.4 }}>
+                    <p role="alert" style={{ margin: 0, fontSize: 13.5, color: 'var(--color-incorrect)', lineHeight: 1.4 }}>
                       {codeError}
                     </p>
                   )}
@@ -471,7 +474,7 @@ export default function LoginScreen() {
                     }}
                   >
                     {resendLabel ? (
-                      <span style={{ fontSize: 12, color: 'var(--color-ink-muted)' }}>
+                      <span style={{ fontSize: 13.5, color: 'var(--color-ink-muted)' }}>
                         {resendLabel}
                       </span>
                     ) : (
@@ -482,9 +485,9 @@ export default function LoginScreen() {
                         style={{
                           background: 'none',
                           border: 'none',
-                          padding: 0,
-                          fontSize: 12,
-                          color: 'var(--color-accent)',
+                          padding: '10px 0',
+                          fontSize: 13.5,
+                          color: 'var(--color-accent-ink)',
                           cursor: 'pointer',
                           textDecoration: 'underline',
                         }}
@@ -566,7 +569,7 @@ export default function LoginScreen() {
           border: 1px solid var(--color-border);
           background: var(--color-surface);
           text-align: center;
-          font-size: 18px;
+          font-size: 22px;
           font-weight: 600;
           outline: none;
           color: var(--color-ink);
@@ -575,7 +578,7 @@ export default function LoginScreen() {
         }
         .code-box:focus {
           border-color: var(--color-accent);
-          box-shadow: 0 0 0 4px var(--color-accent-soft);
+          box-shadow: 0 0 0 3px var(--color-accent-soft), 0 0 0 1px var(--color-accent);
         }
         .code-box:disabled {
           opacity: 0.5;

@@ -44,7 +44,7 @@ function ScoreBadge({ score }: { score: number | null }) {
   if (score === null) {
     return (
       <span style={{
-        padding: '2px 10px', borderRadius: 9999, fontSize: 11, fontWeight: 500,
+        padding: '2px 10px', borderRadius: 9999, fontSize: 12.5, fontWeight: 500,
         background: 'var(--color-sunk)', color: 'var(--color-ink-muted)',
       }}>
         Not scored
@@ -54,12 +54,12 @@ function ScoreBadge({ score }: { score: number | null }) {
   const tone = score >= 80 ? 'correct' : score >= 50 ? 'yellow' : 'incorrect'
   const styles = {
     correct:   { bg: 'var(--color-correct-soft)',   color: 'var(--color-correct)'   },
-    yellow:    { bg: 'var(--color-yellow-soft)',    color: 'var(--color-waiting)'   },
+    yellow:    { bg: 'var(--color-yellow-soft)',    color: 'var(--color-waiting-ink)'   },
     incorrect: { bg: 'var(--color-incorrect-soft)', color: 'var(--color-incorrect)' },
   }[tone]
   return (
     <span style={{
-      padding: '2px 10px', borderRadius: 9999, fontSize: 11, fontWeight: 500,
+      padding: '2px 10px', borderRadius: 9999, fontSize: 12.5, fontWeight: 500,
       background: styles.bg, color: styles.color,
     }}>
       {score}/100
@@ -100,7 +100,7 @@ function McResultRow({ row }: { row: QuestionWithAnswer }) {
               padding: '8px 12px', borderRadius: 8,
               border: `1.5px solid ${s.border}`,
               background: s.bg,
-              fontSize: 13,
+              fontSize: 14.5,
             }}
           >
             <span style={{ fontWeight: 500, color: s.color, minWidth: 20 }}>
@@ -114,7 +114,7 @@ function McResultRow({ row }: { row: QuestionWithAnswer }) {
       })}
 
       {chosen === null && (
-        <p style={{ margin: 0, fontSize: 12, color: 'var(--color-ink-muted)', fontStyle: 'italic' }}>
+        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-ink-muted)', fontStyle: 'italic' }}>
           No answer selected
         </p>
       )}
@@ -152,7 +152,7 @@ function CommentRow({
   return (
     <div style={{ marginTop: 14, borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>
       <label style={{
-        fontSize: 11, fontWeight: 600, color: 'var(--color-ink-muted)',
+        fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink-muted)',
         textTransform: 'uppercase', letterSpacing: '0.08em',
         display: 'block', marginBottom: 6,
       }}>
@@ -168,7 +168,7 @@ function CommentRow({
           padding: '8px 10px', borderRadius: 8,
           border: '1px solid var(--color-border)',
           background: 'var(--color-surface)', color: 'var(--color-ink)',
-          fontFamily: 'var(--font-sans)', fontSize: 12, lineHeight: 1.5,
+          fontFamily: 'var(--font-sans)', fontSize: 13.5, lineHeight: 1.5,
           resize: 'vertical', outline: 'none',
           marginBottom: 8,
         }}
@@ -181,8 +181,8 @@ function CommentRow({
           style={{
             padding: '5px 14px', borderRadius: 9999, border: 'none',
             cursor: saving || unchanged ? 'default' : 'pointer',
-            fontSize: 11, fontWeight: 600,
-            background: 'var(--color-accent)', color: '#fff',
+            fontSize: 12.5, fontWeight: 600,
+            background: 'var(--color-accent-strong)', color: '#fff',
             fontFamily: 'var(--font-sans)',
             opacity: saving || unchanged ? 0.5 : 1,
             transition: 'opacity 150ms',
@@ -190,8 +190,8 @@ function CommentRow({
         >
           {saving ? 'Saving…' : 'Save note'}
         </button>
-        {saved  && <span style={{ fontSize: 11, color: 'var(--color-correct)' }}>Saved</span>}
-        {error  && <span style={{ fontSize: 11, color: 'var(--color-incorrect)' }}>{error}</span>}
+        {saved  && <span style={{ fontSize: 12.5, color: 'var(--color-correct)' }}>Saved</span>}
+        {error  && <span style={{ fontSize: 12.5, color: 'var(--color-incorrect)' }}>{error}</span>}
       </div>
     </div>
   )
@@ -308,7 +308,7 @@ export default function ScoringPanel({
         style={{
           display: 'flex', alignItems: 'center', gap: 6,
           padding: '6px 0', border: 'none', background: 'none',
-          cursor: 'pointer', fontSize: 13, fontWeight: 500,
+          cursor: 'pointer', fontSize: 14.5, fontWeight: 500,
           color: 'var(--color-ink-muted)', fontFamily: 'var(--font-sans)',
           marginBottom: 8,
         }}
@@ -321,14 +321,14 @@ export default function ScoringPanel({
       </div>
 
       {loading && (
-        <p style={{ fontSize: 13, color: 'var(--color-ink-muted)' }}>Loading…</p>
+        <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)' }}>Loading…</p>
       )}
       {error && (
-        <p style={{ fontSize: 13, color: 'var(--color-incorrect)' }}>{error}</p>
+        <p style={{ fontSize: 14.5, color: 'var(--color-incorrect)' }}>{error}</p>
       )}
 
       {!loading && !error && rows.length === 0 && (
-        <p style={{ fontSize: 13, color: 'var(--color-ink-muted)' }}>No questions found.</p>
+        <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)' }}>No questions found.</p>
       )}
 
       {/* Question cards */}
@@ -340,12 +340,12 @@ export default function ScoringPanel({
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
               <div style={{ flex: 1 }}>
                 <div style={{
-                  fontSize: 11, fontWeight: 600, color: 'var(--color-ink-muted)',
+                  fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink-muted)',
                   textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6,
                 }}>
                   Q{idx + 1} &middot; Multiple choice
                 </div>
-                <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: 'var(--color-ink)', lineHeight: 1.5 }}>
+                <p style={{ margin: 0, fontSize: 15, fontWeight: 500, color: 'var(--color-ink)', lineHeight: 1.5 }}>
                   {row.prompt}
                 </p>
               </div>
@@ -365,7 +365,7 @@ export default function ScoringPanel({
       {!loading && !error && rows.length > 0 && (
         <div className="card" style={{ padding: 24, marginTop: 24 }}>
           <p style={{
-            margin: '0 0 10px', fontSize: 12, fontWeight: 600,
+            margin: '0 0 10px', fontSize: 13.5, fontWeight: 600,
             color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em',
           }}>
             Overall feedback (optional)
@@ -380,7 +380,7 @@ export default function ScoringPanel({
               padding: '10px 12px', borderRadius: 8,
               border: '1px solid var(--color-border)',
               background: 'var(--color-surface)',
-              fontSize: 13, color: 'var(--color-ink)',
+              fontSize: 14.5, color: 'var(--color-ink)',
               fontFamily: 'var(--font-sans)', lineHeight: 1.6,
               resize: 'vertical', outline: 'none',
               marginBottom: 14,
@@ -388,7 +388,7 @@ export default function ScoringPanel({
           />
 
           {saveErr && (
-            <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--color-incorrect)' }}>{saveErr}</p>
+            <p style={{ margin: '0 0 10px', fontSize: 13.5, color: 'var(--color-incorrect)' }}>{saveErr}</p>
           )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -399,8 +399,8 @@ export default function ScoringPanel({
               style={{
                 padding: '8px 20px', borderRadius: 9999, border: 'none',
                 cursor: saving ? 'default' : 'pointer',
-                fontSize: 13, fontWeight: 600,
-                background: 'var(--color-accent)', color: '#fff',
+                fontSize: 14.5, fontWeight: 600,
+                background: 'var(--color-accent-strong)', color: '#fff',
                 fontFamily: 'var(--font-sans)',
                 opacity: saving ? 0.45 : 1,
                 transition: 'opacity 150ms',
@@ -409,7 +409,7 @@ export default function ScoringPanel({
               {saving ? 'Saving…' : 'Save feedback'}
             </button>
             {saved && (
-              <span style={{ fontSize: 12, color: 'var(--color-correct)' }}>
+              <span style={{ fontSize: 13.5, color: 'var(--color-correct)' }}>
                 ✓ Feedback saved — the intern can see it now.
               </span>
             )}

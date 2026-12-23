@@ -151,7 +151,7 @@ export default function ProcessingScreen({
           <p
             style={{
               marginTop:  14,
-              fontSize:   11,
+              fontSize:   12.5,
               lineHeight: 1.5,
               color:      'var(--color-ink-muted)',
               textAlign:  'center',

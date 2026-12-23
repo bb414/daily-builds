@@ -68,8 +68,8 @@ function segBtn(
       onClick={onClick}
       style={{
         padding: '5px 14px', borderRadius: 9999, border: 'none',
-        cursor: 'pointer', fontSize: 12, fontWeight: 500,
-        background: active ? 'var(--color-accent)'      : 'transparent',
+        cursor: 'pointer', fontSize: 13.5, fontWeight: 500,
+        background: active ? 'var(--color-accent-strong)' : 'transparent',
         color:      active ? '#fff'                     : 'var(--color-ink-muted)',
         transition: 'background 150ms, color 150ms',
         fontFamily: 'var(--font-sans)',
@@ -324,12 +324,12 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
 
       {/* Loading / error */}
       {loading && (
-        <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', margin: '0 0 16px' }}>
+        <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', margin: '0 0 16px' }}>
           Loading quizzes…
         </p>
       )}
       {error && (
-        <p style={{ fontSize: 13, color: 'var(--color-incorrect)', margin: '0 0 16px' }}>{error}</p>
+        <p style={{ fontSize: 14.5, color: 'var(--color-incorrect)', margin: '0 0 16px' }}>{error}</p>
       )}
 
       {/* Assignment list */}
@@ -337,7 +337,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
         <div className="card" style={{ overflow: 'hidden', padding: 0, marginBottom: 16 }}>
           {segment === 'unfinished' && (
             unfinished.length === 0 ? (
-              <p style={{ margin: 0, padding: '16px', fontSize: 13, color: 'var(--color-ink-muted)' }}>
+              <p style={{ margin: 0, padding: '16px', fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
                 No unfinished assignments.
               </p>
             ) : (
@@ -353,10 +353,10 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
                   }}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-ink)' }}>
+                    <div style={{ fontSize: 14.5, fontWeight: 500, color: 'var(--color-ink)' }}>
                       {a.quiz.name}
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--color-ink-muted)', marginTop: 2 }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--color-ink-muted)', marginTop: 2 }}>
                       {a.quiz.question_count === 1 ? '1 question' : `${a.quiz.question_count} questions`}
                       {' · '}
                       Assigned {new Date(a.assigned_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -399,7 +399,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
 
           {segment === 'finished' && (
             finished.length === 0 ? (
-              <p style={{ margin: 0, padding: '16px', fontSize: 13, color: 'var(--color-ink-muted)' }}>
+              <p style={{ margin: 0, padding: '16px', fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
                 Nothing has been submitted yet.
               </p>
             ) : (
@@ -413,10 +413,10 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
                   }}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-ink)' }}>
+                    <div style={{ fontSize: 14.5, fontWeight: 500, color: 'var(--color-ink)' }}>
                       {a.quiz.name}
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--color-ink-muted)', marginTop: 2 }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--color-ink-muted)', marginTop: 2 }}>
                       Submitted {a.completed_at
                         ? new Date(a.completed_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
                         : '—'}
@@ -438,7 +438,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
                       gap: 5, padding: '4px 10px', borderRadius: 6,
                       border: '1px solid var(--color-border)',
                       cursor: 'pointer', background: 'var(--color-surface)',
-                      color: 'var(--color-ink-muted)', fontSize: 11, fontWeight: 500,
+                      color: 'var(--color-ink-muted)', fontSize: 12.5, fontWeight: 500,
                       fontFamily: 'var(--font-sans)',
                       transition: 'background 120ms, color 120ms, border-color 120ms',
                     }}
@@ -466,7 +466,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
 
       {/* Action error */}
       {actionError && (
-        <p style={{ fontSize: 12, color: 'var(--color-incorrect)', marginBottom: 12 }}>
+        <p style={{ fontSize: 13.5, color: 'var(--color-incorrect)', marginBottom: 12 }}>
           {actionError}
         </p>
       )}
@@ -477,7 +477,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
           <button
             type="button"
             className="btn-secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14.5 }}
             onClick={() => { setActionError(null); setMenu(noOrgQuizzes ? 'create' : 'pick') }}
           >
             <Plus size={14} /> Add quiz
@@ -486,7 +486,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
           <div className="card" style={{ padding: 16 }}>
             {/* Header row with close button */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                 Add quiz
               </p>
               <button
@@ -499,7 +499,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
             </div>
 
             {available.length === 0 ? (
-              <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--color-ink-muted)' }}>
+              <p style={{ margin: '0 0 12px', fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
                 All quizzes in the library are already assigned to this person.
               </p>
             ) : (
@@ -513,7 +513,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
                     style={{
                       textAlign: 'left', padding: '8px 12px', borderRadius: 8,
                       border: '1px solid var(--color-border)', cursor: assigning === q.id ? 'not-allowed' : 'pointer',
-                      background: 'var(--color-surface)', fontSize: 13,
+                      background: 'var(--color-surface)', fontSize: 14.5,
                       color: 'var(--color-ink)', fontFamily: 'var(--font-sans)',
                       opacity: assigning === q.id ? 0.6 : 1,
                       transition: 'background 120ms',
@@ -527,10 +527,10 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
                     }}
                   >
                     <span style={{ fontWeight: 500 }}>{q.name}</span>
-                    <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--color-ink-muted)' }}>
+                    <span style={{ marginLeft: 8, fontSize: 12.5, color: 'var(--color-ink-muted)' }}>
                       {q.question_count === 1 ? '1 question' : `${q.question_count} questions`}
                     </span>
-                    {assigning === q.id && <span style={{ marginLeft: 8, fontSize: 11 }}>Assigning…</span>}
+                    {assigning === q.id && <span style={{ marginLeft: 8, fontSize: 12.5 }}>Assigning…</span>}
                   </button>
                 ))}
               </div>
@@ -542,7 +542,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
               onClick={() => { setMenu('create'); nqDispatch(EMPTY_NQ) }}
               style={{
                 background: 'none', border: 'none', cursor: 'pointer',
-                fontSize: 12, color: 'var(--color-accent)', fontFamily: 'var(--font-sans)',
+                fontSize: 13.5, color: 'var(--color-accent-ink)', fontFamily: 'var(--font-sans)',
                 padding: 0, textDecoration: 'underline',
               }}
             >
@@ -552,7 +552,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
         ) : /* menu === 'create' */ (
           <div className="card" style={{ padding: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                 Create &amp; assign new quiz
               </p>
               <button
@@ -565,7 +565,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
             </div>
 
             <div style={{ marginBottom: 10 }}>
-              <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: 4 }}>
+              <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: 4 }}>
                 Quiz name
               </label>
               <input
@@ -579,7 +579,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
               />
             </div>
             <div style={{ marginBottom: 14 }}>
-              <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: 4 }}>
+              <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: 4 }}>
                 Description (optional)
               </label>
               <input
@@ -592,7 +592,7 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
             </div>
 
             {nqForm.error && (
-              <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--color-incorrect)' }}>{nqForm.error}</p>
+              <p style={{ margin: '0 0 10px', fontSize: 13.5, color: 'var(--color-incorrect)' }}>{nqForm.error}</p>
             )}
 
             <div style={{ display: 'flex', gap: 8 }}>
@@ -625,8 +625,8 @@ export default function AssignmentPanel({ profileId, orgId }: AssignmentPanelPro
 
 const STATUS_STYLES: Record<string, { label: string; bg: string; color: string }> = {
   assigned:    { label: 'Not started', bg: 'var(--color-sunk)',         color: 'var(--color-ink-muted)' },
-  in_progress: { label: 'In progress', bg: 'var(--color-yellow-soft)',  color: 'var(--color-waiting)'   },
-  submitted:   { label: 'Submitted',   bg: 'var(--color-yellow-soft)',  color: 'var(--color-waiting)'   },
+  in_progress: { label: 'In progress', bg: 'var(--color-yellow-soft)',  color: 'var(--color-waiting-ink)'   },
+  submitted:   { label: 'Submitted',   bg: 'var(--color-yellow-soft)',  color: 'var(--color-waiting-ink)'   },
   published:   { label: 'Published',   bg: 'var(--color-correct-soft)', color: 'var(--color-correct)'   },
 }
 
@@ -635,7 +635,7 @@ function StatusBadge({ status }: { status: string }) {
   if (!s) return null
   return (
     <span style={{
-      padding: '2px 10px', borderRadius: 9999, fontSize: 11, fontWeight: 500,
+      padding: '2px 10px', borderRadius: 9999, fontSize: 12.5, fontWeight: 500,
       background: s.bg, color: s.color,
     }}>
       {s.label}

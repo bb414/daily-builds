@@ -51,11 +51,11 @@ export default function TaskBar({ tasks, jobRoleName, onSegmentClick }: TaskBarP
         display: 'flex', alignItems: 'baseline', justifyContent: 'space-between',
         marginBottom: 14,
       }}>
-        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-ink)' }}>
+        <span style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--color-ink)' }}>
           {roleName}
         </span>
         <span style={{
-          fontSize: 12, color: 'var(--color-ink-muted)',
+          fontSize: 13.5, color: 'var(--color-ink-muted)',
           fontVariantNumeric: 'tabular-nums',
         }}>
           {totalCount} task{totalCount !== 1 ? 's' : ''}
@@ -118,10 +118,10 @@ export default function TaskBar({ tasks, jobRoleName, onSegmentClick }: TaskBarP
               <span
                 aria-hidden="true"
                 style={{
-                  fontSize: 10,
+                  fontSize: 12,
                   fontWeight: 700,
                   fontVariantNumeric: 'tabular-nums',
-                  color: 'rgba(255,255,255,0.9)',
+                  color: 'var(--color-ink)',
                   pointerEvents: 'none',
                   lineHeight: 1,
                   userSelect: 'none',
@@ -135,7 +135,7 @@ export default function TaskBar({ tasks, jobRoleName, onSegmentClick }: TaskBarP
       </div>
 
       {/* Count line */}
-      <div style={{ marginTop: 10, fontSize: 12, color: 'var(--color-ink-muted)' }}>
+      <div style={{ marginTop: 10, fontSize: 13.5, color: 'var(--color-ink-muted)' }}>
         {doneCount} of {totalCount} task{totalCount !== 1 ? 's' : ''} done
       </div>
 
@@ -160,7 +160,7 @@ function LegendDot({ color, label }: { color: string; label: string }) {
           background: color, flexShrink: 0,
         }}
       />
-      <span style={{ fontSize: 11, color: 'var(--color-ink-muted)' }}>{label}</span>
+      <span style={{ fontSize: 12.5, color: 'var(--color-ink-muted)' }}>{label}</span>
     </div>
   )
 }

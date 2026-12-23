@@ -38,9 +38,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // ─── Avatar ───────────────────────────────────────────────────────────────────
 
 const TINTS = [
-  { bg: 'var(--color-violet-soft)', text: 'var(--color-violet)'  },
-  { bg: 'var(--color-accent-soft)', text: 'var(--color-accent)'  },
-  { bg: 'var(--color-yellow-soft)', text: 'var(--color-waiting)' },
+  { bg: 'var(--color-violet-soft)', text: 'var(--color-violet-ink)'  },
+  { bg: 'var(--color-accent-soft)', text: 'var(--color-accent-ink)'  },
+  { bg: 'var(--color-yellow-soft)', text: 'var(--color-waiting-ink)' },
   { bg: 'var(--color-correct-soft)',text: 'var(--color-correct)' },
 ]
 
@@ -72,12 +72,12 @@ export function Avatar({ initials, size = 44 }: { initials: string; size?: numbe
 
 export function ScoreLabel({ score }: { score: number | null }) {
   if (score === null) {
-    return <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-ink-muted)' }}>—</span>
+    return <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink-muted)' }}>—</span>
   }
   const pass = score >= PASS_THRESHOLD
   return (
     <span style={{
-      fontSize: 11, fontWeight: 600,
+      fontSize: 12.5, fontWeight: 600,
       color: pass ? 'var(--color-correct)' : 'var(--color-incorrect)',
     }}>
       {score}%
@@ -94,12 +94,12 @@ export function ScoreLabel({ score }: { score: number | null }) {
 function LabelledBar({ label, pct, color }: { label: string; pct: number; color: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <span style={{ width: 68, fontSize: 11, color: 'var(--color-ink-muted)', flexShrink: 0 }}>{label}</span>
+      <span style={{ width: 68, fontSize: 12.5, color: 'var(--color-ink-muted)', flexShrink: 0 }}>{label}</span>
       <div className="track" style={{ flex: 1, height: 8 }}>
         <div style={{ width: `${pct}%`, height: '100%', borderRadius: 9999, background: color }} />
       </div>
       <span style={{
-        width: 36, textAlign: 'right', fontSize: 11, fontWeight: 500,
+        width: 36, textAlign: 'right', fontSize: 12.5, fontWeight: 500,
         fontVariantNumeric: 'tabular-nums', color: 'var(--color-ink-muted)',
       }}>{pct}%</span>
     </div>
@@ -120,7 +120,7 @@ function KnowledgeToggle({ on, onChange }: { on: boolean; onChange: () => void }
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         border: 'none', cursor: 'pointer', flexShrink: 0,
         background: on ? 'var(--color-violet-soft)' : 'var(--color-sunk)',
-        color:      on ? 'var(--color-violet)'       : 'var(--color-locked)',
+        color:      on ? 'var(--color-violet-ink)'       : 'var(--color-locked)',
       }}
     >
       <GraduationCap size={14} />
@@ -161,7 +161,7 @@ function TaskItemRow({ value, index, total, onChange, onRemove, onMove }: TaskIt
           aria-label="Move up"
           style={{
             background: 'none', border: 'none', cursor: index === 0 ? 'default' : 'pointer',
-            padding: '1px 3px', lineHeight: 1, fontSize: 10, color: 'var(--color-ink-muted)',
+            padding: '1px 3px', lineHeight: 1, fontSize: 12, color: 'var(--color-ink-muted)',
             opacity: index === 0 ? 0.25 : 1, fontFamily: 'var(--font-sans)',
           }}
         >▲</button>
@@ -172,7 +172,7 @@ function TaskItemRow({ value, index, total, onChange, onRemove, onMove }: TaskIt
           aria-label="Move down"
           style={{
             background: 'none', border: 'none', cursor: index === total - 1 ? 'default' : 'pointer',
-            padding: '1px 3px', lineHeight: 1, fontSize: 10, color: 'var(--color-ink-muted)',
+            padding: '1px 3px', lineHeight: 1, fontSize: 12, color: 'var(--color-ink-muted)',
             opacity: index === total - 1 ? 0.25 : 1, fontFamily: 'var(--font-sans)',
           }}
         >▼</button>
@@ -183,7 +183,7 @@ function TaskItemRow({ value, index, total, onChange, onRemove, onMove }: TaskIt
         value={value}
         onChange={e => onChange(e.target.value)}
         placeholder="Task title"
-        style={{ flex: 1, fontSize: 13 }}
+        style={{ flex: 1, fontSize: 14.5 }}
       />
       <button
         type="button"
@@ -372,7 +372,7 @@ function RoleEditor({ role, orgId, onSaved, onBack, onRoleDeleted }: RoleEditorP
           onClick={() => setDeleteConfirm(false)}
           style={{
             display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none',
-            cursor: 'pointer', fontSize: 13, color: 'var(--color-ink-muted)',
+            cursor: 'pointer', fontSize: 14.5, color: 'var(--color-ink-muted)',
             fontFamily: 'var(--font-sans)', padding: 0, alignSelf: 'flex-start',
           }}
         >
@@ -384,7 +384,7 @@ function RoleEditor({ role, orgId, onSaved, onBack, onRoleDeleted }: RoleEditorP
         </h3>
 
         {affectedCount > 0 ? (
-          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
+          <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
             <strong style={{ color: 'var(--color-ink)' }}>
               {affectedCount} {affectedCount === 1 ? 'person' : 'people'}
             </strong>{' '}
@@ -393,13 +393,13 @@ function RoleEditor({ role, orgId, onSaved, onBack, onRoleDeleted }: RoleEditorP
             The role&rsquo;s task templates will be removed.
           </p>
         ) : (
-          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
+          <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
             This will delete the role and all its task templates.
             Tasks already assigned to people will not be affected.
           </p>
         )}
 
-        {error && <p style={{ margin: 0, fontSize: 12, color: 'var(--color-incorrect)' }}>{error}</p>}
+        {error && <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-incorrect)' }}>{error}</p>}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <button type="button" className="btn-secondary" onClick={() => setDeleteConfirm(false)}>Cancel</button>
@@ -408,7 +408,7 @@ function RoleEditor({ role, orgId, onSaved, onBack, onRoleDeleted }: RoleEditorP
             onClick={confirmDelete}
             style={{
               padding: '10px 0', borderRadius: 9999, border: 'none', cursor: 'pointer',
-              fontSize: 13, fontWeight: 500, fontFamily: 'var(--font-sans)',
+              fontSize: 14.5, fontWeight: 500, fontFamily: 'var(--font-sans)',
               background: 'var(--color-incorrect)', color: '#fff',
             }}
           >
@@ -428,7 +428,7 @@ function RoleEditor({ role, orgId, onSaved, onBack, onRoleDeleted }: RoleEditorP
           onClick={onBack}
           style={{
             display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none',
-            cursor: 'pointer', fontSize: 13, color: 'var(--color-ink-muted)',
+            cursor: 'pointer', fontSize: 14.5, color: 'var(--color-ink-muted)',
             fontFamily: 'var(--font-sans)', padding: 0,
           }}
         >
@@ -441,7 +441,7 @@ function RoleEditor({ role, orgId, onSaved, onBack, onRoleDeleted }: RoleEditorP
             disabled={loadingDelete}
             style={{
               display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none',
-              cursor: 'pointer', fontSize: 12, color: 'var(--color-incorrect)',
+              cursor: 'pointer', fontSize: 13.5, color: 'var(--color-incorrect)',
               fontFamily: 'var(--font-sans)', padding: '4px 8px',
               opacity: loadingDelete ? 0.5 : 1,
             }}
@@ -456,7 +456,7 @@ function RoleEditor({ role, orgId, onSaved, onBack, onRoleDeleted }: RoleEditorP
       </h2>
 
       {/* Role name */}
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14.5 }}>
         Role name
         <input
           ref={nameRef}
@@ -470,15 +470,15 @@ function RoleEditor({ role, orgId, onSaved, onBack, onRoleDeleted }: RoleEditorP
 
       {/* Task checklist */}
       <div>
-        <div style={{ fontSize: 13, fontWeight: 500, marginBottom: 8 }}>
+        <div style={{ fontSize: 14.5, fontWeight: 500, marginBottom: 8 }}>
           Default tasks
-          <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--color-ink-muted)', marginLeft: 6 }}>
+          <span style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--color-ink-muted)', marginLeft: 6 }}>
             copied to each new starter with this role
           </span>
         </div>
 
         {loadingTemplates ? (
-          <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', margin: 0 }}>Loading…</p>
+          <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', margin: 0 }}>Loading…</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {items.map((item, i) => (
@@ -499,7 +499,7 @@ function RoleEditor({ role, orgId, onSaved, onBack, onRoleDeleted }: RoleEditorP
                 display: 'flex', alignItems: 'center', gap: 5,
                 background: 'none', border: '1px dashed var(--color-border)',
                 borderRadius: 9999, cursor: 'pointer',
-                fontSize: 12, color: 'var(--color-ink-muted)',
+                fontSize: 13.5, color: 'var(--color-ink-muted)',
                 padding: '6px 14px', fontFamily: 'var(--font-sans)',
                 alignSelf: 'flex-start',
               }}
@@ -510,7 +510,7 @@ function RoleEditor({ role, orgId, onSaved, onBack, onRoleDeleted }: RoleEditorP
         )}
       </div>
 
-      {error && <p style={{ margin: 0, fontSize: 12, color: 'var(--color-incorrect)' }}>{error}</p>}
+      {error && <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-incorrect)' }}>{error}</p>}
 
       {/* Footer */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -654,13 +654,13 @@ function InviteDialog({ onClose, onSent }: InviteDialogProps) {
         {!inEditor && (
           <>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Invite a new starter</h2>
-            <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
+            <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--color-ink-muted)' }}>
               They&rsquo;ll receive an email with instructions to sign in.
               Their onboarding tasks are set up automatically from the role you choose.
             </p>
 
             {/* Email */}
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14.5 }}>
               Email
               <input
                 ref={emailRef}
@@ -674,13 +674,13 @@ function InviteDialog({ onClose, onSent }: InviteDialogProps) {
 
             {/* Role pills */}
             <div>
-              <div style={{ fontSize: 13, fontWeight: 500, marginBottom: 6 }}>Role</div>
+              <div style={{ fontSize: 14.5, fontWeight: 500, marginBottom: 6 }}>Role</div>
               {rolesLoading ? (
-                <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', margin: 0 }}>Loading…</p>
+                <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', margin: 0 }}>Loading…</p>
               ) : (
                 <>
                   {roles.length === 0 && (
-                    <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--color-ink-muted)', lineHeight: 1.5 }}>
+                    <p style={{ margin: '0 0 10px', fontSize: 14.5, color: 'var(--color-ink-muted)', lineHeight: 1.5 }}>
                       No roles yet — create the first one with the&nbsp;
                       <strong style={{ color: 'var(--color-ink)' }}>+</strong> button.
                     </p>
@@ -695,8 +695,8 @@ function InviteDialog({ onClose, onSent }: InviteDialogProps) {
                             paddingLeft: 16, paddingRight: 36,
                             paddingTop: 8, paddingBottom: 8,
                             borderRadius: 9999, border: 'none',
-                            cursor: 'pointer', fontSize: 13, fontWeight: 500,
-                            background: jobRoleId === r.id ? 'var(--color-violet)' : 'var(--color-sunk)',
+                            cursor: 'pointer', fontSize: 14.5, fontWeight: 500,
+                            background: jobRoleId === r.id ? 'var(--color-violet-ink)' : 'var(--color-sunk)',
                             color:      jobRoleId === r.id ? '#fff' : 'var(--color-ink-muted)',
                             transition: 'background 150ms, color 150ms',
                             fontFamily: 'var(--font-sans)',
@@ -710,13 +710,13 @@ function InviteDialog({ onClose, onSent }: InviteDialogProps) {
                           onClick={() => setEditorTarget({ role: r })}
                           aria-label={`Edit ${r.name}`}
                           style={{
-                            position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
-                            background: 'none', border: 'none', cursor: 'pointer', padding: 2,
+                            position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)',
+                            background: 'none', border: 'none', cursor: 'pointer', padding: 12,
                             display: 'flex', alignItems: 'center',
                             color: jobRoleId === r.id ? 'rgba(255,255,255,0.7)' : 'var(--color-ink-muted)',
                           }}
                         >
-                          <Pencil size={11} />
+                          <Pencil size={13} />
                         </button>
                       </div>
                     ))}
@@ -727,7 +727,7 @@ function InviteDialog({ onClose, onSent }: InviteDialogProps) {
                       aria-label="Create new role"
                       style={{
                         padding: '8px 14px', borderRadius: 9999, border: '1px dashed var(--color-border)',
-                        cursor: 'pointer', fontSize: 13, fontWeight: 600,
+                        cursor: 'pointer', fontSize: 14.5, fontWeight: 600,
                         background: 'transparent', color: 'var(--color-ink-muted)',
                         fontFamily: 'var(--font-sans)',
                       }}
@@ -740,7 +740,7 @@ function InviteDialog({ onClose, onSent }: InviteDialogProps) {
             </div>
 
             {error && (
-              <p style={{ margin: 0, fontSize: 12, color: 'var(--color-incorrect)' }}>{error}</p>
+              <p style={{ margin: 0, fontSize: 13.5, color: 'var(--color-incorrect)' }}>{error}</p>
             )}
 
             {/* Footer */}
@@ -786,10 +786,10 @@ function StarterCard({ starter, onClick }: { starter: Starter; onClick: () => vo
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
         <Avatar initials={starter.initials} size={40} />
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div style={{ fontSize: 14.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {starter.name}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--color-ink-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div style={{ fontSize: 13.5, color: 'var(--color-ink-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {starter.jobTitle ?? 'Not set'} &middot; {starter.team ?? 'Not set'}
           </div>
         </div>
@@ -806,7 +806,7 @@ function StarterCard({ starter, onClick }: { starter: Starter; onClick: () => vo
 
       {/* Footer */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 }}>
-        <span style={{ fontSize: 11, color: 'var(--color-ink-muted)', fontVariantNumeric: 'tabular-nums' }}>
+        <span style={{ fontSize: 12.5, color: 'var(--color-ink-muted)', fontVariantNumeric: 'tabular-nums' }}>
           {starter.taskDone}/{starter.taskTotal} tasks &middot; {ans}/{totalQ} quizzes
         </span>
         <ScoreLabel score={avg} />
@@ -824,8 +824,8 @@ type StatTone = 'plain' | 'violet' | 'yellow' | 'correct' | 'incorrect'
 
 const TONE_STYLES: Record<StatTone, { bg: string; color: string }> = {
   plain:     { bg: 'var(--color-sunk)',          color: 'var(--color-ink)'      },
-  violet:    { bg: 'var(--color-violet-soft)',   color: 'var(--color-violet)'   },
-  yellow:    { bg: 'var(--color-yellow-soft)',   color: 'var(--color-waiting)'  },
+  violet:    { bg: 'var(--color-violet-soft)',   color: 'var(--color-violet-ink)'   },
+  yellow:    { bg: 'var(--color-yellow-soft)',   color: 'var(--color-waiting-ink)'  },
   correct:   { bg: 'var(--color-correct-soft)',  color: 'var(--color-correct)'  },
   incorrect: { bg: 'var(--color-incorrect-soft)',color: 'var(--color-incorrect)'},
 }
@@ -839,7 +839,7 @@ function HeaderStat({ label, value, tone = 'plain' }: { label: string; value: st
         background: s.bg, color: s.color,
       }}
     >
-      <span className="section-label" style={{ opacity: 0.7, color: s.color, display: 'block', marginBottom: 4 }}>{label}</span>
+      <span className="section-label" style={{ color: s.color, display: 'block', marginBottom: 4 }}>{label}</span>
       <span style={{ fontSize: 18, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{value}</span>
     </div>
   )
@@ -862,7 +862,7 @@ function DetailView({ starter, onBack, orgId }: { starter: Starter; onBack: () =
   }, [onBack])
 
   // Shared container: every row in this view aligns to the same column.
-  const W: React.CSSProperties = { maxWidth: 1100, margin: '0 auto', padding: '0 24px', width: '100%' }
+  const W: React.CSSProperties = { maxWidth: 1100, margin: '0 auto', padding: '0 clamp(16px, 3vw, 24px)', width: '100%' }
 
   // Build quiz stat value: "0/3" or "2/3 · 84%"
   const quizValue = avg !== null
@@ -882,7 +882,7 @@ function DetailView({ starter, onBack, orgId }: { starter: Starter; onBack: () =
           style={{
             display: 'flex', alignItems: 'center', gap: 6,
             padding: '6px 12px', borderRadius: 9999, border: 'none',
-            cursor: 'pointer', fontSize: 13, fontWeight: 500,
+            cursor: 'pointer', fontSize: 14.5, fontWeight: 500,
             background: 'transparent', color: 'var(--color-ink-muted)',
             fontFamily: 'var(--font-sans)',
             transition: 'background 150ms, color 150ms',
@@ -908,10 +908,10 @@ function DetailView({ starter, onBack, orgId }: { starter: Starter; onBack: () =
             <Avatar initials={starter.initials} size={72} />
             <div>
               <div style={{ fontSize: 20, fontWeight: 600 }}>{starter.name}</div>
-              <div style={{ fontSize: 13, color: 'var(--color-ink-muted)', marginTop: 4 }}>
+              <div style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', marginTop: 4 }}>
                 {starter.jobTitle ?? 'Not set'} &middot; {starter.team ?? 'Not set'}
               </div>
-              <div style={{ fontSize: 11, color: 'var(--color-ink-muted)', marginTop: 4 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--color-ink-muted)', marginTop: 4 }}>
                 {starter.startDate ? <>Started {starter.startDate}</> : 'Start date not set'}
               </div>
             </div>
@@ -939,11 +939,11 @@ function DetailView({ starter, onBack, orgId }: { starter: Starter; onBack: () =
               key={t} type="button"
               onClick={() => setTab(t)}
               style={{
-                padding: '8px 16px', borderRadius: 9999, border: 'none',
-                cursor: 'pointer', fontSize: 13, fontWeight: 500,
+                padding: '10px 16px', borderRadius: 9999, border: 'none',
+                cursor: 'pointer', fontSize: 14.5, fontWeight: 500,
                 textTransform: 'capitalize', fontFamily: 'var(--font-sans)',
                 background: tab === t ? 'var(--color-accent-soft)' : 'transparent',
-                color:      tab === t ? 'var(--color-accent)'      : 'var(--color-ink-muted)',
+                color:      tab === t ? 'var(--color-accent-ink)'      : 'var(--color-ink-muted)',
                 transition: 'background 150ms, color 150ms',
               }}
             >
@@ -1032,7 +1032,7 @@ function SupervisorPage({ name, company, orgId, roster, onInvite }, ref) {
       className="thin-scroll"
       style={{ flex: 1, overflowY: 'auto', background: 'var(--color-page)' }}
     >
-      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '36px 24px' }}>
+      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '36px clamp(16px, 3vw, 24px)' }}>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, gap: 20, flexWrap: 'wrap' }}>
           <div>
@@ -1057,6 +1057,7 @@ function SupervisorPage({ name, company, orgId, roster, onInvite }, ref) {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search by name…"
+              aria-label="Search new starters by name"
               style={{ paddingLeft: 44 }}
             />
           </div>
@@ -1064,7 +1065,7 @@ function SupervisorPage({ name, company, orgId, roster, onInvite }, ref) {
 
         {/* Grid */}
         {filtered.length === 0 ? (
-          <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', textAlign: 'center', padding: '48px 0' }}>
+          <p style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', textAlign: 'center', padding: '48px 0' }}>
             {search
               ? <>No new starters match &ldquo;{search}&rdquo;.</>
               : 'No new starters have been added yet. Use the button below to send your first invite.'}
@@ -1073,7 +1074,7 @@ function SupervisorPage({ name, company, orgId, roster, onInvite }, ref) {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))',
               gap: 20,
             }}
           >
@@ -1105,13 +1106,14 @@ function SupervisorPage({ name, company, orgId, roster, onInvite }, ref) {
       {/* Confirmation toast */}
       {confirm && (
         <div
+          role="status"
           className="animate-fade-up"
           style={{
             position: 'fixed', bottom: 32, left: '50%', transform: 'translateX(-50%)',
             background: 'var(--color-ink)', color: '#fff',
-            borderRadius: 9999, padding: '12px 24px',
-            fontSize: 13, boxShadow: 'var(--shadow-float)',
-            whiteSpace: 'nowrap', zIndex: 200,
+            borderRadius: 24, padding: '12px 24px',
+            fontSize: 14.5, boxShadow: 'var(--shadow-float)',
+            maxWidth: 'calc(100vw - 32px)', width: 'max-content', textAlign: 'center', zIndex: 200,
           }}
         >
           {confirm}

@@ -55,7 +55,7 @@ export default function ProfileView({
             height:         64,
             borderRadius:   '50%',
             background:     'var(--color-violet-soft)',
-            color:          'var(--color-violet)',
+            color:          'var(--color-violet-ink)',
             display:        'flex',
             alignItems:     'center',
             justifyContent: 'center',
@@ -70,7 +70,7 @@ export default function ProfileView({
           <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-ink)' }}>
             {persona.name}
           </div>
-          <div style={{ fontSize: 13, color: 'var(--color-ink-muted)', marginTop: 4 }}>
+          <div style={{ fontSize: 14.5, color: 'var(--color-ink-muted)', marginTop: 4 }}>
             {persona.role === 'supervisor' ? 'Supervisor' : 'New starter'}
             &nbsp;&middot;&nbsp;
             {persona.team}
@@ -85,7 +85,7 @@ export default function ProfileView({
           marginTop:           20,
           padding:             28,
           display:             'grid',
-          gridTemplateColumns: '1fr 1fr',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))',
           columnGap:           32,
           rowGap:              24,
         }}
@@ -94,7 +94,7 @@ export default function ProfileView({
         {detailRows.map(row => (
           <div key={row.label}>
             <span className="section-label">{row.label}</span>
-            <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500, color: 'var(--color-ink)' }}>
+            <div style={{ marginTop: 6, fontSize: 14.5, fontWeight: 500, color: 'var(--color-ink)' }}>
               {row.value}
             </div>
           </div>
@@ -102,14 +102,14 @@ export default function ProfileView({
         {/* OS */}
         <div>
           <span className="section-label">Operating system</span>
-          <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500, color: 'var(--color-ink)' }}>
+          <div style={{ marginTop: 6, fontSize: 14.5, fontWeight: 500, color: 'var(--color-ink)' }}>
             {persona.os}
           </div>
         </div>
         {/* Location */}
         <div>
           <span className="section-label">Location</span>
-          <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500, color: 'var(--color-ink)' }}>
+          <div style={{ marginTop: 6, fontSize: 14.5, fontWeight: 500, color: 'var(--color-ink)' }}>
             {persona.location}
           </div>
         </div>

@@ -69,7 +69,7 @@ export default function AskBar({ onAsk, asking = false }: AskBarProps) {
                 border:     'none',
                 outline:    'none',
                 background: 'transparent',
-                fontSize:   13,
+                fontSize:   14.5,
                 color:      'var(--color-ink)',
                 minWidth:   0,
               }}

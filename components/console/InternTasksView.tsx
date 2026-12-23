@@ -51,16 +51,16 @@ export default function InternTasksView({ profileId }: InternTasksViewProps) {
   }, [profileId, supabase])
 
   if (loading) {
-    return <p style={{ padding: '20px 0', fontSize: 13, color: 'var(--color-ink-muted)' }}>Loading tasks…</p>
+    return <p style={{ padding: '20px 0', fontSize: 14.5, color: 'var(--color-ink-muted)' }}>Loading tasks…</p>
   }
 
   if (error) {
-    return <p style={{ padding: '20px 0', fontSize: 13, color: 'var(--color-incorrect)' }}>{error}</p>
+    return <p style={{ padding: '20px 0', fontSize: 14.5, color: 'var(--color-incorrect)' }}>{error}</p>
   }
 
   if (tasks.length === 0) {
     return (
-      <p style={{ padding: '20px 0', fontSize: 13, color: 'var(--color-ink-muted)' }}>
+      <p style={{ padding: '20px 0', fontSize: 14.5, color: 'var(--color-ink-muted)' }}>
         No tasks assigned yet.
       </p>
     )
@@ -90,13 +90,13 @@ export default function InternTasksView({ profileId }: InternTasksViewProps) {
                 width: 20, height: 20, borderRadius: 5,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 background: done ? 'var(--color-accent)' : 'transparent',
-                outline: done ? 'none' : '1.5px solid var(--color-border)',
+                boxShadow: done ? 'none' : 'inset 0 0 0 1.5px var(--color-ink-muted)',
               }}>
                 {done && <Check size={11} strokeWidth={3} color="#fff" />}
               </div>
 
               <span style={{
-                flex: 1, fontSize: 13,
+                flex: 1, fontSize: 14.5,
                 color: done ? 'var(--color-ink-muted)' : 'var(--color-ink)',
                 textDecoration: done ? 'line-through' : 'none',
               }}>
@@ -104,7 +104,7 @@ export default function InternTasksView({ profileId }: InternTasksViewProps) {
               </span>
 
               {done && task.completed_at && (
-                <span style={{ fontSize: 11, color: 'var(--color-ink-muted)', flexShrink: 0 }}>
+                <span style={{ fontSize: 12.5, color: 'var(--color-ink-muted)', flexShrink: 0 }}>
                   {new Date(task.completed_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                 </span>
               )}

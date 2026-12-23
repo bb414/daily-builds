@@ -36,7 +36,7 @@ export default function ProgressIndicator({ pct }: ProgressIndicatorProps) {
       </div>
       <span
         style={{
-          fontSize:           11,
+          fontSize:           12.5,
           color:              'var(--color-ink-muted)',
           fontVariantNumeric: 'tabular-nums',
           whiteSpace:         'nowrap',
