@@ -128,12 +128,24 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes, flatten) {
     form.updateFieldAppearances(await fontFor('archivo'));
     if (flatten || tpl.flatten !== false) form.flatten();
   }
-  if (Object.keys(cache).some((k) => k.startsWith('custom:'))) {
-    // pdf-lib names a whole .otf font as if it were a bare CFF one; say what it is
+  if (S.fonts.some((f) => cache['custom:' + f.name] && f.bytes[0] === 0x4F)) {
+    // pdf-lib files a whole .otf font (OTTO) as if it were TrueType; say what
+    // it is, so that strict readers and printers accept it
     await doc.flush();
-    const { PDFName, PDFRawStream } = PDFLib;
-    for (const [, obj] of doc.context.enumerateIndirectObjects()) {
-      if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype')) === PDFName.of('CIDFontType0C')) obj.dict.set(PDFName.of('Subtype'), PDFName.of('OpenType'));
+    const { PDFName, PDFDict } = PDFLib;
+    const N = (n) => PDFName.of(n);
+    const names = S.fonts.filter((f) => f.bytes[0] === 0x4F && cache['custom:' + f.name]).map((f) => cache['custom:' + f.name].name);
+    for (const [, font] of doc.context.enumerateIndirectObjects()) {
+      if (!(font instanceof PDFDict) || font.get(N('Subtype')) !== N('CIDFontType2')) continue;
+      const about = font.lookup(N('FontDescriptor'));
+      if (!names.some((n) => String(font.get(N('BaseFont'))).startsWith('/' + n))) continue;
+      const file = about.get(N('FontFile2'));
+      if (!file) continue;
+      font.set(N('Subtype'), N('CIDFontType0'));
+      font.delete(N('CIDToGIDMap'));
+      about.delete(N('FontFile2'));
+      about.set(N('FontFile3'), file);
+      doc.context.lookup(file).dict.set(N('Subtype'), N('OpenType'));
     }
   }
   return doc;

@@ -3631,7 +3631,7 @@ function fontMetrics(bytes) {
 const HELV_REG = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
 const HELV_BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584];
 const HELV_EXTRA = { 'ß': [611, 611], 'æ': [889, 889], 'Æ': [1000, 1000], 'ø': [611, 611], 'Ø': [778, 778], 'œ': [944, 944], 'Œ': [1000, 1000],
-  '€': [556, 556], '‘': [222, 278], '’': [222, 278], '“': [333, 500], '”': [333, 500], '–': [556, 556], '—': [1000, 1000], '•': [350, 350],
+  '€': [556, 556], '‘': [222, 278], '’': [222, 278], '“': [333, 500], '”': [333, 500], '–': [556, 556], '\u2014': [1000, 1000], '•': [350, 350],
   '…': [1000, 1000], '£': [556, 556], '©': [737, 737], '®': [737, 737], '°': [400, 400], '·': [278, 278], '«': [556, 556], '»': [556, 556], 'ð': [556, 611], 'Ð': [722, 722], 'þ': [556, 611], 'Þ': [667, 667] };
 function helveticaMetrics(bold) {
   const table = bold ? HELV_BOLD : HELV_REG;
@@ -3932,7 +3932,7 @@ function proofPicks(plan, run) {
   add(longest, `the longest name (${Array.from(nameOf(longest)).length} letters)`);
   const blank = inc.find((e) => e.issues.some((i) => i.level === 'warn'));
   if (blank) add(blank, 'something is missing for them');
-  const accent = inc.find((e) => !picks.some((p) => p.id === e.id) && Object.values(e.values).some((v) => /[^\x00-\x7F’‘“”–—£€]/.test(v)));
+  const accent = inc.find((e) => !picks.some((p) => p.id === e.id) && Object.values(e.values).some((v) => /[^\x00-\x7F’‘“”–\u2014£€]/.test(v)));
   if (accent) add(accent, 'letters with accents');
   const tidied = inc.find((e) => !picks.some((p) => p.id === e.id) && e.issues.some((i) => i.code === 'tidied'));
   if (picks.length < 3 && tidied) add(tidied, 'their name was tidied');
@@ -5951,12 +5951,24 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes, flatten) {
     form.updateFieldAppearances(await fontFor('archivo'));
     if (flatten || tpl.flatten !== false) form.flatten();
   }
-  if (Object.keys(cache).some((k) => k.startsWith('custom:'))) {
-    // pdf-lib names a whole .otf font as if it were a bare CFF one; say what it is
+  if (S.fonts.some((f) => cache['custom:' + f.name] && f.bytes[0] === 0x4F)) {
+    // pdf-lib files a whole .otf font (OTTO) as if it were TrueType; say what
+    // it is, so that strict readers and printers accept it
     await doc.flush();
-    const { PDFName, PDFRawStream } = PDFLib;
-    for (const [, obj] of doc.context.enumerateIndirectObjects()) {
-      if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype')) === PDFName.of('CIDFontType0C')) obj.dict.set(PDFName.of('Subtype'), PDFName.of('OpenType'));
+    const { PDFName, PDFDict } = PDFLib;
+    const N = (n) => PDFName.of(n);
+    const names = S.fonts.filter((f) => f.bytes[0] === 0x4F && cache['custom:' + f.name]).map((f) => cache['custom:' + f.name].name);
+    for (const [, font] of doc.context.enumerateIndirectObjects()) {
+      if (!(font instanceof PDFDict) || font.get(N('Subtype')) !== N('CIDFontType2')) continue;
+      const about = font.lookup(N('FontDescriptor'));
+      if (!names.some((n) => String(font.get(N('BaseFont'))).startsWith('/' + n))) continue;
+      const file = about.get(N('FontFile2'));
+      if (!file) continue;
+      font.set(N('Subtype'), N('CIDFontType0'));
+      font.delete(N('CIDToGIDMap'));
+      about.delete(N('FontFile2'));
+      about.set(N('FontFile3'), file);
+      doc.context.lookup(file).dict.set(N('Subtype'), N('OpenType'));
     }
   }
   return doc;

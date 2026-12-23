@@ -233,7 +233,7 @@ function proofPicks(plan, run) {
   add(longest, `the longest name (${Array.from(nameOf(longest)).length} letters)`);
   const blank = inc.find((e) => e.issues.some((i) => i.level === 'warn'));
   if (blank) add(blank, 'something is missing for them');
-  const accent = inc.find((e) => !picks.some((p) => p.id === e.id) && Object.values(e.values).some((v) => /[^\x00-\x7F’‘“”–—£€]/.test(v)));
+  const accent = inc.find((e) => !picks.some((p) => p.id === e.id) && Object.values(e.values).some((v) => /[^\x00-\x7F’‘“”–\u2014£€]/.test(v)));
   if (accent) add(accent, 'letters with accents');
   const tidied = inc.find((e) => !picks.some((p) => p.id === e.id) && e.issues.some((i) => i.code === 'tidied'));
   if (picks.length < 3 && tidied) add(tidied, 'their name was tidied');
