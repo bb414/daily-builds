@@ -9,7 +9,7 @@ There are two versions, built on the same model:
 - **The browser app** (`app/index.html`). Double-click it: no installs, no internet connection, nothing sent anywhere. It trains the sellers live, tests whether a price cut is punished, runs a pilot-to-scale experiment, compares remedies, checks how robust the result is, builds a case file of simulated markets to score a regulator's screens, and screens your own price data, one market or hundreds.
 - **The Python companion** (`quiet_cartel/`). The same model, reproducing every run exactly, plus what a browser does less well: batch experiments on several processor cores with paired statistical tests, whether a pilot's result predicts the result at scale (correlations over many runs), a power analysis of how long a regulator must watch, screening a whole CSV of markets with false-discovery control, fitting the demand model to sales data, and a self-contained HTML report ([an example from the runs behind the findings](docs/report.html)). Standard library only.
 
-![The Learn tab after training: prices climb from near competitive to near monopoly as the algorithms stop experimenting](docs/learn.png)
+![A street at night with two rival shops: above them, the prices their algorithms charged swing about, then rise together towards the monopoly price and stay there](docs/learn.png)
 
 ## Why it matters
 
@@ -29,9 +29,9 @@ xdg-open app/index.html    # Linux
 start app\index.html       # Windows
 ```
 
-The app is styled as a competition authority's case file, with a night-time street of two rival shops on the cover, and it opens with the textbook market already trained. It has seven views and a short guide:
+The app is one street at night. Two rival shops stand under a street lamp with their prices in neon, and the prices their algorithms charged are drawn in the sky above them. It opens with the textbook market already trained and replays how the prices got there; a slider moves through the rounds. It has seven views and a short guide:
 
-1. **Learn.** Pick a market (two or three sellers, how alike the products are, how much each algorithm values tomorrow, what it remembers, whether a seller follows a fixed rule instead, shared vendor, busy and quiet days) and train the sellers. Watch prices move as experimenting fades, see where they settled between the competitive and monopoly prices, and read the learned strategy as a heat map.
+1. **Learn.** Pick a market (two or three sellers, how alike the products are, how much each algorithm values tomorrow, what it remembers, whether a seller follows a fixed rule instead, shared vendor, busy and quiet days) and train the sellers. Watch the shop signs move as experimenting fades, find the round from which both prices stay up, see where they settled between the competitive and monopoly prices, and read the learned strategy as a heat map.
 2. **Test for a threat.** Force one seller to cut its price for a day and watch the others respond. The app reports the gain on the day, the losses afterwards, and whether the cut is punished. An exact best-reply calculation shows how far each learned strategy is from the best possible reply to its rival.
 3. **Pilot to scale.** Both sellers start at the competitive price. Seller A pilots an algorithm while seller B keeps a simple rule (keep the competitive price, match the cheapest, or undercut), then B adopts an algorithm too. See what the pilot reported to the board against what A earns once its rival has one, stage by stage and run by run.
 4. **Remedies.** Train ten options many times each (banning rivals' prices as an input, rewarding today's profit only, a third seller, a rival that keeps a fixed competitive price, a rule that algorithms keep testing prices, no memory, a price-matching rival, a shared pricing vendor, busy and quiet days) and compare profit gain, shoppers' loss and how often cuts are punished, with 90% bootstrap intervals.
@@ -39,7 +39,7 @@ The app is styled as a competition authority's case file, with a night-time stre
 6. **Regulator's screens.** Build a case file of simulated markets whose hidden truth is known, observe a year of daily prices in each, and score five screens a competition authority could run on prices alone. Toggle what counts as a case (held up by a threat, or just high prices), see ROC curves, and slide a bar to see who gets flagged.
 7. **Your prices.** Paste or open a CSV of two sellers' daily prices, or pick a sample market from the bundled dataset. The app runs the same screens and a permutation test of whether rivals' cuts line up more often than chance, and compares the result with your case file. Add a `market` column to screen many markets at once: open `data/markets.csv` to screen all 40 bundled markets, ranked by Benjamini-Hochberg q-value, and click any market to see its prices.
 
-The bar under the title copies a link that restores every setting (useful for sharing a scenario), or saves and loads settings as a small JSON file. Every results table can be downloaded as CSV.
+The bar at the foot of every view copies a link that restores every setting (useful for sharing a scenario), or saves and loads settings as a small JSON file. Every results table can be downloaded as CSV.
 
 ## Run the Python companion
 
@@ -93,7 +93,7 @@ The generator uses the same case-file recipe as the app, so building a case file
 
 | Part | Language | Lines (roughly) | What it does |
 |------|----------|-----------------|--------------|
-| `app/index.html` | HTML, CSS, JavaScript | 3,650 | The model (about 1,150 lines), all seven views, charts and the cover illustration drawn as SVG, embedded open-licence fonts (DM Serif Display, Courier Prime, Libre Franklin), sample data |
+| `app/index.html` | HTML, CSS, JavaScript | 3,800 | The model (about 1,150 lines), all seven views, charts and the street drawn as SVG, embedded open-licence fonts (Tilt Neon, Overpass), sample data |
 | `quiet_cartel/model.py` | Python | 1,750 | The same model, bit for bit |
 | `quiet_cartel/` (other modules) | Python | 3,800 | Batch experiments and statistics, sweeps, screening, calibration, report, command line |
 | `data/generate_markets.py` | Python | 170 | The seeded dataset generator |

@@ -89,7 +89,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(page.inner_text('.hero h1'), 'Quiet cartel')
         self.assertGreater(page.locator('.hero-art svg rect').count(), 20)
         page.evaluate("document.fonts.ready")
-        for font in ('DM Serif Display', 'Courier Prime', 'Libre Franklin'):
+        for font in ('Tilt Neon', 'Overpass'):
             self.assertTrue(page.evaluate("(f) => document.fonts.check('16px \"' + f + '\"')", font), font)
         self.assertClean()
 
