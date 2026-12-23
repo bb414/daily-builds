@@ -43,7 +43,7 @@ start app\index.html       # Windows
 
 What you can do in it:
 
-- **Pick a scenario**: scam checks by 16 to 18-year-olds, invoice fraud screening by a finance team, or lead triage by new sales reps. Every setting can then be changed.
+- **Pick a scenario**: scam checks by 16 to 18-year-olds, invoice fraud screening by a finance team, or lead triage by new sales reps. Every setting can then be changed, and one press undoes your changes.
 - **Choose how the AI is used**: *No AI* (the comparison group), *AI first* (the answer is shown straight away), *Human first* (people commit to an answer, then see the AI's) or *On request* (people ask only when unsure).
 - **Read the verdict** (Helper, Crutch, No lift or Liability), an eye that fades or sharpens with people's own judgement, a small map showing where the result lands, and plain-English reasons built from the numbers.
 - **Watch it over time**: accuracy with the AI, own judgement, own judgement without the AI, and trust.
@@ -53,7 +53,7 @@ What you can do in it:
 - **See where disagreements go**: how often the AI could have misled people and did, and how often it could have rescued them and did.
 - **Save and share**: copy a link that holds every setting, or download the settings as a file that the Python version can read.
 
-It works on a phone as well as a desktop, and every control can be used with a keyboard. On a phone the assumptions and the longer sections fold away, and the verdict is on the first screen. It is one sheet of blue drawing paper worked in three chalks: black for people, red for the AI, white for the light. The large eye is drawn from the result. It has full detail when people's own judgement is level with practising alone, and loses strokes until only a bare outline is left at 6 points behind. Five small eyes show the same thing along the run, and dragging the pencil beneath them steps through it. The two typefaces (Caveat Brush for headings, Literata for everything you read, under the SIL Open Font License, see `app/FONT-LICENCE.txt`) are built into the file, so it still needs no internet connection.
+It works on a phone as well as a desktop, and every control can be used with a keyboard. On a phone the assumptions and the longer sections fold away, and the verdict is on the first screen. It is one sheet of blue drawing paper worked in three chalks: black for people, red for the AI, white for the light. The large eye is drawn from the result. It has full detail when people's own judgement is level with practising alone, and loses strokes until only a bare outline is left at 6 points behind. Five small eyes show the same thing along the run, and dragging the pencil beneath them steps through it. The two typefaces (Caveat Brush for headings, Mukta for everything you read, under the SIL Open Font License, see `app/FONT-LICENCE.txt`) are built into the file, so it still needs no internet connection.
 
 <img src="docs/phone.png" alt="Skill Fade on a phone" width="260">
 

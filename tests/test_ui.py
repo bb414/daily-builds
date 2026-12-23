@@ -192,6 +192,53 @@ class UiTest(unittest.TestCase):
         self.assertEqual(self.errors, [])
         page.close()
 
+    def test_changes_to_a_situation_can_be_undone(self):
+        page = self.open()
+        self.assertTrue(page.is_hidden("#preset-back"))
+        page.select_option("#preset", "invoice_fraud")
+        page.check("input[name=workflow][value=ai_first]")
+        self.settle(page)
+        self.assertEqual(page.input_value("#preset"), "custom")
+        self.assertIn("invoice fraud", page.inner_text("#preset-back"))
+        # Putting the setting back by hand is the listed situation again, not "Custom".
+        page.check("input[name=workflow][value=human_first]")
+        self.settle(page)
+        self.assertEqual(page.input_value("#preset"), "invoice_fraud")
+        self.assertTrue(page.is_hidden("#preset-back"))
+        page.fill("#p-aiAccuracy", "0.6")
+        self.settle(page)
+        page.click("#preset-back")
+        self.settle(page)
+        self.assertEqual(page.input_value("#preset"), "invoice_fraud")
+        self.assertEqual(page.inner_text("#o-aiAccuracy"), "90%")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "preset")
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_resizing_keeps_your_place_in_the_run(self):
+        page = self.open(width=390, height=844)
+        page.fill("#scrub", "10")
+        note = page.inner_text("#eye-note")
+        for width, height in ((390, 780), (844, 390)):  # address bar slides away, then the phone is turned
+            page.set_viewport_size({"width": width, "height": height})
+            page.wait_for_timeout(500)
+            self.assertEqual(page.input_value("#scrub"), "10")
+            self.assertEqual(page.inner_text("#eye-note"), note)
+        page.close()
+
+    def test_no_ai_group_is_not_described_as_using_the_ai(self):
+        page = self.open()
+        self.assertTrue(page.is_hidden("#robust-measure"))
+        page.check("input[name=workflow][value=none]")
+        self.settle(page)
+        self.assertNotIn("Accuracy with the AI", page.inner_text("#kpis"))
+        self.assertNotIn("With the AI", page.text_content("#chart-time"))
+        page.click("#robust-run")
+        self.assertIn("no verdict to test", page.inner_text("#robust-summary"))
+        self.assertTrue(page.is_hidden("#robust-measure"))
+        self.assertEqual(self.errors, [])
+        page.close()
+
     def test_stays_responsive_at_extreme_settings(self):
         import time
         page = self.browser.new_page(viewport={"width": 1280, "height": 900})
