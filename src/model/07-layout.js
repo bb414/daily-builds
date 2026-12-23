@@ -76,7 +76,7 @@ const HELV_EXTRA = { 'ß': [611, 611], 'æ': [889, 889], 'Æ': [1000, 1000], 'ø
   '…': [1000, 1000], '£': [556, 556], '©': [737, 737], '®': [737, 737], '°': [400, 400], '·': [278, 278], '«': [556, 556], '»': [556, 556], 'ð': [556, 611], 'Ð': [722, 722], 'þ': [556, 611], 'Þ': [667, 667] };
 function helveticaMetrics(bold) {
   const table = bold ? HELV_BOLD : HELV_REG;
-  const inWinAnsi = (cp) => (cp >= 32 && cp < 127) || (cp >= 160 && cp <= 255) || CP1252_HIGH.includes(cp);
+  const inWinAnsi = (cp) => (cp >= 32 && cp < 127) || (cp >= 160 && cp <= 255) || (cp !== 0xFFFD && CP1252_HIGH.includes(cp));
   const width = (cp) => {
     if (cp >= 32 && cp < 127) return table[cp - 32] / 1000;
     const ch = String.fromCodePoint(cp);

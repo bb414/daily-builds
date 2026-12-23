@@ -51,6 +51,8 @@ function weekday(dt) { return new Date(Date.UTC(dt.y, dt.m - 1, dt.d)).getUTCDay
 // Format a date with a Word-style picture such as d MMMM yyyy, dd/MM/yyyy or
 // dddd d MMMM. When a picture has no hours, a lower-case m means month too.
 function formatDate(dt, picture) {
+  // DD/MM/YYYY in capitals means the same as dd/MM/yyyy
+  picture = picture.replace(/'[^']*'|"[^"]*"|[DY]/g, (t) => (t.length === 1 ? t.toLowerCase() : t));
   const hasHours = /[hH]/.test(picture.replace(/'[^']*'|"[^"]*"/g, ''));
   const pad = (n, w) => String(n).padStart(w, '0');
   const out = [];
@@ -158,7 +160,8 @@ function parseTypedField(inner, syntax) {
 }
 
 function fieldKey(name) {
-  return normHeader(String(name).replace(/_/g, ' '));
+  // a name made only of symbols, such as % or #, is its own key
+  return normHeader(String(name).replace(/_/g, ' ')) || String(name).trim().toLowerCase();
 }
 
 const SYNONYMS = [
@@ -197,11 +200,15 @@ function matchScore(fieldName, columnName) {
   if (!a || !b) return 0;
   if (a === b) return 1;
   const ga = synonymGroup(a);
-  if (ga >= 0 && ga === synonymGroup(b)) return 0.9;
+  const gb = synonymGroup(b);
+  if (ga >= 0 && ga === gb) return 0.9;
+  if (ga >= 0 && gb >= 0) return 0; // First name and Name share a word, not a meaning
   if (b.startsWith(a + ' ') || a.startsWith(b + ' ')) return 0.85;
   const ta = tokens(a), tb = tokens(b);
   if (!ta.length || !tb.length) return 0;
-  const inter = ta.filter((w) => tb.includes(w)).length;
+  const shared = ta.filter((w) => tb.includes(w));
+  if (shared.length === 1 && shared[0] === 'name') return 0;
+  const inter = shared.length;
   const j = inter / (new Set(ta.concat(tb))).size;
   return j >= 0.5 ? 0.6 + 0.3 * j : 0;
 }
@@ -218,11 +225,11 @@ function virtualKind(key) {
 function matchFields(fieldNames, list, overrides) {
   overrides = overrides || {};
   const roles = roleColumns(list);
-  const mapping = {};
+  const mapping = Object.create(null);
   for (const name of fieldNames) {
     const key = fieldKey(name);
     if (mapping[key]) continue;
-    if (overrides[key]) { mapping[key] = Object.assign({ field: name, how: 'chosen' }, overrides[key]); continue; }
+    if (Object.prototype.hasOwnProperty.call(overrides, key)) { mapping[key] = Object.assign({ field: name, how: 'chosen' }, overrides[key]); continue; }
     let best = null, bestScore = 0;
     for (const col of list.columns) {
       const s = matchScore(name, col.name);
@@ -296,7 +303,7 @@ function formatValue(raw, format, opts) {
   if (lower === 'last') return lastWord(v);
   if (lower === 'initials') return initials(v);
   if (lower === 'ordinal') { const n = parseNumber(v); return n === null ? v : ordinal(Math.round(n)); }
-  if (/[dyMH]|mmmm|mmm/.test(f.replace(/'[^']*'/g, '')) && !/[#0]/.test(f)) {
+  if (/[dyDYMH]|mmmm|mmm/.test(f.replace(/'[^']*'/g, '')) && !/[#0]/.test(f)) {
     const d = parseDate(v, opts.dateOrder);
     return d ? formatDate(d, f) : v;
   }

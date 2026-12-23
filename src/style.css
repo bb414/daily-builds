@@ -59,7 +59,7 @@ input::placeholder { color: #8fa9cd; }
 /* ------------------------------------------------ masthead and lede */
 .masthead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 18px clamp(18px, 5vw, 72px) 0; }
 .wordmark { text-decoration: none; }
-.wm-chip { font-stretch: 112%; font-weight: 750; font-size: 19px; letter-spacing: -.01em; padding: 3px 10px 4px; border: 1.5px solid var(--line); border-radius: 3px; }
+.wm-chip { white-space: nowrap; font-stretch: 112%; font-weight: 750; font-size: 19px; letter-spacing: -.01em; padding: 3px 10px 4px; border: 1.5px solid var(--line); border-radius: 3px; }
 .masthead-note { margin: 0; color: var(--ink-2); font-stretch: 75%; font-size: 15px; }
 
 .lede { padding: clamp(36px, 7vh, 72px) clamp(18px, 5vw, 72px) 28px; max-width: 1240px; }
@@ -87,7 +87,7 @@ input::placeholder { color: #8fa9cd; }
 .sheet-head { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 36em); gap: 8px 36px; align-items: end; margin-bottom: 22px; }
 .sheet-head h2 { margin: 0; font-stretch: 125%; font-weight: 800; font-size: clamp(30px, 3.6vw, 46px); line-height: 1; letter-spacing: -.02em; }
 .sheet-lead { margin: 0; color: var(--ink-2); font-size: 16.5px; }
-@media (max-width: 760px) { .sheet-head { grid-template-columns: 1fr; } .sheet-no { display: none; } .sheet { padding-left: 14px; } }
+@media (max-width: 760px) { .masthead-note { display: none; } .start-btn { padding: 8px 18px; font-size: 17px; line-height: 1.2; } .sheet-head { grid-template-columns: 1fr; } .sheet-no { display: none; } .sheet { padding-left: 14px; } }
 
 .anim .sheet .sheet-rule { transform-origin: left; }
 

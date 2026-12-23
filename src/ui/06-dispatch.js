@@ -61,7 +61,7 @@ function updatePatternPreview() {
   p.textContent = names.length ? `For example: ${names.join(', ')}. Use {{Name}}, {{Document}}, {{Number}} or any column.` : '';
 }
 
-async function personalPdf(tpl, entry, PDFLib, fontBytes) {
+async function personalPdf(tpl, entry, PDFLib, fontBytes, flatten) {
   const { PDFDocument, rgb, degrees, StandardFonts } = PDFLib;
   const doc = await PDFDocument.load(tpl.bytes, { updateMetadata: false });
   doc.registerFontkit(window.fontkit);
@@ -89,13 +89,15 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes) {
     const font = await fontFor(b.font);
     const [r, g, bl] = hexRgb(b.colour);
     const rot = ((page.getRotation().angle % 360) + 360) % 360;
-    const { width: W, height: H } = page.getSize();
+    // what the page shows can start away from the corner of the sheet
+    const crop = page.getCropBox();
+    const W = crop.width, H = crop.height;
     for (const l of M.placeLines(lay, b, metrics)) {
       // letters the font does not have are left out rather than breaking the file
-      const safe = Array.from(l.text).filter((ch) => /\s/.test(ch) || metrics.has(ch.codePointAt(0))).join('');
+      const safe = Array.from(l.text).map((ch) => (/\s/.test(ch) ? ' ' : metrics.has(ch.codePointAt(0)) ? ch : '')).join('');
       let x = l.x, y = l.y;
       if (rot === 90) { x = W - l.y; y = l.x; } else if (rot === 180) { x = W - l.x; y = H - l.y; } else if (rot === 270) { x = l.y; y = H - l.x; }
-      page.drawText(safe, { x, y, size: l.size, font, color: rgb(r, g, bl), rotate: degrees(rot) });
+      page.drawText(safe, { x: x + crop.x, y: y + crop.y, size: l.size, font, color: rgb(r, g, bl), rotate: degrees(rot) });
     }
   }
   if (tpl.form && tpl.form.length) {
@@ -112,7 +114,7 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes) {
       } catch (e) { /* a field that will not take the value is left as it was */ }
     }
     form.updateFieldAppearances(await fontFor('archivo'));
-    if (tpl.flatten !== false) form.flatten();
+    if (flatten || tpl.flatten !== false) form.flatten();
   }
   return doc;
 }
@@ -142,7 +144,7 @@ async function makeFiles() {
     const files = [];
     const made = { counts: {}, problems: [], people: {}, emails: 0, combined: [] };
     const personal = {};
-    const folder = (t, e) => (S.settings.layout === 'by-person' ? M.fileSafe(e.person.label) + '/' : M.fileSafe(pluralLabel(t, 2)) + '/');
+    const folder = (t, e) => (S.settings.layout === 'by-person' ? (M.fileSafe(e.person.label) || `Person ${e.number}`) + '/' : M.fileSafe(pluralLabel(t, 2)) + '/');
     for (const e of inc) {
       personal[e.id] = [];
       for (const t of perPerson) {
@@ -176,7 +178,8 @@ async function makeFiles() {
           const out = await PDFLib.PDFDocument.create();
           for (const e of inc) {
             const own = personal[e.id] && personal[e.id].find((x) => x.template === t.id);
-            const bytes = own ? own.data : await (await personalPdf(t, e, PDFLib, fontBytes)).save();
+            // a fillable form cannot repeat its field names, so the combined copy is flattened
+            const bytes = own && !(t.flatten === false && t.form.length) ? own.data : await (await personalPdf(t, e, PDFLib, fontBytes, true)).save();
             const src = await PDFLib.PDFDocument.load(bytes);
             for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p);
             if (inc.indexOf(e) % 4 === 0) await tick();

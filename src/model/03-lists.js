@@ -27,7 +27,7 @@ function sniffDelimiter(text) {
   for (const d of ['\t', ',', ';', '|']) {
     const rows = csvRows(sample, d).slice(0, 30).filter((r) => r.some((c) => c.trim() !== ''));
     if (!rows.length) continue;
-    const counts = {};
+    const counts = Object.create(null);
     for (const r of rows) counts[r.length] = (counts[r.length] || 0) + 1;
     let mode = 1, freq = 0;
     for (const k in counts) if (counts[k] > freq || (counts[k] === freq && +k > mode)) { mode = +k; freq = counts[k]; }
@@ -326,15 +326,16 @@ function buildList(rows, opts) {
   let lastCol = 0;
   for (const r of indexed.slice(h)) for (let c = 0; c < r.cells.length; c++) if (r.cells[c].trim()) lastCol = Math.max(lastCol, c);
   const columns = [];
-  const seen = {};
+  const seen = new Set();
   for (let c = 0; c <= lastCol; c++) {
     let name = (head[c] || '').replace(/\s+/g, ' ').trim();
     if (!name) {
       if (!indexed.slice(h + 1).some((r) => (r.cells[c] || '').trim())) continue;
       name = `Column ${colLetter(c)}`;
     }
-    const key = name.toLowerCase();
-    if (seen[key]) { seen[key]++; name = `${name} (${seen[key]})`; } else seen[key] = 1;
+    const plain = name;
+    for (let k = 2; seen.has(name.toLowerCase()); k++) name = `${plain} (${k})`;
+    seen.add(name.toLowerCase());
     columns.push({ name, index: c });
   }
   const records = [];
@@ -359,7 +360,7 @@ function buildList(rows, opts) {
 }
 
 const NAME_HEADERS = /^(full name|name|your name|first name|firstname|forename|given name|last name|lastname|surname|family name|participant|attendee|attendee name|contact name|display name|preferred name|name for .*certificate.*|certificate name|name on certificate|contact)$/i;
-function normHeader(s) { return foldAccents(String(s)).toLowerCase().replace(/[_\-.:'’()]+/g, ' ').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); }
+function normHeader(s) { return foldAccents(String(s)).toLowerCase().replace(/[_\-.:'’()]+/g, ' ').replace(/[^\p{L}\p{M}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim(); }
 
 function columnKind(name, values) {
   const h = normHeader(name);
@@ -377,7 +378,7 @@ function columnKind(name, values) {
 // ---------------------------------------------------------------- tidying people
 
 function foldAccents(s) {
-  return String(s).replace(/[Łł]/g, (c) => (c === 'Ł' ? 'L' : 'l')).replace(/ø/g, 'o').replace(/Ø/g, 'O').replace(/æ/g, 'ae').replace(/ß/g, 'ss')
+  return String(s).replace(/[Łł]/g, (c) => (c === 'Ł' ? 'L' : 'l')).replace(/ø/g, 'o').replace(/Ø/g, 'O').replace(/æ/g, 'ae').replace(/Æ/g, 'Ae').replace(/ß/g, 'ss')
     .normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 }
 function tidySpaces(s) {
@@ -448,7 +449,8 @@ function roleColumns(list) {
 }
 
 function personLabel(p, roles) {
-  const v = p.values;
+  const v = {};
+  for (const k of Object.keys(p.values)) v[k] = p.values[k].replace(/\s*\n\s*/g, ' ');
   if (roles.full && v[roles.full]) return v[roles.full];
   const fl = [roles.first && v[roles.first], roles.last && v[roles.last]].filter(Boolean).join(' ');
   if (fl) return fl;
@@ -464,7 +466,7 @@ function groupChoices(list) {
   const out = [];
   for (const c of list.columns) {
     if (c.kind === 'date' || c.kind === 'money') continue;
-    const counts = {};
+    const counts = Object.create(null);
     let filled = 0;
     for (const r of list.records) { const v = tidySpaces(r.values[c.name]).toLowerCase(); if (v) { filled++; counts[v] = (counts[v] || 0) + 1; } }
     const groups = Object.keys(counts).length;
@@ -525,10 +527,10 @@ function tidyPeople(list, settings) {
   }
   if (settings.groupBy && list.columns.some((c) => c.name === settings.groupBy)) {
     // one letter per person (or invoice, or team): later rows join the first
-    const heads = {};
+    const heads = Object.create(null);
     for (const p of people) {
       if (p.held) continue;
-      const key = foldAccents(p.values[settings.groupBy] || '').toLowerCase().replace(/[^a-z0-9@.]/g, '');
+      const key = foldAccents(p.values[settings.groupBy] || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}@.]/gu, '');
       if (!key) { p.rows = [p.values]; continue; }
       const head = heads[key];
       if (!head) { heads[key] = p; p.rows = [Object.assign({}, p.values)]; continue; }
@@ -539,11 +541,11 @@ function tidyPeople(list, settings) {
       p.heldNote = `goes in the same letter as row ${head.n}`;
     }
   } else if (settings.dropDuplicates) {
-    const groups = {};
+    const groups = Object.create(null);
     for (const p of people) {
       if (p.held) continue;
       const email = roles.email ? p.values[roles.email] : '';
-      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^a-z]/g, '') : '');
+      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}]/gu, '') : '');
       if (!key) continue;
       (groups[key] = groups[key] || []).push(p);
     }

@@ -12,7 +12,7 @@ function decodeWords(s) {
 function decodeCharset(bytes, charset) {
   const cs = String(charset || 'utf-8').toLowerCase();
   if (/utf-?8|us-ascii|ascii/.test(cs)) return fromUtf8(bytes);
-  if (/1252|8859-1|latin1|latin-1/.test(cs)) return fromCp1252(bytes);
+  if (/1252|8859-1$|latin-?1$/.test(cs)) return fromCp1252(bytes);
   try { return new TextDecoder(cs).decode(bytes); } catch (e) { return decodeText(bytes).text; }
 }
 function qpDecodeBytes(s) {
@@ -133,6 +133,18 @@ function eachLines(text, value) {
     ? rows.map((row) => fillText(line, (ref) => value(ref, row), null, value.columns).text.replace(/ {2,}/g, ' ').replace(/^( *[-*•]) +/, '$1 ').replace(/^ +(?=\S)/, '')).join('\n') : line)).join('\n');
 }
 
+// The same for HTML: the table row, list item or paragraph around {{each}}.
+function eachHtml(html, value) {
+  if (!value.rows || !EACH.test(html)) return html;
+  const rows = value.rows();
+  let out = html;
+  for (const tag of ['tr', 'li', 'p', 'div']) {
+    out = out.replace(new RegExp(`<${tag}\\b[^>]*>(?:(?!<${tag}\\b|</${tag}>)[\\s\\S])*</${tag}>`, 'gi'), (block) => (EACH.test(block)
+      ? rows.map((row) => fillText(block, (ref) => value(ref, row), escHtml, value.columns).text).join('') : block));
+  }
+  return out;
+}
+
 function scanTextFields(texts, knownColumns) {
   const add = fieldCollector({});
   for (const t of texts) {
@@ -170,7 +182,7 @@ function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt
 function renderEmail(tpl, value, knownColumns) {
   const subject = fillText(tpl.subject, value, null, knownColumns);
   const text = fillText(eachLines(tpl.text, value), value, null, knownColumns);
-  const html = tpl.html ? fillText(tpl.html, value, escHtml, knownColumns) : null;
+  const html = tpl.html ? fillText(eachHtml(tpl.html, value), value, escHtml, knownColumns) : null;
   const to = fillText(tpl.to, value, null, knownColumns);
   const cc = fillText(tpl.cc, value, null, knownColumns);
   const bcc = fillText(tpl.bcc, value, null, knownColumns);

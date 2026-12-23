@@ -84,7 +84,7 @@ function fillAddressFormat(fmt, valueOf) {
     const v = name ? valueOf(name) : '';
     if (!v) return '';
     anyValue = true;
-    return group.replace(tm[0], v);
+    return group.replace(tm[0], () => v);
   });
   return { text: out, anyValue };
 }
@@ -612,7 +612,7 @@ function readDocxTemplate(name, bytes) {
 // Gathers the fields a template uses, once each, with where they are, what is
 // around them and whether every use has its own fallback wording.
 function fieldCollector(tpl) {
-  const byKey = {};
+  const byKey = Object.create(null);
   tpl.hasEach = false;
   const add = (ref, snippet, part, extra) => {
     if (!ref.key) return;

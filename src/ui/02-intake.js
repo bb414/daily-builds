@@ -52,18 +52,21 @@ async function readPdfTemplate(name, bytes, saved) {
     const f = pd.getForm();
     const pageRefs = pd.getPages().map((pg) => pg.ref);
     for (const field of f.getFields()) {
-      const type = field.constructor.name.replace(/^PDF|Field$/g, '').toLowerCase();
+      const type = field instanceof PDFLib.PDFTextField ? 'text' : field instanceof PDFLib.PDFCheckBox ? 'checkbox' : field instanceof PDFLib.PDFDropdown ? 'dropdown' : field instanceof PDFLib.PDFRadioGroup ? 'radio' : 'other';
+      const maxLength = type === 'text' ? field.getMaxLength() || null : null;
       const widgets = field.acroField.getWidgets();
       const w = widgets[0];
       let page = 0, rect = null;
       if (w) {
         const r = w.getRectangle();
-        rect = [r.x, r.y, r.width, r.height];
+
         const pref = w.P();
         const idx = pref ? pageRefs.findIndex((ref) => ref === pref || (ref.objectNumber === pref.objectNumber)) : -1;
         page = idx >= 0 ? idx : 0;
+        const crop = pd.getPages()[page].getCropBox();
+        rect = [r.x - crop.x, r.y - crop.y, r.width, r.height];
       }
-      form.push({ name: field.getName(), type: type === 'text' ? 'text' : type === 'checkbox' ? 'checkbox' : type === 'dropdown' ? 'dropdown' : type === 'radiogroup' ? 'radio' : type, page, rect });
+      form.push({ name: field.getName(), type, maxLength, page, rect });
     }
   } catch (e) {
     if (/encrypt/i.test(e.message || '')) throw M.userError(`${name} is locked against changes, so names cannot be written onto it. Print it to a new PDF (Save as PDF) and use that copy.`);
@@ -219,8 +222,8 @@ async function openProject(p) {
     else if (t.kind === 'pdf') tpl = await readPdfTemplate(t.name, t.bytes, t);
     else tpl = emailFromSaved(t.email || {}, t.name);
     addTemplate(tpl, t);
-    if (t.kind === 'email' && t.email && t.email.attach) tpl.attach = t.email.attach;
   }
+  p.templates.forEach((t, i) => { if (t.email && t.email.attach) S.templates[i].attach = t.email.attach.map((k) => S.templates[k] && S.templates[k].id).filter(Boolean); });
   S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings); S.include = p.include; S.edits = p.edits;
   S.sample = false; S.made = null; S.checked = new Set(); S.current = 0; S.proofId = null;
   S.sampleName = p.listFile ? M.templateLabel(p.listFile.name) : 'Saved run';
@@ -230,7 +233,7 @@ async function openProject(p) {
 function projectBytes() {
   return M.utf8(M.projectJson({
     listFile: S.listFile, sheet: S.list && S.list.sheet, headerRow: S.headerRow,
-    templates: S.templates.map((t) => Object.assign({}, t, { bytes: t.kind === 'email' ? null : t.bytes, email: t.kind === 'email' ? Object.assign({ attach: t.attach }, t) : null })),
+    templates: S.templates.map((t) => Object.assign({}, t, { bytes: t.kind === 'email' ? null : t.bytes, email: t.kind === 'email' ? t : null })),
     fonts: S.fonts, overrides: S.overrides, settings: S.settings, include: S.include, edits: S.edits,
   }));
 }

@@ -29,7 +29,7 @@ function fieldsOf(tpl, columns) {
 
 function collectFields(templates, columns) {
   const out = [];
-  const byKey = {};
+  const byKey = Object.create(null);
   for (const t of templates) {
     for (const f of fieldsOf(t, columns)) {
       if (!byKey[f.key]) { byKey[f.key] = { name: f.name, key: f.key, templates: [], syntaxes: [], snippets: [], formats: [], count: 0, optional: true, bare: false }; out.push(byKey[f.key]); }
@@ -312,7 +312,7 @@ function readLog(name, data) {
     names: Array.from(new Set(done.filter((r) => !email || !r.values[email].trim()).map((r) => plainName(r.values[who])))),
   };
 }
-function plainName(s) { return foldAccents(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function plainName(s) { return foldAccents(s).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim(); }
 function alreadyDone(skip, p, roles) {
   const email = roles.email ? (p.values[roles.email] || '').toLowerCase() : '';
   if (email) return (skip.emails || []).includes(email);
@@ -329,11 +329,11 @@ function matchFiles(names, plan, run) {
   const cols = run.list.columns.map((c) => c.name);
   const unique = {};
   for (const c of cols) {
-    const counts = {};
+    const counts = Object.create(null);
     for (const e of inc) { const v = plainName(e.person.values[c] || ''); if (v) counts[v] = (counts[v] || 0) + 1; }
     unique[c] = (v) => counts[v] === 1;
   }
-  const byPerson = {};
+  const byPerson = Object.create(null);
   const unmatched = [];
   for (const file of names) {
     const stem = plainName(String(file).replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{1,5}$/i, ''));
@@ -395,7 +395,9 @@ function projectJson(state) {
     app: 'your-name-here', version: 1, saved: state.saved || new Date().toISOString(),
     list: pack(state.listFile), sheet: state.sheet || null, headerRow: state.headerRow || null,
     templates: state.templates.map((t) => ({ name: t.name, kind: t.kind, label: t.label || '', use: t.use !== false, data: t.bytes ? b64encode(t.bytes) : null,
-      boxes: t.boxes || null, fontChoice: t.fontChoice || null, flatten: t.flatten !== false, email: t.kind === 'email' ? { subject: t.subject, to: t.to, cc: t.cc, bcc: t.bcc, replyTo: t.replyTo, text: t.text, html: t.html } : null })),
+      boxes: t.boxes || null, fontChoice: t.fontChoice || null, flatten: t.flatten !== false, email: t.kind === 'email' ? { subject: t.subject, to: t.to, cc: t.cc, bcc: t.bcc, replyTo: t.replyTo, text: t.text, html: t.html,
+        // which documents go with it, by their place in this file
+        attach: t.attach ? t.attach.map((id) => state.templates.findIndex((x) => x.id === id)).filter((i) => i >= 0) : null } : null })),
     fonts: (state.fonts || []).map(pack),
     overrides: state.overrides || {}, settings: state.settings || {}, include: state.include || {}, edits: state.edits || {},
   }, null, 1);
@@ -485,7 +487,15 @@ function checkPdfFits(run, plan, metricsFor, fonts) {
         const lay = layoutText(text, b, metrics);
         if (lay.missing.length) e.issues.push({ level: 'warn', code: 'missing-letters', template: t.id, text: `${fontLabel(b.font, fonts)} on the ${label} has no ${lay.missing.join(' ')}, so “${text}” would print with gaps. Choose Archivo for that box.` });
         if (!lay.fits) e.issues.push({ level: 'warn', code: 'too-long', template: t.id, text: `“${text.replace(/\n/g, ', ')}” does not fit its box on the ${label}, even at ${lay.size} pt. Make the box wider or allow a smaller size.` });
-        else if (lay.shrunk) e.issues.push({ level: 'info', code: 'shrunk', template: t.id, text: `“${text.replace(/\n/g, ', ')}” is set at ${lay.size} pt instead of ${b.size} pt so it fits the ${label}.` });
+        else if (lay.shrunk) e.issues.push({ level: 'info', code: 'shrunk', template: t.id, text: `“${text.replace(/\n/g, ', ')}” is set at ${lay.size} pt instead of ${b.size || 12} pt so it fits the ${label}.` });
+      }
+    }
+  }
+  for (const t of plan.templates.filter((x) => x.kind === 'pdf' && (x.form || []).some((f) => f.maxLength))) {
+    for (const e of plan.people.filter((x) => x.included)) {
+      const values = formValues(run, plan, t, e);
+      for (const f of t.form) if (f.maxLength && String(values[f.name] || '').length > f.maxLength) {
+        e.issues.push({ level: 'warn', code: 'too-long', template: t.id, text: `“${values[f.name]}” is longer than the ${f.maxLength} letters the form allows for ${f.name}, so that field stays empty.` });
       }
     }
   }
@@ -502,7 +512,9 @@ function formValues(run, plan, tpl, entry) {
   const out = {};
   for (const ff of tpl.form || []) {
     const key = fieldKey(ff.name);
-    if (!plan.mapping[key]) continue;
+    const m = plan.mapping[key];
+    // a field nothing is joined to keeps whatever the form already says
+    if (!m || !(m.column || m.orColumn || m.derive || (m.fixed !== undefined && m.fixed !== null))) continue;
     const r = resolveValue({ name: ff.name, key, format: '', fallback: '' }, entry.person, vctx);
     if (ff.type === 'checkbox') out[ff.name] = /^(yes|y|true|1|x|✓|ticked|checked|on)$/i.test(r.text.trim());
     else out[ff.name] = r.text;

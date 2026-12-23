@@ -74,7 +74,7 @@ input::placeholder { color: #8fa9cd; }
 /* ------------------------------------------------ masthead and lede */
 .masthead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 18px clamp(18px, 5vw, 72px) 0; }
 .wordmark { text-decoration: none; }
-.wm-chip { font-stretch: 112%; font-weight: 750; font-size: 19px; letter-spacing: -.01em; padding: 3px 10px 4px; border: 1.5px solid var(--line); border-radius: 3px; }
+.wm-chip { white-space: nowrap; font-stretch: 112%; font-weight: 750; font-size: 19px; letter-spacing: -.01em; padding: 3px 10px 4px; border: 1.5px solid var(--line); border-radius: 3px; }
 .masthead-note { margin: 0; color: var(--ink-2); font-stretch: 75%; font-size: 15px; }
 
 .lede { padding: clamp(36px, 7vh, 72px) clamp(18px, 5vw, 72px) 28px; max-width: 1240px; }
@@ -102,7 +102,7 @@ input::placeholder { color: #8fa9cd; }
 .sheet-head { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 36em); gap: 8px 36px; align-items: end; margin-bottom: 22px; }
 .sheet-head h2 { margin: 0; font-stretch: 125%; font-weight: 800; font-size: clamp(30px, 3.6vw, 46px); line-height: 1; letter-spacing: -.02em; }
 .sheet-lead { margin: 0; color: var(--ink-2); font-size: 16.5px; }
-@media (max-width: 760px) { .sheet-head { grid-template-columns: 1fr; } .sheet-no { display: none; } .sheet { padding-left: 14px; } }
+@media (max-width: 760px) { .masthead-note { display: none; } .start-btn { padding: 8px 18px; font-size: 17px; line-height: 1.2; } .sheet-head { grid-template-columns: 1fr; } .sheet-no { display: none; } .sheet { padding-left: 14px; } }
 
 .anim .sheet .sheet-rule { transform-origin: left; }
 
@@ -1073,7 +1073,7 @@ function sniffDelimiter(text) {
   for (const d of ['\t', ',', ';', '|']) {
     const rows = csvRows(sample, d).slice(0, 30).filter((r) => r.some((c) => c.trim() !== ''));
     if (!rows.length) continue;
-    const counts = {};
+    const counts = Object.create(null);
     for (const r of rows) counts[r.length] = (counts[r.length] || 0) + 1;
     let mode = 1, freq = 0;
     for (const k in counts) if (counts[k] > freq || (counts[k] === freq && +k > mode)) { mode = +k; freq = counts[k]; }
@@ -1372,15 +1372,16 @@ function buildList(rows, opts) {
   let lastCol = 0;
   for (const r of indexed.slice(h)) for (let c = 0; c < r.cells.length; c++) if (r.cells[c].trim()) lastCol = Math.max(lastCol, c);
   const columns = [];
-  const seen = {};
+  const seen = new Set();
   for (let c = 0; c <= lastCol; c++) {
     let name = (head[c] || '').replace(/\s+/g, ' ').trim();
     if (!name) {
       if (!indexed.slice(h + 1).some((r) => (r.cells[c] || '').trim())) continue;
       name = `Column ${colLetter(c)}`;
     }
-    const key = name.toLowerCase();
-    if (seen[key]) { seen[key]++; name = `${name} (${seen[key]})`; } else seen[key] = 1;
+    const plain = name;
+    for (let k = 2; seen.has(name.toLowerCase()); k++) name = `${plain} (${k})`;
+    seen.add(name.toLowerCase());
     columns.push({ name, index: c });
   }
   const records = [];
@@ -1405,7 +1406,7 @@ function buildList(rows, opts) {
 }
 
 const NAME_HEADERS = /^(full name|name|your name|first name|firstname|forename|given name|last name|lastname|surname|family name|participant|attendee|attendee name|contact name|display name|preferred name|name for .*certificate.*|certificate name|name on certificate|contact)$/i;
-function normHeader(s) { return foldAccents(String(s)).toLowerCase().replace(/[_\-.:'’()]+/g, ' ').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); }
+function normHeader(s) { return foldAccents(String(s)).toLowerCase().replace(/[_\-.:'’()]+/g, ' ').replace(/[^\p{L}\p{M}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim(); }
 
 function columnKind(name, values) {
   const h = normHeader(name);
@@ -1423,7 +1424,7 @@ function columnKind(name, values) {
 // ---------------------------------------------------------------- tidying people
 
 function foldAccents(s) {
-  return String(s).replace(/[Łł]/g, (c) => (c === 'Ł' ? 'L' : 'l')).replace(/ø/g, 'o').replace(/Ø/g, 'O').replace(/æ/g, 'ae').replace(/ß/g, 'ss')
+  return String(s).replace(/[Łł]/g, (c) => (c === 'Ł' ? 'L' : 'l')).replace(/ø/g, 'o').replace(/Ø/g, 'O').replace(/æ/g, 'ae').replace(/Æ/g, 'Ae').replace(/ß/g, 'ss')
     .normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 }
 function tidySpaces(s) {
@@ -1494,7 +1495,8 @@ function roleColumns(list) {
 }
 
 function personLabel(p, roles) {
-  const v = p.values;
+  const v = {};
+  for (const k of Object.keys(p.values)) v[k] = p.values[k].replace(/\s*\n\s*/g, ' ');
   if (roles.full && v[roles.full]) return v[roles.full];
   const fl = [roles.first && v[roles.first], roles.last && v[roles.last]].filter(Boolean).join(' ');
   if (fl) return fl;
@@ -1510,7 +1512,7 @@ function groupChoices(list) {
   const out = [];
   for (const c of list.columns) {
     if (c.kind === 'date' || c.kind === 'money') continue;
-    const counts = {};
+    const counts = Object.create(null);
     let filled = 0;
     for (const r of list.records) { const v = tidySpaces(r.values[c.name]).toLowerCase(); if (v) { filled++; counts[v] = (counts[v] || 0) + 1; } }
     const groups = Object.keys(counts).length;
@@ -1571,10 +1573,10 @@ function tidyPeople(list, settings) {
   }
   if (settings.groupBy && list.columns.some((c) => c.name === settings.groupBy)) {
     // one letter per person (or invoice, or team): later rows join the first
-    const heads = {};
+    const heads = Object.create(null);
     for (const p of people) {
       if (p.held) continue;
-      const key = foldAccents(p.values[settings.groupBy] || '').toLowerCase().replace(/[^a-z0-9@.]/g, '');
+      const key = foldAccents(p.values[settings.groupBy] || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}@.]/gu, '');
       if (!key) { p.rows = [p.values]; continue; }
       const head = heads[key];
       if (!head) { heads[key] = p; p.rows = [Object.assign({}, p.values)]; continue; }
@@ -1585,11 +1587,11 @@ function tidyPeople(list, settings) {
       p.heldNote = `goes in the same letter as row ${head.n}`;
     }
   } else if (settings.dropDuplicates) {
-    const groups = {};
+    const groups = Object.create(null);
     for (const p of people) {
       if (p.held) continue;
       const email = roles.email ? p.values[roles.email] : '';
-      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^a-z]/g, '') : '');
+      const key = email ? 'e:' + email.toLowerCase() : (p.label && !/^Row \d+$/.test(p.label) ? 'n:' + foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}]/gu, '') : '');
       if (!key) continue;
       (groups[key] = groups[key] || []).push(p);
     }
@@ -1670,6 +1672,8 @@ function weekday(dt) { return new Date(Date.UTC(dt.y, dt.m - 1, dt.d)).getUTCDay
 // Format a date with a Word-style picture such as d MMMM yyyy, dd/MM/yyyy or
 // dddd d MMMM. When a picture has no hours, a lower-case m means month too.
 function formatDate(dt, picture) {
+  // DD/MM/YYYY in capitals means the same as dd/MM/yyyy
+  picture = picture.replace(/'[^']*'|"[^"]*"|[DY]/g, (t) => (t.length === 1 ? t.toLowerCase() : t));
   const hasHours = /[hH]/.test(picture.replace(/'[^']*'|"[^"]*"/g, ''));
   const pad = (n, w) => String(n).padStart(w, '0');
   const out = [];
@@ -1777,7 +1781,8 @@ function parseTypedField(inner, syntax) {
 }
 
 function fieldKey(name) {
-  return normHeader(String(name).replace(/_/g, ' '));
+  // a name made only of symbols, such as % or #, is its own key
+  return normHeader(String(name).replace(/_/g, ' ')) || String(name).trim().toLowerCase();
 }
 
 const SYNONYMS = [
@@ -1816,11 +1821,15 @@ function matchScore(fieldName, columnName) {
   if (!a || !b) return 0;
   if (a === b) return 1;
   const ga = synonymGroup(a);
-  if (ga >= 0 && ga === synonymGroup(b)) return 0.9;
+  const gb = synonymGroup(b);
+  if (ga >= 0 && ga === gb) return 0.9;
+  if (ga >= 0 && gb >= 0) return 0; // First name and Name share a word, not a meaning
   if (b.startsWith(a + ' ') || a.startsWith(b + ' ')) return 0.85;
   const ta = tokens(a), tb = tokens(b);
   if (!ta.length || !tb.length) return 0;
-  const inter = ta.filter((w) => tb.includes(w)).length;
+  const shared = ta.filter((w) => tb.includes(w));
+  if (shared.length === 1 && shared[0] === 'name') return 0;
+  const inter = shared.length;
   const j = inter / (new Set(ta.concat(tb))).size;
   return j >= 0.5 ? 0.6 + 0.3 * j : 0;
 }
@@ -1837,11 +1846,11 @@ function virtualKind(key) {
 function matchFields(fieldNames, list, overrides) {
   overrides = overrides || {};
   const roles = roleColumns(list);
-  const mapping = {};
+  const mapping = Object.create(null);
   for (const name of fieldNames) {
     const key = fieldKey(name);
     if (mapping[key]) continue;
-    if (overrides[key]) { mapping[key] = Object.assign({ field: name, how: 'chosen' }, overrides[key]); continue; }
+    if (Object.prototype.hasOwnProperty.call(overrides, key)) { mapping[key] = Object.assign({ field: name, how: 'chosen' }, overrides[key]); continue; }
     let best = null, bestScore = 0;
     for (const col of list.columns) {
       const s = matchScore(name, col.name);
@@ -1915,7 +1924,7 @@ function formatValue(raw, format, opts) {
   if (lower === 'last') return lastWord(v);
   if (lower === 'initials') return initials(v);
   if (lower === 'ordinal') { const n = parseNumber(v); return n === null ? v : ordinal(Math.round(n)); }
-  if (/[dyMH]|mmmm|mmm/.test(f.replace(/'[^']*'/g, '')) && !/[#0]/.test(f)) {
+  if (/[dyDYMH]|mmmm|mmm/.test(f.replace(/'[^']*'/g, '')) && !/[#0]/.test(f)) {
     const d = parseDate(v, opts.dateOrder);
     return d ? formatDate(d, f) : v;
   }
@@ -2056,7 +2065,7 @@ function fillAddressFormat(fmt, valueOf) {
     const v = name ? valueOf(name) : '';
     if (!v) return '';
     anyValue = true;
-    return group.replace(tm[0], v);
+    return group.replace(tm[0], () => v);
   });
   return { text: out, anyValue };
 }
@@ -2584,7 +2593,7 @@ function readDocxTemplate(name, bytes) {
 // Gathers the fields a template uses, once each, with where they are, what is
 // around them and whether every use has its own fallback wording.
 function fieldCollector(tpl) {
-  const byKey = {};
+  const byKey = Object.create(null);
   tpl.hasEach = false;
   const add = (ref, snippet, part, extra) => {
     if (!ref.key) return;
@@ -3026,7 +3035,7 @@ function decodeWords(s) {
 function decodeCharset(bytes, charset) {
   const cs = String(charset || 'utf-8').toLowerCase();
   if (/utf-?8|us-ascii|ascii/.test(cs)) return fromUtf8(bytes);
-  if (/1252|8859-1|latin1|latin-1/.test(cs)) return fromCp1252(bytes);
+  if (/1252|8859-1$|latin-?1$/.test(cs)) return fromCp1252(bytes);
   try { return new TextDecoder(cs).decode(bytes); } catch (e) { return decodeText(bytes).text; }
 }
 function qpDecodeBytes(s) {
@@ -3147,6 +3156,18 @@ function eachLines(text, value) {
     ? rows.map((row) => fillText(line, (ref) => value(ref, row), null, value.columns).text.replace(/ {2,}/g, ' ').replace(/^( *[-*•]) +/, '$1 ').replace(/^ +(?=\S)/, '')).join('\n') : line)).join('\n');
 }
 
+// The same for HTML: the table row, list item or paragraph around {{each}}.
+function eachHtml(html, value) {
+  if (!value.rows || !EACH.test(html)) return html;
+  const rows = value.rows();
+  let out = html;
+  for (const tag of ['tr', 'li', 'p', 'div']) {
+    out = out.replace(new RegExp(`<${tag}\\b[^>]*>(?:(?!<${tag}\\b|</${tag}>)[\\s\\S])*</${tag}>`, 'gi'), (block) => (EACH.test(block)
+      ? rows.map((row) => fillText(block, (ref) => value(ref, row), escHtml, value.columns).text).join('') : block));
+  }
+  return out;
+}
+
 function scanTextFields(texts, knownColumns) {
   const add = fieldCollector({});
   for (const t of texts) {
@@ -3184,7 +3205,7 @@ function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt
 function renderEmail(tpl, value, knownColumns) {
   const subject = fillText(tpl.subject, value, null, knownColumns);
   const text = fillText(eachLines(tpl.text, value), value, null, knownColumns);
-  const html = tpl.html ? fillText(tpl.html, value, escHtml, knownColumns) : null;
+  const html = tpl.html ? fillText(eachHtml(tpl.html, value), value, escHtml, knownColumns) : null;
   const to = fillText(tpl.to, value, null, knownColumns);
   const cc = fillText(tpl.cc, value, null, knownColumns);
   const bcc = fillText(tpl.bcc, value, null, knownColumns);
@@ -3399,7 +3420,7 @@ const HELV_EXTRA = { 'ß': [611, 611], 'æ': [889, 889], 'Æ': [1000, 1000], 'ø
   '…': [1000, 1000], '£': [556, 556], '©': [737, 737], '®': [737, 737], '°': [400, 400], '·': [278, 278], '«': [556, 556], '»': [556, 556], 'ð': [556, 611], 'Ð': [722, 722], 'þ': [556, 611], 'Þ': [667, 667] };
 function helveticaMetrics(bold) {
   const table = bold ? HELV_BOLD : HELV_REG;
-  const inWinAnsi = (cp) => (cp >= 32 && cp < 127) || (cp >= 160 && cp <= 255) || CP1252_HIGH.includes(cp);
+  const inWinAnsi = (cp) => (cp >= 32 && cp < 127) || (cp >= 160 && cp <= 255) || (cp !== 0xFFFD && CP1252_HIGH.includes(cp));
   const width = (cp) => {
     if (cp >= 32 && cp < 127) return table[cp - 32] / 1000;
     const ch = String.fromCodePoint(cp);
@@ -3492,7 +3513,7 @@ function fieldsOf(tpl, columns) {
 
 function collectFields(templates, columns) {
   const out = [];
-  const byKey = {};
+  const byKey = Object.create(null);
   for (const t of templates) {
     for (const f of fieldsOf(t, columns)) {
       if (!byKey[f.key]) { byKey[f.key] = { name: f.name, key: f.key, templates: [], syntaxes: [], snippets: [], formats: [], count: 0, optional: true, bare: false }; out.push(byKey[f.key]); }
@@ -3775,7 +3796,7 @@ function readLog(name, data) {
     names: Array.from(new Set(done.filter((r) => !email || !r.values[email].trim()).map((r) => plainName(r.values[who])))),
   };
 }
-function plainName(s) { return foldAccents(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function plainName(s) { return foldAccents(s).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim(); }
 function alreadyDone(skip, p, roles) {
   const email = roles.email ? (p.values[roles.email] || '').toLowerCase() : '';
   if (email) return (skip.emails || []).includes(email);
@@ -3792,11 +3813,11 @@ function matchFiles(names, plan, run) {
   const cols = run.list.columns.map((c) => c.name);
   const unique = {};
   for (const c of cols) {
-    const counts = {};
+    const counts = Object.create(null);
     for (const e of inc) { const v = plainName(e.person.values[c] || ''); if (v) counts[v] = (counts[v] || 0) + 1; }
     unique[c] = (v) => counts[v] === 1;
   }
-  const byPerson = {};
+  const byPerson = Object.create(null);
   const unmatched = [];
   for (const file of names) {
     const stem = plainName(String(file).replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{1,5}$/i, ''));
@@ -3858,7 +3879,9 @@ function projectJson(state) {
     app: 'your-name-here', version: 1, saved: state.saved || new Date().toISOString(),
     list: pack(state.listFile), sheet: state.sheet || null, headerRow: state.headerRow || null,
     templates: state.templates.map((t) => ({ name: t.name, kind: t.kind, label: t.label || '', use: t.use !== false, data: t.bytes ? b64encode(t.bytes) : null,
-      boxes: t.boxes || null, fontChoice: t.fontChoice || null, flatten: t.flatten !== false, email: t.kind === 'email' ? { subject: t.subject, to: t.to, cc: t.cc, bcc: t.bcc, replyTo: t.replyTo, text: t.text, html: t.html } : null })),
+      boxes: t.boxes || null, fontChoice: t.fontChoice || null, flatten: t.flatten !== false, email: t.kind === 'email' ? { subject: t.subject, to: t.to, cc: t.cc, bcc: t.bcc, replyTo: t.replyTo, text: t.text, html: t.html,
+        // which documents go with it, by their place in this file
+        attach: t.attach ? t.attach.map((id) => state.templates.findIndex((x) => x.id === id)).filter((i) => i >= 0) : null } : null })),
     fonts: (state.fonts || []).map(pack),
     overrides: state.overrides || {}, settings: state.settings || {}, include: state.include || {}, edits: state.edits || {},
   }, null, 1);
@@ -3948,7 +3971,15 @@ function checkPdfFits(run, plan, metricsFor, fonts) {
         const lay = layoutText(text, b, metrics);
         if (lay.missing.length) e.issues.push({ level: 'warn', code: 'missing-letters', template: t.id, text: `${fontLabel(b.font, fonts)} on the ${label} has no ${lay.missing.join(' ')}, so “${text}” would print with gaps. Choose Archivo for that box.` });
         if (!lay.fits) e.issues.push({ level: 'warn', code: 'too-long', template: t.id, text: `“${text.replace(/\n/g, ', ')}” does not fit its box on the ${label}, even at ${lay.size} pt. Make the box wider or allow a smaller size.` });
-        else if (lay.shrunk) e.issues.push({ level: 'info', code: 'shrunk', template: t.id, text: `“${text.replace(/\n/g, ', ')}” is set at ${lay.size} pt instead of ${b.size} pt so it fits the ${label}.` });
+        else if (lay.shrunk) e.issues.push({ level: 'info', code: 'shrunk', template: t.id, text: `“${text.replace(/\n/g, ', ')}” is set at ${lay.size} pt instead of ${b.size || 12} pt so it fits the ${label}.` });
+      }
+    }
+  }
+  for (const t of plan.templates.filter((x) => x.kind === 'pdf' && (x.form || []).some((f) => f.maxLength))) {
+    for (const e of plan.people.filter((x) => x.included)) {
+      const values = formValues(run, plan, t, e);
+      for (const f of t.form) if (f.maxLength && String(values[f.name] || '').length > f.maxLength) {
+        e.issues.push({ level: 'warn', code: 'too-long', template: t.id, text: `“${values[f.name]}” is longer than the ${f.maxLength} letters the form allows for ${f.name}, so that field stays empty.` });
       }
     }
   }
@@ -3965,7 +3996,9 @@ function formValues(run, plan, tpl, entry) {
   const out = {};
   for (const ff of tpl.form || []) {
     const key = fieldKey(ff.name);
-    if (!plan.mapping[key]) continue;
+    const m = plan.mapping[key];
+    // a field nothing is joined to keeps whatever the form already says
+    if (!m || !(m.column || m.orColumn || m.derive || (m.fixed !== undefined && m.fixed !== null))) continue;
     const r = resolveValue({ name: ff.name, key, format: '', fallback: '' }, entry.person, vctx);
     if (ff.type === 'checkbox') out[ff.name] = /^(yes|y|true|1|x|✓|ticked|checked|on)$/i.test(r.text.trim());
     else out[ff.name] = r.text;
@@ -4182,18 +4215,21 @@ async function readPdfTemplate(name, bytes, saved) {
     const f = pd.getForm();
     const pageRefs = pd.getPages().map((pg) => pg.ref);
     for (const field of f.getFields()) {
-      const type = field.constructor.name.replace(/^PDF|Field$/g, '').toLowerCase();
+      const type = field instanceof PDFLib.PDFTextField ? 'text' : field instanceof PDFLib.PDFCheckBox ? 'checkbox' : field instanceof PDFLib.PDFDropdown ? 'dropdown' : field instanceof PDFLib.PDFRadioGroup ? 'radio' : 'other';
+      const maxLength = type === 'text' ? field.getMaxLength() || null : null;
       const widgets = field.acroField.getWidgets();
       const w = widgets[0];
       let page = 0, rect = null;
       if (w) {
         const r = w.getRectangle();
-        rect = [r.x, r.y, r.width, r.height];
+
         const pref = w.P();
         const idx = pref ? pageRefs.findIndex((ref) => ref === pref || (ref.objectNumber === pref.objectNumber)) : -1;
         page = idx >= 0 ? idx : 0;
+        const crop = pd.getPages()[page].getCropBox();
+        rect = [r.x - crop.x, r.y - crop.y, r.width, r.height];
       }
-      form.push({ name: field.getName(), type: type === 'text' ? 'text' : type === 'checkbox' ? 'checkbox' : type === 'dropdown' ? 'dropdown' : type === 'radiogroup' ? 'radio' : type, page, rect });
+      form.push({ name: field.getName(), type, maxLength, page, rect });
     }
   } catch (e) {
     if (/encrypt/i.test(e.message || '')) throw M.userError(`${name} is locked against changes, so names cannot be written onto it. Print it to a new PDF (Save as PDF) and use that copy.`);
@@ -4349,8 +4385,8 @@ async function openProject(p) {
     else if (t.kind === 'pdf') tpl = await readPdfTemplate(t.name, t.bytes, t);
     else tpl = emailFromSaved(t.email || {}, t.name);
     addTemplate(tpl, t);
-    if (t.kind === 'email' && t.email && t.email.attach) tpl.attach = t.email.attach;
   }
+  p.templates.forEach((t, i) => { if (t.email && t.email.attach) S.templates[i].attach = t.email.attach.map((k) => S.templates[k] && S.templates[k].id).filter(Boolean); });
   S.overrides = p.overrides; S.settings = Object.assign(M.defaultSettings(), p.settings); S.include = p.include; S.edits = p.edits;
   S.sample = false; S.made = null; S.checked = new Set(); S.current = 0; S.proofId = null;
   S.sampleName = p.listFile ? M.templateLabel(p.listFile.name) : 'Saved run';
@@ -4360,7 +4396,7 @@ async function openProject(p) {
 function projectBytes() {
   return M.utf8(M.projectJson({
     listFile: S.listFile, sheet: S.list && S.list.sheet, headerRow: S.headerRow,
-    templates: S.templates.map((t) => Object.assign({}, t, { bytes: t.kind === 'email' ? null : t.bytes, email: t.kind === 'email' ? Object.assign({ attach: t.attach }, t) : null })),
+    templates: S.templates.map((t) => Object.assign({}, t, { bytes: t.kind === 'email' ? null : t.bytes, email: t.kind === 'email' ? t : null })),
     fonts: S.fonts, overrides: S.overrides, settings: S.settings, include: S.include, edits: S.edits,
   }));
 }
@@ -5447,7 +5483,7 @@ function updatePatternPreview() {
   p.textContent = names.length ? `For example: ${names.join(', ')}. Use {{Name}}, {{Document}}, {{Number}} or any column.` : '';
 }
 
-async function personalPdf(tpl, entry, PDFLib, fontBytes) {
+async function personalPdf(tpl, entry, PDFLib, fontBytes, flatten) {
   const { PDFDocument, rgb, degrees, StandardFonts } = PDFLib;
   const doc = await PDFDocument.load(tpl.bytes, { updateMetadata: false });
   doc.registerFontkit(window.fontkit);
@@ -5475,13 +5511,15 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes) {
     const font = await fontFor(b.font);
     const [r, g, bl] = hexRgb(b.colour);
     const rot = ((page.getRotation().angle % 360) + 360) % 360;
-    const { width: W, height: H } = page.getSize();
+    // what the page shows can start away from the corner of the sheet
+    const crop = page.getCropBox();
+    const W = crop.width, H = crop.height;
     for (const l of M.placeLines(lay, b, metrics)) {
       // letters the font does not have are left out rather than breaking the file
-      const safe = Array.from(l.text).filter((ch) => /\s/.test(ch) || metrics.has(ch.codePointAt(0))).join('');
+      const safe = Array.from(l.text).map((ch) => (/\s/.test(ch) ? ' ' : metrics.has(ch.codePointAt(0)) ? ch : '')).join('');
       let x = l.x, y = l.y;
       if (rot === 90) { x = W - l.y; y = l.x; } else if (rot === 180) { x = W - l.x; y = H - l.y; } else if (rot === 270) { x = l.y; y = H - l.x; }
-      page.drawText(safe, { x, y, size: l.size, font, color: rgb(r, g, bl), rotate: degrees(rot) });
+      page.drawText(safe, { x: x + crop.x, y: y + crop.y, size: l.size, font, color: rgb(r, g, bl), rotate: degrees(rot) });
     }
   }
   if (tpl.form && tpl.form.length) {
@@ -5498,7 +5536,7 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes) {
       } catch (e) { /* a field that will not take the value is left as it was */ }
     }
     form.updateFieldAppearances(await fontFor('archivo'));
-    if (tpl.flatten !== false) form.flatten();
+    if (flatten || tpl.flatten !== false) form.flatten();
   }
   return doc;
 }
@@ -5528,7 +5566,7 @@ async function makeFiles() {
     const files = [];
     const made = { counts: {}, problems: [], people: {}, emails: 0, combined: [] };
     const personal = {};
-    const folder = (t, e) => (S.settings.layout === 'by-person' ? M.fileSafe(e.person.label) + '/' : M.fileSafe(pluralLabel(t, 2)) + '/');
+    const folder = (t, e) => (S.settings.layout === 'by-person' ? (M.fileSafe(e.person.label) || `Person ${e.number}`) + '/' : M.fileSafe(pluralLabel(t, 2)) + '/');
     for (const e of inc) {
       personal[e.id] = [];
       for (const t of perPerson) {
@@ -5562,7 +5600,8 @@ async function makeFiles() {
           const out = await PDFLib.PDFDocument.create();
           for (const e of inc) {
             const own = personal[e.id] && personal[e.id].find((x) => x.template === t.id);
-            const bytes = own ? own.data : await (await personalPdf(t, e, PDFLib, fontBytes)).save();
+            // a fillable form cannot repeat its field names, so the combined copy is flattened
+            const bytes = own && !(t.flatten === false && t.form.length) ? own.data : await (await personalPdf(t, e, PDFLib, fontBytes, true)).save();
             const src = await PDFLib.PDFDocument.load(bytes);
             for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p);
             if (inc.indexOf(e) % 4 === 0) await tick();
