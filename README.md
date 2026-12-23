@@ -37,7 +37,7 @@ start app\index.html       # Windows
 What you can do in it:
 
 - **Watch the conveyor**: each step is a station, and the boxes in front of it are the cases waiting there on average under your settings. Dashed boxes have gone since the AI arrived, red ones are new, and a red lamp marks the busiest step.
-- **Pick an example process** (home insurance claims, small business loans, customer complaints) or build your own of up to eight steps. A step can be a team working cases first come, first served; a meeting or run on set weekdays (a credit committee, a payment run); or a wait on someone outside the team (a repairer's quote, a customer's documents). A team or a meeting can send a share of cases back to an earlier step, as a quality check does.
+- **Pick an example process** (home insurance claims, small business loans, customer complaints) or build your own of up to eight steps. Your own process is kept while you look at an example, and a removed step can be put back. A step can be a team working cases first come, first served; a meeting or run on set weekdays (a credit committee, a payment run); or a wait on someone outside the team (a repairer's quote, a customer's documents). A team or a meeting can send a share of cases back to an earlier step, as a quality check does.
 - **Set up the AI**: which step it helps with, how much hands-on time it saves, how many cases it is used on, how long checking its work takes, how often it is wrong and how many of its errors a later check catches.
 - **Read the headline**: the pilot's promise, the change in end-to-end time, and how many end-to-end minutes each minute saved at the desk is worth, with a check against 10 runs of different luck.
 - **See where the minutes went**: a waterfall from the time saved at the desk, through non-use, checking and rework, to the change in waiting at every step.
@@ -98,12 +98,12 @@ The agreement tests run the app's model in Node.js and check it matches the Pyth
 | Part | Language | Lines (roughly) | What it does |
 |------|----------|-----------------|--------------|
 | `app/index.html` model block | JavaScript | 725 | The simulation, the decomposition, options, banking, robustness, the tornado and the queueing theory |
-| `app/index.html` interface | HTML, CSS, JavaScript | 1,170 | The conveyor, controls, step editor, charts and styling, save, open and share |
+| `app/index.html` interface | HTML, CSS, JavaScript | 1,240 | The conveyor, controls, step editor, charts and styling, save, open and share |
 | `missing_minutes/model.py` | Python | 880 | A line-for-line port of the model block, giving the same numbers |
 | `missing_minutes/cli.py`, `report.py` and the two package files | Python | 550 | Command line, text reports, CSV exports and the HTML report |
-| `tests/` | Python and JavaScript | 920 | Unit tests, agreement tests and browser tests |
+| `tests/` | Python and JavaScript | 980 | Unit tests, agreement tests and browser tests |
 
-In all, about 1,890 lines of HTML, CSS and JavaScript and about 1,430 lines of Python, plus the tests.
+In all, about 1,970 lines of HTML, CSS and JavaScript and about 1,430 lines of Python, plus the tests.
 
 The browser app is the version anyone can open and use. The Python companion is for what a browser is less suited to: batch sweeps, ranked options and robustness runs written to CSV, a report file to attach to an email, and running a process definition kept under version control.
 

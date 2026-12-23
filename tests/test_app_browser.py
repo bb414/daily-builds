@@ -95,6 +95,64 @@ class BrowserApp(unittest.TestCase):
         page.wait_for_selector(".wf-row.total")
         page.close()
 
+    def step_names(self, page):
+        return page.eval_on_selector_all(".step-card .head input", "els => els.map(e => e.value)")
+
+    def test_your_own_process_survives_a_look_at_an_example(self):
+        page = self.open()
+        page.select_option("#preset", "custom")
+        page.fill("#s0-name", "Log application")
+        page.fill("#s0-minutes", "15")
+        mine = self.step_names(page)
+        page.select_option("#preset", "loans")
+        page.wait_for_function("document.querySelector('#result').innerText.includes('43 min')")
+        self.assertNotEqual(self.step_names(page), mine)
+        page.select_option("#preset", "custom")
+        self.assertEqual(self.step_names(page), mine)
+        self.assertEqual(page.input_value("#s0-minutes"), "15")
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_a_removed_step_can_be_put_back_with_its_links(self):
+        page = self.open()
+        page.click("#steps-edit summary")
+        read = """() => [...document.querySelectorAll('#steps input, #steps select, #ai-step')]
+            .map(e => e.id + '=' + (e.type === 'checkbox' ? e.checked : e.value))"""
+        before = page.evaluate(read)
+        for first, second in ((1, 1), (2, 0)):  # the AI's step, which the check sends cases back to, then others
+            page.click("[data-remove='%d']" % first)
+            page.click("[data-remove='%d']" % second)
+            self.assertEqual(len(self.step_names(page)), 4)
+            page.click("#put-back")
+            page.click("#put-back")
+            self.assertEqual(page.evaluate(read), before)
+            self.assertEqual(page.locator("#put-back").count(), 0)
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_a_problem_is_shown_on_its_step_and_on_the_phone_bar(self):
+        page = self.open(390)
+        page.click("#steps-edit summary")
+        page.fill("#s2-rate", "90")
+        page.wait_for_function("document.querySelector('#dial').innerText.includes('Stopped')")
+        self.assertIn("between 0% and 60%", page.inner_text("#s2-err"))
+        self.assertIn("Quality check: share sent back", page.inner_text("#dial"))
+        self.assertEqual(page.locator(".step-card.wrong").count(), 1)
+        page.fill("#s2-rate", "8")
+        page.wait_for_function("document.querySelector('#dial').innerText.includes('sooner')")
+        self.assertEqual(page.locator(".step-card.wrong").count(), 0)
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_adding_steps_stops_at_eight_and_says_so(self):
+        page = self.open()
+        page.click("#steps-edit summary")
+        page.click("#add-step")
+        page.click("#add-step")
+        self.assertTrue(page.is_disabled("#add-step"))
+        self.assertIn("Eight steps", page.inner_text("#add-hint"))
+        page.close()
+
     def test_background_analyses_finish(self):
         page = self.open()
         page.wait_for_selector("#tornado .wf-row", timeout=30000)

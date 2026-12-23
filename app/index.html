@@ -47,6 +47,7 @@ button, input, select { font: inherit; color: inherit; }
 /* ---- buttons and fields ---- */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; color: var(--ink); font: 600 18px/1.1 var(--display); letter-spacing: .02em; cursor: pointer; box-shadow: 0 3px 0 var(--ink); transition: transform .08s, box-shadow .08s, background-color .15s; }
 .btn:hover { background: var(--hazard); }
+.btn:disabled { background: transparent; color: #c6d2cb; border: 2px dashed #8fa399; box-shadow: none; cursor: not-allowed; }
 .btn:active { transform: translateY(3px); box-shadow: 0 0 0 var(--ink); }
 input[type=number], input[type=text], select { width: 100%; min-height: 44px; padding: 8px 11px; border: 2px solid var(--ink); border-radius: 4px; background-color: #fff; color: var(--ink); font: 600 16px/1.25 var(--body); font-variant-numeric: tabular-nums; }
 input:disabled { opacity: .5; border-style: dashed; }
@@ -139,9 +140,15 @@ summary::-webkit-details-marker { display: none; }
 .step-card .head { display: flex; gap: 8px; align-items: center; }
 .step-card .head .idx { flex: none; font: 700 26px/1 var(--display); min-width: 18px; }
 .step-card .field { margin-top: 12px; }
+.step-card .head .btn { padding: 8px 10px; }
+.step-card.wrong { border-top-color: var(--cost); }
+.step-err { margin: 12px 0 0; padding-left: 10px; border-left: 5px solid var(--cost); font-weight: 600; }
+.step-err:empty { display: none; }
+.put-back { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 2px dashed #8fa399; border-radius: 5px; overflow-wrap: anywhere; }
+.put-back .btn { flex: none; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
-.days { display: flex; flex-wrap: wrap; gap: 6px; }
-.field .days label { display: inline-flex; align-items: center; gap: 6px; margin: 0; min-height: 44px; padding: 6px 10px; border: 2px solid var(--ink); border-radius: 4px; cursor: pointer; }
+.days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.field .days label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin: 0; min-height: 54px; padding: 6px 2px; border: 2px solid var(--ink); border-radius: 4px; cursor: pointer; }
 .days label:has(:checked) { background: var(--hazard); }
 .days input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
 
@@ -324,7 +331,8 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
   .side .stat .v { font-size: 21px; }
   #results > section.bank { border-width: 11px; padding: 16px 14px; }
   /* while the desk is on screen, the answer rides along at the foot of it */
-  .dial { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; position: sticky; bottom: 0; z-index: 3; margin: 16px -16px -24px; padding: 11px 16px 12px; background: var(--hazard); color: var(--ink); border-top: 3px solid #0b110e; font-weight: 600; }
+  .dial { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; line-height: 1.3; position: sticky; bottom: 0; z-index: 3; margin: 16px -16px -24px; padding: 11px 16px 12px; background: var(--hazard); color: var(--ink); border-top: 3px solid #0b110e; font-weight: 600; }
+  .dial small { display: block; font-size: 14px; }
   .dial strong { font: 700 25px/1 var(--display); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -404,15 +412,15 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
     </div>
     <details class="steps-edit" id="steps-edit">
       <summary>Edit the steps</summary>
-      <div class="process">
+      <div id="steps"></div>
+      <div style="margin-top:16px"><button type="button" class="btn small" id="add-step">Add a step</button> <span class="hint" id="add-hint"></span></div>
+      <div class="process" style="margin-top:22px">
         <div class="field">
           <label for="seed">Random seed</label>
           <input id="seed" type="number" min="1" max="999999" step="1" aria-describedby="seed-hint">
         </div>
       </div>
-      <p class="hint" id="seed-hint" style="margin:0 0 16px">Both runs, with and without the AI, use the same cases and the same luck.</p>
-      <div id="steps"></div>
-      <div style="margin-top:16px"><button type="button" class="btn small" id="add-step">Add a step</button></div>
+      <p class="hint" id="seed-hint" style="margin:8px 0 16px">Both runs, with and without the AI, use the same cases and the same luck.</p>
     </details>
     <div class="dial" id="dial" aria-hidden="true"></div>
   </div>
@@ -1155,7 +1163,7 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
   var M = window.MissingMinutes;
   var DAY = M.DAY;
   var $ = function (id) { return document.getElementById(id); };
-  var state = { cfg: M.presetConfig('claims'), seed: 42, timer: null, last: null, gen: 0, cut: null, folds: {} };
+  var state = { cfg: M.presetConfig('claims'), seed: 42, timer: null, last: null, gen: 0, cut: null, folds: {}, own: null, gone: [] };
 
   var CV_CHOICES = [[0, 'None'], [0.3, 'Low'], [0.5, 'Moderate'], [0.7, 'High'], [1, 'Very high']];
   var KIND_LABEL = { team: 'A team works cases', batch: 'A meeting or run on set days', delay: 'Waiting on someone outside' };
@@ -1220,9 +1228,11 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
 
   function renderSteps() {
     var c = state.cfg;
+    var gone = c.steps.length < 8 ? state.gone[state.gone.length - 1] : null;
+    var strip = gone ? '<div class="put-back"><span>Removed ' + esc(gone.step.name) + '</span><button type="button" class="btn small" id="put-back">Put it back</button></div>' : '';
     var html = c.steps.map(function (s, i) {
       var p = 's' + i + '-';
-      var h = '<div class="step-card" data-i="' + i + '">';
+      var h = (gone && gone.i === i ? strip : '') + '<div class="step-card" data-i="' + i + '">';
       h += '<div class="head"><span class="idx" aria-hidden="true">' + (i + 1) + '</span>' +
         '<label class="sr-only" for="' + p + 'name">Name of step ' + (i + 1) + '</label>' +
         '<input type="text" id="' + p + 'name" value="' + esc(s.name) + '" maxlength="40">' +
@@ -1247,9 +1257,12 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
           c.steps.slice(0, i).map(function (t, j) { return '<option value="' + j + '"' + (j === s.reworkTo ? ' selected' : '') + '>' + esc((j + 1) + '. ' + t.name) + '</option>'; }).join('') + '</select></div>' +
           '<div class="field"><label for="' + p + 'rate">Share sent back (%)</label><input type="number" id="' + p + 'rate" min="0" max="60" step="1" value="' + Math.round(s.reworkRate * 100) + '"' + (s.reworkTo < 0 ? ' disabled' : '') + '></div></div>';
       }
-      return h + '</div>';
-    }).join('');
+      return h + '<p class="step-err" id="' + p + 'err"></p></div>';
+    }).join('') + (gone && gone.i >= c.steps.length ? strip : '');
     $('steps').innerHTML = html;
+    $('add-step').disabled = c.steps.length >= 8;
+    $('add-hint').textContent = c.steps.length >= 8 ? 'Eight steps is the most it can take.' : '';
+    markSteps();
   }
 
   function onStepInput(e) {
@@ -1288,6 +1301,27 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
     schedule();
   }
 
+  // The checks speak in the model's units; say them in the units on the controls.
+  function plain(e) {
+    return e.replace('length of the wait (minutes) must be between 0 and 27000', 'average wait must be between 0 and 60 days')
+      .replace('share of cases that wait must be between 0 and 1.', 'cases that wait must be between 0% and 100%.')
+      .replace('share sent back must be between 0 and 0.6', 'share sent back must be between 0% and 60%');
+  }
+  function problems() { return M.validate(state.cfg).map(plain); }
+
+  // Puts each problem on the step it belongs to, even when two steps share a name.
+  function markSteps() {
+    var c = state.cfg, probe = Object.assign({}, c, { steps: c.steps.map(function (s, i) { return Object.assign({}, s, { name: '#' + i }); }) });
+    var errs = M.validate(probe).map(plain);
+    c.steps.forEach(function (s, i) {
+      var p = $('s' + i + '-err'), lead = '#' + i + ': ';
+      if (!p) return;
+      var mine = errs.filter(function (e) { return e.indexOf(lead) === 0; }).map(function (e) { e = e.slice(lead.length); return e.charAt(0).toUpperCase() + e.slice(1); });
+      p.textContent = mine.join(' ');
+      p.parentNode.classList.toggle('wrong', mine.length > 0);
+    });
+  }
+
   function firstWorkStep() {
     for (var k = 0; k < state.cfg.steps.length; k++) if (state.cfg.steps[k].kind !== 'delay') return k;
     return -1;
@@ -1295,15 +1329,33 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
 
   function removeStep(i) {
     var c = state.cfg;
+    var gone = { i: i, step: c.steps[i], ai: c.ai.step === i, links: [] };
     c.steps.splice(i, 1);
     c.steps.forEach(function (s) {
-      if (s.reworkTo === i) { s.reworkTo = -1; s.reworkRate = 0; }
+      if (s.reworkTo === i) { gone.links.push([s, s.reworkRate]); s.reworkTo = -1; s.reworkRate = 0; }
       else if (s.reworkTo > i) s.reworkTo--;
     });
     if (c.ai.step === i) c.ai.step = firstWorkStep();
     else if (c.ai.step > i) c.ai.step--;
+    state.gone.push(gone);
     markCustom();
     renderAiStep(); renderSteps();
+    var b = $('put-back'); if (b) b.focus({ preventScroll: true });
+    schedule();
+  }
+
+  // Undoes the last removal, with the links to and from the step as they were.
+  function putBack() {
+    var c = state.cfg, g = state.gone.pop();
+    if (!g) return;
+    c.steps.forEach(function (s) { if (s.reworkTo >= g.i) s.reworkTo++; });
+    c.steps.splice(g.i, 0, g.step);
+    g.links.forEach(function (l) { if (c.steps.indexOf(l[0]) >= 0 && l[0].kind !== 'delay' && l[0].reworkTo < 0) { l[0].reworkTo = g.i; l[0].reworkRate = l[1]; } });
+    if (g.step.reworkTo >= 0 && c.steps[g.step.reworkTo].kind === 'delay') { g.step.reworkTo = -1; g.step.reworkRate = 0; }
+    if (g.ai) c.ai.step = g.i;
+    else if (c.ai.step >= g.i) c.ai.step++;
+    renderAiStep(); renderSteps();
+    var el = document.querySelector('[data-remove="' + g.i + '"]'); if (el) el.focus({ preventScroll: true });
     schedule();
   }
 
@@ -1316,9 +1368,18 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
   function bind() {
     $('preset').addEventListener('change', function () {
       var v = $('preset').value;
-      if (v === 'custom') { markCustom(); $('steps-edit').open = true; return; }
+      if (v === 'custom') {
+        if (state.own) { state.cfg = state.own; state.own = null; state.cut = null; state.gone = []; syncControls(); schedule(0); say('Back to the process you built.'); }
+        else markCustom();
+        $('steps-edit').open = true;
+        $('steps-edit').scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        return;
+      }
+      // keep a process you have built, so a look at an example does not lose it
+      if (!state.cfg.preset) { state.own = state.cfg; say('Your own process is kept. Pick it from the list to go back.'); }
       state.cfg = M.presetConfig(v);
       state.cut = null;
+      state.gone = [];
       syncControls();
       schedule(0);
     });
@@ -1336,6 +1397,7 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
     $('steps').addEventListener('click', function (e) {
       var b = e.target.closest('[data-remove]');
       if (b) removeStep(Number(b.getAttribute('data-remove')));
+      else if (e.target.id === 'put-back') putBack();
     });
     $('add-step').addEventListener('click', function () {
       if (state.cfg.steps.length >= 8) return;
@@ -1361,6 +1423,7 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
     var errs = M.validate(cfg);
     if (errs.length) throw new Error(errs[0]);
     state.cfg = cfg;
+    state.gone = [];
     var sd = Number(obj.seed);
     if (sd >= 1 && sd <= 999999 && sd === Math.floor(sd)) state.seed = sd;
     state.cut = null;
@@ -1372,7 +1435,7 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
 
   function bindTools() {
     $('save').addEventListener('click', function () {
-      if (M.validate(state.cfg).length) { say('Fix the settings marked in the results first.'); return; }
+      if (M.validate(state.cfg).length) { say('Not yet: ' + problems()[0]); return; }
       var blob = new Blob([JSON.stringify(setupObject(), null, 2)], { type: 'application/json' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1394,7 +1457,7 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
       this.value = '';
     });
     $('link').addEventListener('click', function () {
-      if (M.validate(state.cfg).length) { say('Fix the settings marked in the results first.'); return; }
+      if (M.validate(state.cfg).length) { say('Not yet: ' + problems()[0]); return; }
       var hash = '#setup=' + encodeURIComponent(JSON.stringify({ seed: state.seed, config: state.cfg }));
       try { history.replaceState(null, '', hash); } catch (err) { location.hash = hash; }
       var url = location.href;
@@ -1419,11 +1482,12 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
   }
 
   function run() {
-    var errs = M.validate(state.cfg);
+    var errs = problems();
     var out = $('results');
+    markSteps();
     if (errs.length) {
       state.gen++;
-      lineStopped(errs.join(' '));
+      lineStopped(errs.join(' '), errs[0]);
       out.innerHTML = '<section class="panel"><div class="errors" role="alert"><strong>Fix these to see results:</strong><ul>' +
         errs.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul></div></section>';
       state.last = null;
@@ -1608,7 +1672,7 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
   }
 
   function overloadNote(r) {
-    var names = function (list) { return list.map(function (x) { return esc(r.config.steps[x].name); }).join(', '); };
+    var names = function (list) { return list.map(function (x) { return esc(r.config.steps[x].name); }).join(', ').replace(/, ([^,]*)$/, ' and $1'); };
     var b = r.base.overloaded, a = r.ai.overloaded;
     if (r.base.stable && r.ai.stable) return '';
     var msg;
@@ -1668,23 +1732,35 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
   }
 
   // ---------------------------------------------------------------- the conveyor
-  function lineStopped(why) {
+  // The conveyor changes height above whatever is being edited, so keep that where it was.
+  function hold(fn) {
+    var el = document.activeElement;
+    if (!el || el === document.body || !el.isConnected) { el = document.querySelector('.desk'); if (el.getBoundingClientRect().top > window.innerHeight / 2) { fn(); return; } }
+    var before = el.getBoundingClientRect().top;
+    fn();
+    var shift = el.getBoundingClientRect().top - before;
+    if (Math.abs(shift) >= 1) window.scrollBy({ top: shift, behavior: 'instant' });
+  }
+
+  function lineStopped(why, first) { hold(function () { stopLine(why, first); }); }
+  function stopLine(why, first) {
     $('hall').classList.remove('busy');
     $('results').classList.remove('busy');
     $('conveyor').innerHTML = '<p class="line-msg">The line is stopped. ' + esc(why) + '</p>';
     $('result').textContent = 'Your AI pilot saved minutes at one desk. Did customers get their answer any sooner?';
-    $('dial').textContent = 'The line is stopped';
+    $('dial').textContent = 'Stopped. ' + (first || why);
   }
 
   // Cases waiting at a step on an average day: arrivals times the average wait (Little's law).
   function waitingCases(cfg, s) { return cfg.arrivalsPerDay * s.wait / DAY; }
 
-  function drawLine(r) {
+  function drawLine(r) { hold(function () { layLine(r); }); }
+  function layLine(r) {
     var cfg = r.config, n = cfg.steps.length, box = $('conveyor');
     var good = r.total < -0.5, bad = r.total > 0.5;
     var end = good ? dur(-r.total) + ' sooner' : bad ? dur(r.total) + ' later' : 'no sooner';
     $('result').innerHTML = 'The pilot promised ' + dur(r.pilotClaim) + ' a case. Customers get their answer <b>' + end + '</b>.';
-    $('dial').innerHTML = '<span>Customers get their answer</span><strong>' + end + '</strong>';
+    $('dial').innerHTML = '<span>Customers get their answer' + (r.stable ? '' : '<small>but a queue keeps growing</small>') + '</span><strong>' + end + '</strong>';
     // the stopwatch: the promised minutes as a slice of the hour
     var f = Math.min(0.9999, Math.max(0, r.pilotClaim) / 60), a = f * 2 * Math.PI;
     $('wedge').setAttribute('d', f > 0 ? 'M60 74V30A44 44 0 ' + (f > 0.5 ? 1 : 0) + ' 1 ' + (60 + 44 * Math.sin(a)).toFixed(1) + ' ' + (74 - 44 * Math.cos(a)).toFixed(1) + 'Z' : '');
