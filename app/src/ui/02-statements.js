@@ -14,7 +14,7 @@ function agreeWords(c, b) {
   if (!c.rows) return 'none of them could be checked';
   const look = b ? c.statementsToLook || 0 : 0;
   if (c.ok === c.rows && !look) return 'every one agrees with the bank\u2019s own figures';
-  if (c.ok === c.rows && look) return 'every one agrees with the balance beside it, but ' + (look === 1 ? 'one statement\u2019s totals do' : look + ' statements\u2019 totals do') + ' not: sheet 2 says where';
+  if (c.ok === c.rows && look) return 'every one agrees with the balance beside it, but ' + (look === 1 ? 'one statement\u2019s totals do' : look + ' statements\u2019 totals do') + ' not: Statements says where';
   const parts = [];
   if (c.ok) parts.push(c.ok + ' agree with the bank\u2019s own figures');
   if (c.fixed) parts.push(c.fixed + (c.fixed === 1 ? ' was' : ' were') + ' read the wrong way round and put right by the balance');
@@ -34,33 +34,106 @@ function renderOpening() {
   } else if (b.statements.length) {
     if (b.statements.length === 1) fact.append('Your statement gave ', num(c.rows), c.rows === 1 ? ' payment' : ' payments', ', and ', agreeWords(c, b), '.');
     else fact.append('Your ', num(b.statements.length), ' statements gave ', num(c.rows), ' payments, and ', agreeWords(c), '.');
-    if (b.problems.length) fact.append(' ', b.problems.length === 1 ? 'One file' : b.problems.length + ' files', ' could not be read; sheet 2 says why.');
+    if (b.problems.length) fact.append(' ', b.problems.length === 1 ? 'One file' : b.problems.length + ' files', ' could not be read; Statements says why.');
   } else if (b.problems.length) {
-    fact.append('Nothing could be read from ', b.problems.length === 1 ? 'that file' : 'those files', '. Sheet 2 says why and what to try.');
+    fact.append('Nothing could be read from ', b.problems.length === 1 ? 'that file' : 'those files', '. Statements says why and what to try.');
   } else {
     fact.append('Feed in a statement to begin.');
   }
   $('sample-note').hidden = !S.sample;
-  const pv = clear($('preview'));
+  renderTurn();
+}
+
+/* The first screen shows the job itself: the lines of the real page on the
+   left, wired to the rows they became on the right. */
+function renderTurn() {
+  const b = S.book;
+  const pv = clear($('preview')), pdf = clear($('turn-pdf'));
+  const turn = $('turn');
   const acc = b.accounts[0];
+  $('all-rows').hidden = !acc;
+  turn.hidden = !acc;
   if (!acc) return;
+  $('all-rows').textContent = 'See ' + (b.counts.rows === 1 ? 'the row' : 'all ' + b.counts.rows + ' rows');
   const rows = acc.rows.filter(function (r) { return !r.dup; });
-  const show = rows.slice(0, 7);
+  const st = acc.statements.find(function (x) { return x.pages && x.pages.length && !x.source; });
+  const page = st && st.pages[0];
+  const onPage = page && page.lines ? rows.filter(function (r) { return r.statement === st.id && r.page === page.n && !r.added && typeof r.y === 'number'; }) : [];
+  const drawn = onPage.length > 2;
+  const show = (drawn ? onPage : rows).slice(0, 7);
+  turn.classList.toggle('no-pdf', !drawn);
+  if (drawn) drawStatement(pdf, st, page, show);
   const tb = h('tbody');
+  const light = function (i, on) {
+    turn.querySelectorAll('[data-t="' + i + '"]').forEach(function (n) { n.classList.toggle('lit', on); });
+  };
   show.forEach(function (r, i) {
-    const tr = h('tr', { style: { '--i': i } }, markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), h('td.desc', r.desc),
-      h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.c-bal', fmt.bal(r.balance, acc.kind)));
+    const tr = h('tr', { style: { '--i': i }, 'data-t': i, onpointerenter: function () { light(i, true); }, onpointerleave: function () { light(i, false); } },
+      markCell(r), h('td.d', fmt.date(r.date)), h('td.desc', r.desc),
+      h('td.n.c-amt', (r.value > 0 ? '+' : '-') + fmt.money(Math.abs(r.value))), h('td.n.c-bal', fmt.bal(r.balance, acc.kind)));
     tb.appendChild(tr);
   });
   const table = h('table.listing' + (S.firstRender ? '.printing' : ''),
     h('caption.sr', 'First rows of ' + (acc.issuer || 'the account')),
-    h('thead', h('tr', h('th', h('span.sr', 'Check')), h('th', 'Date'), h('th.t', 'Type'), h('th', 'Details'), h('th.n', 'Paid out'), h('th.n', 'Paid in'), h('th.n.c-bal', 'Balance'))),
+    h('thead', h('tr', h('th', h('span.sr', 'Check')), h('th', 'Date'), h('th', 'Details'), h('th.n', 'In or out'), h('th.n.c-bal', 'Balance'))),
     tb);
-  pv.append(h('p.preview-head', h('b', acc.issuer || 'Account'), ' ', acc.label ? '(' + acc.label + ')' : ''), table);
-  const more = rows.length - show.length;
-  if (more > 0 || b.accounts.length > 1) {
-    pv.append(h('p.preview-more', '\u2026 and ' + fmt.plural(more + b.accounts.slice(1).reduce(function (s, a) { return s + a.rows.length; }, 0), 'more row') + ' on ', h('a', { href: '#sheet-rows' }, 'sheet 3'), '.'));
-  }
+  pv.append(table);
+  drawWires();
+}
+
+function drawStatement(box, st, page, show) {
+  const layout = (st.layout || []).find(function (l) { return l.n === page.n; });
+  const first = show[0], last = show[show.length - 1];
+  const top = (layout && layout.header ? layout.header.y : first.y) - 15;
+  const deep = Math.max(1, (last.descLines || []).length);
+  const bottom = last.y + deep * 13 + 3;
+  let x0 = Infinity, x1 = 0;
+  const size = [];
+  for (const ln of page.lines) for (const w of ln.words) { x0 = Math.min(x0, w.x0); x1 = Math.max(x1, w.x1); if (w.y <= 80) size.push(w.size); }
+  x0 = Math.max(0, x0 - 14); x1 = Math.min(page.width, x1 + 14);
+  const part = function (from, to) {
+    const svg = s('svg', { viewBox: [x0, from, x1 - x0, to - from].map(function (n) { return n.toFixed(1); }).join(' ') });
+    return svg;
+  };
+  const words = function (svg, from, to) {
+    for (const ln of page.lines) for (const w of ln.words) {
+      if (w.y < from || w.y > to) continue;
+      const t = s('text', { x: w.x0.toFixed(1), y: w.y.toFixed(1), 'font-size': w.size.toFixed(1), textLength: Math.max(1, w.x1 - w.x0).toFixed(1), lengthAdjust: 'spacingAndGlyphs' });
+      t.textContent = w.text;
+      svg.appendChild(t);
+    }
+    return svg;
+  };
+  box.append(h('p.turn-name', h('b', st.fileName), ' page ' + page.n + ' of ' + st.pages.length));
+  // the bank's own heading, when it is clear of the table
+  const tall = Math.min(top - 4, 76);
+  if (size.length && tall > 40) box.append(words(part(26, tall), 26, tall));
+  const main = part(top, bottom);
+  show.forEach(function (r, i) {
+    const next = show[i + 1];
+    const high = Math.min(((r.descLines || []).length || 1) * 13, next ? next.y - r.y : 99);
+    main.appendChild(s('rect', { class: 'turn-line', 'data-t': i, style: '--i:' + i, x: x0 + 7, y: (r.y - 9.4).toFixed(1), width: x1 - x0 - 14, height: (high - 1.6).toFixed(1) }));
+  });
+  if (layout && layout.header) main.appendChild(s('line', { x1: x0 + 12, x2: x1 - 12, y1: layout.header.y + 5, y2: layout.header.y + 5, class: 'turn-rule' }));
+  box.append(words(main, top, bottom));
+}
+
+/* A wire from each line on the page to its row; drawn from where they really are. */
+function drawWires() {
+  const turn = $('turn'), svg = $('turn-wires');
+  clear(svg);
+  if (turn.hidden || turn.classList.contains('no-pdf') || !turn.offsetWidth || getComputedStyle(svg).display === 'none') return;
+  const at = turn.getBoundingClientRect();
+  const edge = $('turn-pdf').getBoundingClientRect().right - at.left;
+  turn.querySelectorAll('.turn-line').forEach(function (line) {
+    const i = line.getAttribute('data-t');
+    const row = turn.querySelector('tr[data-t="' + i + '"]');
+    if (!row) return;
+    const a = line.getBoundingClientRect(), z = row.getBoundingClientRect();
+    const xa = a.right - at.left, ya = (a.top + a.bottom) / 2 - at.top, xz = z.left - at.left - 3, yz = (z.top + z.bottom) / 2 - at.top;
+    const mid = (edge + xz) / 2;
+    svg.appendChild(s('path', { 'data-t': i, d: 'M' + xa.toFixed(1) + ' ' + ya.toFixed(1) + 'H' + edge.toFixed(1) + 'C' + mid.toFixed(1) + ' ' + ya.toFixed(1) + ' ' + mid.toFixed(1) + ' ' + yz.toFixed(1) + ' ' + xz.toFixed(1) + ' ' + yz.toFixed(1) }));
+  });
 }
 
 function verdictLine(st) {
@@ -167,7 +240,7 @@ function renderStatements() {
     for (const p of b.problems) sec.append(problemBlock(p));
     box.append(sec);
   }
-  if (!b.accounts.length && !b.problems.length) box.append(h('p', 'Nothing yet. Feed in a statement on sheet 1.'));
+  if (!b.accounts.length && !b.problems.length) box.append(h('p', 'Nothing yet. Feed in a statement on the Start sheet.'));
 }
 
 function problemBlock(st) {
@@ -176,7 +249,7 @@ function problemBlock(st) {
   what.append(h('p.why', st.message));
   const help = {
     picture: 'Online banking almost always offers the same statement as a text PDF: download it from there rather than scanning a paper copy. A scanning app that adds a text layer (sometimes called OCR or searchable PDF) also works.',
-    'no-table': 'If it is a statement in an unusual layout, open its page map on sheet 4 and set the columns yourself.',
+    'no-table': 'If it is a statement in an unusual layout, open its page map and set the columns yourself.',
     damaged: 'Try downloading it again.',
     cert: 'Ask the bank for an unlocked copy, or print it to PDF from the program that opens it.'
   }[st.problem];

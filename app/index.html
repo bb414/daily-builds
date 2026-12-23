@@ -26,7 +26,7 @@
   --bar-line: #d5e7d0;
   --ink: #1b1f1c;
   --ink-2: #4c5650;
-  --ink-3: #6f7a73;
+  --ink-3: #59645d;
   --rule: #b8c8b3;
   --red: #b0221b;
   --red-wash: #fbe9e6;
@@ -40,10 +40,10 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: 12px; scroll-padding-bottom: 80px; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 84px; }
 body {
   margin: 0;
-  background: var(--room);
+  background: radial-gradient(1200px 900px at 8% -10%, #5b4a5f, transparent 70%) fixed, linear-gradient(115deg, #3a2e3d, #211925) fixed, var(--room);
   color: var(--ink);
   font-family: var(--sans);
   font-size: 17px;
@@ -56,62 +56,45 @@ a { color: inherit; }
 :focus-visible { outline: 3px solid #e0b400; outline-offset: 2px; }
 
 .room {
-  min-height: 100vh;
+  min-height: calc(100vh - 64px);
   overflow-x: clip;
-  padding: 0 16px 120px;
-  background: var(--room);
+  padding: 0 16px 100px;
 }
 
 /* ---- the paper ------------------------------------------------------- */
 
 .paper {
   position: relative;
-  max-width: 1000px;
+  display: flow-root;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 0 calc(var(--edge) + 28px) 40px;
+  padding: 14px calc(var(--edge) + 28px) 0;
   background:
     radial-gradient(circle at calc(var(--edge) / 2) 12px, var(--room) 5.5px, transparent 6.5px) 0 0 / var(--edge) 24px repeat-y,
     radial-gradient(circle at calc(var(--edge) / 2) 12px, var(--room) 5.5px, transparent 6.5px) 100% 0 / var(--edge) 24px repeat-y,
     linear-gradient(90deg, transparent calc(var(--edge) - 1px), var(--bar-line) calc(var(--edge) - 1px), var(--bar-line) var(--edge), transparent var(--edge), transparent calc(100% - var(--edge)), var(--bar-line) calc(100% - var(--edge)), var(--bar-line) calc(100% - var(--edge) + 1px), transparent calc(100% - var(--edge) + 1px)),
     repeating-linear-gradient(180deg, var(--paper) 0, var(--paper) var(--bars), var(--bar) var(--bars), var(--bar) calc(var(--bars) * 2)) calc(var(--edge)) 0 / calc(100% - 2 * var(--edge)) 100% no-repeat,
     var(--paper);
-  box-shadow: 10px 14px 0 -2px var(--shadow), 18px 30px 40px var(--shadow);
+  box-shadow: 14px 18px 34px -4px var(--shadow);
 }
+/* the shade of the printer the paper has just come out of */
+.paper::before { content: ''; position: absolute; inset: 0 0 auto; height: 26px; background: linear-gradient(rgba(14, 6, 16, 0.5), rgba(14, 6, 16, 0.12) 45%, transparent); pointer-events: none; }
 
-/* someone else's job, torn off not quite straight */
+/* the end of the job, torn off not quite straight */
 .tear {
-  position: relative;
-  height: 58px;
-  margin: 0 calc(-1 * (var(--edge) + 28px));
-  overflow: hidden;
+  position: relative; height: 86px; margin: 22px calc(-1 * (var(--edge) + 28px)) -40px; z-index: 1;
+  background: linear-gradient(var(--paper), var(--paper)) 0 100% / 100% 40px no-repeat;
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 97% 84%, 93% 80%, 88% 87%, 84% 83%, 79% 89%, 73% 85%, 68% 92%, 62% 88%, 57% 94%, 51% 89%, 46% 96%, 40% 91%, 35% 97%, 29% 92%, 24% 99%, 18% 93%, 13% 100%, 8% 94%, 3% 99%, 0 95%);
 }
-.tear::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--room);
-  clip-path: polygon(0 0, 100% 0, 100% 22%, 97% 30%, 93% 26%, 88% 34%, 84% 31%, 79% 38%, 73% 35%, 68% 42%, 62% 39%, 57% 46%, 51% 43%, 46% 50%, 40% 47%, 35% 54%, 29% 51%, 24% 58%, 18% 55%, 13% 62%, 8% 59%, 3% 66%, 0 63%);
-}
-.tear span {
-  position: absolute;
-  left: 64px;
-  bottom: 6px;
-  font-family: var(--mono);
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  color: var(--ink-3);
-  transform: rotate(-0.8deg);
-  transform-origin: left bottom;
-  white-space: nowrap;
-}
+.tear span { position: absolute; left: 62px; top: 14px; font-family: var(--mono); font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
 
-.sheet { position: relative; padding: 18px 0 30px; }
-.sheet-open { padding-top: 6px; }
+.sheet { position: relative; padding: 8px 0 10px; }
+.sheet [tabindex='-1']:focus { outline: none; }
 .jobline {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 18px;
+  margin: 0 0 14px;
   font-family: var(--mono);
   font-size: 12.5px;
   color: var(--ink-2);
@@ -122,65 +105,60 @@ a { color: inherit; }
 
 h1 {
   font-weight: 900;
-  font-size: clamp(32px, 4.6vw, 50px);
-  line-height: 1.04;
-  letter-spacing: -0.02em;
-  margin: 18px 0 20px;
+  font-size: clamp(34px, 4.5vw, 56px);
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  margin: 4px 0 0;
 }
 h2 {
   font-weight: 900;
-  font-size: clamp(26px, 3.4vw, 34px);
+  font-size: clamp(30px, 3.8vw, 44px);
   line-height: 1.1;
   letter-spacing: -0.01em;
   margin: 6px 0 8px;
 }
 h3 { font-size: 19px; font-weight: 700; margin: 0 0 4px; }
-.lede { font-size: 19px; max-width: 40em; margin: 0 0 14px; }
+.lede { font-size: 17px; line-height: 1.5; max-width: 41em; margin: 0; }
 .intro { max-width: 40em; color: var(--ink-2); margin: 0 0 18px; }
-.fact {
-  font-size: 21px;
-  line-height: 1.4;
-  font-weight: 700;
-  max-width: 34em;
-  margin: 22px 0 22px;
-  padding-left: 18px;
-  border-left: 4px solid var(--ink);
-}
+.fact-row { display: flex; align-items: center; justify-content: space-between; gap: 10px 28px; margin: 26px 0 14px; }
+.fact { font-size: 21px; line-height: 1.35; font-weight: 700; max-width: 32em; margin: 0; }
 .fact .num { font-family: var(--mono); font-weight: 600; }
 
-.perf {
-  position: relative;
-  height: 0;
-  margin: 8px calc(-1 * (var(--edge) + 28px));
-  border-top: 2px dashed #9fb39a;
+/* ---- the page and its rows ------------------------------------------- */
+
+.open-head { display: grid; grid-template-columns: minmax(0, 1fr) 318px; gap: 14px 34px; align-items: start; }
+.open-head .feed { grid-column: 2; grid-row: 1 / span 2; }
+.turn { position: relative; display: grid; grid-template-columns: 540px minmax(0, 1fr); gap: 56px; align-items: center; margin: 24px 0 0 -84px; }
+.turn.no-pdf { grid-template-columns: minmax(0, 1fr); margin-left: 0; }
+.turn.no-pdf .turn-pdf, .turn.no-pdf .turn-wires { display: none; }
+.turn-pdf {
+  position: relative; background: linear-gradient(105deg, #fff, #f3f3f6); padding: 8px 0 10px; z-index: 1;
+  box-shadow: 9px 13px 24px -5px var(--shadow), 2px 3px 5px rgba(14, 6, 16, 0.3), inset 0 0 0 1px #d8d8df;
 }
-.perf::before, .perf::after {
-  content: '';
-  position: absolute;
-  top: -7px;
-  width: 12px;
-  height: 12px;
-  background: var(--room);
-  border-radius: 50%;
-}
-.perf::before { left: -6px; }
-.perf::after { right: -6px; }
+.turn-pdf svg { display: block; width: 100%; height: auto; }
+.turn-pdf text { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; fill: #22242b; }
+.turn-name { margin: 0; padding: 0 14px 5px; font-family: var(--mono); font-size: 12.5px; color: #4d4f5a; border-bottom: 1px solid #d8d8df; }
+.turn-rule { stroke: #7d8090; stroke-width: 0.8; }
+.turn-line { fill: var(--mark); transition: fill 140ms; transform-box: fill-box; transform-origin: left; }
+.turn-line.lit { fill: #ffd42e; }
+.turn-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
+.turn-wires path { fill: none; stroke: #7a6a00; stroke-width: 1.3; transition: stroke-width 140ms; }
+.turn-wires path.lit { stroke: var(--ink); stroke-width: 3; }
+.preview { min-width: 0; }
+.preview .listing td { padding: 6px 8px 6px 0; line-height: 1.3; }
+.preview .listing td:last-child, .preview .listing th:last-child { padding-right: 0; }
+.preview .listing .desc { font-size: 14px; }
+.preview .listing tr.lit td { background: var(--mark); }
+.next-sheet { margin: 26px 0 0; padding-top: 14px; border-top: 2px dashed #9fb39a; }
+.next-sheet a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-underline-offset: 4px; }
 
 /* ---- feeding statements in ------------------------------------------ */
 
-.feed {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 22px;
-  align-items: center;
-  margin: 8px 0 10px;
-  padding: 16px 18px;
-  border: 2px dashed var(--ink);
-  background: var(--paper);
-}
+.feed { padding: 14px 16px; border: 2px dashed var(--ink); background: var(--paper); }
 .feed-button {
-  min-height: 52px;
-  padding: 10px 22px;
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 16px;
   border: 0;
   background: var(--ink);
   color: var(--paper);
@@ -192,14 +170,16 @@ h3 { font-size: 19px; font-weight: 700; margin: 0 0 4px; }
 }
 .feed-button:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--shadow); }
 .feed-button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow); }
-.feed-help { margin: 0; color: var(--ink-2); font-size: 15px; }
-.feed-progress { grid-column: 1 / -1; margin: 0; font-family: var(--mono); font-size: 14px; min-height: 0; }
+.feed-help { margin: 12px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.4; }
+.feed-progress { flex: 1; min-width: 0; margin: 0; font-family: var(--mono); font-size: 14px; }
+.feed-progress .linkish { color: #fff; min-height: 32px; }
+.feed-progress:not(:empty) + .panel-status { display: none; }
 .feed-progress:empty { display: none; }
-.sample-note { font-size: 15px; color: var(--ink-2); margin: 0 0 22px; }
+.sample-note { font-size: 15px; color: var(--ink-2); margin: 0 0 6px; max-width: 58em; }
 .sample-note .awkward {
   margin-left: 4px;
-  padding: 3px 10px;
-  min-height: 34px;
+  padding: 3px 12px;
+  min-height: 40px;
   border: 1.5px solid var(--ink-2);
   background: var(--paper);
   font-size: 14.5px;
@@ -265,8 +245,6 @@ body.is-dragging .dropping { display: grid; }
 .cross path { stroke: var(--red); }
 .squig path { stroke: var(--ink-2); }
 
-.preview .listing { font-size: 14.5px; }
-.preview-more { font-family: var(--mono); font-size: 13px; color: var(--ink-2); margin: 10px 0 0; }
 
 /* ---- statements ------------------------------------------------------ */
 
@@ -276,16 +254,16 @@ body.is-dragging .dropping { display: grid; }
 .acct-head .what { font-family: var(--mono); font-size: 14px; color: var(--ink-2); }
 .stmt {
   display: grid;
-  grid-template-columns: 1.6fr 1fr 1fr 1.25fr;
+  grid-template-columns: 1.5fr 1.35fr 0.7fr 1.25fr;
   gap: 4px 18px;
-  padding: 10px 0;
+  padding: 12px 0 6px;
   border-top: 1px solid var(--rule);
   align-items: baseline;
 }
 .stmt .name { font-weight: 700; word-break: break-word; }
 .stmt .name small { display: block; font-weight: 400; color: var(--ink-2); font-size: 14px; }
 .stmt .fig { font-family: var(--mono); font-size: 14px; }
-.stmt .fig b { display: block; font-family: var(--sans); font-weight: 400; font-size: 12.5px; color: var(--ink-3); }
+.stmt .fig b { display: block; font-family: var(--sans); font-weight: 400; font-size: 13px; color: var(--ink-3); }
 .verdict { font-weight: 700; }
 .verdict.bad { color: var(--red); }
 .stmt-notes { grid-column: 1 / -1; margin: 2px 0 0; padding: 0; list-style: none; font-size: 14.5px; color: var(--ink-2); }
@@ -331,10 +309,17 @@ body.is-dragging .dropping { display: grid; }
 
 /* ---- rows ------------------------------------------------------------ */
 
-.rows-tools { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 12px; }
+.rows-tools { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 14px; }
+.month-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
+.month-pick select { min-height: 44px; border: 2px solid var(--ink); background: var(--paper); padding: 4px 8px; }
+.seg.months { flex-basis: auto; }
+.pager { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.rows .listing tbody tr.r-carry, .rows .listing tbody tr.r-carry:hover td { cursor: default; background: none; }
+.rows .listing tr.r-carry td { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--ink-2); border-bottom: 1px dashed var(--rule); }
+.rows .listing tr:not(:first-child).r-carry td { border-top: 1px dashed var(--rule); border-bottom: 0; }
 .seg { display: inline-flex; border: 2px solid var(--ink); }
 .seg button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 14px;
   border: 0;
   border-right: 2px solid var(--ink);
@@ -374,6 +359,8 @@ body.is-dragging .dropping { display: grid; }
 .map-pick { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: end; margin-bottom: 12px; }
 .map-pick label { display: grid; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
 .map-pick select { min-height: 44px; padding: 6px 8px; border: 2px solid var(--ink); background: var(--paper); max-width: 100%; }
+.map-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 30px; align-items: start; }
+.map-side { position: sticky; top: 84px; min-width: 0; }
 .map-frame { position: relative; border: 1.5px solid var(--ink); background: #fff; box-shadow: 6px 8px 0 var(--shadow); touch-action: pan-y; }
 .map-frame svg { display: block; width: 100%; height: auto; }
 .map-word { font-family: var(--sans); fill: #9aa49e; }
@@ -389,7 +376,7 @@ body.is-dragging .dropping { display: grid; }
 .map-handle:focus { outline: none; }
 .map-handle:focus rect:not(.map-hit) { fill: #e0b400; }
 .map-role { font-family: var(--mono); font-size: 9px; fill: var(--paper); pointer-events: none; }
-.map-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 14px 0 6px; }
+.map-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; margin: 14px 0 6px; }
 .map-cols label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
 .map-cols select { min-height: 44px; border: 2px solid var(--ink); background: var(--paper); padding: 4px 6px; }
 .map-acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
@@ -409,6 +396,8 @@ body.is-dragging .dropping { display: grid; }
 .dates label { display: grid; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
 .dates input { min-height: 44px; border: 2px solid var(--ink); padding: 4px 8px; background: var(--paper); }
 .out-preview { grid-column: 1 / -1; min-width: 0; }
+.pv-head { margin: 0; color: var(--ink-2); font-size: 15px; }
+.pv-head b { color: var(--ink); font-size: 18px; font-weight: 900; margin-right: 6px; }
 .out-preview pre {
   margin: 6px 0 0;
   padding: 12px 14px;
@@ -421,7 +410,7 @@ body.is-dragging .dropping { display: grid; }
   white-space: pre;
   box-shadow: 6px 8px 0 var(--shadow);
 }
-.save-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.save-row { grid-column: 1 / -1; padding-bottom: 20px; border-bottom: 2px dashed #9fb39a; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
 .save-big { min-height: 56px; font-size: 18px; padding: 10px 24px; }
 .save-name { font-family: var(--mono); font-size: 14px; color: var(--ink-2); word-break: break-all; }
 .receipt {
@@ -451,89 +440,94 @@ body.is-dragging .dropping { display: grid; }
 .foot { margin-top: 28px; padding-top: 14px; border-top: 1px dashed var(--rule); font-size: 14px; color: var(--ink-2); }
 .foot p { margin: 4px 0; max-width: 48em; }
 
-/* ---- the panel (where you are, and the way to each sheet) ----------- */
+/* ---- the printer: its keys wind the paper on to each sheet ----------- */
 
 .panel {
-  position: fixed;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
-  width: min(1000px, calc(100% - 24px));
-  display: flex;
-  align-items: center;
-  gap: 10px 18px;
-  padding: 8px 10px 8px 16px;
-  background: #171219;
-  color: #f2efe9;
-  border: 1px solid #514556;
-  box-shadow: 8px 10px 0 -2px var(--shadow);
-  z-index: 30;
+  position: sticky; top: 0; z-index: 30; width: min(1236px, calc(100% - 20px)); margin: 0 auto; min-height: 64px;
+  display: flex; align-items: center; gap: 10px 20px; padding: 8px 46px 13px; color: #f2efe9;
+  background: linear-gradient(#0a070b, #0a070b) bottom / 100% 5px no-repeat, linear-gradient(172deg, #55485a, #2b222e 34%, #1a141c 90%);
+  border-radius: 0 0 9px 9px; box-shadow: inset 1px 0 0 #6d5f72, inset -1px 0 0 #100b11, 0 8px 16px -3px rgba(8, 3, 9, 0.6);
 }
+/* the platen knobs turn as the paper is wound past */
+.knob { position: absolute; left: 10px; top: 12px; bottom: 16px; width: 20px; border-radius: 4px; background: linear-gradient(rgba(255, 255, 255, 0.34), transparent 38%, rgba(0, 0, 0, 0.62)), repeating-linear-gradient(#8a7c8f 0 3px, #352b38 3px 7px); box-shadow: 1px 2px 3px #0a070b; }
+.knob-r { left: auto; right: 10px; }
 .panel-status { margin: 0; flex: 1; font-family: var(--mono); font-size: 13.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-status .lamp { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #7fd18b; margin-right: 8px; box-shadow: 0 0 6px #7fd18b; }
 .panel-status .lamp.bad { background: #ff6b5e; box-shadow: 0 0 6px #ff6b5e; }
-.panel-keys { display: flex; gap: 6px; }
+.panel-keys { display: flex; gap: 7px; }
 .panel-keys a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 4px 12px;
-  text-decoration: none;
-  font-size: 14.5px;
-  border: 1px solid #6b5c70;
-  color: #f2efe9;
+  display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 4px 14px; text-decoration: none; font-size: 15px; color: #1a141c; border-radius: 4px; white-space: nowrap;
+  background: linear-gradient(165deg, #f1ecee, #c9c0cb); box-shadow: 0 4px 0 #857a88, 0 5px 5px #0a070b; transition: transform 90ms, box-shadow 90ms;
 }
-.panel-keys a.here { background: #f2efe9; color: #171219; }
-.panel-keys a.key-out { font-weight: 700; }
+.panel-keys a:hover { background: #fff; }
+.panel-keys a:active, .panel-keys a.here { transform: translateY(3px); box-shadow: 0 1px 0 #857a88, 0 1px 2px #0a070b; }
+.panel-keys a.here { background: var(--bar); font-weight: 700; box-shadow: 0 1px 0 #857a88, inset 0 3px 0 #2f7d3c; }
 
 .noscript { position: fixed; top: 0; left: 0; right: 0; background: var(--paper); padding: 12px; text-align: center; z-index: 60; }
 
 /* ---- motion: the paper feeds; nothing is hidden waiting for it ------- */
 
 @media (prefers-reduced-motion: no-preference) {
-  .motion .sheet.feeding { animation: feed 420ms cubic-bezier(.16, .8, .3, 1) both; }
-  .motion .perf.feeding { animation: perf 360ms cubic-bezier(.16, .8, .3, 1) both; }
-  .motion .printing tr, .motion .printing .acct, .motion .printing .stmt { animation: print 240ms cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(var(--i, 0) * 32ms); }
+  .motion .paper.feeding { animation: feed 380ms cubic-bezier(.16, .8, .3, 1); }
+  .motion .printing tr, .motion .printing .acct, .motion .printing .stmt { animation: print 240ms cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
   .motion .editor.opening, .motion .receipt.opening { animation: unfold 200ms cubic-bezier(.2, .8, .3, 1) both; }
-  .motion .tear span { animation: drift 600ms cubic-bezier(.2, .8, .3, 1) both; }
+  @supports (animation-timeline: scroll()) {
+    .motion .knob { animation: wind linear both; animation-timeline: scroll(root); }
+  }
 }
-@keyframes feed { from { transform: translateY(18px); } to { transform: none; } }
-@keyframes perf { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes feed { from { transform: translateY(-46px); } to { transform: none; } }
+@keyframes wind { to { background-position: 0 0, 0 210px; } }
 @keyframes print { from { opacity: 0.15; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes unfold { from { opacity: 0; transform: scaleY(0.92) translateY(-4px); } to { opacity: 1; transform: none; } }
-@keyframes drift { from { transform: rotate(-0.8deg) translateY(-14px); } to { transform: rotate(-0.8deg); } }
 
 /* ---- narrow screens -------------------------------------------------- */
 
 @media (max-width: 760px) {
   :root { --edge: 16px; --bars: 30px; }
   body { font-size: 16px; }
-  .room { padding: 0 0 130px; }
-  .paper { padding: 0 calc(var(--edge) + 14px) 30px; box-shadow: none; }
+  .room { padding: 0 0 128px; }
+  p.map-hint { display: block; margin: 0 0 8px; font-size: 15px; color: var(--ink-2); }
+  .paper { padding: 6px calc(var(--edge) + 14px) 0; box-shadow: none; }
+  .paper::before { display: none; }
   .paper { background:
     radial-gradient(circle at 8px 12px, var(--room) 3.5px, transparent 4.5px) 0 0 / 16px 24px repeat-y,
     radial-gradient(circle at 8px 12px, var(--room) 3.5px, transparent 4.5px) 100% 0 / 16px 24px repeat-y,
     repeating-linear-gradient(180deg, var(--paper) 0, var(--paper) var(--bars), var(--bar) var(--bars), var(--bar) calc(var(--bars) * 2)) 16px 0 / calc(100% - 32px) 100% no-repeat,
     var(--paper); }
-  .tear { margin: 0 calc(-1 * (var(--edge) + 14px)); height: 46px; }
-  .tear span { left: 26px; font-size: 10.5px; }
-  .perf { margin: 8px calc(-1 * (var(--edge) + 14px)); }
-  .jobline { font-size: 11px; }
+  .tear { margin: 14px calc(-1 * (var(--edge) + 14px)) -34px; height: 78px; }
+  .tear span { left: 30px; }
+  .jobline { font-size: 12px; margin-bottom: 10px; }
   .jobline span:nth-child(2) { display: none; }
-  .lede { font-size: 17px; }
+  /* the button, then the page and its rows, then the explaining */
+  .sheet-open:not([hidden]) { display: flex; flex-direction: column; }
+  .open-head { display: contents; }
+  .sheet-open > *, .open-head > * { order: 5; }
+  .sheet-open > .jobline, .open-head > h1 { order: 0; }
+  .sheet-open > .turn { order: 2; }
+  .sheet-open > .fact-row { order: 3; }
+  .open-head .feed { order: 1; margin-top: 14px; padding: 0; border: 0; background: none; }
+  .feed-help { font-size: 14px; margin-top: 10px; }
+  .open-head .lede { order: 4; font-size: 16px; margin: 16px 0 14px; }
+  .turn { grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 16px 0 0; }
+  .turn-pdf { margin: 0 -14px; }
+  .turn-wires { display: none; }
+  .fact-row { flex-direction: column; align-items: stretch; margin-top: 18px; }
+  .fact-row .btn { text-align: center; }
   .fact { font-size: 18px; }
-  .feed { grid-template-columns: 1fr; padding: 14px; }
-  .feed-button { width: 100%; }
-  .stmt { grid-template-columns: 1fr 1fr; }
-  .stmt .name { grid-column: 1 / -1; }
+  .stmt { grid-template-columns: 1.7fr 1fr; }
+  .stmt .name, .stmt .verdict, .stmt .stmt-acts, .stmt .stmt-more { grid-column: 1 / -1; }
+  .stmt .verdict { margin: 4px 0; }
   .problem { grid-template-columns: 1fr; }
-  .out-grid { grid-template-columns: minmax(0, 1fr); }
+  .out-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .editor .fields { grid-template-columns: 1fr 1fr; }
   .editor .fields .wide { grid-column: 1 / -1; }
-  .panel { bottom: 0; width: 100%; padding: 6px 8px; gap: 4px; flex-direction: column; align-items: stretch; }
-  .panel-status { font-size: 12px; text-align: center; }
-  .panel-keys { justify-content: space-between; }
-  .panel-keys a { flex: 1; justify-content: center; font-size: 13px; padding: 4px 4px; min-height: 44px; }
+  .panel { position: fixed; top: auto; bottom: 0; width: 100%; min-height: 0; padding: 5px 7px 9px; gap: 4px; flex-direction: column; align-items: stretch; border-radius: 0; background: linear-gradient(172deg, #55485a, #2b222e 34%, #1a141c 90%); box-shadow: 0 -6px 14px rgba(8, 3, 9, 0.45); }
+  .knob { display: none; }
+  .panel-status, .feed-progress { font-size: 12px; text-align: center; }
+  .panel-keys { gap: 5px; }
+  .panel-keys a { flex: 1 1 auto; font-size: 13px; padding: 4px 5px; min-height: 44px; }
+  .map-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .map-side { position: static; }
   /* rows become two-line entries */
   .rows .listing thead { display: none; }
   .rows .listing, .rows .listing tbody, .rows .listing tfoot { display: block; }
@@ -543,12 +537,18 @@ body.is-dragging .dropping { display: grid; }
   .rows .listing td.d { grid-column: 2; font-size: 13px; color: var(--ink-2); }
   .rows .listing td.t { display: none; }
   .rows .listing td.desc { grid-column: 2; grid-row: 2; }
-  .rows .listing td.amt { grid-column: 3; grid-row: 1 / span 2; align-self: center; font-size: 15px; }
+  .rows .listing td.amt { grid-column: 3; grid-row: 1; font-size: 15px; }
   .rows .listing td.c-out, .rows .listing td.c-in { display: none; }
-  .rows .listing td.bal { grid-column: 3; grid-row: 3; font-size: 12px; color: var(--ink-3); }
+  .rows .listing td.bal { grid-column: 3; grid-row: 2; font-size: 12.5px; color: var(--ink-3); }
+  .rows .listing tr.r-carry { grid-template-columns: 1fr auto; }
+  .rows .listing tr.r-carry .mk { display: none; }
+  .rows .listing tr.r-carry .desc { grid-column: 1; grid-row: 1; }
+  .rows .listing tr.r-carry .bal { grid-column: 2; grid-row: 1; font-size: 14px; }
+  .seg { width: 100%; flex-wrap: wrap; gap: 2px; background: var(--ink); }
+  .seg button { flex: 1 1 auto; padding: 6px 8px; font-size: 15px; border: 0; }
   .rows .listing tr.r-edit { display: block; }
   .rows .listing tfoot tr { grid-template-columns: 1fr auto; }
-  .preview .listing .t, .preview .listing .c-bal { display: none; }
+  .preview .listing .c-bal { display: none; }
 }
 @media (min-width: 761px) {
   .rows .listing .amt { display: none; }
@@ -559,31 +559,37 @@ body.is-dragging .dropping { display: grid; }
 @media print {
   body, .room { background: #fff; }
   .paper { box-shadow: none; background: #fff; max-width: none; padding: 0; }
-  .tear, .feed, .sample-note, .panel, .perf, .rows-tools, .map-acts, #sheet-map, .save-row, .extras, .skip, .dropping, .more, .stmt-acts, .stmt-more summary { display: none !important; }
+  .sheet[hidden] { display: block !important; }
+  .open-head { display: block; }
+  .open-head .lede { margin: 12px 0 0; }
+  .turn { display: block; margin: 16px 0 0; }
+  .paper::before, .turn-pdf, .turn-wires, #all-rows, .next-sheet, .pager, .tear, .feed, .sample-note, .panel, .rows-tools, .map-acts, #sheet-map, .save-row, .extras, .skip, .dropping, .more, .stmt-acts, .stmt-more summary { display: none !important; }
   .sheet { break-inside: auto; }
   .listing tr { break-inside: avoid; }
   .out-grid fieldset { display: none; }
 }
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.preview-head { margin: 0 0 4px; font-size: 15px; color: var(--ink-2); }
-.preview-head b { color: var(--ink); }
-.stmt-acts { grid-column: 1 / -1; margin: 2px 0 0; font-size: 14px; color: var(--ink-3); }
-.stmt-acts .linkish { font-weight: 400; font-size: 14px; color: var(--ink-2); }
+.stmt-acts { grid-column: 4; margin: 0; font-size: 15px; color: var(--ink-3); }
+.stmt-acts .linkish { font-weight: 400; font-size: 15px; color: var(--ink); min-height: 40px; }
+.problem .linkish { min-height: 40px; }
+.problem p { margin: 0; }
+.map-hint { display: none; }
 .remember { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; margin-right: 8px; }
 .remember input { width: 18px; height: 18px; accent-color: var(--ink); }
 .kept ul { margin: 4px 0 0; padding-left: 18px; font-size: 14.5px; }
-.fmt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); column-gap: 32px; }
+.fmt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(222px, 1fr)); column-gap: 24px; }
 .more-formats { margin-top: 6px; border-top: 1px solid var(--rule); }
 .more-formats summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; list-style: none; }
 .more-formats summary::-webkit-details-marker { display: none; }
-.more-formats summary::before { content: '+'; display: inline-block; width: 22px; font-family: var(--mono); font-weight: 600; }
+.more-formats summary::before { content: '+'; flex: none; width: 24px; font-family: var(--mono); font-weight: 600; }
 .more-formats[open] summary::before { content: '\2212'; }
 @media (max-width: 760px) {
-  h1 { font-size: 34px; }
+  h1 { font-size: clamp(30px, 9.2vw, 44px); }
   .map-frame { overflow-x: auto; }
   .map-frame svg { min-width: 680px; }
   .preview .listing thead { display: none; }
+  .preview .listing tr:nth-child(n + 6) { display: none !important; }
   .preview .listing, .preview .listing tbody { display: block; }
   .preview .listing tr { display: grid; grid-template-columns: 22px 1fr auto; gap: 0 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
   .preview .listing td { padding: 0; }
@@ -594,16 +600,12 @@ body.is-dragging .dropping { display: grid; }
   .preview .listing td.n:empty { display: none; }
 }
 @media (max-width: 760px) {
-  .preview .listing td.c-in::before { content: '+'; }
-  .preview .listing td.c-out::before { content: '-'; }
-}
-@media (max-width: 760px) {
   .rows .listing tfoot tr { border-top: 1.5px solid var(--ink); border-bottom: 0; }
   .rows .listing tfoot td { border-top: 0; padding-top: 6px; }
   .rows .listing tfoot td:empty { display: none; }
 }
-.stmt-more { grid-column: 1 / -1; font-size: 14.5px; color: var(--ink-2); }
-.stmt-more summary { cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; list-style: none; }
+.stmt-more { grid-column: 1 / 4; font-size: 15px; color: var(--ink-2); }
+.stmt-more summary { cursor: pointer; min-height: 40px; display: inline-flex; align-items: center; list-style: none; }
 .stmt-more summary::-webkit-details-marker { display: none; }
 .stmt-more summary::before { content: '+'; font-family: var(--mono); width: 16px; display: inline-block; }
 .stmt-more[open] summary::before { content: '\2212'; }
@@ -612,73 +614,81 @@ body.is-dragging .dropping { display: grid; }
 .join-pick select { min-height: 44px; border: 2px solid var(--ink); background: var(--paper); padding: 4px 8px; }
 @media (max-width: 760px) {
   .stmt-acts .linkish { display: inline-flex; align-items: center; min-height: 44px; }
-  .panel-keys a { font-size: 12.5px; white-space: nowrap; }
-  .panel-keys a.key-out { flex: 1.3; }
+  .stmt-more summary { min-height: 44px; }
+  .awkward { min-height: 44px !important; margin: 8px 0 0 !important; display: block; }
 }
+@media (min-width: 761px) and (max-width: 1239px) {
+  .open-head { grid-template-columns: minmax(0, 1fr) 280px; }
+  .turn { margin-left: 0; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 34px; }
+  .preview .listing .c-bal { display: none; }
+  .panel-keys a { padding: 4px 9px; font-size: 14px; }
+}
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
 
 </style>
 </head>
 <body>
 <a class="skip" href="#sheet-rows">Skip to the rows</a>
 <nav class="panel" id="panel" aria-label="Sheets">
+  <i class="knob" aria-hidden="true"></i><i class="knob knob-r" aria-hidden="true"></i>
+  <p class="feed-progress" id="feed-progress" role="status" aria-live="polite"></p>
   <p class="panel-status" id="panel-status" role="status" aria-live="polite"></p>
   <div class="panel-keys">
-    <a href="#sheet-in" data-key="in">Statements</a>
-    <a href="#sheet-rows" data-key="rows">Rows</a>
-    <a href="#sheet-map" data-key="map">Page map</a>
-    <a href="#sheet-out" data-key="out" class="key-out">Take it away</a>
+    <a href="#sheet-open" class="here" aria-current="page">Start</a>
+    <a href="#sheet-in">Statements</a>
+    <a href="#sheet-rows">Rows</a>
+    <a href="#sheet-map">Page map</a>
+    <a href="#sheet-out" class="key-out">Take it away</a>
   </div>
 </nav>
 <div class="room">
 <main class="paper" id="paper">
-  <div class="tear" aria-hidden="true"><span>&hellip; &nbsp; *** END OF SOMEONE ELSE&rsquo;S JOB *** &nbsp; PLEASE TEAR HERE</span></div>
-
   <section class="sheet sheet-open" id="sheet-open" aria-labelledby="h-open">
     <p class="jobline"><span>CARRIED FORWARD</span><span>statement PDFs in, rows out</span><span>SHEET 1</span></p>
-    <h1 id="h-open">The bank gave you PDFs.<br>Here are the rows.</h1>
-    <p class="lede">Put in the statements your bank or card lets you download. Each line is read off the page, checked against the balance the bank printed beside it, and handed back as a spreadsheet or a file Xero, QuickBooks, FreeAgent or a money app will import. It all happens on this device: your statements are never uploaded anywhere.</p>
-    <p class="fact" id="fact">Reading the sample statements&hellip;</p>
-    <div class="feed" id="feed">
-      <button type="button" class="feed-button" id="feed-button">Feed in your statements</button>
-      <p class="feed-help">PDFs from any bank, building society or card, a zip of them, the CSV, OFX or QIF download for recent months (joined on to the PDFs), or a work file you saved here. Drop them anywhere on this sheet.</p>
-      <input type="file" id="file-input" multiple accept=".pdf,.zip,.json,.csv,.tsv,.ofx,.qfx,.qif,application/pdf,application/zip,text/csv" hidden>
-      <p class="feed-progress" id="feed-progress" role="status" aria-live="polite"></p>
+    <div class="open-head">
+      <h1 id="h-open">The bank gave you PDFs.<br>Here are the rows.</h1>
+      <p class="lede">Every line is read off the page and checked against the balance the bank printed, then saved for a spreadsheet, Xero, QuickBooks, FreeAgent or a money app. Nothing is uploaded: it all happens on this device.</p>
+      <div class="feed" id="feed">
+        <button type="button" class="feed-button" id="feed-button">Feed in your statements</button>
+        <p class="feed-help">PDFs from any bank or card, a zip of them, CSV, OFX or QIF downloads, or a work file you saved here. Or drop them anywhere.</p>
+        <input type="file" id="file-input" multiple accept=".pdf,.zip,.json,.csv,.tsv,.ofx,.qfx,.qif,application/pdf,application/zip,text/csv" hidden>
+      </div>
     </div>
-    <p class="sample-note" id="sample-note">The sample statements are invented: a market stall&rsquo;s business account for three months and its credit card. <span id="awkward-count">More</span> awkward files are built in too: a scan, a locked file, a download cut short, a Czech statement, bank downloads and more. <button type="button" class="awkward" id="awkward-button">Feed them in as well</button></p>
-    <div class="preview" id="preview" aria-label="The first rows read from the statements"></div>
+    <div class="turn" id="turn">
+      <div class="turn-pdf" id="turn-pdf" aria-hidden="true"></div>
+      <div class="preview" id="preview" aria-label="The first rows read from the statements"></div>
+      <svg class="turn-wires" id="turn-wires" aria-hidden="true"></svg>
+    </div>
+    <div class="fact-row"><p class="fact" id="fact">Reading the sample statements&hellip;</p><a class="btn" id="all-rows" href="#sheet-rows">See every row</a></div>
+    <p class="sample-note" id="sample-note">These sample statements are invented: a market stall&rsquo;s business account and its credit card. <span id="awkward-count">More</span> awkward files are built in too, such as a scan, a locked file, a download cut short and a Czech statement. <button type="button" class="awkward" id="awkward-button">Feed them in as well</button></p>
   </section>
 
-  <div class="perf" aria-hidden="true"></div>
-
-  <section class="sheet" id="sheet-in" aria-labelledby="h-in">
+  <section class="sheet" id="sheet-in" hidden aria-labelledby="h-in">
     <p class="jobline"><span>WHAT WENT IN</span><span id="in-sub"></span><span>SHEET 2</span></p>
     <h2 id="h-in">What went in</h2>
-    <p class="intro">Each statement, what it covers and whether its figures add up. Where one statement ends and the next begins, the balance carried forward should be the balance brought forward.</p>
+    <p class="intro">Whether each statement adds up, and whether the balance carried forward from one is the balance brought forward on the next.</p>
     <div id="statements"></div>
+    <p class="next-sheet"><a href="#sheet-rows">Next: every row, line by line</a></p>
   </section>
 
-  <div class="perf" aria-hidden="true"></div>
-
-  <section class="sheet" id="sheet-rows" aria-labelledby="h-rows">
+  <section class="sheet" id="sheet-rows" hidden aria-labelledby="h-rows">
     <p class="jobline"><span>LINE BY LINE</span><span id="rows-sub"></span><span>SHEET 3</span></p>
     <h2 id="h-rows">Line by line</h2>
-    <p class="intro">Every payment as it will be saved. A tick means the bank&rsquo;s own balance agrees with it. Select a row to change it, remove it or add one the page lost.</p>
+    <p class="intro">A tick means the bank&rsquo;s own balance agrees with that payment. Select a row to change it, remove it or add one the page lost.</p>
     <div class="rows-tools" id="rows-tools"></div>
     <div class="rows" id="rows"></div>
+    <p class="next-sheet"><a href="#sheet-out">Next: take the rows away</a></p>
   </section>
 
-  <div class="perf" aria-hidden="true"></div>
-
-  <section class="sheet" id="sheet-map" aria-labelledby="h-map">
+  <section class="sheet" id="sheet-map" hidden aria-labelledby="h-map">
     <p class="jobline"><span>HOW THE PAGE WAS READ</span><span id="map-sub"></span><span>SHEET 4</span></p>
     <h2 id="h-map">How the page was read</h2>
-    <p class="intro">The words on the page where the bank put them, and the columns they were sorted into. If a statement was read wrongly, drag a divider or change what a column holds, and it is read again.</p>
+    <p class="intro">The words where the bank printed them, and the columns they were sorted into. If a statement was read wrongly, drag a divider or change what a column holds.</p>
     <div id="map"></div>
+    <p class="next-sheet"><a href="#sheet-rows">Back to the rows</a></p>
   </section>
 
-  <div class="perf" aria-hidden="true"></div>
-
-  <section class="sheet" id="sheet-out" aria-labelledby="h-out">
+  <section class="sheet" id="sheet-out" hidden aria-labelledby="h-out">
     <p class="jobline"><span>TAKE IT AWAY</span><span id="out-sub"></span><span>SHEET 5</span></p>
     <h2 id="h-out">Take it away</h2>
     <div id="export"></div>
@@ -688,6 +698,7 @@ body.is-dragging .dropping { display: grid; }
     <p>Carried forward reads text PDFs and the text layer of scans; it does not read pictures of words. Every figure it saves comes from the statement itself, and each one is checked against the bank&rsquo;s balance where the statement prints one.</p>
     <p>Typeset in Chivo and Chivo Mono (SIL Open Font License). Nothing on this page talks to the internet.</p>
   </footer>
+  <div class="tear" aria-hidden="true"><span>*** END OF JOB *** &nbsp; PLEASE TEAR HERE</span></div>
 </main>
 </div>
 
@@ -5318,6 +5329,7 @@ function feed(items, opts) {
     S.out.saved = null;
     S.out.accounts = null;
   }
+  S.view.month = null;
   const progress = $('feed-progress');
   let done = 0, skipped = 0;
   const total = queue.filter(function (q) { return q.pdf; }).length;
@@ -5462,6 +5474,38 @@ function openWork(it) {
   }
 }
 
+/* ---- one sheet at a time ------------------------------------------------
+   The paper stays in the printer; each key winds it on to another sheet. */
+
+const SHEETS = ['sheet-open', 'sheet-in', 'sheet-rows', 'sheet-map', 'sheet-out'];
+
+function showSheet(id, opts) {
+  if (SHEETS.indexOf(id) < 0) return;
+  opts = opts || {};
+  SHEETS.forEach(function (x) { $(x).hidden = x !== id; });
+  document.querySelectorAll('.panel-keys a').forEach(function (k) {
+    const on = k.getAttribute('href') === '#' + id;
+    k.classList.toggle('here', on);
+    if (on) k.setAttribute('aria-current', 'page'); else k.removeAttribute('aria-current');
+  });
+  window.scrollTo(0, 0);
+  const paper = $('paper');
+  paper.classList.remove('feeding');
+  if (motionOk() && !opts.still) { void paper.offsetWidth; paper.classList.add('feeding'); }
+  if (id === 'sheet-open') drawWires();
+  if (!opts.fromHash) { try { history.pushState(null, '', '#' + id); } catch (e) { /* some embedded pages forbid it */ } }
+  if (opts.focus) { const head = $(id).querySelector('h1, h2'); head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
+}
+
+/* Drawing a sheet again must not drop the keyboard: the control that was in
+   use is found again by its id. */
+function keepFocus(draw) {
+  const id = document.activeElement && document.activeElement.id;
+  draw();
+  const again = id && $(id);
+  if (again && again !== document.activeElement) again.focus({ preventScroll: true });
+}
+
 function filesFromInput(list, replace) {
   const arr = Array.prototype.slice.call(list || []);
   if (!arr.length) return;
@@ -5470,7 +5514,7 @@ function filesFromInput(list, replace) {
   })).then(function (items) {
     const wasSample = S.sample;
     S.sample = false;
-    feed(items, { replace: wasSample || replace, after: function () { $('sheet-in').scrollIntoView({ behavior: motionOk() ? 'smooth' : 'auto', block: 'start' }); } });
+    feed(items, { replace: wasSample || replace, after: function () { showSheet('sheet-in', { focus: true }); } });
   });
 }
 
@@ -5530,7 +5574,7 @@ function agreeWords(c, b) {
   if (!c.rows) return 'none of them could be checked';
   const look = b ? c.statementsToLook || 0 : 0;
   if (c.ok === c.rows && !look) return 'every one agrees with the bank\u2019s own figures';
-  if (c.ok === c.rows && look) return 'every one agrees with the balance beside it, but ' + (look === 1 ? 'one statement\u2019s totals do' : look + ' statements\u2019 totals do') + ' not: sheet 2 says where';
+  if (c.ok === c.rows && look) return 'every one agrees with the balance beside it, but ' + (look === 1 ? 'one statement\u2019s totals do' : look + ' statements\u2019 totals do') + ' not: Statements says where';
   const parts = [];
   if (c.ok) parts.push(c.ok + ' agree with the bank\u2019s own figures');
   if (c.fixed) parts.push(c.fixed + (c.fixed === 1 ? ' was' : ' were') + ' read the wrong way round and put right by the balance');
@@ -5550,33 +5594,106 @@ function renderOpening() {
   } else if (b.statements.length) {
     if (b.statements.length === 1) fact.append('Your statement gave ', num(c.rows), c.rows === 1 ? ' payment' : ' payments', ', and ', agreeWords(c, b), '.');
     else fact.append('Your ', num(b.statements.length), ' statements gave ', num(c.rows), ' payments, and ', agreeWords(c), '.');
-    if (b.problems.length) fact.append(' ', b.problems.length === 1 ? 'One file' : b.problems.length + ' files', ' could not be read; sheet 2 says why.');
+    if (b.problems.length) fact.append(' ', b.problems.length === 1 ? 'One file' : b.problems.length + ' files', ' could not be read; Statements says why.');
   } else if (b.problems.length) {
-    fact.append('Nothing could be read from ', b.problems.length === 1 ? 'that file' : 'those files', '. Sheet 2 says why and what to try.');
+    fact.append('Nothing could be read from ', b.problems.length === 1 ? 'that file' : 'those files', '. Statements says why and what to try.');
   } else {
     fact.append('Feed in a statement to begin.');
   }
   $('sample-note').hidden = !S.sample;
-  const pv = clear($('preview'));
+  renderTurn();
+}
+
+/* The first screen shows the job itself: the lines of the real page on the
+   left, wired to the rows they became on the right. */
+function renderTurn() {
+  const b = S.book;
+  const pv = clear($('preview')), pdf = clear($('turn-pdf'));
+  const turn = $('turn');
   const acc = b.accounts[0];
+  $('all-rows').hidden = !acc;
+  turn.hidden = !acc;
   if (!acc) return;
+  $('all-rows').textContent = 'See ' + (b.counts.rows === 1 ? 'the row' : 'all ' + b.counts.rows + ' rows');
   const rows = acc.rows.filter(function (r) { return !r.dup; });
-  const show = rows.slice(0, 7);
+  const st = acc.statements.find(function (x) { return x.pages && x.pages.length && !x.source; });
+  const page = st && st.pages[0];
+  const onPage = page && page.lines ? rows.filter(function (r) { return r.statement === st.id && r.page === page.n && !r.added && typeof r.y === 'number'; }) : [];
+  const drawn = onPage.length > 2;
+  const show = (drawn ? onPage : rows).slice(0, 7);
+  turn.classList.toggle('no-pdf', !drawn);
+  if (drawn) drawStatement(pdf, st, page, show);
   const tb = h('tbody');
+  const light = function (i, on) {
+    turn.querySelectorAll('[data-t="' + i + '"]').forEach(function (n) { n.classList.toggle('lit', on); });
+  };
   show.forEach(function (r, i) {
-    const tr = h('tr', { style: { '--i': i } }, markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), h('td.desc', r.desc),
-      h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.c-bal', fmt.bal(r.balance, acc.kind)));
+    const tr = h('tr', { style: { '--i': i }, 'data-t': i, onpointerenter: function () { light(i, true); }, onpointerleave: function () { light(i, false); } },
+      markCell(r), h('td.d', fmt.date(r.date)), h('td.desc', r.desc),
+      h('td.n.c-amt', (r.value > 0 ? '+' : '-') + fmt.money(Math.abs(r.value))), h('td.n.c-bal', fmt.bal(r.balance, acc.kind)));
     tb.appendChild(tr);
   });
   const table = h('table.listing' + (S.firstRender ? '.printing' : ''),
     h('caption.sr', 'First rows of ' + (acc.issuer || 'the account')),
-    h('thead', h('tr', h('th', h('span.sr', 'Check')), h('th', 'Date'), h('th.t', 'Type'), h('th', 'Details'), h('th.n', 'Paid out'), h('th.n', 'Paid in'), h('th.n.c-bal', 'Balance'))),
+    h('thead', h('tr', h('th', h('span.sr', 'Check')), h('th', 'Date'), h('th', 'Details'), h('th.n', 'In or out'), h('th.n.c-bal', 'Balance'))),
     tb);
-  pv.append(h('p.preview-head', h('b', acc.issuer || 'Account'), ' ', acc.label ? '(' + acc.label + ')' : ''), table);
-  const more = rows.length - show.length;
-  if (more > 0 || b.accounts.length > 1) {
-    pv.append(h('p.preview-more', '\u2026 and ' + fmt.plural(more + b.accounts.slice(1).reduce(function (s, a) { return s + a.rows.length; }, 0), 'more row') + ' on ', h('a', { href: '#sheet-rows' }, 'sheet 3'), '.'));
-  }
+  pv.append(table);
+  drawWires();
+}
+
+function drawStatement(box, st, page, show) {
+  const layout = (st.layout || []).find(function (l) { return l.n === page.n; });
+  const first = show[0], last = show[show.length - 1];
+  const top = (layout && layout.header ? layout.header.y : first.y) - 15;
+  const deep = Math.max(1, (last.descLines || []).length);
+  const bottom = last.y + deep * 13 + 3;
+  let x0 = Infinity, x1 = 0;
+  const size = [];
+  for (const ln of page.lines) for (const w of ln.words) { x0 = Math.min(x0, w.x0); x1 = Math.max(x1, w.x1); if (w.y <= 80) size.push(w.size); }
+  x0 = Math.max(0, x0 - 14); x1 = Math.min(page.width, x1 + 14);
+  const part = function (from, to) {
+    const svg = s('svg', { viewBox: [x0, from, x1 - x0, to - from].map(function (n) { return n.toFixed(1); }).join(' ') });
+    return svg;
+  };
+  const words = function (svg, from, to) {
+    for (const ln of page.lines) for (const w of ln.words) {
+      if (w.y < from || w.y > to) continue;
+      const t = s('text', { x: w.x0.toFixed(1), y: w.y.toFixed(1), 'font-size': w.size.toFixed(1), textLength: Math.max(1, w.x1 - w.x0).toFixed(1), lengthAdjust: 'spacingAndGlyphs' });
+      t.textContent = w.text;
+      svg.appendChild(t);
+    }
+    return svg;
+  };
+  box.append(h('p.turn-name', h('b', st.fileName), ' page ' + page.n + ' of ' + st.pages.length));
+  // the bank's own heading, when it is clear of the table
+  const tall = Math.min(top - 4, 76);
+  if (size.length && tall > 40) box.append(words(part(26, tall), 26, tall));
+  const main = part(top, bottom);
+  show.forEach(function (r, i) {
+    const next = show[i + 1];
+    const high = Math.min(((r.descLines || []).length || 1) * 13, next ? next.y - r.y : 99);
+    main.appendChild(s('rect', { class: 'turn-line', 'data-t': i, style: '--i:' + i, x: x0 + 7, y: (r.y - 9.4).toFixed(1), width: x1 - x0 - 14, height: (high - 1.6).toFixed(1) }));
+  });
+  if (layout && layout.header) main.appendChild(s('line', { x1: x0 + 12, x2: x1 - 12, y1: layout.header.y + 5, y2: layout.header.y + 5, class: 'turn-rule' }));
+  box.append(words(main, top, bottom));
+}
+
+/* A wire from each line on the page to its row; drawn from where they really are. */
+function drawWires() {
+  const turn = $('turn'), svg = $('turn-wires');
+  clear(svg);
+  if (turn.hidden || turn.classList.contains('no-pdf') || !turn.offsetWidth || getComputedStyle(svg).display === 'none') return;
+  const at = turn.getBoundingClientRect();
+  const edge = $('turn-pdf').getBoundingClientRect().right - at.left;
+  turn.querySelectorAll('.turn-line').forEach(function (line) {
+    const i = line.getAttribute('data-t');
+    const row = turn.querySelector('tr[data-t="' + i + '"]');
+    if (!row) return;
+    const a = line.getBoundingClientRect(), z = row.getBoundingClientRect();
+    const xa = a.right - at.left, ya = (a.top + a.bottom) / 2 - at.top, xz = z.left - at.left - 3, yz = (z.top + z.bottom) / 2 - at.top;
+    const mid = (edge + xz) / 2;
+    svg.appendChild(s('path', { 'data-t': i, d: 'M' + xa.toFixed(1) + ' ' + ya.toFixed(1) + 'H' + edge.toFixed(1) + 'C' + mid.toFixed(1) + ' ' + ya.toFixed(1) + ' ' + mid.toFixed(1) + ' ' + yz.toFixed(1) + ' ' + xz.toFixed(1) + ' ' + yz.toFixed(1) }));
+  });
 }
 
 function verdictLine(st) {
@@ -5683,7 +5800,7 @@ function renderStatements() {
     for (const p of b.problems) sec.append(problemBlock(p));
     box.append(sec);
   }
-  if (!b.accounts.length && !b.problems.length) box.append(h('p', 'Nothing yet. Feed in a statement on sheet 1.'));
+  if (!b.accounts.length && !b.problems.length) box.append(h('p', 'Nothing yet. Feed in a statement on the Start sheet.'));
 }
 
 function problemBlock(st) {
@@ -5692,7 +5809,7 @@ function problemBlock(st) {
   what.append(h('p.why', st.message));
   const help = {
     picture: 'Online banking almost always offers the same statement as a text PDF: download it from there rather than scanning a paper copy. A scanning app that adds a text layer (sometimes called OCR or searchable PDF) also works.',
-    'no-table': 'If it is a statement in an unusual layout, open its page map on sheet 4 and set the columns yourself.',
+    'no-table': 'If it is a statement in an unusual layout, open its page map and set the columns yourself.',
     damaged: 'Try downloading it again.',
     cert: 'Ask the bank for an unlocked copy, or print it to PDF from the program that opens it.'
   }[st.problem];
@@ -5732,14 +5849,54 @@ function currentAccount() {
 
 function needsLook(r) { return r.check.status === 'mismatch' || r.check.status === 'fixed' || !r.signSure; }
 
-function renderRows() {
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function monthName(ym, short) {
+  const m = MONTHS[+ym.slice(5, 7) - 1] || '';
+  return short ? m.slice(0, 3) + ' ' + ym.slice(2, 4) : m + ' ' + ym.slice(0, 4);
+}
+
+/* A long account is printed a month to a page, with the balance carried
+   forward at the foot and brought forward at the head, as statements do. */
+function rowPages(acc) {
+  if (S.view.filter !== 'all' || acc.rows.length <= 40) return null;
+  const months = [];
+  for (const r of acc.rows) { const m = (r.date || '').slice(0, 7); if (m && months.indexOf(m) < 0) months.push(m); }
+  months.sort();
+  if (months.length < 2) return null;
+  if (S.view.month !== 'all' && months.indexOf(S.view.month) < 0) S.view.month = months[0];
+  return months;
+}
+
+function pageBalances(acc, month) {
+  const none = { from: null, to: null };
+  if (month === 'all' || !acc.chain.every(function (l) { return l.ok === true && !l.gap; })) return none;
+  const live = acc.rows.filter(function (r) { return !r.dup; });
+  const here = live.filter(function (r) { return (r.date || '').slice(0, 7) === month; });
+  if (!here.length || acc.kind === 'card') return none;
+  const at = live.indexOf(here[0]);
+  const last = here[here.length - 1];
+  const opening = acc.statements[0].opening;
+  return { from: at > 0 ? live[at - 1].balance : (opening === undefined ? null : opening), to: last.balance };
+}
+
+function renderRows() { keepFocus(drawRows); }
+
+function turnTo(month) {
+  S.view.month = month;
+  S.view.sel = null;
+  S.view.adding = null;
+  renderRows();
+  window.scrollTo(0, 0);
+}
+
+function drawRows() {
   const tools = clear($('rows-tools'));
   const box = clear($('rows'));
   const acc = currentAccount();
   if (!acc) { box.append(h('p', 'No rows yet.')); $('rows-sub').textContent = ''; return; }
   if (S.book.accounts.length > 1) {
-    tools.append(h('div.seg', { role: 'group', 'aria-label': 'Account' }, S.book.accounts.map(function (a) {
-      return h('button', { type: 'button', 'aria-pressed': String(a.key === acc.key), onclick: function () { S.view.account = a.key; S.view.sel = null; renderRows(); } },
+    tools.append(h('div.seg', { role: 'group', 'aria-label': 'Account' }, S.book.accounts.map(function (a, k) {
+      return h('button', { type: 'button', id: 'rows-acc-' + k, 'aria-pressed': String(a.key === acc.key), onclick: function () { S.view.account = a.key; S.view.sel = null; S.view.month = null; renderRows(); } },
         (a.issuer || 'Account') + (a.kind === 'card' ? ' card' : ''));
     })));
   }
@@ -5749,9 +5906,12 @@ function renderRows() {
   for (const st of acc.statements) for (const r of st.allRows) if (r.deleted) changed++;
   const filters = [['all', 'Everything'], ['look', 'Needs a look (' + look + ')'], ['changed', 'Changed by you (' + changed + ')']];
   tools.append(h('div.seg', { role: 'group', 'aria-label': 'Show' }, filters.map(function (f) {
-    return h('button', { type: 'button', 'aria-pressed': String(S.view.filter === f[0]), onclick: function () { S.view.filter = f[0]; renderRows(); } }, f[1]);
+    return h('button', { type: 'button', id: 'rows-show-' + f[0], 'aria-pressed': String(S.view.filter === f[0]), onclick: function () { S.view.filter = f[0]; renderRows(); } }, f[1]);
   })));
   let rows = all;
+  const months = rowPages(acc);
+  const month = months ? S.view.month : 'all';
+  if (month !== 'all') rows = all.filter(function (r) { return (r.date || '').slice(0, 7) === month; });
   if (S.view.filter === 'look') rows = all.filter(function (r) { return !r.dup && needsLook(r); });
   const leftOut = [];
   for (const st of acc.statements) for (const r of st.allRows) if (r.deleted) leftOut.push(Object.assign({ statement: st.id, fileName: st.fileName }, r));
@@ -5760,6 +5920,14 @@ function renderRows() {
   const sumOut = -live.filter(function (r) { return r.value < 0; }).reduce(function (s, r) { return s + r.value; }, 0);
   const sumIn = live.filter(function (r) { return r.value > 0; }).reduce(function (s, r) { return s + r.value; }, 0);
   $('rows-sub').textContent = (acc.issuer || '') + ' ' + fmt.plural(live.length, 'row');
+  if (months && months.length <= 6) {
+    tools.append(h('div.seg.months', { role: 'group', 'aria-label': 'Month' }, months.concat('all').map(function (m) {
+      return h('button', { type: 'button', id: 'rows-m-' + m, 'aria-pressed': String(month === m), onclick: function () { S.view.month = m; S.view.sel = null; S.view.adding = null; renderRows(); } }, m === 'all' ? 'All' : monthName(m, true));
+    })));
+  } else if (months) {
+    tools.append(h('label.month-pick', 'Month ', h('select', { id: 'rows-month', onchange: function () { S.view.month = this.value; S.view.sel = null; S.view.adding = null; renderRows(); } },
+      months.concat('all').map(function (m) { return h('option', { value: m, selected: month === m }, m === 'all' ? 'All of them' : monthName(m)); }))));
+  }
   tools.append(h('span.rows-sum', fmt.plural(live.length, 'row') + ' \u00b7 out ' + fmt.money(sumOut) + ' \u00b7 in ' + fmt.money(sumIn)));
   if (!rows.length) {
     box.append(h('p', S.view.filter === 'look' ? 'Nothing needs a look: every row agrees with the bank\u2019s balance.' : 'You have not changed any rows.'));
@@ -5793,12 +5961,26 @@ function renderRows() {
     if (S.view.sel === r.id) tb.append(h('tr.r-edit', h('td', { colspan: '8' }, editor(r, acc))));
     if (adding && S.view.adding.where !== 'before') tb.append(adding);
   });
+  const bal = pageBalances(acc, month);
+  const line = function (words, p) { return h('tr.r-carry', h('td.mk'), h('td.desc', { colspan: '5' }, words), h('td.n.bal', fmt.bal(p, acc.kind))); };
+  if (bal.from !== null) tb.prepend(line('Balance brought forward', bal.from));
+  if (bal.to !== null) tb.append(line('Balance carried forward', bal.to));
+  const paged = month !== 'all';
+  const part = paged ? rows.filter(function (r) { return !r.dup; }) : live;
+  const outHere = paged ? -part.filter(function (r) { return r.value < 0; }).reduce(function (s, r) { return s + r.value; }, 0) : sumOut;
+  const inHere = paged ? part.filter(function (r) { return r.value > 0; }).reduce(function (s, r) { return s + r.value; }, 0) : sumIn;
   const table = h('table.listing',
     h('caption.sr', 'Rows for ' + (acc.issuer || 'the account') + '. Select a row to change it.'),
     h('thead', h('tr', h('th', h('span.sr', 'Check')), h('th', 'Date'), h('th', 'Type'), h('th', 'Details'), h('th.n', 'Paid out'), h('th.n', 'Paid in'), h('th.n.amt', 'Amount'), h('th.n', 'Balance'))),
     tb,
-    h('tfoot', h('tr', h('td'), h('td', { colspan: '3' }, fmt.plural(live.length, 'row')), h('td.n.c-out', fmt.money(sumOut)), h('td.n.c-in', fmt.money(sumIn)), h('td.n.amt', fmt.money(sumIn - sumOut)), h('td'))));
+    h('tfoot', h('tr', h('td'), h('td', { colspan: '3' }, fmt.plural(part.length, 'row') + (paged ? ' in ' + monthName(month) : '')), h('td.n.c-out', fmt.money(outHere)), h('td.n.c-in', fmt.money(inHere)), h('td.n.amt', fmt.money(inHere - outHere)), h('td'))));
   box.append(h('div.rows-wrap', table));
+  if (paged) {
+    const k = months.indexOf(month);
+    box.append(h('div.pager',
+      k > 0 ? h('button.btn', { type: 'button', onclick: function () { turnTo(months[k - 1]); } }, '\u2190 ' + monthName(months[k - 1])) : h('span'),
+      k < months.length - 1 ? h('button.btn', { type: 'button', onclick: function () { turnTo(months[k + 1]); } }, monthName(months[k + 1]) + ' \u2192') : null));
+  }
   if (rows.length > shown.length) {
     box.append(h('p.more', h('button.btn.quiet', { type: 'button', onclick: function () { S.view.limit += 500; renderRows(); } }, 'Show ' + Math.min(500, rows.length - shown.length) + ' more of ' + rows.length)));
   }
@@ -5939,7 +6121,7 @@ function showOnMap(stId, page) {
   S.view.mapFile = stId;
   S.view.mapPage = page || 1;
   renderMap();
-  $('sheet-map').scrollIntoView({ behavior: motionOk() ? 'smooth' : 'auto', block: 'start' });
+  showSheet('sheet-map', { focus: true });
 }
 
 function mapFiles() { return S.files.filter(function (f) { return f.st && f.st.pages && f.st.pages.length; }); }
@@ -5985,8 +6167,11 @@ function forgetLayout(key) {
   refresh();
 }
 
-function renderMap() {
+function renderMap() { keepFocus(drawMap); }
+
+function drawMap() {
   const box = clear($('map'));
+  const side = h('div.map-side');
   const files = mapFiles();
   if (!files.length) { box.append(h('p', 'No pages to show yet.')); $('map-sub').textContent = ''; return; }
   let f = files.find(function (x) { return x.key === S.view.mapFile; }) || files.find(function (x) { return !x.st.problem; }) || files[0];
@@ -6062,7 +6247,8 @@ function renderMap() {
     svg.appendChild(handles);
     wireHandles(svg, cols, f, W);
   }
-  box.append(h('div.map-frame', svg));
+  box.append(h('p.map-hint', 'Slide the page sideways to see the money columns.'));
+  box.append(h('div.map-grid', h('div.map-frame', { tabindex: '0', role: 'group', 'aria-label': 'The page, which scrolls sideways on a narrow screen' }, svg), side));
   let how = layout ? { headings: 'Columns found from the headings on this page.', 'previous page': 'No headings on this page, so the columns from the page before were used.', guessed: 'No headings it knows, so the columns were worked out from the way dates and amounts line up. Check them.', yours: 'Columns set by you for this statement.' }[layout.how] : null;
   if (st.layoutFrom && S.layouts[st.layoutFrom]) how = 'Columns you set for ' + S.layouts[st.layoutFrom].issuer + ', used for every statement from that bank.';
   if (cols) {
@@ -6072,7 +6258,7 @@ function renderMap() {
         h('select', { id, onchange: function () { const next = cols.slice(); next[i] = Object.assign({}, next[i], { role: this.value }); applyColumns(f, plainCols(next)); } },
           Object.keys(ROLE_NAMES).map(function (k) { return h('option', { value: k, selected: k === c.role }, ROLE_NAMES[k]); })));
     }));
-    box.append(sel);
+    side.append(sel);
   }
   const acts = h('div.map-acts');
   const issuer = (st.account && st.account.issuer) || '';
@@ -6083,18 +6269,18 @@ function renderMap() {
   if (!cols) acts.append(h('button.btn.ink', { type: 'button', onclick: function () { applyColumns(f, startingColumns(page)); } }, 'Set columns on this page'));
   if (S.columns[f.key]) acts.append(h('button.btn', { type: 'button', onclick: function () { applyColumns(f, null); } }, 'Go back to the columns it found'));
   if (st.layoutFrom && S.layouts[st.layoutFrom]) acts.append(h('button.btn', { type: 'button', onclick: function () { forgetLayout(st.layoutFrom); } }, 'Forget the columns for ' + S.layouts[st.layoutFrom].issuer));
-  box.append(acts);
-  box.append(h('p.map-note', { style: { fontWeight: 700, color: 'var(--ink)' } }, how || 'No table was found on this page.'));
-  if (S.view.notRemembered && S.columns[f.key]) box.append(h('p.map-note', 'These columns are used for this statement only for now: its balances do not agree with them as they stand, so they are not kept for every statement from ' + S.view.notRemembered + '.'));
+  side.append(acts);
+  side.prepend(h('p.map-note', { style: { fontWeight: 700, color: 'var(--ink)', marginTop: '0' } }, how || 'No table was found on this page.'));
+  if (S.view.notRemembered && S.columns[f.key]) side.append(h('p.map-note', 'These columns are used for this statement only for now: its balances do not agree with them as they stand, so they are not kept for every statement from ' + S.view.notRemembered + '.'));
   const kept = Object.keys(S.layouts);
   if (kept.length) {
-    box.append(h('div.kept', h('p.map-note', 'Banks whose columns you have set (kept on this device and in your work file):'),
+    side.append(h('div.kept', h('p.map-note', 'Banks whose columns you have set (kept on this device and in your work file):'),
       h('ul', kept.map(function (k) {
         const l = S.layouts[k];
         return h('li', h('b', l.issuer), l.saved ? ', set ' + fmt.long(l.saved) + ' ' : ' ', h('button.linkish', { type: 'button', onclick: function () { forgetLayout(k); } }, 'Forget'));
       }))));
   }
-  box.append(h('p.map-note', 'Dots in the margin mark each payment read; a red band marks a row whose balance disagrees. Drag a divider (or select it and use the arrow keys) and the statement is read again straight away.'));
+  side.append(h('p.map-note', 'Dots in the margin mark each payment read; a red band marks a row whose balance disagrees. Drag a divider (or select it and use the arrow keys) and the statement is read again straight away.'));
 }
 
 function plainCols(cols) {
@@ -6223,7 +6409,9 @@ function makeExport() {
   return { rows, files: [{ name: CF.exportName(b, sel.keys, sel.from, sel.to, 'csv').replace(/\.csv$/, fmtId === 'plain' ? '.csv' : '-' + fmtId + '.csv'), data: text, text, type: 'text/csv;charset=utf-8' }] };
 }
 
-function renderExport() {
+function renderExport() { keepFocus(drawExport); }
+
+function drawExport() {
   const box = clear($('export'));
   const b = S.book;
   if (!b.accounts.length) { box.append(h('p', 'Once a statement has been read, its rows can be saved from here.')); $('out-sub').textContent = ''; return; }
@@ -6244,7 +6432,6 @@ function renderExport() {
     } });
     accFs.append(h('label.choice', { for: id }, cb, h('b', (a.issuer || 'Account') + (a.label ? ' ' + a.label : '')), h('small', fmt.plural(a.rows.filter(function (r) { return !r.dup; }).length, 'row') + (a.start ? ', ' + fmt.long(a.start) + ' to ' + fmt.long(a.end) : ''))));
   }
-  grid.append(accFs);
 
   const perFs = h('fieldset', h('legend', 'Which dates'));
   const radios = sel.choices.concat([{ id: 'custom', label: 'Between two dates' }]);
@@ -6258,7 +6445,6 @@ function renderExport() {
       h('label', 'From', h('input', { type: 'date', value: S.out.from, onchange: function () { S.out.from = this.value; S.out.saved = null; renderExport(); } })),
       h('label', 'To', h('input', { type: 'date', value: S.out.to, onchange: function () { S.out.to = this.value; S.out.saved = null; renderExport(); } }))));
   }
-  grid.append(perFs);
 
   const fmtFs = h('fieldset', { style: { gridColumn: '1 / -1' } }, h('legend', 'Which layout'));
   const choice = function (f) {
@@ -6279,7 +6465,6 @@ function renderExport() {
     fmtFs.append(h('label.choice', { for: 'out-iso' }, h('input', { type: 'checkbox', id: 'out-iso', checked: S.out.iso, onchange: function () { S.out.iso = this.checked; S.out.saved = null; renderExport(); } }),
       h('b', 'Dates as 2026-09-30'), h('small', 'Year first, which every program reads the same way. Leave it off for 30/09/2026.')));
   }
-  grid.append(fmtFs);
 
   let made;
   try { made = makeExport(); } catch (e) { made = { rows: [], files: [] }; }
@@ -6297,7 +6482,7 @@ function renderExport() {
       const r = made.rows.slice(0, 4).map(function (x) { return [CF.ukDate(x.date), x.desc.slice(0, 28).padEnd(28), CF.money(x.value).padStart(11), x.balance === null ? '' : CF.money(x.balance).padStart(11)].join('  '); });
       preview = ['Date        Description                       Amount      Balance'].concat(r).join('\n') + '\n\u2026';
     }
-    pv.append(h('p', { style: { margin: '0', fontWeight: '700' } }, 'The start of the file'), h('pre', { tabindex: '0', 'aria-label': 'Preview of the file' }, preview));
+    pv.append(h('p.pv-head', h('b', 'The start of the file'), ' ' + FORMATS.find(function (f) { return f.id === S.out.preset; }).label + ', ' + fmt.plural(n, 'row')), h('pre', { tabindex: '0', 'aria-label': 'Preview of the file' }, preview));
   }
   grid.append(pv);
   const unchecked = made.rows.filter(function (r) { return r.check.status === 'mismatch'; }).length;
@@ -6305,8 +6490,9 @@ function renderExport() {
   const saveBtn = h('button.btn.ink.save-big', { type: 'button', disabled: !n, onclick: function () { saveExport(made); } }, made.files.length > 1 ? 'Save the ' + made.files.length + ' files' : 'Save ' + (S.out.preset === 'xlsx' ? 'the workbook' : 'the file'));
   grid.append(h('div.save-row', saveBtn, h('span.save-name', name),
     made.files.length === 1 && made.files[0].text ? h('button.btn', { type: 'button', onclick: function () { copyText(made.files[0].text.replace(/^\ufeff/, ''), this); } }, 'Copy it instead') : null));
-  if (unchecked) grid.append(h('p', { style: { gridColumn: '1 / -1', color: 'var(--red)', margin: '0', fontWeight: '700' } }, fmt.plural(unchecked, 'row') + ' in this file disagree with the bank\u2019s balance. They are marked in the Check column; sheet 3 shows them.'));
+  if (unchecked) grid.append(h('p', { style: { gridColumn: '1 / -1', color: 'var(--red)', margin: '0', fontWeight: '700' } }, fmt.plural(unchecked, 'row') + ' in this file disagree with the bank\u2019s balance. They are marked in the Check column; the Rows sheet shows them.'));
   if (S.out.saved) grid.append(receipt(S.out.saved));
+  grid.append(accFs, perFs, fmtFs);
   grid.append(h('div.extras',
     h('button.btn', { type: 'button', onclick: function () { window.print(); } }, 'Print the check report'),
     h('button.btn', { type: 'button', onclick: saveWork }, 'Save your work to reopen later'),
@@ -6371,8 +6557,8 @@ function saveWork() {
 }
 
 /* Starting up: the samples are read before the first paint settles, files can
-   be dropped anywhere, the panel follows the sheet in view, and the paper
-   feeds in as each sheet arrives (unless motion is turned down). */
+   be dropped anywhere, and the printer's keys wind the paper
+   from sheet to sheet (unless motion is turned down). */
 
 function sampleItems(list) {
   return list.map(function (s) { return { name: s.name, bytes: CF.unbase64(s.data) }; });
@@ -6401,7 +6587,7 @@ function boot() {
   input.addEventListener('change', function () { filesFromInput(input.files); input.value = ''; });
   $('awkward-button').addEventListener('click', function () {
     S.sample = true;
-    feed(sampleItems(window.CF_SAMPLES.awkward), { after: function () { $('sheet-in').scrollIntoView({ behavior: motionOk() ? 'smooth' : 'auto', block: 'start' }); } });
+    feed(sampleItems(window.CF_SAMPLES.awkward), { after: function () { showSheet('sheet-in', { focus: true }); } });
   });
 
   let depth = 0;
@@ -6418,37 +6604,30 @@ function boot() {
   });
 
   // the printed check report shows every note, folded or not
-  let reopened = [];
+  let reopened = [], was = null;
   window.addEventListener('beforeprint', function () {
+    // and every month of the account, not only the page of rows in view
+    was = { month: S.view.month, limit: S.view.limit };
+    S.view.month = 'all'; S.view.limit = Infinity;
+    renderRows();
     reopened = Array.prototype.filter.call(document.querySelectorAll('details.stmt-more'), function (d) { return !d.open; });
     reopened.forEach(function (d) { d.open = true; });
   });
-  window.addEventListener('afterprint', function () { reopened.forEach(function (d) { d.open = false; }); reopened = []; });
+  window.addEventListener('afterprint', function () { reopened.forEach(function (d) { d.open = false; }); reopened = []; if (was) { Object.assign(S.view, was); was = null; renderRows(); } });
 
-  // the panel lights the key for the sheet in view
-  const keys = document.querySelectorAll('.panel-keys a');
-  if ('IntersectionObserver' in window) {
-    const seen = new Map();
-    const io = new IntersectionObserver(function (entries) {
-      for (const en of entries) seen.set(en.target.id, en.isIntersecting ? en.intersectionRatio : 0);
-      let best = null, bestR = 0;
-      for (const [id, r] of seen) if (r > bestR) { bestR = r; best = id; }
-      keys.forEach(function (k) { k.classList.toggle('here', best && k.getAttribute('href') === '#' + best); });
-    }, { threshold: [0, 0.15, 0.4, 0.7] });
-    ['sheet-in', 'sheet-rows', 'sheet-map', 'sheet-out'].forEach(function (id) { io.observe($(id)); });
+  // every link to a sheet winds the paper to it; the browser's Back does too
+  document.addEventListener('click', function (e) {
+    const link = e.target.closest && e.target.closest('a[href^="#sheet-"]');
+    if (!link || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    showSheet(link.getAttribute('href').slice(1), { focus: !link.closest('.panel-keys') });
+  });
+  const fromHash = function () { showSheet(location.hash.slice(1) || 'sheet-open', { fromHash: true, still: true }); };
+  window.addEventListener('popstate', fromHash);
+  if (location.hash) fromHash();
 
-    if (motionOk()) {
-      const feedIo = new IntersectionObserver(function (entries) {
-        for (const en of entries) {
-          if (en.isIntersecting) { en.target.classList.add('feeding'); feedIo.unobserve(en.target); }
-        }
-      }, { threshold: 0.08 });
-      document.querySelectorAll('.sheet:not(.sheet-open), .perf').forEach(function (n) {
-        const r = n.getBoundingClientRect();
-        if (r.top > window.innerHeight) feedIo.observe(n);
-      });
-    }
-  }
+  if ('ResizeObserver' in window) new ResizeObserver(drawWires).observe($('turn'));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawWires);
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

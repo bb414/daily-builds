@@ -64,7 +64,9 @@ function makeExport() {
   return { rows, files: [{ name: CF.exportName(b, sel.keys, sel.from, sel.to, 'csv').replace(/\.csv$/, fmtId === 'plain' ? '.csv' : '-' + fmtId + '.csv'), data: text, text, type: 'text/csv;charset=utf-8' }] };
 }
 
-function renderExport() {
+function renderExport() { keepFocus(drawExport); }
+
+function drawExport() {
   const box = clear($('export'));
   const b = S.book;
   if (!b.accounts.length) { box.append(h('p', 'Once a statement has been read, its rows can be saved from here.')); $('out-sub').textContent = ''; return; }
@@ -85,7 +87,6 @@ function renderExport() {
     } });
     accFs.append(h('label.choice', { for: id }, cb, h('b', (a.issuer || 'Account') + (a.label ? ' ' + a.label : '')), h('small', fmt.plural(a.rows.filter(function (r) { return !r.dup; }).length, 'row') + (a.start ? ', ' + fmt.long(a.start) + ' to ' + fmt.long(a.end) : ''))));
   }
-  grid.append(accFs);
 
   const perFs = h('fieldset', h('legend', 'Which dates'));
   const radios = sel.choices.concat([{ id: 'custom', label: 'Between two dates' }]);
@@ -99,7 +100,6 @@ function renderExport() {
       h('label', 'From', h('input', { type: 'date', value: S.out.from, onchange: function () { S.out.from = this.value; S.out.saved = null; renderExport(); } })),
       h('label', 'To', h('input', { type: 'date', value: S.out.to, onchange: function () { S.out.to = this.value; S.out.saved = null; renderExport(); } }))));
   }
-  grid.append(perFs);
 
   const fmtFs = h('fieldset', { style: { gridColumn: '1 / -1' } }, h('legend', 'Which layout'));
   const choice = function (f) {
@@ -120,7 +120,6 @@ function renderExport() {
     fmtFs.append(h('label.choice', { for: 'out-iso' }, h('input', { type: 'checkbox', id: 'out-iso', checked: S.out.iso, onchange: function () { S.out.iso = this.checked; S.out.saved = null; renderExport(); } }),
       h('b', 'Dates as 2026-09-30'), h('small', 'Year first, which every program reads the same way. Leave it off for 30/09/2026.')));
   }
-  grid.append(fmtFs);
 
   let made;
   try { made = makeExport(); } catch (e) { made = { rows: [], files: [] }; }
@@ -138,7 +137,7 @@ function renderExport() {
       const r = made.rows.slice(0, 4).map(function (x) { return [CF.ukDate(x.date), x.desc.slice(0, 28).padEnd(28), CF.money(x.value).padStart(11), x.balance === null ? '' : CF.money(x.balance).padStart(11)].join('  '); });
       preview = ['Date        Description                       Amount      Balance'].concat(r).join('\n') + '\n\u2026';
     }
-    pv.append(h('p', { style: { margin: '0', fontWeight: '700' } }, 'The start of the file'), h('pre', { tabindex: '0', 'aria-label': 'Preview of the file' }, preview));
+    pv.append(h('p.pv-head', h('b', 'The start of the file'), ' ' + FORMATS.find(function (f) { return f.id === S.out.preset; }).label + ', ' + fmt.plural(n, 'row')), h('pre', { tabindex: '0', 'aria-label': 'Preview of the file' }, preview));
   }
   grid.append(pv);
   const unchecked = made.rows.filter(function (r) { return r.check.status === 'mismatch'; }).length;
@@ -146,8 +145,9 @@ function renderExport() {
   const saveBtn = h('button.btn.ink.save-big', { type: 'button', disabled: !n, onclick: function () { saveExport(made); } }, made.files.length > 1 ? 'Save the ' + made.files.length + ' files' : 'Save ' + (S.out.preset === 'xlsx' ? 'the workbook' : 'the file'));
   grid.append(h('div.save-row', saveBtn, h('span.save-name', name),
     made.files.length === 1 && made.files[0].text ? h('button.btn', { type: 'button', onclick: function () { copyText(made.files[0].text.replace(/^\ufeff/, ''), this); } }, 'Copy it instead') : null));
-  if (unchecked) grid.append(h('p', { style: { gridColumn: '1 / -1', color: 'var(--red)', margin: '0', fontWeight: '700' } }, fmt.plural(unchecked, 'row') + ' in this file disagree with the bank\u2019s balance. They are marked in the Check column; sheet 3 shows them.'));
+  if (unchecked) grid.append(h('p', { style: { gridColumn: '1 / -1', color: 'var(--red)', margin: '0', fontWeight: '700' } }, fmt.plural(unchecked, 'row') + ' in this file disagree with the bank\u2019s balance. They are marked in the Check column; the Rows sheet shows them.'));
   if (S.out.saved) grid.append(receipt(S.out.saved));
+  grid.append(accFs, perFs, fmtFs);
   grid.append(h('div.extras',
     h('button.btn', { type: 'button', onclick: function () { window.print(); } }, 'Print the check report'),
     h('button.btn', { type: 'button', onclick: saveWork }, 'Save your work to reopen later'),

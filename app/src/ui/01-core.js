@@ -167,6 +167,7 @@ function feed(items, opts) {
     S.out.saved = null;
     S.out.accounts = null;
   }
+  S.view.month = null;
   const progress = $('feed-progress');
   let done = 0, skipped = 0;
   const total = queue.filter(function (q) { return q.pdf; }).length;
@@ -311,6 +312,38 @@ function openWork(it) {
   }
 }
 
+/* ---- one sheet at a time ------------------------------------------------
+   The paper stays in the printer; each key winds it on to another sheet. */
+
+const SHEETS = ['sheet-open', 'sheet-in', 'sheet-rows', 'sheet-map', 'sheet-out'];
+
+function showSheet(id, opts) {
+  if (SHEETS.indexOf(id) < 0) return;
+  opts = opts || {};
+  SHEETS.forEach(function (x) { $(x).hidden = x !== id; });
+  document.querySelectorAll('.panel-keys a').forEach(function (k) {
+    const on = k.getAttribute('href') === '#' + id;
+    k.classList.toggle('here', on);
+    if (on) k.setAttribute('aria-current', 'page'); else k.removeAttribute('aria-current');
+  });
+  window.scrollTo(0, 0);
+  const paper = $('paper');
+  paper.classList.remove('feeding');
+  if (motionOk() && !opts.still) { void paper.offsetWidth; paper.classList.add('feeding'); }
+  if (id === 'sheet-open') drawWires();
+  if (!opts.fromHash) { try { history.pushState(null, '', '#' + id); } catch (e) { /* some embedded pages forbid it */ } }
+  if (opts.focus) { const head = $(id).querySelector('h1, h2'); head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
+}
+
+/* Drawing a sheet again must not drop the keyboard: the control that was in
+   use is found again by its id. */
+function keepFocus(draw) {
+  const id = document.activeElement && document.activeElement.id;
+  draw();
+  const again = id && $(id);
+  if (again && again !== document.activeElement) again.focus({ preventScroll: true });
+}
+
 function filesFromInput(list, replace) {
   const arr = Array.prototype.slice.call(list || []);
   if (!arr.length) return;
@@ -319,7 +352,7 @@ function filesFromInput(list, replace) {
   })).then(function (items) {
     const wasSample = S.sample;
     S.sample = false;
-    feed(items, { replace: wasSample || replace, after: function () { $('sheet-in').scrollIntoView({ behavior: motionOk() ? 'smooth' : 'auto', block: 'start' }); } });
+    feed(items, { replace: wasSample || replace, after: function () { showSheet('sheet-in', { focus: true }); } });
   });
 }
 

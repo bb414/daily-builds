@@ -16,7 +16,7 @@ function showOnMap(stId, page) {
   S.view.mapFile = stId;
   S.view.mapPage = page || 1;
   renderMap();
-  $('sheet-map').scrollIntoView({ behavior: motionOk() ? 'smooth' : 'auto', block: 'start' });
+  showSheet('sheet-map', { focus: true });
 }
 
 function mapFiles() { return S.files.filter(function (f) { return f.st && f.st.pages && f.st.pages.length; }); }
@@ -62,8 +62,11 @@ function forgetLayout(key) {
   refresh();
 }
 
-function renderMap() {
+function renderMap() { keepFocus(drawMap); }
+
+function drawMap() {
   const box = clear($('map'));
+  const side = h('div.map-side');
   const files = mapFiles();
   if (!files.length) { box.append(h('p', 'No pages to show yet.')); $('map-sub').textContent = ''; return; }
   let f = files.find(function (x) { return x.key === S.view.mapFile; }) || files.find(function (x) { return !x.st.problem; }) || files[0];
@@ -139,7 +142,8 @@ function renderMap() {
     svg.appendChild(handles);
     wireHandles(svg, cols, f, W);
   }
-  box.append(h('div.map-frame', svg));
+  box.append(h('p.map-hint', 'Slide the page sideways to see the money columns.'));
+  box.append(h('div.map-grid', h('div.map-frame', { tabindex: '0', role: 'group', 'aria-label': 'The page, which scrolls sideways on a narrow screen' }, svg), side));
   let how = layout ? { headings: 'Columns found from the headings on this page.', 'previous page': 'No headings on this page, so the columns from the page before were used.', guessed: 'No headings it knows, so the columns were worked out from the way dates and amounts line up. Check them.', yours: 'Columns set by you for this statement.' }[layout.how] : null;
   if (st.layoutFrom && S.layouts[st.layoutFrom]) how = 'Columns you set for ' + S.layouts[st.layoutFrom].issuer + ', used for every statement from that bank.';
   if (cols) {
@@ -149,7 +153,7 @@ function renderMap() {
         h('select', { id, onchange: function () { const next = cols.slice(); next[i] = Object.assign({}, next[i], { role: this.value }); applyColumns(f, plainCols(next)); } },
           Object.keys(ROLE_NAMES).map(function (k) { return h('option', { value: k, selected: k === c.role }, ROLE_NAMES[k]); })));
     }));
-    box.append(sel);
+    side.append(sel);
   }
   const acts = h('div.map-acts');
   const issuer = (st.account && st.account.issuer) || '';
@@ -160,18 +164,18 @@ function renderMap() {
   if (!cols) acts.append(h('button.btn.ink', { type: 'button', onclick: function () { applyColumns(f, startingColumns(page)); } }, 'Set columns on this page'));
   if (S.columns[f.key]) acts.append(h('button.btn', { type: 'button', onclick: function () { applyColumns(f, null); } }, 'Go back to the columns it found'));
   if (st.layoutFrom && S.layouts[st.layoutFrom]) acts.append(h('button.btn', { type: 'button', onclick: function () { forgetLayout(st.layoutFrom); } }, 'Forget the columns for ' + S.layouts[st.layoutFrom].issuer));
-  box.append(acts);
-  box.append(h('p.map-note', { style: { fontWeight: 700, color: 'var(--ink)' } }, how || 'No table was found on this page.'));
-  if (S.view.notRemembered && S.columns[f.key]) box.append(h('p.map-note', 'These columns are used for this statement only for now: its balances do not agree with them as they stand, so they are not kept for every statement from ' + S.view.notRemembered + '.'));
+  side.append(acts);
+  side.prepend(h('p.map-note', { style: { fontWeight: 700, color: 'var(--ink)', marginTop: '0' } }, how || 'No table was found on this page.'));
+  if (S.view.notRemembered && S.columns[f.key]) side.append(h('p.map-note', 'These columns are used for this statement only for now: its balances do not agree with them as they stand, so they are not kept for every statement from ' + S.view.notRemembered + '.'));
   const kept = Object.keys(S.layouts);
   if (kept.length) {
-    box.append(h('div.kept', h('p.map-note', 'Banks whose columns you have set (kept on this device and in your work file):'),
+    side.append(h('div.kept', h('p.map-note', 'Banks whose columns you have set (kept on this device and in your work file):'),
       h('ul', kept.map(function (k) {
         const l = S.layouts[k];
         return h('li', h('b', l.issuer), l.saved ? ', set ' + fmt.long(l.saved) + ' ' : ' ', h('button.linkish', { type: 'button', onclick: function () { forgetLayout(k); } }, 'Forget'));
       }))));
   }
-  box.append(h('p.map-note', 'Dots in the margin mark each payment read; a red band marks a row whose balance disagrees. Drag a divider (or select it and use the arrow keys) and the statement is read again straight away.'));
+  side.append(h('p.map-note', 'Dots in the margin mark each payment read; a red band marks a row whose balance disagrees. Drag a divider (or select it and use the arrow keys) and the statement is read again straight away.'));
 }
 
 function plainCols(cols) {

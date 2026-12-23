@@ -1,6 +1,6 @@
 /* Starting up: the samples are read before the first paint settles, files can
-   be dropped anywhere, the panel follows the sheet in view, and the paper
-   feeds in as each sheet arrives (unless motion is turned down). */
+   be dropped anywhere, and the printer's keys wind the paper
+   from sheet to sheet (unless motion is turned down). */
 
 function sampleItems(list) {
   return list.map(function (s) { return { name: s.name, bytes: CF.unbase64(s.data) }; });
@@ -29,7 +29,7 @@ function boot() {
   input.addEventListener('change', function () { filesFromInput(input.files); input.value = ''; });
   $('awkward-button').addEventListener('click', function () {
     S.sample = true;
-    feed(sampleItems(window.CF_SAMPLES.awkward), { after: function () { $('sheet-in').scrollIntoView({ behavior: motionOk() ? 'smooth' : 'auto', block: 'start' }); } });
+    feed(sampleItems(window.CF_SAMPLES.awkward), { after: function () { showSheet('sheet-in', { focus: true }); } });
   });
 
   let depth = 0;
@@ -46,37 +46,30 @@ function boot() {
   });
 
   // the printed check report shows every note, folded or not
-  let reopened = [];
+  let reopened = [], was = null;
   window.addEventListener('beforeprint', function () {
+    // and every month of the account, not only the page of rows in view
+    was = { month: S.view.month, limit: S.view.limit };
+    S.view.month = 'all'; S.view.limit = Infinity;
+    renderRows();
     reopened = Array.prototype.filter.call(document.querySelectorAll('details.stmt-more'), function (d) { return !d.open; });
     reopened.forEach(function (d) { d.open = true; });
   });
-  window.addEventListener('afterprint', function () { reopened.forEach(function (d) { d.open = false; }); reopened = []; });
+  window.addEventListener('afterprint', function () { reopened.forEach(function (d) { d.open = false; }); reopened = []; if (was) { Object.assign(S.view, was); was = null; renderRows(); } });
 
-  // the panel lights the key for the sheet in view
-  const keys = document.querySelectorAll('.panel-keys a');
-  if ('IntersectionObserver' in window) {
-    const seen = new Map();
-    const io = new IntersectionObserver(function (entries) {
-      for (const en of entries) seen.set(en.target.id, en.isIntersecting ? en.intersectionRatio : 0);
-      let best = null, bestR = 0;
-      for (const [id, r] of seen) if (r > bestR) { bestR = r; best = id; }
-      keys.forEach(function (k) { k.classList.toggle('here', best && k.getAttribute('href') === '#' + best); });
-    }, { threshold: [0, 0.15, 0.4, 0.7] });
-    ['sheet-in', 'sheet-rows', 'sheet-map', 'sheet-out'].forEach(function (id) { io.observe($(id)); });
+  // every link to a sheet winds the paper to it; the browser's Back does too
+  document.addEventListener('click', function (e) {
+    const link = e.target.closest && e.target.closest('a[href^="#sheet-"]');
+    if (!link || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    showSheet(link.getAttribute('href').slice(1), { focus: !link.closest('.panel-keys') });
+  });
+  const fromHash = function () { showSheet(location.hash.slice(1) || 'sheet-open', { fromHash: true, still: true }); };
+  window.addEventListener('popstate', fromHash);
+  if (location.hash) fromHash();
 
-    if (motionOk()) {
-      const feedIo = new IntersectionObserver(function (entries) {
-        for (const en of entries) {
-          if (en.isIntersecting) { en.target.classList.add('feeding'); feedIo.unobserve(en.target); }
-        }
-      }, { threshold: 0.08 });
-      document.querySelectorAll('.sheet:not(.sheet-open), .perf').forEach(function (n) {
-        const r = n.getBoundingClientRect();
-        if (r.top > window.innerHeight) feedIo.observe(n);
-      });
-    }
-  }
+  if ('ResizeObserver' in window) new ResizeObserver(drawWires).observe($('turn'));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawWires);
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

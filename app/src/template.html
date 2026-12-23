@@ -13,64 +13,65 @@
 <body>
 <a class="skip" href="#sheet-rows">Skip to the rows</a>
 <nav class="panel" id="panel" aria-label="Sheets">
+  <i class="knob" aria-hidden="true"></i><i class="knob knob-r" aria-hidden="true"></i>
+  <p class="feed-progress" id="feed-progress" role="status" aria-live="polite"></p>
   <p class="panel-status" id="panel-status" role="status" aria-live="polite"></p>
   <div class="panel-keys">
-    <a href="#sheet-in" data-key="in">Statements</a>
-    <a href="#sheet-rows" data-key="rows">Rows</a>
-    <a href="#sheet-map" data-key="map">Page map</a>
-    <a href="#sheet-out" data-key="out" class="key-out">Take it away</a>
+    <a href="#sheet-open" class="here" aria-current="page">Start</a>
+    <a href="#sheet-in">Statements</a>
+    <a href="#sheet-rows">Rows</a>
+    <a href="#sheet-map">Page map</a>
+    <a href="#sheet-out" class="key-out">Take it away</a>
   </div>
 </nav>
 <div class="room">
 <main class="paper" id="paper">
-  <div class="tear" aria-hidden="true"><span>&hellip; &nbsp; *** END OF SOMEONE ELSE&rsquo;S JOB *** &nbsp; PLEASE TEAR HERE</span></div>
-
   <section class="sheet sheet-open" id="sheet-open" aria-labelledby="h-open">
     <p class="jobline"><span>CARRIED FORWARD</span><span>statement PDFs in, rows out</span><span>SHEET 1</span></p>
-    <h1 id="h-open">The bank gave you PDFs.<br>Here are the rows.</h1>
-    <p class="lede">Put in the statements your bank or card lets you download. Each line is read off the page, checked against the balance the bank printed beside it, and handed back as a spreadsheet or a file Xero, QuickBooks, FreeAgent or a money app will import. It all happens on this device: your statements are never uploaded anywhere.</p>
-    <p class="fact" id="fact">Reading the sample statements&hellip;</p>
-    <div class="feed" id="feed">
-      <button type="button" class="feed-button" id="feed-button">Feed in your statements</button>
-      <p class="feed-help">PDFs from any bank, building society or card, a zip of them, the CSV, OFX or QIF download for recent months (joined on to the PDFs), or a work file you saved here. Drop them anywhere on this sheet.</p>
-      <input type="file" id="file-input" multiple accept=".pdf,.zip,.json,.csv,.tsv,.ofx,.qfx,.qif,application/pdf,application/zip,text/csv" hidden>
-      <p class="feed-progress" id="feed-progress" role="status" aria-live="polite"></p>
+    <div class="open-head">
+      <h1 id="h-open">The bank gave you PDFs.<br>Here are the rows.</h1>
+      <p class="lede">Every line is read off the page and checked against the balance the bank printed, then saved for a spreadsheet, Xero, QuickBooks, FreeAgent or a money app. Nothing is uploaded: it all happens on this device.</p>
+      <div class="feed" id="feed">
+        <button type="button" class="feed-button" id="feed-button">Feed in your statements</button>
+        <p class="feed-help">PDFs from any bank or card, a zip of them, CSV, OFX or QIF downloads, or a work file you saved here. Or drop them anywhere.</p>
+        <input type="file" id="file-input" multiple accept=".pdf,.zip,.json,.csv,.tsv,.ofx,.qfx,.qif,application/pdf,application/zip,text/csv" hidden>
+      </div>
     </div>
-    <p class="sample-note" id="sample-note">The sample statements are invented: a market stall&rsquo;s business account for three months and its credit card. <span id="awkward-count">More</span> awkward files are built in too: a scan, a locked file, a download cut short, a Czech statement, bank downloads and more. <button type="button" class="awkward" id="awkward-button">Feed them in as well</button></p>
-    <div class="preview" id="preview" aria-label="The first rows read from the statements"></div>
+    <div class="turn" id="turn">
+      <div class="turn-pdf" id="turn-pdf" aria-hidden="true"></div>
+      <div class="preview" id="preview" aria-label="The first rows read from the statements"></div>
+      <svg class="turn-wires" id="turn-wires" aria-hidden="true"></svg>
+    </div>
+    <div class="fact-row"><p class="fact" id="fact">Reading the sample statements&hellip;</p><a class="btn" id="all-rows" href="#sheet-rows">See every row</a></div>
+    <p class="sample-note" id="sample-note">These sample statements are invented: a market stall&rsquo;s business account and its credit card. <span id="awkward-count">More</span> awkward files are built in too, such as a scan, a locked file, a download cut short and a Czech statement. <button type="button" class="awkward" id="awkward-button">Feed them in as well</button></p>
   </section>
 
-  <div class="perf" aria-hidden="true"></div>
-
-  <section class="sheet" id="sheet-in" aria-labelledby="h-in">
+  <section class="sheet" id="sheet-in" hidden aria-labelledby="h-in">
     <p class="jobline"><span>WHAT WENT IN</span><span id="in-sub"></span><span>SHEET 2</span></p>
     <h2 id="h-in">What went in</h2>
-    <p class="intro">Each statement, what it covers and whether its figures add up. Where one statement ends and the next begins, the balance carried forward should be the balance brought forward.</p>
+    <p class="intro">Whether each statement adds up, and whether the balance carried forward from one is the balance brought forward on the next.</p>
     <div id="statements"></div>
+    <p class="next-sheet"><a href="#sheet-rows">Next: every row, line by line</a></p>
   </section>
 
-  <div class="perf" aria-hidden="true"></div>
-
-  <section class="sheet" id="sheet-rows" aria-labelledby="h-rows">
+  <section class="sheet" id="sheet-rows" hidden aria-labelledby="h-rows">
     <p class="jobline"><span>LINE BY LINE</span><span id="rows-sub"></span><span>SHEET 3</span></p>
     <h2 id="h-rows">Line by line</h2>
-    <p class="intro">Every payment as it will be saved. A tick means the bank&rsquo;s own balance agrees with it. Select a row to change it, remove it or add one the page lost.</p>
+    <p class="intro">A tick means the bank&rsquo;s own balance agrees with that payment. Select a row to change it, remove it or add one the page lost.</p>
     <div class="rows-tools" id="rows-tools"></div>
     <div class="rows" id="rows"></div>
+    <p class="next-sheet"><a href="#sheet-out">Next: take the rows away</a></p>
   </section>
 
-  <div class="perf" aria-hidden="true"></div>
-
-  <section class="sheet" id="sheet-map" aria-labelledby="h-map">
+  <section class="sheet" id="sheet-map" hidden aria-labelledby="h-map">
     <p class="jobline"><span>HOW THE PAGE WAS READ</span><span id="map-sub"></span><span>SHEET 4</span></p>
     <h2 id="h-map">How the page was read</h2>
-    <p class="intro">The words on the page where the bank put them, and the columns they were sorted into. If a statement was read wrongly, drag a divider or change what a column holds, and it is read again.</p>
+    <p class="intro">The words where the bank printed them, and the columns they were sorted into. If a statement was read wrongly, drag a divider or change what a column holds.</p>
     <div id="map"></div>
+    <p class="next-sheet"><a href="#sheet-rows">Back to the rows</a></p>
   </section>
 
-  <div class="perf" aria-hidden="true"></div>
-
-  <section class="sheet" id="sheet-out" aria-labelledby="h-out">
+  <section class="sheet" id="sheet-out" hidden aria-labelledby="h-out">
     <p class="jobline"><span>TAKE IT AWAY</span><span id="out-sub"></span><span>SHEET 5</span></p>
     <h2 id="h-out">Take it away</h2>
     <div id="export"></div>
@@ -80,6 +81,7 @@
     <p>Carried forward reads text PDFs and the text layer of scans; it does not read pictures of words. Every figure it saves comes from the statement itself, and each one is checked against the bank&rsquo;s balance where the statement prints one.</p>
     <p>Typeset in Chivo and Chivo Mono (SIL Open Font License). Nothing on this page talks to the internet.</p>
   </footer>
+  <div class="tear" aria-hidden="true"><span>*** END OF JOB *** &nbsp; PLEASE TEAR HERE</span></div>
 </main>
 </div>
 

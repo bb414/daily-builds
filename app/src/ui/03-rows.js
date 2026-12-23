@@ -6,14 +6,54 @@ function currentAccount() {
 
 function needsLook(r) { return r.check.status === 'mismatch' || r.check.status === 'fixed' || !r.signSure; }
 
-function renderRows() {
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function monthName(ym, short) {
+  const m = MONTHS[+ym.slice(5, 7) - 1] || '';
+  return short ? m.slice(0, 3) + ' ' + ym.slice(2, 4) : m + ' ' + ym.slice(0, 4);
+}
+
+/* A long account is printed a month to a page, with the balance carried
+   forward at the foot and brought forward at the head, as statements do. */
+function rowPages(acc) {
+  if (S.view.filter !== 'all' || acc.rows.length <= 40) return null;
+  const months = [];
+  for (const r of acc.rows) { const m = (r.date || '').slice(0, 7); if (m && months.indexOf(m) < 0) months.push(m); }
+  months.sort();
+  if (months.length < 2) return null;
+  if (S.view.month !== 'all' && months.indexOf(S.view.month) < 0) S.view.month = months[0];
+  return months;
+}
+
+function pageBalances(acc, month) {
+  const none = { from: null, to: null };
+  if (month === 'all' || !acc.chain.every(function (l) { return l.ok === true && !l.gap; })) return none;
+  const live = acc.rows.filter(function (r) { return !r.dup; });
+  const here = live.filter(function (r) { return (r.date || '').slice(0, 7) === month; });
+  if (!here.length || acc.kind === 'card') return none;
+  const at = live.indexOf(here[0]);
+  const last = here[here.length - 1];
+  const opening = acc.statements[0].opening;
+  return { from: at > 0 ? live[at - 1].balance : (opening === undefined ? null : opening), to: last.balance };
+}
+
+function renderRows() { keepFocus(drawRows); }
+
+function turnTo(month) {
+  S.view.month = month;
+  S.view.sel = null;
+  S.view.adding = null;
+  renderRows();
+  window.scrollTo(0, 0);
+}
+
+function drawRows() {
   const tools = clear($('rows-tools'));
   const box = clear($('rows'));
   const acc = currentAccount();
   if (!acc) { box.append(h('p', 'No rows yet.')); $('rows-sub').textContent = ''; return; }
   if (S.book.accounts.length > 1) {
-    tools.append(h('div.seg', { role: 'group', 'aria-label': 'Account' }, S.book.accounts.map(function (a) {
-      return h('button', { type: 'button', 'aria-pressed': String(a.key === acc.key), onclick: function () { S.view.account = a.key; S.view.sel = null; renderRows(); } },
+    tools.append(h('div.seg', { role: 'group', 'aria-label': 'Account' }, S.book.accounts.map(function (a, k) {
+      return h('button', { type: 'button', id: 'rows-acc-' + k, 'aria-pressed': String(a.key === acc.key), onclick: function () { S.view.account = a.key; S.view.sel = null; S.view.month = null; renderRows(); } },
         (a.issuer || 'Account') + (a.kind === 'card' ? ' card' : ''));
     })));
   }
@@ -23,9 +63,12 @@ function renderRows() {
   for (const st of acc.statements) for (const r of st.allRows) if (r.deleted) changed++;
   const filters = [['all', 'Everything'], ['look', 'Needs a look (' + look + ')'], ['changed', 'Changed by you (' + changed + ')']];
   tools.append(h('div.seg', { role: 'group', 'aria-label': 'Show' }, filters.map(function (f) {
-    return h('button', { type: 'button', 'aria-pressed': String(S.view.filter === f[0]), onclick: function () { S.view.filter = f[0]; renderRows(); } }, f[1]);
+    return h('button', { type: 'button', id: 'rows-show-' + f[0], 'aria-pressed': String(S.view.filter === f[0]), onclick: function () { S.view.filter = f[0]; renderRows(); } }, f[1]);
   })));
   let rows = all;
+  const months = rowPages(acc);
+  const month = months ? S.view.month : 'all';
+  if (month !== 'all') rows = all.filter(function (r) { return (r.date || '').slice(0, 7) === month; });
   if (S.view.filter === 'look') rows = all.filter(function (r) { return !r.dup && needsLook(r); });
   const leftOut = [];
   for (const st of acc.statements) for (const r of st.allRows) if (r.deleted) leftOut.push(Object.assign({ statement: st.id, fileName: st.fileName }, r));
@@ -34,6 +77,14 @@ function renderRows() {
   const sumOut = -live.filter(function (r) { return r.value < 0; }).reduce(function (s, r) { return s + r.value; }, 0);
   const sumIn = live.filter(function (r) { return r.value > 0; }).reduce(function (s, r) { return s + r.value; }, 0);
   $('rows-sub').textContent = (acc.issuer || '') + ' ' + fmt.plural(live.length, 'row');
+  if (months && months.length <= 6) {
+    tools.append(h('div.seg.months', { role: 'group', 'aria-label': 'Month' }, months.concat('all').map(function (m) {
+      return h('button', { type: 'button', id: 'rows-m-' + m, 'aria-pressed': String(month === m), onclick: function () { S.view.month = m; S.view.sel = null; S.view.adding = null; renderRows(); } }, m === 'all' ? 'All' : monthName(m, true));
+    })));
+  } else if (months) {
+    tools.append(h('label.month-pick', 'Month ', h('select', { id: 'rows-month', onchange: function () { S.view.month = this.value; S.view.sel = null; S.view.adding = null; renderRows(); } },
+      months.concat('all').map(function (m) { return h('option', { value: m, selected: month === m }, m === 'all' ? 'All of them' : monthName(m)); }))));
+  }
   tools.append(h('span.rows-sum', fmt.plural(live.length, 'row') + ' \u00b7 out ' + fmt.money(sumOut) + ' \u00b7 in ' + fmt.money(sumIn)));
   if (!rows.length) {
     box.append(h('p', S.view.filter === 'look' ? 'Nothing needs a look: every row agrees with the bank\u2019s balance.' : 'You have not changed any rows.'));
@@ -67,12 +118,26 @@ function renderRows() {
     if (S.view.sel === r.id) tb.append(h('tr.r-edit', h('td', { colspan: '8' }, editor(r, acc))));
     if (adding && S.view.adding.where !== 'before') tb.append(adding);
   });
+  const bal = pageBalances(acc, month);
+  const line = function (words, p) { return h('tr.r-carry', h('td.mk'), h('td.desc', { colspan: '5' }, words), h('td.n.bal', fmt.bal(p, acc.kind))); };
+  if (bal.from !== null) tb.prepend(line('Balance brought forward', bal.from));
+  if (bal.to !== null) tb.append(line('Balance carried forward', bal.to));
+  const paged = month !== 'all';
+  const part = paged ? rows.filter(function (r) { return !r.dup; }) : live;
+  const outHere = paged ? -part.filter(function (r) { return r.value < 0; }).reduce(function (s, r) { return s + r.value; }, 0) : sumOut;
+  const inHere = paged ? part.filter(function (r) { return r.value > 0; }).reduce(function (s, r) { return s + r.value; }, 0) : sumIn;
   const table = h('table.listing',
     h('caption.sr', 'Rows for ' + (acc.issuer || 'the account') + '. Select a row to change it.'),
     h('thead', h('tr', h('th', h('span.sr', 'Check')), h('th', 'Date'), h('th', 'Type'), h('th', 'Details'), h('th.n', 'Paid out'), h('th.n', 'Paid in'), h('th.n.amt', 'Amount'), h('th.n', 'Balance'))),
     tb,
-    h('tfoot', h('tr', h('td'), h('td', { colspan: '3' }, fmt.plural(live.length, 'row')), h('td.n.c-out', fmt.money(sumOut)), h('td.n.c-in', fmt.money(sumIn)), h('td.n.amt', fmt.money(sumIn - sumOut)), h('td'))));
+    h('tfoot', h('tr', h('td'), h('td', { colspan: '3' }, fmt.plural(part.length, 'row') + (paged ? ' in ' + monthName(month) : '')), h('td.n.c-out', fmt.money(outHere)), h('td.n.c-in', fmt.money(inHere)), h('td.n.amt', fmt.money(inHere - outHere)), h('td'))));
   box.append(h('div.rows-wrap', table));
+  if (paged) {
+    const k = months.indexOf(month);
+    box.append(h('div.pager',
+      k > 0 ? h('button.btn', { type: 'button', onclick: function () { turnTo(months[k - 1]); } }, '\u2190 ' + monthName(months[k - 1])) : h('span'),
+      k < months.length - 1 ? h('button.btn', { type: 'button', onclick: function () { turnTo(months[k + 1]); } }, monthName(months[k + 1]) + ' \u2192') : null));
+  }
   if (rows.length > shown.length) {
     box.append(h('p.more', h('button.btn.quiet', { type: 'button', onclick: function () { S.view.limit += 500; renderRows(); } }, 'Show ' + Math.min(500, rows.length - shown.length) + ' more of ' + rows.length)));
   }

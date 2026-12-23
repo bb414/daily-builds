@@ -40,10 +40,12 @@ There is no input template to fill in: the input is whatever your bank gives you
 
 **The four sheets after the opening**
 
+The paper stays in the printer: the keys along the top (along the bottom on a phone) wind it on to Statements, Rows, Page map or Take it away, one sheet at a time, and the browser's Back button winds it back.
+
 1. **What went in**: each statement, the period it covers, its opening and closing balance, and whether its figures add up. Where one statement ends and the next begins, it checks that the balance carried forward is the balance brought forward, and shows any month with no statement as a gap.
-2. **Line by line**: every payment with a tick when the bank's own balance agrees with it. Select a row to change it or leave it out; under a row whose balance disagrees, add the payment the page lost above it. Every check is run again as you go.
+2. **Line by line**: every payment with a tick when the bank's own balance agrees with it. A long account is shown a month to a page, with the balance brought forward at the head and carried forward at the foot, or all at once. Select a row to change it or leave it out; under a row whose balance disagrees, add the payment the page lost above it. Every check is run again as you go.
 3. **How the page was read**: the words on each page where the bank printed them, and the columns they were sorted into. Drag a divider or change what a column holds and the statement is read again. Once the columns you set make the statement agree, they are remembered for that bank, so next month's statement is read the same way.
-4. **Take it away**: choose the accounts, the dates and the layout, see the first lines of the file, and save it.
+4. **Take it away**: see the first lines of the file and save it, choosing the accounts, the dates and the layout below.
 
 ## A worked example on the samples
 
@@ -113,7 +115,7 @@ python3 -m carried_forward dump statements/ > what-was-read.json
 
 ## Screenshots
 
-![The opening sheet: a page of green-barred listing paper with the headline "The bank gave you PDFs. Here are the rows.", the result on the four sample statements, the button to feed in your own, and the first rows printed with a tick beside each](docs/1-opening.jpg)
+![The opening sheet: green-barred listing paper coming out of a printer, with the headline "The bank gave you PDFs. Here are the rows.", the button to feed in your own, and a real page of a sample statement with each payment highlighted and wired to the ticked row it became](docs/1-opening.jpg)
 
 ![What went in: each statement with its opening and closing balances, its totals ticked off, and the balance carried forward from one statement joining the balance brought forward on the next, including where the bank's CSV download overlaps the November PDF](docs/2-what-went-in.jpg)
 
@@ -121,16 +123,16 @@ python3 -m carried_forward dump statements/ > what-was-read.json
 
 ![How the page was read: a statement with headings the tool did not know, its words shown where the bank printed them, with the columns it worked out shaded and named (Date, Details, Paid in, Paid out, Balance) and dividers to drag](docs/4-page-map.jpg)
 
-![Take it away: the Xero layout chosen, the first lines of the file, the save button and the receipt saying what was saved and how to import it into Xero](docs/5-take-it-away.jpg)
+![Take it away: the first lines of the file in the Xero layout, the save button and the receipt saying what was saved and how to import it into Xero](docs/5-take-it-away.jpg)
 
-![The opening sheet on a phone](docs/6-phone.jpg)
+![The opening sheet on a phone: the button, then the statement page with its payments highlighted and the first rows read from it](docs/6-phone.jpg)
 
 ## Which language does what
 
 | Part | Language | Roughly |
 |------|----------|---------|
 | The browser app's model: PDF reading, passwords, fonts, the table reader, checks, downloads, joining and every export | JavaScript (`app/src/model/`) | 4,300 lines |
-| The browser app's interface | JavaScript, HTML and CSS (`app/src/ui/`, `template.html`, `style.css`) | 1,900 lines |
+| The browser app's interface | JavaScript, HTML and CSS (`app/src/ui/`, `template.html`, `style.css`) | 2,200 lines |
 | The companion: the same model, line for line, plus the folder, ledger, watch, split, report, layouts and parallel reading commands | Python, standard library only (`carried_forward/`) | 8,600 lines |
 | Tests | JavaScript (`tests/js/`) and Python (`tests/py/`) | 560 and 3,000 lines |
 | Sample maker and app builder | Python (`tools/`) | 1,100 lines |
