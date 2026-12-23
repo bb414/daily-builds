@@ -137,6 +137,55 @@ class AppTest(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_your_own_photos_never_wait_for_the_sample(self):
+        src = pathlib.Path(self.tmp.name) / "IMG_9002.JPG"
+        src.write_bytes(phone_photo())
+        one = ("(() => { const s = window.TravelLightApp.state; return !s.isSample && s.files.length === 1"
+               " && s.files[0].name === 'IMG_9002.JPG' && s.files[0].status === 'done' && !s.running; })()")
+        count = "window.TravelLightApp.state.files.filter(f => f.rec).length"
+        # put down the moment the page answers, before the sample has begun
+        ctx, page = self.open()
+        try:
+            page.wait_for_function("window.TravelLightApp", polling=5)
+            page.set_input_files("#file-input", str(src))
+            page.wait_for_function(one, timeout=60000)
+            self.assertIn("Your file weighs", page.inner_text("#lede"))
+            self.assertEqual(page.problems, [])
+        finally:
+            ctx.close()
+        # part way through: the sample stops while a file chooser is open, and goes on if it is cancelled
+        ctx, page = self.open()
+        try:
+            page.wait_for_function(count + " >= 1", timeout=120000)
+            with page.expect_file_chooser() as chooser:
+                page.click(".add-label")
+            page.wait_for_timeout(2500)
+            held = page.evaluate(count)
+            self.assertLess(held, 14)
+            page.wait_for_timeout(1500)
+            self.assertEqual(page.evaluate(count), held)
+            page.dispatch_event("#file-input", "cancel")
+            page.wait_for_function("n => " + count + " > n", arg=held, timeout=60000)
+            with page.expect_file_chooser() as chooser:
+                page.click(".add-label")
+            chooser.value.set_files(str(src))
+            page.wait_for_function(one, timeout=60000)
+            page.wait_for_timeout(1500)
+            self.assertTrue(page.evaluate(one))
+            self.assertEqual(page.evaluate("window.TravelLightApp.state.alike.length"), 0)
+            self.assertEqual(page.problems, [])
+            # cleared by a slip of the finger, the table can be laid again
+            page.click("#tab-sheet")
+            page.click("#clear-table")
+            self.assertEqual(page.evaluate("window.TravelLightApp.state.files.length"), 0)
+            page.click("text=Put it back")
+            page.wait_for_function(one, timeout=60000)
+            self.assertIn("1 file", page.inner_text("#sheet-sub"))
+            self.assertEqual(page.inner_text("#clear-table"), "Clear the table")
+            self.assertEqual(page.problems, [])
+        finally:
+            ctx.close()
+
     def test_awkward_files_dropped_together(self):
         import rawfiles
         ctx, page = self.open()

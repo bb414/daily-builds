@@ -404,7 +404,7 @@ function scaleRecipe(r, k) {
   return Object.assign({}, r, { w: Math.max(16, Math.round(r.w * k)), h: Math.max(16, Math.round(r.h * k)), motionVideo: r.motionVideo ? Math.round(r.motionVideo * k * k) : 0 });
 }
 
-async function buildSampleFile(r, embedded) {
+async function buildSampleFile(r, embedded, turn) {
   if (r.kind === 'embedded') {
     if (r.embed === 'pdf') return TL.minimalPdf();
     const b64 = embedded[r.embed] || '';
@@ -414,6 +414,7 @@ async function buildSampleFile(r, embedded) {
     return out;
   }
   const painted = paintRecipe(r);
+  if (turn) { await nextFrame(); await turn(); }
   const mime = r.kind === 'png' ? 'image/png' : r.kind === 'webp' ? 'image/webp' : 'image/jpeg';
   const encoded = await blobToBytes(await canvasToBlob(painted.canvas, mime, r.quality || 0.92));
   let thumb = null;

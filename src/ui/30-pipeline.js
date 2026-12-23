@@ -87,6 +87,7 @@ async function prepareItem(it) {
       bmp = await decodeBitmap(it, Math.max(1, w * s), Math.max(1, h * s));
       it.rec.notes.push('Repaired so it opens: given a proper ending, the part that arrived is kept and the rest shows grey. If you still have the original, copy it again.');
     }
+    if (it.turn) await it.turn();
     const c = makeCanvas(bmp.width, bmp.height);
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(bmp, 0, 0);
@@ -165,6 +166,7 @@ async function findLookAlikes() {
   for (const g of groups) {
     for (const i of g) {
       const it = pool[i];
+      if (it.turn) await it.turn();
       if (it.sharp !== null && it.sharp !== undefined) continue;
       try {
         const os = orientedSize(it);
@@ -175,6 +177,8 @@ async function findLookAlikes() {
       } catch (e) { it.sharp = 0; }
     }
   }
+  // Photos cleared from the table meanwhile no longer count.
+  if (pool.some(f => S.files.indexOf(f) < 0)) return;
   S.alike = groups.map(g => {
     const items = g.map(i => pool[i]);
     const best = TL.sharpestOf(items.map((x, k) => k), items.map(x => ({ sharpness: x.sharp, size: x.size })));
@@ -380,6 +384,7 @@ async function runQueue() {
   renderStrip();
   let n = 0;
   for (const it of todo) {
+    if (it.turn) try { await it.turn(); } catch (e) { return; }
     if (gen !== S.gen) return;
     it.status = 'working';
     updateFrame(it);
@@ -433,8 +438,10 @@ async function fitWhole(gen) {
 // Adding the person's own files.
 async function addFiles(list, fromDrop) {
   let files = Array.from(list || []).filter(f => f && f.size !== undefined);
+  holdSample(false);
   if (!files.length) return;
-  if (S.isSample) { clearTable(true); S.isSample = false; }
+  if (S.isSample || S.cleared) { S.isSample = false; clearTable(true); }
+  await S.supported;
   // The same file added twice (same name, size and date) is not laid out again.
   const seen = new Set(S.files.map(f => f.name + '|' + f.size + '|' + f.modified));
   const before = files.length;
@@ -462,6 +469,7 @@ async function addFiles(list, fromDrop) {
     it.bytes = null;
     updateFrame(it);
   }
+  if (S.files.indexOf(items[0]) < 0) return;
   const first = items.find(it => !stopProblem(it)) || items[0];
   S.selected = first.id;
   setRoomStatus();
@@ -470,8 +478,32 @@ async function addFiles(list, fromDrop) {
   renderAll();
 }
 
+// Cleared by hand, the photos are kept to one side until something new is put down, so a
+// slip can be put right.
+function putBack() {
+  const was = S.cleared;
+  S.cleared = null;
+  if (was.isSample && was.files.some(f => !f.rec)) { loadSample(); return; }
+  S.files = was.files; S.alike = was.alike; S.selected = was.selected; S.isSample = was.isSample;
+  scheduleRun(0);
+  renderAll();
+}
+
 function clearTable(quiet) {
-  for (const it of S.files) {
+  if (!quiet) {
+    if (!S.files.length) return;
+    S.cleared = { files: S.files, alike: S.alike, selected: S.selected, isSample: S.isSample };
+    S.files = []; S.alike = []; S.selected = null; S.lastPack = null; S.isSample = false;
+    clearTimeout(runTimer);
+    S.gen++;
+    S.running = false;
+    renderAll();
+    setRoomStatus();
+    return;
+  }
+  const gone = S.files.concat(S.cleared ? S.cleared.files : []);
+  S.cleared = null;
+  for (const it of gone) {
     if (it.url) URL.revokeObjectURL(it.url);
     if (it.thumbUrl) URL.revokeObjectURL(it.thumbUrl);
     if (it.out && it.out.url) URL.revokeObjectURL(it.out.url);
@@ -481,7 +513,6 @@ function clearTable(quiet) {
   S.selected = null;
   S.lastPack = null;
   S.gen++;
-  if (!quiet) { S.isSample = false; renderAll(); setRoomStatus(); }
 }
 
 // While the full-size sample is painted, each frame shows the same scene painted small, as
@@ -499,12 +530,30 @@ async function layLatents(recipes, items) {
       updateFrame(items[i]);
       if (i === 0) renderCompare();
     } catch (e) { /* the frame keeps its plain developer bath */ }
-    if (i % 4 === 0) await nextFrame();
+    await nextFrame();
+    try { await sampleTurn(); } catch (e) { return false; }
   }
   return S.isSample;
 }
 
+// The sample only ever uses time nobody else wants. It pauses while a file chooser is open
+// or something is being dragged over the page, and gives up between steps once the
+// person's own photos arrive, so those never wait in a queue behind it.
+let sampleHeld = false, sampleGo = null;
+function holdSample(on) {
+  sampleHeld = on;
+  if (!on && sampleGo) { sampleGo(); sampleGo = null; }
+}
+async function sampleTurn() {
+  while (sampleHeld && S.isSample) await new Promise(r => { sampleGo = r; });
+  if (!S.isSample) throw new Error('sample put away');
+}
+
 async function loadSample() {
+  try { await developSample(); } catch (e) { if (S.isSample) throw e; }
+}
+
+async function developSample() {
   clearTable(true);
   S.isSample = true;
   S.sampleReady = false;
@@ -521,15 +570,17 @@ async function loadSample() {
   if (!(await layLatents(recipes, items))) return;
   try { await document.fonts.load('600 40px "Barlow Condensed"'); await document.fonts.load('700 40px "Barlow Condensed"'); } catch (e) { /* fonts are optional for painting */ }
   for (let i = 0; i < recipes.length; i++) {
-    if (!S.isSample) return;
+    await sampleTurn();
     const it = items[i];
+    it.turn = sampleTurn;
     try {
-      it.bytes = await buildSampleFile(recipes[i], embedded);
+      it.bytes = await buildSampleFile(recipes[i], embedded, sampleTurn);
     } catch (e) {
       it.bytes = new Uint8Array(0);
     }
-    if (!S.isSample) return;
+    await sampleTurn();
     await prepareItem(it);
+    await sampleTurn();
     it.bytes = null;
     updateFrame(it);
     if (it === selectedItem()) renderCompare();
@@ -538,6 +589,7 @@ async function loadSample() {
     await nextFrame();
   }
   await findLookAlikes();
+  await sampleTurn();
   S.sampleReady = true;
   scheduleRun(0);
 }

@@ -635,6 +635,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .views button { padding: 10px 10px 8px; font-size: 15px; }
 }
 
+@media (max-width: 360px) {
+  .star .was { font-size: 34px; }
+  .star .now { font-size: 66px; }
+}
 @media print {
   body { background: #fff; }
   .wall, .room, .strip, .views, .tray-bar, .below, .foot, .stage-wrap, .pack-actions, .keep-files, .skip { display: none !important; }

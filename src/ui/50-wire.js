@@ -23,6 +23,14 @@ function wireStrip() {
     selectItem(parseInt(b.getAttribute('data-id'), 10));
     showView('compare');
   });
+  // While someone is choosing files, the sample waits for them, not the other way round.
+  ['file-input', 'folder-input'].forEach(id => {
+    $(id).addEventListener('click', () => holdSample(true));
+    $(id).addEventListener('cancel', () => holdSample(false));
+  });
+  // Not every browser says when a chooser is cancelled, so coming back to the page counts too.
+  window.addEventListener('focus', () => setTimeout(() => holdSample(false), 1500));
+  ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => holdSample(false), true));
   $('file-input').addEventListener('change', e => { addFiles(e.target.files, false); e.target.value = ''; });
   $('folder-input').addEventListener('change', e => {
     const imgs = Array.from(e.target.files).filter(f => /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff?|dng|cr2|cr3|nef|arw|orf|rw2|raf)$/i.test(f.name) || /^image\//.test(f.type));
@@ -35,9 +43,9 @@ function wireDrop() {
   const veil = $('drop-veil');
   let depth = 0;
   const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
-  window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; depth++; veil.hidden = false; e.preventDefault(); });
+  window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; depth++; veil.hidden = false; holdSample(true); e.preventDefault(); });
   window.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
-  window.addEventListener('dragleave', e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) veil.hidden = true; });
+  window.addEventListener('dragleave', e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) { veil.hidden = true; holdSample(false); } });
   window.addEventListener('drop', async e => {
     if (!hasFiles(e)) return;
     e.preventDefault();
@@ -305,7 +313,7 @@ function wireTray() {
   };
   document.querySelectorAll('input[name="whole"]').forEach(r => r.addEventListener('change', wholeChanged));
   $('w-mb').addEventListener('change', wholeChanged);
-  $('clear-table').addEventListener('click', () => clearTable(false));
+  $('clear-table').addEventListener('click', () => (!S.files.length && S.cleared ? putBack() : clearTable(false)));
 }
 
 function wireMotion() {
@@ -337,8 +345,8 @@ async function start() {
   $('foot-version').textContent = 'Version ' + TL.version + '.';
   if (window.innerWidth < 861) document.querySelectorAll('.below-col').forEach(d => { d.open = false; });
   wireMotion();
-  await detectSupport();
   restoreSettings();
+  S.supported = detectSupport();
   wireStrip();
   wireDrop();
   wireStage();
@@ -346,7 +354,9 @@ async function start() {
   wireTray();
   renderBar();
   showView('compare');
-  await loadSample();
+  await S.supported;
+  // Photos put down before the page had finished opening are not swept away by the sample.
+  if (S.isSample) await loadSample();
 }
 
 // Used by tools/make_samples.py to save the sample, smaller, into the repository.

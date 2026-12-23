@@ -184,8 +184,11 @@ function ledeText() {
   const who = S.isSample ? 'The sample’s ' : 'Your ';
   const working = S.files.some(f => f.status === 'working' || f.status === 'waiting');
   const parts = [];
-  if (working) parts.push(who + plural(S.files.length, 'file') + ' weigh ' + fmt(b.bytes) + '; packing them for ' + p.label.toLowerCase() + '…');
-  else parts.push(who + plural(S.files.length, 'file') + ' weigh ' + fmt(b.bytes) + ' and pack to <b>' + fmt(sum.after) + '</b> for ' + p.label.toLowerCase() + '.');
+  const one = S.files.length === 1, what = lowerFirst(p.label);
+  const weigh = one ? who + 'file weighs ' : who + plural(S.files.length, 'file') + ' weigh ';
+  if (working) parts.push(weigh + fmt(b.bytes) + '; packing ' + (one ? 'it' : 'them') + ' for ' + what + '…');
+  else if (!sum.items.length) parts.push(S.files.every(f => f.exclude) ? 'Everything is left out of the pack. Put a photo back in to pack it.' : one ? 'That file can’t be packed here; the reason is below. Add a photo to carry on.' : 'None of these can be packed as they are. Pick one to see why, or add more photos.');
+  else parts.push(weigh + fmt(b.bytes) + ' and pack' + (one ? 's' : '') + ' to <b>' + fmt(sum.after) + '</b> for ' + what + '.');
   if (b.withLocation) parts.push(' ' + (b.withLocation === 1 ? 'One says' : words(b.withLocation).replace(/^./, c => c.toUpperCase()) + ' say') + ' where ' + (b.withLocation === 1 ? 'it was' : 'they were') + ' taken' + (S.policy.where ? ', and you have chosen to keep that.' : '; the packed copies don’t.'));
   if (S.isSample && !working) parts.push(' To pack yours, drop them anywhere or use the slot at the top of the strip.');
   return parts.join('');
@@ -476,6 +479,8 @@ async function copyOne(it, btn) {
 // ----- Contact sheet -----
 
 function renderSheet() {
+  $('clear-table').textContent = !S.files.length && S.cleared ? 'Put ' + (S.cleared.files.length === 1 ? 'it' : 'them') + ' back' : 'Clear the table';
+  $('clear-table').hidden = !S.files.length && !S.cleared;
   const ol = clear($('sheet'));
   const recs = batchRecords();
   const sum = packSummary();

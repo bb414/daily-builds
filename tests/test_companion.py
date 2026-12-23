@@ -46,6 +46,13 @@ def hidden(rec, key):
     return next((h for h in rec['hidden'] if h['key'] == key), None)
 
 
+# The iPhone photo among the samples is packed only where the optional pillow-heif is
+# installed; without it the other twelve are, and the companion says why.
+HEIF = Image is not None and I.HEIF
+PHOTOS = 13 if HEIF else 12
+PACKABLE = r'13 files, 9\.53' if HEIF else r'12 files, 9\.51'
+
+
 class JavaScriptRules(unittest.TestCase):
     """The small rules that make Python answer exactly as the browser does."""
 
@@ -371,11 +378,12 @@ class CommandLine(unittest.TestCase):
     def test_pack_folder_and_zip(self):
         out, zpath = self.tmp / 'packed', self.tmp / 'photos.zip'
         text = self.ok('pack', SAMPLES, '--out', out, '--zip', zpath)
-        self.assertRegex(text, r'13 files, 9\.53 MB -> [0-9.]+ MB; nothing you removed is left')
+        self.assertRegex(text, PACKABLE + r' MB -> [0-9.]+ MB; nothing you removed is left')
         self.assertIn('team-sheet.jpg (a PDF, not a photo)', text)
         packed = sorted(p.name for p in out.iterdir() if not p.name.endswith('.csv'))
-        self.assertEqual(len(packed), 13)
-        self.assertIn('IMG_4188.jpg', packed)
+        self.assertEqual(len(packed), PHOTOS)
+        self.assertEqual('IMG_4188.jpg' in packed, HEIF)
+        self.assertEqual('install it with pip install pillow-heif' in text, not HEIF)
         self.assertIn('received_8817.jpg', packed)
         for name in packed:
             self.assertTrue(M.verify_output((out / name).read_bytes(), name)['ok'], name)
@@ -421,7 +429,7 @@ class CommandLine(unittest.TestCase):
             with zipfile.ZipFile(part) as z:
                 self.assertIsNone(z.testzip())
                 names += z.namelist()
-        self.assertEqual(len(names), 13)
+        self.assertEqual(len(names), PHOTOS)
         self.assertEqual(self.run_cli('pack', SAMPLES, '--out', out, '--split-mb', '2').returncode, 2)
         square = self.tmp / 'square'
         self.ok('pack', SAMPLES / 'IMG_4152.JPG', '--out', square, '--aspect', '1:1', '--focus', '0.2,0.5')
@@ -479,7 +487,7 @@ class CommandLine(unittest.TestCase):
         self.ok('sheet', SAMPLES, '--out', page, '--title', 'Saturday')
         html = page.read_text(encoding='utf-8')
         self.assertIsNone(re.search(r'https?://', html))
-        self.assertEqual(html.count('data:image/jpeg;base64,'), 13)
+        self.assertEqual(html.count('data:image/jpeg;base64,'), PHOTOS)
         self.assertIn('3041187', html)
         self.assertNotIn('@font-face', html)
         self.assertIn('font: 15px/1.45 Barlow, system-ui', html)
