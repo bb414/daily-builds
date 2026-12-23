@@ -1,11 +1,11 @@
 Fonts embedded in app/index.html
 
-- Young Serif, regular (400), Latin subset, from the @fontsource/young-serif package
+- Paytone One, regular (400), Latin subset, from the @fontsource/paytone-one package
 - Work Sans, regular (400) and semibold (600), Latin subset, from the @fontsource/work-sans package
 
 Both are licensed under the SIL Open Font License, Version 1.1, reproduced below.
 
-Young Serif: Copyright 2023 The Young Serif Project Authors (https://github.com/noirblancrouge/YoungSerif)
+Paytone One: Copyright 2011 The Paytone Project Authors (https://github.com/googlefonts/paytoneFont)
 Work Sans: Copyright 2019 The Work Sans Project Authors (https://github.com/weiweihuanghuang/Work-Sans) WorkSans-Italic[wght].ttf: Copyright 2019 The Work Sans Project Authors (https://github.com/weiweihuanghuang/Work-Sans)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
