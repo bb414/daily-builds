@@ -207,7 +207,7 @@ main { padding: 0 var(--gut) 60px; }
 .fold[open] > summary::before { transform: rotate(90deg); }
 .fold > summary:hover { background: var(--mist); }
 .panel + .fold { margin-top: 20px; }
-.fold-t { font-size: 22px; font-weight: 800; letter-spacing: -.025em; line-height: 1.2; }
+.fold-t { font-size: 22px; font-weight: 800; letter-spacing: -.025em; line-height: 1.2; max-width: calc(100% - 26px); }
 .fold-n { font-size: 16px; color: var(--ink-soft); }
 .fold-b { padding: 4px 4px 26px; }
 .fold-b p { max-width: 76ch; }
@@ -612,6 +612,10 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
   .reg-main .decide { grid-column: 2 / -1; margin-top: 8px; justify-self: start; }
 }
 @media (max-width: 720px) {
+  .toast { left: 16px; right: 16px; max-width: none; transform: translateY(200%); }
+  .toast.show { transform: none; }
+  .mapper { padding: 12px; }
+  .mapper-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; align-items: end; }
   :root { --gut: 16px; }
   body { font-size: 16px; }
   .topbar { padding: 8px 16px; justify-content: flex-start; gap: 12px; flex-wrap: nowrap; }
@@ -740,6 +744,10 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
 }
 
 /* ---------- Print: the plan as a checklist ---------- */
+@media (max-width: 350px) {
+  .mapper-grid { grid-template-columns: minmax(0, 1fr); }
+  .tab-label { font-size: 12px; letter-spacing: -.045em; }
+}
 @media print {
   @page { margin: 14mm; }
   body { background: #fff; font-size: 11pt; }
@@ -3356,7 +3364,8 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
     filter: 'all', search: '', sort: 'yearly',
     calMonths: 3, hideCancelled: false, showIncome: true,
     runway: { account: null, balance: null, overdraft: 0, everyday: null, extra: [] },
-    mapperFor: null, open: {}, ticked: {}, skipped: {}, lastPick: null, just: {}
+    mapperFor: null, open: {}, ticked: {}, skipped: {}, lastPick: null, just: {},
+    prior: null // the review kept in this browser before you brought in anything new
   };
   var A = null; // the latest analysis
   var P = null; // the latest plan
@@ -3387,8 +3396,9 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 3600);
+    toastTimer = setTimeout(hideToast, 3600);
   }
+  function hideToast() { $('#toast').classList.remove('show'); }
 
   function download(name, text, type) {
     try {
@@ -3539,6 +3549,24 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
     if (oEl) oEl.textContent = money(o);
   }
 
+  /* The first own file replaces the copy kept in this browser, so hold on to the last review until you choose. */
+  function holdPrior() {
+    var text = store.get(KEY_LAST), data = text ? M.readProject(text) : null;
+    state.prior = data && !data.error ? { text: text, reviewedOn: data.reviewedOn } : null;
+  }
+  function addToPrior() {
+    var keep = state.prior;
+    if (!keep) return;
+    var files = state.files, decisions = state.decisions, names = state.names, manual = state.manual, overrides = state.overrides, added = state.added, details = state.details, runway = state.runway;
+    if (!openReview(keep.text, '', true)) return;
+    state.files = files; state.runway = runway;
+    Object.assign(state.decisions, decisions); Object.assign(state.names, names); Object.assign(state.overrides, overrides);
+    state.manual = state.manual.concat(manual); state.added = state.added.concat(added);
+    state.details = { name: details.name || state.details.name, account: details.account || state.details.account };
+    refresh();
+    toast('Added to your review from ' + M.longDate(keep.reviewedOn) + '.');
+  }
+
   function renderBanner() {
     var b = $('#banner');
     var last = store.get(KEY_LAST);
@@ -3547,6 +3575,10 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
       html = '<div class="banner-inner"><p>This is an invented student\'s bank, reopened a month after their last review.</p>' + (last ? '<button type="button" class="btn btn-small" data-action="reopen-last">Reopen your last review in this browser</button>' : '') + '</div>';
     } else if (state.saved && !state.files.length) {
       html = '<div class="banner-inner"><p>Reopened your review from ' + M.longDate(state.saved.reviewedOn) + '. Add this month\'s export to see what changed and check that anything you cancelled really stopped.</p><button type="button" class="btn btn-primary btn-small" data-action="choose-files">Add this month\'s export</button></div>';
+    } else if (!hasData() && last) {
+      html = '<div class="banner-inner"><p>A copy of your last review is still kept in this browser.</p><button type="button" class="btn btn-small" data-action="reopen-last">Reopen it</button><button type="button" class="btn btn-small btn-danger" data-action="forget-local">Forget it</button></div>';
+    } else if (hasData() && !state.saved && state.prior) {
+      html = '<div class="banner-inner"><p>These files are not part of your last review, from ' + M.longDate(state.prior.reviewedOn) + ', yet.</p><button type="button" class="btn btn-primary btn-small" data-action="add-prior">Add them to it</button><button type="button" class="linkish" data-action="skip-prior">Start afresh</button></div>';
     }
     b.innerHTML = html;
     b.hidden = !html;
@@ -3556,7 +3588,7 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
   /* View 1: statements                                                */
   /* ---------------------------------------------------------------- */
 
-  var MAP_ROLES = ['date', 'payee', 'memo', 'amount', 'out', 'in', 'sign', 'type', 'category', 'status'];
+  var MAP_ROLES = ['date', 'payee', 'amount', 'out', 'in', 'balance', 'memo', 'sign', 'type', 'category', 'status'];
 
   function renderStatements() {
     var el = $('#statements-body');
@@ -3595,37 +3627,60 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
       }
       if (st.layout) html += '<details class="howread"' + (state.open['read-' + f.uid] ? ' open' : '') + ' data-open-key="read-' + f.uid + '"><summary>How it was read</summary><p class="file-layout">Read ' + esc(st.layout.description) + '.</p></details>';
       if (state.mapperFor === f.uid && st.format === 'csv') html += mapperHtml(f, st);
-      html += '</div><div class="file-actions">' + (st.format === 'csv' ? '<button type="button" class="btn btn-small" data-action="map" data-file="' + f.uid + '" aria-expanded="' + (state.mapperFor === f.uid) + '">' + (state.mapperFor === f.uid ? 'Close columns' : 'Change columns') + '</button>' : '') + '<button type="button" class="btn btn-small btn-danger" data-action="remove-file" data-file="' + f.uid + '">Remove</button></div>';
+      html += '</div><div class="file-actions">' + (st.format === 'csv' ? '<button type="button" class="btn btn-small' + (state.mapperFor !== f.uid && (guessed(st) || !st.ok) ? ' btn-primary' : '') + '" data-action="map" data-file="' + f.uid + '" aria-expanded="' + (state.mapperFor === f.uid) + '">' + (state.mapperFor === f.uid ? 'Close columns' : 'Change columns') + '</button>' : '') + '<button type="button" class="btn btn-small btn-danger" data-action="remove-file" data-file="' + f.uid + '">Remove</button></div>';
       html += '</article>';
     });
     html += '</div>';
-    if (hasData()) html += '<p class="next-step"><button type="button" class="btn btn-primary btn-large" data-go="regulars">See the regular payments</button></p>' + coverageHtml() + checksHtml();
+    if (hasData()) html += '<p class="next-step"><button type="button" class="btn ' + (A.statements.some(guessed) ? '' : 'btn-primary ') + 'btn-large" data-go="regulars">See the regular payments</button></p>' + coverageHtml() + checksHtml();
     html += '<div class="toolbar no-print" style="margin-top:18px"><button type="button" class="btn btn-small" data-action="load-sample">Load the sample again</button><button type="button" class="btn btn-small btn-danger" data-action="clear-all">Clear everything</button></div>';
     el.innerHTML = html;
+  }
+
+  /* Did the columns have to be worked out, because the names were new or missing? */
+  function guessed(st) { return st.ok && st.warnings.some(function (w) { return /worked out from what they contain/.test(w); }); }
+
+  /* The rows of a file, and the row that looks most like its header: the last row of plain words above the first dated row. */
+  function fileRows(f, st) {
+    var text = f.text.replace(/^\ufeff/, '');
+    return M.parseDelimited(text, st.delimiter || (st.layout && st.layout.delimiter) || M.sniffDelimiter(text)).rows;
+  }
+  function headerRowOf(rows, st) {
+    var hr = st.layout && st.layout.headerRow !== undefined ? st.layout.headerRow : -1;
+    var top = rows.slice(0, 40), dated = -1;
+    top.some(function (r, i) { if (r.some(function (c) { return M.dateShape(c); }) && r.length > 2) { dated = i; return true; } return false; });
+    for (var i = dated - 1; i >= 0; i--) {
+      if (rows[i].filter(function (c) { return String(c).trim() && M.parseAmount(c) === null && !M.dateShape(c); }).length >= Math.max(2, rows[dated].length - 1)) return i;
+    }
+    return hr;
+  }
+  /* What each column can be called: its heading and the first thing in it. */
+  function columnNames(rows, hr) {
+    var body = rows.slice(hr + 1), width = 0, names = [];
+    rows.slice(0, 60).forEach(function (r) { width = Math.max(width, r.length); });
+    for (var c = 0; c < width; c++) {
+      var head = hr >= 0 && rows[hr] ? String(rows[hr][c] || '').trim() : '';
+      var eg = body.filter(function (r) { return r.length > 2 && String(r[c] || '').trim(); })[0];
+      names.push((head || 'Column ' + (c + 1)).slice(0, 40) + (eg ? ' (' + String(eg[c]).trim().slice(0, 24) + ')' : ''));
+    }
+    return names;
   }
 
   function mapperHtml(f, st) {
     var layout = st.layout || {};
     var map = layout.mapping || {};
-    var headers = layout.headers || st.headers || [];
-    var width = headers.length || 0;
-    if (!width) {
-      var rows = M.parseDelimited(f.text.replace(/^\ufeff/, ''), st.delimiter || (layout.delimiter) || M.sniffDelimiter(f.text)).rows;
-      rows.slice(0, 10).forEach(function (r) { width = Math.max(width, r.length); });
-      headers = [];
-      for (var c = 0; c < width; c++) headers.push('Column ' + (c + 1));
-    }
+    var rows = fileRows(f, st);
+    var hr = f.options.headerRow !== undefined ? f.options.headerRow : (guessed(st) || !st.ok ? headerRowOf(rows, st) : layout.headerRow);
+    var headers = columnNames(rows, hr);
     var opt = function (role) {
       var cur = f.options.mapping ? f.options.mapping[role] : map[role];
       var o = '<option value="">(none)</option>';
-      headers.forEach(function (h, idx) { o += '<option value="' + idx + '"' + (cur === idx ? ' selected' : '') + '>' + esc((h || 'Column ' + (idx + 1)).slice(0, 40)) + '</option>'; });
+      headers.forEach(function (h, idx) { o += '<option value="' + idx + '"' + (cur === idx ? ' selected' : '') + '>' + esc(h) + '</option>'; });
       return o;
     };
     var html = '<div class="mapper" role="group" aria-label="Choose columns for ' + esc(f.name) + '"><h4>Which column is which?</h4><p class="hint">Pick the columns by hand if the guess was wrong. Use either one signed amount column, or separate money out and money in columns.</p><div class="mapper-grid">';
     MAP_ROLES.forEach(function (role) {
-      html += '<label class="field"><span>' + esc(M.ROLE_LABELS[role]) + '</span><select id="map-' + f.uid + '-' + role + '" data-map-role="' + role + '">' + opt(role) + '</select></label>';
+      html += '<label class="field"><span>' + esc(M.ROLE_LABELS[role] || 'Balance') + '</span><select id="map-' + f.uid + '-' + role + '" data-map-role="' + role + '">' + opt(role) + '</select></label>';
     });
-    var hr = f.options.headerRow !== undefined ? f.options.headerRow : (layout.headerRow !== undefined ? layout.headerRow : -1);
     html += '<label class="field"><span>Header row (0 for none)</span><input type="number" min="0" max="40" id="map-' + f.uid + '-header" data-map-header value="' + (hr + 1) + '"></label>';
     var order = f.options.dateOrder || layout.dateOrder || 'DMY';
     html += '<label class="field"><span>Dates</span><select id="map-' + f.uid + '-order" data-map-order><option value="DMY"' + (order === 'DMY' ? ' selected' : '') + '>Day first (UK: 14/03/2026)</option><option value="MDY"' + (order === 'MDY' ? ' selected' : '') + '>Month first (US: 03/14/2026)</option></select></label>';
@@ -3768,6 +3823,10 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
     var last = state.lastPick ? M.findSeries(A.result, state.lastPick.id) : null;
     var undo = last ? '<button type="button" class="linkish" data-action="q-undo">Undo ' + esc(last.name) + '</button>' : '';
     var head = '<div class="q-head"><p class="q-count">' + (s ? '<b>' + left.length + '</b> left to decide' : '<b>All decided</b>') + '</p><div class="q-strip" aria-hidden="true">' + strip + '</div><p class="q-saved">' + (P.actions.length ? 'Cancelling ' + P.actions.length + ' saves <b>' + money(t.cancelAnnual) + ' a year</b>' : 'Nothing to cancel yet') + '</p></div>';
+    if (!active.length) {
+      var unsure = A.statements.some(guessed);
+      return '<section class="queue done" id="queue" aria-label="Nothing regular found"><div class="q-body"><div class="q-what"><h2>No regular payments found.</h2><p>' + (unsure ? 'The columns in your file had to be guessed, and the guess may be wrong: check which one is money out.' : 'Monthly payments need about three months of statements to show up. Add a longer export, or check how the file was read.') + '</p></div></div><div class="q-foot"><button type="button" class="btn btn-primary btn-large" data-go="statements">' + (unsure ? 'Check the columns' : 'Back to the statements') + '</button></div></section>';
+    }
     if (!s) return '<section class="queue done" id="queue" aria-label="Decide, one at a time">' + head + '<div class="q-body"><div class="q-what"><h2>Every payment has a decision.</h2><p>' + (P.actions.length ? 'The plan has the dates to cancel by, what to do and a message for each.' : 'You are keeping everything. Save the review and check again next month.') + '</p></div></div><div class="q-foot"><button type="button" class="btn btn-primary btn-large" data-go="plan">See your plan</button>' + undo + '</div></section>';
     return '<section class="queue" id="queue" data-id="' + esc(s.id) + '" aria-label="Decide, one at a time">' + head +
       '<div class="q-body" id="q-body"><div class="q-what"><h2>' + esc(s.name) + '</h2><p>' + esc(catOf(s.category).label + '. ' + M.suggest(s).text) + '</p></div>' +
@@ -3988,11 +4047,11 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
     if (cfg.balance === null) return html + form + '<p class="suggest">Type your balance now to see how it changes before payday. Your export did not include a balance column.</p></div>';
     var rw = M.runway(A.result, state.decisions, { account: cfg.account, balance: cfg.balance, everyday: cfg.everyday, overdraft: cfg.overdraft, days: 60, leaveOutCancelled: true, extraIn: cfg.extra });
     var verdict, tone;
-    if (rw.firstBelow !== null) { tone = 'alert'; verdict = 'Goes past your ' + (cfg.overdraft ? money(cfg.overdraft) + ' overdraft' : 'balance') + ' on ' + dayLabel(rw.firstBelow) + ' and is lowest on ' + dayLabel(rw.low.day) + ' at ' + money(rw.low.balance) + '.'; }
+    if (rw.firstBelow !== null) { tone = 'alert'; verdict = (cfg.overdraft ? 'Goes past your ' + money(cfg.overdraft) + ' overdraft on ' + dayLabel(rw.firstBelow) : cfg.balance < 0 ? 'Already overdrawn' : 'Goes overdrawn on ' + dayLabel(rw.firstBelow)) + ' and is lowest on ' + dayLabel(rw.low.day) + ' at ' + money(rw.low.balance) + '.'; }
     else if (rw.firstNegative !== null) { tone = 'warn'; verdict = 'Dips into your overdraft on ' + dayLabel(rw.firstNegative) + ', lowest ' + money(rw.low.balance) + ' on ' + dayLabel(rw.low.day) + ', but stays within the limit.'; }
     else { tone = 'good'; verdict = 'Stays in credit for the next 60 days; the lowest point is ' + money(rw.low.balance) + ' on ' + dayLabel(rw.low.day) + '.'; }
     html += '<div class="runway-verdict ' + tone + '"><p class="verdict">' + esc(nb(verdict)) + '</p>';
-    html += '<p>' + (rw.nextIn ? 'Before ' + esc(rw.nextIn.name) + ' arrives on ' + esc(dayLabel(rw.nextIn.day)) + ', ' + plural(rw.countBefore, 'regular payment') + ' take ' + money(rw.outBefore) + '. ' : '') + (rw.safePerDay > 0 ? 'That leaves about <b>' + money(rw.safePerDay) + ' a day</b> to spend until then.' : '<b>Nothing is left over</b> for everyday spending until then without going overdrawn.') + '</p></div>';
+    html += '<p>' + (rw.nextIn ? 'Before ' + esc(rw.nextIn.name) + ' arrives on ' + esc(dayLabel(rw.nextIn.day)) + ', ' + plural(rw.countBefore, 'regular payment') + (rw.countBefore === 1 ? ' takes ' : ' take ') + money(rw.outBefore) + '. ' : '') + (rw.safePerDay > 0 ? 'That leaves about <b>' + money(rw.safePerDay) + ' a day</b> to spend until then.' : '<b>Nothing is left over</b> for everyday spending until then without going overdrawn.') + '</p></div>';
     html += runwayChart(rw);
     return html + form + '</div>';
   }
@@ -4175,13 +4234,13 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
       if (pending > 0) return;
       dz.classList.remove('busy');
       title.textContent = 'Drop bank exports here';
-      if (state.isSample && added.length) { clearData(); state.isSample = false; }
+      if (state.isSample && added.length) { holdPrior(); clearData(); state.isSample = false; }
       added.forEach(function (f) { state.files.push(f); });
       setTimeout(function () {
         refresh();
         var st = A.statements.slice(-added.length);
         var read = st.filter(function (s) { return s.ok; }).length;
-        if (added.length) toast(read === added.length ? 'Read ' + plural(added.length, 'file') + '. ' + plural(A.result.series.filter(M.isCost).length, 'regular payment') + ' running.' : 'Read ' + read + ' of ' + plural(added.length, 'file') + '. See the notes on each file.');
+        if (added.length) toast(read === added.length ? 'Read ' + plural(added.length, 'file') + '. ' + (st.some(guessed) ? 'The columns were a guess, so check them.' : foundText()) : 'Read ' + read + ' of ' + plural(added.length, 'file') + '. See the notes on each file.');
         if (added.length) show('statements');
       }, 0);
     };
@@ -4226,7 +4285,7 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
     var data = M.readProject(text);
     if (data.error) { toast((name ? name + ': ' : '') + data.error); return false; }
     clearData();
-    state.isSample = false;
+    state.isSample = false; state.prior = null;
     state.extra = data.transactions;
     state.decisions = data.decisions;
     state.names = data.names; state.aliases = data.aliases; state.manual = data.manual; state.overrides = data.overrides || {}; state.added = data.added || [];
@@ -4282,6 +4341,12 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
   /* Navigation                                                        */
   /* ---------------------------------------------------------------- */
 
+  /* A step opened from halfway down another one starts at its own top. */
+  function toTop(view) {
+    var nav = $('.stepnav');
+    var top = $('#view-' + view).getBoundingClientRect().top + window.scrollY - (nav ? nav.offsetHeight : 0) - 12;
+    if (window.scrollY > top) window.scrollTo(0, top);
+  }
   var VIEWS = ['statements', 'regulars', 'calendar', 'plan', 'how'];
   function show(view, focus) {
     if (VIEWS.indexOf(view) < 0) view = 'regulars';
@@ -4295,9 +4360,7 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
     });
     savePrefs();
     if (focus) {
-      var nav = $('.stepnav');
-      var top = $('#view-' + view).getBoundingClientRect().top + window.scrollY - (nav ? nav.offsetHeight : 0) - 12;
-      if (window.scrollY > top) window.scrollTo(0, top);
+      toTop(view);
       $('#view-' + view).focus({ preventScroll: true });
     }
   }
@@ -4330,8 +4393,10 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
   function cssEscape(s) { return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); }
 
   function onClick(e) {
+    useTyped();
     var t = e.target.closest('button, [data-go]');
     if (!t) return;
+    hideToast(); // it would sit over whatever this press opens
     if (t.hasAttribute('data-go')) {
       if (t.getAttribute('data-filter-go')) state.filter = t.getAttribute('data-filter-go');
       show(t.getAttribute('data-go'), true);
@@ -4368,12 +4433,14 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
       case 'read-paste': {
         var text = $('#paste-text').value;
         if (!text.trim()) { toast('Paste a table first.'); return; }
-        if (state.isSample) { clearData(); state.isSample = false; }
+        if (state.isSample) { holdPrior(); clearData(); state.isSample = false; }
         var acc = $('#paste-account').value.trim() || 'Pasted account';
+        // a paste that could not be read makes way for the next try
+        state.files = state.files.filter(function (x, i) { return !/^Pasted table /.test(x.name) || !A.statements[i] || A.statements[i].ok; });
         state.files.push({ uid: uid(), name: 'Pasted table ' + (state.files.length + 1), text: text, account: acc, accountGiven: true, options: {} });
-        $('#paste-text').value = '';
         refresh();
         var st = A.statements[A.statements.length - 1];
+        if (st.ok) $('#paste-text').value = '';
         toast(st.ok ? 'Read ' + plural(st.transactions.length, 'payment') + ' from the pasted table.' : 'Could not read the pasted table. See the notes below.');
         break;
       }
@@ -4383,7 +4450,7 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
       case 'apply-map': applyMapping(f); break;
       case 'reset-map': if (f) { f.options = {}; state.mapperFor = null; refresh(); toast('Back to the automatic guess for ' + f.name + '.'); } break;
       case 'load-sample': loadSample(); rerender(); show('regulars', true); toast('Loaded the sample statements.'); break;
-      case 'clear-all': clearData(); state.isSample = false; refresh(); toast('Cleared. Nothing was stored anywhere.'); break;
+      case 'clear-all': clearData(); state.isSample = false; state.prior = null; refresh(); toast(store.get(KEY_LAST) ? 'Cleared. A copy of your last review is still in this browser: reopen it or forget it at the top.' : 'Cleared.'); $('#banner').scrollIntoView({ block: 'center' }); break;
       case 'confirm': state.manual.push({ id: t.getAttribute('data-id'), cadence: t.getAttribute('data-cadence') }); refresh(); toast('Added as a ' + t.getAttribute('data-cadence') + ' payment.'); break;
       case 'unmerge': delete state.aliases[t.getAttribute('data-key')]; refresh(); break;
       case 'remove-added': { var rid = t.getAttribute('data-id'); state.added = state.added.filter(function (a) { return (M.cleanAdded(a) || {}).id !== rid; }); delete state.decisions[rid]; refresh(); toast('Removed.'); break; }
@@ -4409,10 +4476,17 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
       case 'print': show('plan'); window.print(); break;
       case 'copy-summary': copyText(summaryText(), 'Summary'); break;
       case 'copy-draft': { var ta = doc.getElementById(t.getAttribute('data-target')); if (ta) copyText(ta.value, 'Message'); break; }
+      case 'add-prior': addToPrior(); break;
+      case 'skip-prior': state.prior = null; renderBanner(); break;
       case 'reopen-last': { var last = store.get(KEY_LAST); if (last) { openReview(last, '', false); } break; }
-      case 'forget-local': store.remove(KEY_LAST); store.remove(KEY_PREFS); renderBanner(); toast('Forgot the copy kept in this browser.'); break;
+      case 'forget-local': store.remove(KEY_LAST); store.remove(KEY_PREFS); state.prior = null; renderBanner(); toast('Forgot the copy kept in this browser.'); break;
       default: break;
     }
+  }
+
+  function foundText() {
+    var n = A.result.series.filter(M.isCost).length;
+    return n ? plural(n, 'regular payment') + ' running.' : 'No regular payments found yet.';
   }
 
   function applyMapping(f) {
@@ -4426,14 +4500,49 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
     if (mapping.payee === undefined && mapping.memo === undefined) { toast('Choose a description or payee column too.'); return; }
     var hr = parseInt($('#map-' + f.uid + '-header').value, 10);
     f.options = { mapping: mapping, headerRow: isFinite(hr) && hr > 0 ? hr - 1 : -1, dateOrder: $('#map-' + f.uid + '-order').value, signConvention: $('#map-' + f.uid + '-sign').value };
-    refresh();
+    analyse();
     var i = state.files.indexOf(f);
     var st = A.statements[i];
-    toast(st && st.ok ? 'Read ' + plural(st.transactions.length, 'payment') + ' with your column choices.' : 'Still could not read it. Check the columns.');
+    if (st && st.ok) state.mapperFor = null; // done: fold the choices away and go back to the file
+    rerender();
+    var again = $('#file-' + f.uid + ' [data-action="map"]'), card = $('#file-' + f.uid);
+    if (st && st.ok && again) { again.focus({ preventScroll: true }); card.scrollIntoView({ block: 'nearest' }); if (card.getBoundingClientRect().top < $('.stepnav').offsetHeight) window.scrollBy(0, card.getBoundingClientRect().top - $('.stepnav').offsetHeight - 12); }
+    toast(st && st.ok ? 'Read ' + plural(st.transactions.length, 'payment') + ' with your column choices. ' + foundText() : 'Still could not read it. Check the columns.');
+  }
+
+  /* One signed column or two separate ones: choosing one kind lets go of the other. A new header row renames the columns. */
+  function onMapper(t) {
+    var box = t.closest('.mapper'), role = t.getAttribute('data-map-role');
+    var pick = function (r) { return $('[data-map-role="' + r + '"]', box); };
+    if (role === 'amount' && t.value !== '') { pick('out').value = ''; pick('in').value = ''; }
+    if ((role === 'out' || role === 'in') && t.value !== '') pick('amount').value = '';
+    if (t.hasAttribute('data-map-header')) {
+      var f = state.files.filter(function (x) { return x.uid === state.mapperFor; })[0];
+      if (!f) return;
+      var names = columnNames(fileRows(f, A.statements[state.files.indexOf(f)]), (parseInt(t.value, 10) || 0) - 1);
+      $$('[data-map-role] option', box).forEach(function (o) { if (o.value !== '' && names[+o.value]) o.textContent = names[+o.value]; });
+    }
+  }
+
+  /* A typed value is used once focus or the click that ended it has landed. Redrawing any sooner would
+     pull the next field, or the button being pressed, out from under you. */
+  var typed = [], pressing = false;
+  function useTyped() { var list = typed; typed = []; list.forEach(onChange); }
+  function onChanged(e) {
+    if (!e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range])')) { useTyped(); onChange(e); return; }
+    typed.push({ target: e.target });
+    if (!pressing) setTimeout(useTyped, 0);
+  }
+  function initTyped() {
+    document.addEventListener('pointerdown', function () { pressing = true; }, true);
+    document.addEventListener('focusin', function () { if (!pressing) useTyped(); });
+    ['pointerup', 'pointercancel'].forEach(function (ev) { document.addEventListener(ev, function () { pressing = false; setTimeout(useTyped, 0); }, true); });
   }
 
   function onChange(e) {
     var t = e.target;
+    hideToast();
+    if (t.matches('[data-map-role], [data-map-header]')) { onMapper(t); return; }
     if (t.matches('[data-decide]')) { setDecision(t.getAttribute('data-decide'), t.value); return; }
     if (t.id === 'file-input') { readFiles(t.files); t.value = ''; return; }
     if (t.id === 'review-input') { var f = t.files && t.files[0]; if (f) { var rd = new FileReader(); rd.onload = function () { openReview(String(rd.result), f.name, false); }; rd.readAsText(f); } t.value = ''; return; }
@@ -4451,9 +4560,10 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
         if (t.id === 'rw-overdraft') rw.overdraft = v === null ? 0 : Math.abs(v);
         if (t.id === 'rw-everyday') rw.everyday = v === null ? null : Math.abs(v);
       }
+      var at = doc.activeElement && doc.activeElement.id;
       renderCalendar();
-      var back = doc.getElementById(t.id);
-      if (back) back.focus();
+      var back = doc.getElementById(at || t.id);
+      if (back) back.focus({ preventScroll: true });
       return;
     }
     if (t.matches('[data-tick]')) { var id = t.getAttribute('data-tick'); var arr = state.ticked[id] || []; arr[+t.getAttribute('data-step')] = t.checked; state.ticked[id] = arr; return; }
@@ -4523,7 +4633,7 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
     if (j === null) return;
     e.preventDefault();
     tabs[j].focus();
-    show(tabs[j].getAttribute('data-view'));
+    show(tabs[j].getAttribute('data-view')); toTop(state.view);
   }
 
   function initDrop() {
@@ -4551,12 +4661,13 @@ fieldset.decide { margin: 0; padding: 0; min-width: 0; }
 
   function init() {
     doc.addEventListener('click', onClick);
-    doc.addEventListener('change', onChange);
+    doc.addEventListener('change', onChanged);
+    initTyped();
     doc.addEventListener('input', onInput);
     doc.addEventListener('submit', onSubmit);
     doc.addEventListener('toggle', onToggle, true);
     $('.steprow').addEventListener('keydown', onKeyTabs);
-    $$('.steprow [role=tab]').forEach(function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-view')); }); });
+    $$('.steprow [role=tab]').forEach(function (b) { b.addEventListener('click', function () { hideToast(); show(b.getAttribute('data-view')); toTop(state.view); }); });
     initDrop();
     initDrift();
     var prefs = null;

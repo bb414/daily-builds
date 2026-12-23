@@ -118,6 +118,77 @@ class AppTest(unittest.TestCase):
         self.assertIn("Planet Gym", page.inner_text("#regulars-body"))
         page.close()
 
+    def test_tab_moves_on_after_an_edit_and_a_click_is_not_lost(self):
+        page = self.open()
+        page.click("#tab-calendar")
+        page.fill("#rw-balance", "700")
+        page.keyboard.press("Tab")
+        page.wait_for_function("document.activeElement.id === 'rw-overdraft'")
+        self.assertEqual(page.input_value("#rw-balance"), "700.00")
+        page.fill("#rw-overdraft", "50")
+        page.click("[data-action=rw-remove]")
+        page.wait_for_selector("[data-action=rw-remove]", state="detached")
+        self.assertEqual(page.input_value("#rw-overdraft"), "50.00")
+        page.close()
+
+    def test_a_step_opened_from_halfway_down_starts_at_its_top(self):
+        page = self.open()
+        page.click("#tab-calendar")
+        page.evaluate("window.scrollTo(0, 2200)")
+        page.click("#tab-plan")
+        top = page.evaluate("document.querySelector('#view-plan').getBoundingClientRect().top - document.querySelector('.stepnav').getBoundingClientRect().bottom")
+        self.assertGreaterEqual(top, 0)
+        page.close()
+
+    def test_an_unfamiliar_layout_can_be_put_right_by_hand(self):
+        page = self.open()
+        odd = os.path.join(self.tmp.name, "harbour.csv")
+        with open(odd, "w", encoding="utf-8") as f:
+            f.write("Account holder;J Doe\n\nBooked on;Value date;Particulars;Withdrawn GBP;Lodged GBP;Running total\n")
+            for m in range(1, 9):
+                f.write("%02d.%02d.2026;%02d.%02d.2026;PLANET GYM;20.00;;%d.00\n" % (5, m, 5, m, 500 - m))
+                for d, shop in ((9, "CORNER SHOP"), (17, "TOWN BUS"), (26, "BOOK STALL")):
+                    f.write("%02d.%02d.2026;%02d.%02d.2026;%s;%d.%02d;;%d.00\n" % (d, m, d, m, shop, d + m, m * d % 100, 480 - m))
+            f.write("28.08.2026;28.08.2026;CAFE WAGES;;300.00;800.00\n")
+        page.set_input_files("#file-input", [odd])
+        page.wait_for_selector(".file-card")
+        page.click("#tab-regulars")
+        self.assertIn("No regular payments found", page.inner_text("#queue"))
+        page.click("#queue [data-go=statements]")
+        page.click("[data-action=map]")
+        self.assertEqual(page.input_value("[data-map-header]"), "3")
+        self.assertIn("Withdrawn GBP (20.00)", page.inner_text("[data-map-role=out]"))
+        page.select_option("[data-map-role=out]", "3")
+        self.assertEqual(page.input_value("[data-map-role=amount]"), "")
+        page.select_option("[data-map-role=in]", "4")
+        page.click("[data-action=apply-map]")
+        page.wait_for_selector(".mapper", state="detached")
+        self.assertIn("33 payments read", page.inner_text(".file-card").replace("\n", " "))
+        page.click("#tab-regulars")
+        self.assertIn("Planet Gym", page.inner_text("#regulars-body"))
+        page.close()
+
+    def test_a_new_export_does_not_lose_the_last_review(self):
+        page = self.open()
+        page.set_input_files("#file-input", [os.path.join(DATA, "current-account.csv")])
+        page.wait_for_function("document.querySelectorAll('.file-card').length === 1")
+        page.click("#tab-regulars")
+        name = page.inner_text("#queue h2")
+        page.click("#queue .q-cancel")
+        page.reload()
+        page.wait_for_selector("#banner [data-action=reopen-last]")
+        page.set_input_files("#file-input", [os.path.join(DATA, "spending-app.csv")])
+        page.click("#banner [data-action=add-prior]")
+        page.click("#tab-plan")
+        self.assertIn(name, page.inner_text("#plan-body"))
+        # clearing says what is still kept, and offers both ways on
+        page.click("#tab-statements")
+        page.click("[data-action=clear-all]")
+        self.assertIn("still in this browser", page.text_content("#toast"))
+        page.click("#banner [data-action=forget-local]")
+        self.assertTrue(page.is_hidden("#banner"))
+        page.close()
+
     def test_decide_then_take_everything_away(self):
         page = self.open()
         card = page.locator(".reg", has_text="Tidyup Cleaning")
