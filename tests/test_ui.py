@@ -35,13 +35,17 @@ class UiTests(unittest.TestCase):
     def setUp(self):
         self.errors, self.requests = [], []
 
-    def open(self, width=1280, suffix=""):
+    def open(self, width=1280, suffix="", unfold=True):
         page = self.browser.new_page(viewport={"width": width, "height": 900})
         page.on("console", lambda m: self.errors.append(m.text) if m.type in ("error", "warning") else None)
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.on("request", lambda r: self.requests.append(r.url) if not r.url.startswith(("file:", "data:", "blob:")) else None)
         page.goto(URL + suffix)
         page.wait_for_selector("#summary .tile")
+        if unfold:
+            page.click("#answers > summary")
+            page.click("#unfold")
+            self.assertEqual(page.locator(".clause:not([open])").count(), 0)
         return page
 
     def tearDown(self):
@@ -57,6 +61,31 @@ class UiTests(unittest.TestCase):
         page.wait_for_selector("#ladder .rung")
         self.assertEqual(page.locator("#ladder .rung").count(), 3)
         self.assertIn("This system now", page.inner_text("#ladder"))
+        page.close()
+
+    def test_first_screen_and_folded_clauses(self):
+        for width in (1280, 390):
+            page = self.open(width, unfold=False)
+            page.wait_for_selector("#robust .prob-row", state="attached")
+            big = page.locator("#summary .lead .big").bounding_box()
+            self.assertLessEqual(big["x"] + big["width"], width)
+            self.assertLess(big["y"] + big["height"], 844, "the sum is on the first screen")
+            self.assertEqual(page.locator(".clause[open]").count(), 1, "only the plan starts open")
+            self.assertIn("£46k for the pilot, £143k by full scale", page.inner_text("#f-ladder"))
+            self.assertIn("59%", page.inner_text("#f-robust"))
+            self.assertIn("Goes live in 9 weeks", page.inner_text("#timeline-sub"))
+            page.click("#frontier-title")
+            page.wait_for_function("document.querySelector('#frontier svg').clientWidth > 300")
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+            page.close()
+
+    def test_seal_matches_the_plan(self):
+        page = self.open()
+        label = page.get_attribute("#seal svg", "aria-label")
+        plan = M.analyse(json.loads(json.dumps(M.DATA["examples"][0])))
+        for before, after in zip(plan["risk"], plan["cheapest"]["residual"]):
+            shown = tuple(int(x["score"] * 10 + 0.5) / 10 for x in (before, after))  # the page rounds halves up
+            self.assertIn("%.1f before assurance and %.1f after" % shown, label)
         page.close()
 
     def test_every_control_has_a_label(self):

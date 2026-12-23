@@ -1,12 +1,10 @@
 Fonts embedded in index.html
 
-- Libre Caslon Text (regular, italic and bold, latin subset), from the @fontsource/libre-caslon-text package
-- Libre Caslon Display (regular, latin subset), from the @fontsource/libre-caslon-display package
+- Archivo (variable: weight 400 to 800, width 100% to 125%, latin subset), from the @fontsource-variable/archivo package
 
-Both are licensed under the SIL Open Font License, Version 1.1, reproduced below.
+It is licensed under the SIL Open Font License, Version 1.1, reproduced below.
 
-Copyright 2012 The Libre Caslon Text Project Authors (https://github.com/impallari/Libre-Caslon-Text) LibreCaslonText-Italic.ttf: Copyright 2012 The Libre Caslon Text Project Authors (https://github.com/impallari/Libre-Caslon-Text) LibreCaslonText-Bold.ttf: Copyright 2012 The Libre Caslon Text Project Authors (https://github.com/impallari/Libre-Caslon-Text)
-Copyright 2012 The Libre Caslon Display Authors (https://github.com/impallari/Libre-Caslon-Display)
+Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

@@ -68,17 +68,17 @@ In the app you can:
 - **See the trade-offs**: risk by principle, why each technique is there, the cost frontier, the pilot-to-scale ladder, the robustness check and the timeline.
 - **Save, open or share** your settings. A saved file can be opened again in the app or read by the Python companion, and "Copy link" puts every setting in the address.
 
-It works on a phone as well as a desktop, and every control can be used with a keyboard and has a label for screen readers. The page is set out like an engraved policy document: ivory paper, a guilloche seal whose five petals stand for the five principles, numbered clauses and schedule-style tables, in Libre Caslon (embedded, under the SIL Open Font License; see `app/FONT-LICENCE.txt`).
+It works on a phone as well as a desktop, and every control can be used with a keyboard and has a label for screen readers. The page is set out like an engraved policy document: rose security paper, one deep blue ink and the cheapest sum cut in lines like a banknote. The seal is drawn from the result: each of its five lobes reaches as far as that principle's risk score, before and after the plan, and the red ring is your appetite. The detail sits in eight numbered clauses that fold away, each with its main finding on the outside. The type is Archivo (embedded, under the SIL Open Font License; see `app/FONT-LICENCE.txt`).
 
 | Phone | Pilot to scale (billing assistant) |
 |---|---|
-| <img src="docs/phone.png" alt="The summary tiles on a phone" width="300"> | ![Three stages, from £6k for the pilot to £107k in total at full scale](docs/ladder.png) |
+| <img src="docs/phone.png" alt="The first screen on a phone: the example, your limits and the cheapest plan" width="300"> | ![Three stages, from £6k for the pilot to £107k in total at full scale](docs/ladder.png) |
 
 ![How sure is this plan: 59% of draws keep every principle within appetite, and the cheapest plan that clears 80% costs £131k](docs/robustness.png)
 
 ![The cost frontier, with the cheapest plan, the lowest-risk plan within budget and your own mix marked](docs/frontier.png)
 
-The page stays on its ivory paper whatever colour scheme your system uses: ![The app with the system set to dark mode, still on ivory paper](docs/dark.png)
+The page stays on its rose paper whatever colour scheme your system uses: ![The app with the system set to dark mode, still on rose paper](docs/dark.png)
 
 ## Run the Python companion
 
@@ -117,12 +117,12 @@ The parity tests need Node.js and the browser tests need Playwright for Python w
 | Part | Language | Lines | What it does |
 |---|---|---:|---|
 | `app/index.html`: model (between `MODEL START` and `MODEL END`) | JavaScript | 665 | Inherent risk, technique availability, the exhaustive search, frontier, schedule, pilot-to-scale ladder and robustness draws, with the catalogue embedded as one line of JSON |
-| `app/index.html`: interface | JavaScript, HTML, CSS | 1,527 | Controls, summary, plan views, inline SVG charts, the seal illustration and embedded fonts, catalogue, save, open and share |
+| `app/index.html`: interface | JavaScript, HTML, CSS | 1,282 | Controls, summary, plan views, inline SVG charts, the seal drawn from the scores and the embedded font, catalogue, save, open and share |
 | `assurance_mix/catalogue.json` | JSON | 261 | The data both versions share: principles, likelihood bands, questions, 16 techniques, examples |
 | `assurance_mix/model.py` | Python | 790 | A line-for-line port of the app's model |
 | `assurance_mix/portfolio.py`, `report.py`, `__main__.py` | Python | 646 | Budget allocation across systems, text and Markdown reports, CSV output and the command line |
-| `tests/` | JavaScript, Python | 930 | 24 Node tests, 41 Python tests (model, parity, portfolio, command line, browser) |
-| `tools/` | Python | 82 | Catalogue sync and screenshots |
+| `tests/` | JavaScript, Python | 959 | 24 Node tests, 43 Python tests (model, parity, portfolio, command line, browser) |
+| `tools/` | Python | 84 | Catalogue sync and screenshots |
 
 The app has to work as one file opened from disk, so it carries its own copy of the model and the catalogue. Python adds what a browser tab does less well: running a whole inventory, exact budget allocation across systems, longer robustness runs, and files to keep. The parity tests run the app's own model in Node.js and check that both versions give identical answers, number for number: 156 analyses (the six examples and 150 random systems with odd inputs mixed in), 36 pilot-to-scale ladders, 26 robustness runs, 200 hand-built plans and the robustness of 40 more, the random number generator for seven seeds, and the two copies of the catalogue.
 
