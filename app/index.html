@@ -35,7 +35,7 @@
 html { -webkit-text-size-adjust: 100%; background: var(--room); }
 body { margin: 0; color: var(--ink); background: var(--folder); font: 400 16px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
-.panel[hidden] { display: none; }
+[hidden] { display: none !important; }
 h1, h2, h3 { font-family: var(--head); font-weight: 800; margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
 .short { display: none; }
@@ -117,7 +117,7 @@ body:not([data-view="applicant"]) h1 { font-size: 1.7rem; letter-spacing: -0.01e
 .route .len { grid-column: 2 / 4; height: 6px; background: rgba(150, 190, 200, 0.28); }
 .route .len i { display: block; height: 100%; background: #69c8e0; }
 .route[aria-pressed="true"] .len i { background: var(--accent); }
-.route .next { font: 400 0.86rem/1.2 var(--body); opacity: 0.95; }
+.route .next { display: inline-block; white-space: nowrap; font: 400 0.86rem/1.2 var(--body); opacity: 0.95; }
 .effhelp { margin-top: 6px; font-size: 0.9rem; color: var(--on-room-2); max-width: 46ch; }
 .effhelp summary { cursor: pointer; padding: 12px 0; min-height: 44px; }
 .effhelp p { margin: 0 0 8px; }
@@ -189,6 +189,7 @@ body:not([data-view="applicant"]) h1 { font-size: 1.7rem; letter-spacing: -0.01e
 .msg { margin: 0; font-size: 0.95rem; } p.msg:not(:empty) { margin-top: 10px; }
 select, input[type="number"] { min-height: 44px; font: 600 1rem/1.2 var(--head); color: var(--ink); background-color: #fff; border: 2px solid var(--ink); border-radius: 4px; padding: 0 10px; }
 select { -webkit-appearance: none; appearance: none; padding-right: 32px; cursor: pointer; background-image: var(--caret); background-repeat: no-repeat; background-position: right 11px center; background-size: 12px 8px; text-overflow: ellipsis; }
+.linkmsg { margin: 14px 0 0; padding: 10px 14px; font-size: 0.98rem; line-height: 1.4; color: var(--ink); background: var(--yellow); border-radius: 3px; }
 .preset select { min-height: 50px; font-size: 1.15rem; border-color: #fff; }
 input[type="number"] { font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button { display: none; }
@@ -227,6 +228,16 @@ input[type="range"]::-moz-range-track { height: 14px; background: linear-gradien
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 30px; margin-top: -13px; border: 3px solid #fff; border-radius: 4px; background: var(--no); box-shadow: 0 0 0 2px var(--ink); }
 input[type="range"]::-moz-range-thumb { width: 18px; height: 24px; border: 3px solid #fff; border-radius: 4px; background: var(--no); box-shadow: 0 0 0 2px var(--ink); }
 input[type="range"]:active::-webkit-slider-thumb { background: var(--ink); }
+
+.field .limit { margin: 6px 0 0; font-size: 0.95rem; line-height: 1.35; color: var(--no); }
+#resetRules { margin-top: 18px; }
+/* The answer follows you down the page. */
+.dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; color: var(--on-room); background: var(--room); border-top: 3px solid var(--no-lit); }
+.dock.yes { border-top-color: var(--yes-lit); }
+.dock .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+.dock p { margin: 0; min-width: 0; font-size: 0.98rem; line-height: 1.35; } .dock b { font: 800 1.2rem/1.2 var(--head); color: var(--no-lit); margin-right: 10px; } .dock.yes b { color: var(--yes-lit); }
+.dock .btn { flex: none; color: var(--on-room); border-color: var(--on-room); } .dock .btn:hover { background: var(--on-room); color: var(--ink); } .dock :focus-visible { outline-color: #ffe95c; }
+html.docked { scroll-padding-bottom: 90px; } html.docked footer.foot { padding-bottom: 96px; }
 
 .note { margin: 0 0 18px; font-size: 1.05rem; line-height: 1.5; max-width: 62ch; }
 .chartwrap { width: 100%; overflow: hidden; } .chartwrap + .hint { margin: 14px 0 0; }
@@ -304,6 +315,10 @@ footer.foot { background: var(--room); color: var(--on-room-2); font-size: 0.92r
   .climb { grid-template-columns: minmax(72px, 1fr) repeat(var(--n), minmax(84px, 1.4fr)) minmax(76px, 1.1fr); }
   .climb.bare { grid-template-columns: 2fr 1fr; } .ledge.no .word { font-size: clamp(2.2rem, 30cqw, 2.5rem); }
   .climb .block { padding: 10px 7px 8px 9px; } .ledge .sc { white-space: nowrap; } .step .chg s { font-size: 24px; text-decoration-thickness: 2px; } .step .name, .ledge .sc, .step .delta { font-size: 0.9rem; }
+  /* Three steps or more: every step is tall enough for its own words, and the row scrolls. */
+  .climb.many { --h0: 128px; --h1: 262px; min-height: 342px; }
+  .climb.many .step .chg { gap: 0 6px; } .climb.many .step .chg s { font-size: 18px; } .climb.many .step .chg b { font-size: 34px; } .climb.many .step .delta { font-size: 0.84rem; }
+  .step .chg b { font-size: clamp(38px, 42cqw, 64px); }
   .file, .report, #panel-hold .report { grid-template-columns: minmax(0, 1fr); gap: 22px; padding-top: 28px; }
   .file > * { grid-column: auto !important; } #card-setup { display: block; } #card-setup .hint { margin: 6px 0 14px; } #card-notice .notice { columns: 1; }
   #card-applicant { order: 1; } #card-why { order: 2; } #card-notice { order: 3; } #card-rules { order: 4; } #card-map { order: 5; } #card-setup { order: 6; }
@@ -311,9 +326,10 @@ footer.foot { background: var(--room); color: var(--on-room-2); font-size: 0.92r
   .holdctl { grid-template-columns: minmax(0, 1fr); }
   .chapters { columns: 1; }
 }
+@media (min-width: 561px) and (max-width: 900px) { .climb:not(.many) { --h0: 122px; --h1: 256px; min-height: 336px; } }
 @media (max-width: 560px) {
-  h1 { font-size: clamp(3.4rem, 18.5vw, 5rem); line-height: 0.86; padding-top: 22px; }
-  .stage { padding-top: calc(46px + 22px + 2 * 0.86 * clamp(3.4rem, 18.5vw, 5rem) + 12px); }
+  h1 { font-size: clamp(2.6rem, 17.8vw, 5rem); line-height: 0.86; padding-top: 22px; }
+  .stage { padding-top: calc(46px + 22px + 2 * 0.86 * clamp(2.6rem, 17.8vw, 5rem) + 12px); }
   .brief h2 { font-size: 1.05rem; } .decision { margin-top: 16px; } .decision .verdict { font-size: 2.1rem; }
   .decision { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 16px; align-items: center; } .scorebar { grid-row: 2; grid-column: 1 / -1; margin: 12px 0 0; } .decision .small { font-size: 0.92rem; line-height: 1.3; }
   .plan { display: flex; flex-direction: column; margin-top: 18px; } .plan .planhead { display: contents; } .plan h3 { font-size: 1.4rem; } .plan .cost { margin: 3px 0 0; }
@@ -325,7 +341,10 @@ footer.foot { background: var(--room); color: var(--on-room-2); font-size: 0.92r
   .lane { height: 92px; } .lane .v { font-size: 3rem; } .lane .who { font-size: 1.05rem; } .lane .fill { padding: 8px 14px 16px; min-width: 200px; }
   th, td { padding: 8px 4px; } table { font-size: 0.94rem; } thead th { font-size: 0.86rem; } tbody th { font-size: 0.98rem; }
   .btn.go { width: 100%; }
+  .dock p > * { display: block; } .dock #dockRoute { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .dock p { font-size: 0.92rem; } .dock b { font-size: 1.1rem; }
 }
+@media (max-width: 380px) { .climb.two { --h0: 112px; --h1: 240px; min-height: 320px; } .climb.two .step .chg { gap: 0 6px; } .climb.two .step .chg s { font-size: 18px; } .climb.two .step .chg b { font-size: 34px; } }
+@media (max-width: 350px) { .decision { display: block; } .scorebar { margin: 14px 0 8px; } }
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
     .wall { animation: drift-far linear; animation-timeline: scroll(); animation-range: 0 700px; }
@@ -360,6 +379,7 @@ footer.foot { background: var(--room); color: var(--on-room-2); font-size: 0.92r
           <label class="preset">Invented applicant
             <select id="preset"></select>
           </label>
+          <p class="linkmsg" id="linkMsg" hidden></p>
           <div id="decision" class="decision" aria-live="polite"></div>
         </div>
         <div id="plans"></div>
@@ -370,7 +390,7 @@ footer.foot { background: var(--room); color: var(--on-room-2); font-size: 0.92r
       <div class="wrap file">
         <section class="sheet sheet-form" id="card-applicant" aria-labelledby="h-applicant">
           <h2 id="h-applicant">Change the applicant</h2>
-          <p class="hint">Move anything. The routes above redraw as you go.</p>
+          <p class="hint">Move anything and the answer updates.</p>
           <div id="fields"></div>
         </section>
         <section class="sheet sheet-why" id="card-why" aria-labelledby="h-why">
@@ -396,6 +416,7 @@ footer.foot { background: var(--room); color: var(--on-room-2); font-size: 0.92r
               <select id="margin"></select>
             </label>
           </div>
+          <button type="button" class="btn" id="resetRules" hidden>Back to the usual rules</button>
         </details>
         <details class="sheet sheet-map" id="card-map" open>
           <summary><h2 id="h-map">Where the line falls</h2></summary>
@@ -425,6 +446,13 @@ footer.foot { background: var(--room); color: var(--on-room-2); font-size: 0.92r
         </section>
       </div>
     </div>
+    <!-- The answer, kept in sight while the form and the rules are being changed further down -->
+    <div class="dock" id="dock" hidden>
+      <div class="wrap">
+        <p><b id="dockVerdict"></b> <span id="dockRoute"></span></p>
+        <button type="button" class="btn" id="dockUp">See it</button>
+      </div>
+    </div>
   </section>
 
   <section class="panel folder" id="panel-cohort" role="tabpanel" aria-labelledby="tab-cohort" hidden>
@@ -433,7 +461,7 @@ footer.foot { background: var(--room); color: var(--on-room-2); font-size: 0.92r
         <h2 class="big" id="h-cohort">Who has the longer road?</h2>
         <p class="intro">The model scores 500 new invented applicants. It never sees who is the first in their family to go to university, but the cheapest route to “yes” can still differ.</p>
         <div class="kpis" id="kpis"></div>
-        <p class="hint">Uses the rules for realistic changes set on the first tab.</p>
+        <p class="hint" id="cohortRules"></p>
       </section>
       <section class="sheet sheet-map" aria-labelledby="h-hist">
         <h2 id="h-hist">How far each rejected applicant has to go</h2>
@@ -1332,15 +1360,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
       }
       input.addEventListener('change', function () {
         // An emptied or unreadable box goes back to the current value.
-        let v = String(input.value).trim() === '' ? NaN : Math.round(Number(input.value));
-        if (!Number.isFinite(v)) v = state.x[j];
-        setFeature(j, Math.max(f.min, Math.min(f.max, v)));
+        const typed = String(input.value).trim() === '' ? NaN : Math.round(Number(input.value));
+        const v = Number.isFinite(typed) ? Math.max(f.min, Math.min(f.max, typed)) : state.x[j];
+        setFeature(j, v);
+        if (Number.isFinite(typed) && typed !== v) {
+          limit.textContent = typed + ' is outside ' + f.min + ' to ' + f.max + ', so this is set to ' + v + '.';
+          limit.hidden = false;
+        }
       });
+      const limit = el('p', { class: 'limit', id: id + '-limit', role: 'status' });
+      limit.hidden = true;
+      wrap.appendChild(limit);
       box.appendChild(wrap);
     });
   }
   function syncFields() {
     FEATURES.forEach(function (f, j) {
+      $('f-' + f.key + '-limit').hidden = true;
       const input = $('f-' + f.key);
       input.value = String(state.x[j]);
       const range = $('f-' + f.key + '-r');
@@ -1354,8 +1390,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     renderPending = true;
     requestAnimationFrame(function () { renderPending = false; renderApplicant(); });
   }
+  let mine = null;   // the last applicant set by hand, so looking at an example does not lose them
   function setFeature(j, v) {
     state.x[j] = v;
+    mine = state.x.slice();
+    $('linkMsg').hidden = true;
     $('preset').value = '';
     syncFields();
     scheduleRender();
@@ -1367,8 +1406,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     PRESETS.forEach(function (p, k) { sel.appendChild(el('option', { value: String(k) }, p.name)); });
     sel.value = '0';
     sel.addEventListener('change', function () {
-      if (sel.value === '') return;
-      state.x = PRESETS[Number(sel.value)].x.slice();
+      if (sel.value === '' && !mine) return;
+      $('linkMsg').hidden = true;
+      state.x = sel.value === '' ? mine.slice() : PRESETS[Number(sel.value)].x.slice();
       syncFields();
       renderApplicant();
     });
@@ -1414,6 +1454,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     MARGINS.forEach(function (m) { ms.appendChild(el('option', { value: String(m) }, m === 0 ? 'None (aim for 0.50)' : '+' + m + ' (aim for ' + (0.5 + m).toFixed(3).replace(/0$/, '') + ')')); });
     ms.value = String(state.margin);
     ms.addEventListener('change', function () { state.margin = Number(ms.value); rulesChanged(); });
+    $('resetRules').addEventListener('click', function () {
+      state.settings = defaultSettings();
+      state.maxLevers = D;
+      state.margin = 0;
+      syncRules();
+      rulesChanged();
+      $('act-0').focus();
+    });
+  }
+  function rulesAreUsual() {
+    return state.maxLevers === D && state.margin === 0 && JSON.stringify(state.settings) === JSON.stringify(defaultSettings());
   }
   let cohortDirty = true;
   let holdTable = null;
@@ -1471,6 +1522,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
   function buildClimb(changes, fromScore, toScore) {
     const climb = el('div', { class: 'climb' });
     climb.style.setProperty('--n', String(Math.max(1, changes ? changes.length : 1)));
+    if (changes && changes.length > 1) climb.classList.add(changes.length > 2 ? 'many' : 'two');
     climb.appendChild(ledge('no', 'No', fromScore < 0 ? 'Below 0' : 'Score ' + fmtScore(fromScore)));
     if (changes) {
       const ul = el('ul', { class: 'steps' });
@@ -1524,6 +1576,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     }
     w.animate(frames, { duration: 380 * (p.length - 1), easing: 'ease-in-out' });
   }
+  // Brings something into view, but only when its top is off the screen.
+  function reveal(e) {
+    const top = e.getBoundingClientRect().top;
+    if (top >= 0 && top < window.innerHeight - 120) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollBy({ top: top - 16, behavior: calm ? 'auto' : 'smooth' });
+  }
   function backTo(from) {
     state.x = from.x.slice();
     $('preset').value = from.preset;
@@ -1531,7 +1590,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     syncFields();
     renderApplicant();
     const go = document.querySelector('#plans .plan:not([hidden]) .btn.go');
-    if (go) go.focus({ preventScroll: true });
+    if (go) { go.focus({ preventScroll: true }); reveal(document.querySelector('#plans .plan:not([hidden]) h3')); }
   }
 
   function renderPlans(res) {
@@ -1567,11 +1626,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     if (res.options.length === 0) {
       stage.classList.add('unlit');
       const msg = res.status === 'limit' ? 'The search hit its safety limit before finding a route.' :
-        'Nothing this applicant could change, by the amounts allowed, lifts the score to the target. Try allowing bigger changes or more features under \u201cWhat counts as a realistic change\u201d.';
+        'Nothing this applicant could change, by the amounts allowed, lifts the score to the target. Allow bigger changes or more features to look further.';
       const fig = el('div', { class: 'climbonly' });
       const head = el('div', { class: 'planhead' });
       head.appendChild(el('h3', null, res.status === 'limit' ? 'No route found' : 'No route within these limits'));
       head.appendChild(el('p', { class: 'msgtext' }, msg));
+      const rules = el('button', { class: 'btn back', type: 'button' }, 'Change what is allowed');
+      rules.addEventListener('click', function () {
+        $('card-rules').open = true;
+        $('act-0').focus({ preventScroll: true });
+        reveal($('card-rules'));
+      });
+      head.appendChild(rules);
       fig.appendChild(head);
       const climb = buildClimb(null, score, null);
       fig.appendChild(climb);
@@ -1594,7 +1660,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
       placeWalker(cards[k].querySelector('.climb'), false, false);
     };
     const chooser = el('div', { class: 'routes', role: 'group', 'aria-label': 'Choose a route' });
-    chooser.appendChild(el('p', { class: 'cap' }, res.options.length === 1 ? 'The only route, by effort' : res.options.length + ' routes, by effort'));
+    chooser.appendChild(el('p', { class: 'cap' }, res.options.length === 1 ? 'The only route' : res.options.length + ' routes, by effort'));
 
     res.options.forEach(function (o, k) {
       const card = el('article', { class: 'plan' });
@@ -1615,7 +1681,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
         syncFields();
         renderApplicant();
         const back = document.querySelector('#plans .btn.back');
-        if (back) back.focus({ preventScroll: true });
+        if (back) { back.focus({ preventScroll: true }); reveal(document.querySelector('#plans .planhead')); }
       });
       head.appendChild(btn);
       card.appendChild(head);
@@ -1788,7 +1854,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     ctx.fillStyle = cssVar('--ink');
     const cornerYes = grid[nx - 1][ny - 1];
     const cornerNo = !grid[0][0];
-    if (cornerYes) { ctx.textAlign = 'right'; ctx.fillText('Shortlisted', padL + pw - 12, padT + 24); }
+    // The word is left off when its side of the line is too narrow for it; the key below still names both.
+    let clear = nx;
+    for (let b = ny - 1; b >= 0 && (ny - 1 - b) * ch < 30; b--) {
+      let run = 0;
+      while (run < nx && grid[nx - 1 - run][b]) run += 1;
+      clear = Math.min(clear, run);
+    }
+    if (cornerYes && clear * cw > ctx.measureText('Shortlisted').width + 20) { ctx.textAlign = 'right'; ctx.fillText('Shortlisted', padL + pw - 12, padT + 24); }
     if (cornerNo) { ctx.textAlign = 'left'; ctx.fillText('Not shortlisted', padL + 12, padT + ph - 12); }
     ctx.strokeRect(padL, padT, pw, ph);
     // axes
@@ -1885,6 +1958,42 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     renderShap(sh, lastOptions);
     renderMap(lastOptions);
     $('notice').textContent = noticeText(score, sh, res);
+    $('resetRules').hidden = rulesAreUsual();
+    renderDock(score, res);
+    dropStaleLink();
+  }
+  function renderDock(score, res) {
+    const yes = score >= model.threshold;
+    $('dock').classList.toggle('yes', yes);
+    $('dockVerdict').textContent = (yes ? 'Shortlisted' : 'Not shortlisted') + ', score ' + fmtScore(score);
+    const best = res.options && res.options[0];
+    $('dockRoute').textContent = yes ? 'Nothing to change.' : !best ? 'No route within these limits.' :
+      'Cheapest route: ' + best.changes.map(function (ch) {
+        const lv = FEATURES[ch.j].levels;
+        const val = function (v) { return lv ? lv[v - FEATURES[ch.j].min] : String(v); };
+        return FEATURES[ch.j].short.toLowerCase() + ' ' + val(ch.from) + ' to ' + val(ch.to);
+      }).join(', ') + '.';
+    placeDock();
+  }
+  // Shown once the picture of the climb has scrolled away above.
+  function placeDock() {
+    const climb = document.querySelector('#plans .plan:not([hidden]) .climb, #plans .climbonly .climb');
+    const on = !$('panel-applicant').hidden && !!climb && climb.getBoundingClientRect().bottom < 60;
+    $('dock').hidden = !on;
+    document.documentElement.classList.toggle('docked', on);
+  }
+  function buildDock() {
+    let waiting = false;
+    window.addEventListener('scroll', function () {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(function () { waiting = false; placeDock(); });
+    }, { passive: true });
+    $('dockUp').addEventListener('click', function () {
+      const next = document.querySelector('#plans .plan:not([hidden]) .btn.go, #plans .climbonly .btn');
+      (next || $('preset')).focus({ preventScroll: true });
+      reveal($('decision'));
+    });
   }
 
   // ---- Cohort ----
@@ -1938,6 +2047,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
   function renderCohort() {
     const a = audit(model, tables, cohort, state.settings, { maxLevers: state.maxLevers, margin: state.margin });
     cohortDirty = false;
+    $('cohortRules').textContent = rulesAreUsual() ? 'Uses the usual rules for realistic changes. Change them on the first tab.' :
+      'Uses the rules you changed on the first tab, so these figures differ from the usual ones.';
     const k = $('kpis');
     k.innerHTML = '';
     const both = function (label, f, share) {
@@ -2159,6 +2270,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     state.retrain = p.retrain;
     $('preset').value = '';
     PRESETS.forEach(function (pr, k) { if (pr.x.join() === state.x.join()) $('preset').value = String(k); });
+    if ($('preset').value === '') mine = state.x.slice();
     syncFields();
     syncRules();
     syncHold();
@@ -2203,18 +2315,36 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     $('copyLink').addEventListener('click', function () {
       const url = location.href.split('#')[0] + '#setup=' + encodeURIComponent(JSON.stringify(currentSetup()));
       history.replaceState(null, '', url);
+      inLink = JSON.stringify(currentSetup());
+      $('linkMsg').hidden = true;
       copyText(url, 'setupMsg');
     });
     $('copyNotice').addEventListener('click', function () { copyText($('notice').textContent, 'noticeMsg'); });
   }
+  // Once the setup moves on from the one in the address, the address lets go of it,
+  // so that reloading never brings back the older one unasked.
+  let inLink = null;
+  function dropStaleLink() {
+    if (inLink === null || JSON.stringify(currentSetup()) === inLink) return;
+    inLink = null;
+    $('linkMsg').hidden = true;
+    history.replaceState(null, '', location.href.split('#')[0]);
+  }
+  function linkMessage(text) {
+    $('setupMsg').textContent = text;
+    $('linkMsg').textContent = text;
+    $('linkMsg').hidden = false;
+  }
   function loadFromLink() {
     const m = /#setup=(.+)$/.exec(location.hash);
     if (!m) return;
+    inLink = null;
     try {
       applySetup(parseSetup(JSON.parse(decodeURIComponent(m[1]))));
-      $('setupMsg').textContent = 'Loaded the setup from the link.';
+      inLink = JSON.stringify(currentSetup());
+      linkMessage('Loaded the setup from the link.' + (rulesAreUsual() ? '' : ' It changes the usual rules.'));
     } catch (e) {
-      $('setupMsg').textContent = 'The link holds a setup that could not be loaded: ' + (e instanceof SyntaxError || e instanceof URIError ? 'it is damaged.' : e.message);
+      linkMessage('The link holds a setup that could not be loaded: ' + (e instanceof SyntaxError || e instanceof URIError ? 'it is damaged.' : e.message));
     }
   }
 
@@ -2230,9 +2360,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
     const pts = $('points');
     const sync = syncHold;
     pts.addEventListener('input', function () { state.points = Number(pts.value); sync(); });
-    pts.addEventListener('change', function () { state.points = Number(pts.value); sync(); renderHold(); });
-    $('retrainPrev').addEventListener('click', function () { if (state.retrain > 1) { state.retrain -= 1; sync(); renderHold(); } });
-    $('retrainNext').addEventListener('click', function () { if (state.retrain < RETRAINS) { state.retrain += 1; sync(); renderHold(); } });
+    pts.addEventListener('change', function () { state.points = Number(pts.value); sync(); renderHold(); dropStaleLink(); });
+    $('retrainPrev').addEventListener('click', function () { if (state.retrain > 1) { state.retrain -= 1; sync(); renderHold(); dropStaleLink(); } });
+    $('retrainNext').addEventListener('click', function () { if (state.retrain < RETRAINS) { state.retrain += 1; sync(); renderHold(); dropStaleLink(); } });
     // The route cards on the first tab show the check against the same retrain.
     sync();
   }
@@ -2353,6 +2483,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
       if (tab.id === 'tab-cohort' && cohortDirty) renderCohort();
       if (tab.id === 'tab-hold') renderHold();
       if (tab.id === 'tab-applicant') renderApplicant();
+      placeDock();
     }
     tabs.forEach(function (t, k) {
       t.addEventListener('click', function () { select(t); });
@@ -2390,6 +2521,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API;
   buildHold();
   buildSetup();
   buildTabs();
+  buildDock();
   syncFields();
   renderApplicant();
   loadFromLink();

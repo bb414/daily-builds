@@ -196,6 +196,97 @@ class UiTest(unittest.TestCase):
         page.wait_for_function("document.getElementById('setupMsg').textContent.includes('damaged')", timeout=3000)
         page.close()
 
+    def test_link_problem_is_said_at_the_top_and_old_links_are_dropped(self):
+        page = self.open()
+        page.goto(URL + "#setup=%7Bbroken")
+        page.wait_for_selector("#linkMsg", state="visible")
+        self.assertIn("damaged", page.inner_text("#linkMsg"))
+        self.assertLess(page.locator("#linkMsg").bounding_box()["y"], 800)
+        # A copied link stays in the address only while it still describes the page.
+        page.click("#copyLink")
+        self.assertIn("#setup=", page.url)
+        page.select_option("#preset", label="Four ways in")
+        self.assertNotIn("#setup=", page.url)
+        # A second link pasted into the open page is kept, not dropped as an old one.
+        page.click("#copyLink")
+        page.goto(URL + "#setup=" + quote(json.dumps({"applicant": {"test": 47, "experience": 24, "projects": 3,
+                                                                    "certs": 0, "degree": 3, "gap": 0}})))
+        page.wait_for_function("document.getElementById('f-test').value === '47'")
+        self.assertIn("#setup=", page.url)
+        page.close()
+
+    def test_the_answer_follows_the_form_down_the_page(self):
+        for width in (390, 1280):
+            page = self.open(width)
+            self.assertTrue(page.is_hidden("#dock"))
+            page.locator("#f-gap").scroll_into_view_if_needed()
+            page.evaluate("document.getElementById('card-rules').scrollIntoView()")
+            page.wait_for_selector("#dock", state="visible")
+            self.assertIn("Not shortlisted", page.inner_text("#dock"))
+            self.assertIn("test score 64 to 66", page.inner_text("#dock"))
+            page.fill("#f-test", "95")
+            page.locator("#f-test").blur()
+            page.evaluate("document.getElementById('card-rules').scrollIntoView()")
+            page.wait_for_function("document.getElementById('dockVerdict').textContent.startsWith('Shortlisted')")
+            page.click("#dockUp")
+            page.wait_for_selector("#dock", state="hidden")
+            page.close()
+
+    def test_trying_a_route_on_a_phone_shows_the_result(self):
+        page = self.open(390)
+        go = page.locator("#plans .plan:not([hidden]) .btn.go")
+        go.evaluate("e => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 200)")
+        go.click()
+        page.wait_for_timeout(900)
+        top = page.locator("#plans .btn.back").bounding_box()["y"]
+        self.assertTrue(0 <= top < 850, top)
+        page.close()
+
+    def test_nothing_is_cut_off_or_overlaps_in_the_climb(self):
+        clipped = """() => [...document.querySelectorAll('.plan:not([hidden]) .step')]
+            .filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)"""
+        for width in (320, 360, 390, 768, 1280):
+            page = self.open(width)
+            headline = page.locator("h1").bounding_box()
+            self.assertLessEqual(headline["y"] + headline["height"], page.locator("#h-plans").bounding_box()["y"] + 1, width)
+            self.assertEqual(page.evaluate(clipped), [], width)
+            page.select_option("#preset", label="Four ways in")
+            for k in range(page.locator(".route").count()):
+                page.locator(".route").nth(k).click()
+                self.assertEqual(page.evaluate(clipped), [], (width, k))
+            page.select_option("#preset", label="No route within a year")
+            self.assertTrue(page.is_visible("#plans .btn.back"))
+            page.evaluate("[0, 1].forEach(j => { const e = document.getElementById('cap-' + j); e.value = 24; "
+                          "e.dispatchEvent(new Event('change')); }); [4, 5].forEach(j => document.getElementById('act-' + j).click())")
+            page.wait_for_selector("#plans .climb.many")
+            self.assertEqual(page.evaluate(clipped), [], width)
+            page.close()
+
+    def test_mistakes_can_be_undone(self):
+        page = self.open()
+        page.fill("#f-projects", "999")
+        page.locator("#f-projects").blur()
+        self.assertIn("outside 0 to 6", page.inner_text("#f-projects-limit"))
+        page.fill("#f-test", "58")
+        page.locator("#f-test").blur()
+        self.assertTrue(page.is_hidden("#f-projects-limit"))
+        # An example does not lose the applicant set by hand.
+        page.select_option("#preset", label="Four ways in")
+        page.select_option("#preset", label="Custom applicant")
+        self.assertEqual((page.input_value("#f-test"), page.input_value("#f-projects")), ("58", "6"))
+        # The rules have a way back, shown only once they differ.
+        self.assertTrue(page.is_hidden("#resetRules"))
+        page.uncheck("#act-0")
+        page.select_option("#margin", "0.1")
+        page.click("#tab-cohort")
+        self.assertIn("rules you changed", page.inner_text("#cohortRules"))
+        page.click("#tab-applicant")
+        page.click("#resetRules")
+        self.assertTrue(page.is_checked("#act-0"))
+        self.assertEqual(page.input_value("#margin"), "0")
+        self.assertTrue(page.is_hidden("#resetRules"))
+        page.close()
+
     def test_explanation_gap_card(self):
         page = self.open()
         page.click("#tab-cohort")
