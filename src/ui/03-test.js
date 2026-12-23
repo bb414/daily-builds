@@ -36,7 +36,7 @@ async function drawShots() {
   const words = { steady: 'a steady hand', shaky: 'someone walking past', dim: 'dim light', side: 'a view from the side' }[how];
   const easy = easyFor(S.mm);
   fill($('test-say'), el('b', {}, limit ? 'At ' + sayMm(S.mm) + ' wide it still reads from ' + sayDistance(limit) + ' with ' + words + '.' : 'It does not read at all with ' + words + '.'),
-    (easy ? ' Plan for ' + sayDistance(easy) + ', where any phone manages at once.' : '') + ' Each picture below is your code as a camera would see it, blurred and shrunk by the distance, then read by this page.');
+    (easy ? ' Plan for ' + sayDistance(easy) + ', where any phone manages at once.' : '') + ' Each picture is what a camera would see from there, read by this page.');
   $('test').classList.remove('waiting');
   fill($('ruler'), shots.map((s, i) => {
     const c = el('canvas', { width: s.w, height: s.h, role: 'img', 'aria-label': 'The code as seen from ' + sayDistance(steps[i].mm) });

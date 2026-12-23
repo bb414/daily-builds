@@ -15,7 +15,7 @@ async function loadList(source, name, own) {
     L.table = table;
     if (!again) L.map = guessColumns(table);
     L.name = name || 'the list you pasted';
-    if (own) L.sample = false;
+    if (own) { L.sample = false; $('list-more').open = true; $('list-more').classList.add('own'); }
     await runList();
   } catch (e) {
     L.error = e.message;

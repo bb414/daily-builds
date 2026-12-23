@@ -14,47 +14,51 @@
 </head>
 <body>
 <div id="wall" aria-hidden="true"></div>
-<nav id="gauge" aria-label="Parts of the job">
-  <i id="float" aria-hidden="true"></i>
-  <a href="#make">Make one</a>
-  <a href="#test">Will it scan?</a>
-  <a href="#print">Print it</a>
-  <a href="#list">Do a list</a>
-  <a href="#read">Read one</a>
-</nav>
+<header id="top">
+  <a id="brand" href="#make">Quiet zone</a>
+  <nav id="gauge" aria-label="Parts of the job">
+    <a href="#make">Make</a>
+    <a href="#test">Test</a>
+    <a href="#print">Print</a>
+    <a href="#list">List</a>
+    <a href="#read">Read</a>
+    <i id="float" aria-hidden="true"></i>
+  </nav>
+</header>
 
 <main>
   <section id="make" class="depth" aria-labelledby="name">
+    <div id="sun" aria-hidden="true"></div>
+    <header id="head">
+      <h1 id="name">QR codes that cannot expire</h1>
+      <p>Yours holds the address itself, with no service in the middle. Nothing you type or open leaves this page.</p>
+    </header>
+    <form id="say" autocomplete="off">
+      <div class="kind"><label for="kind">When someone scans it,</label>
+        <select id="kind"></select></div>
+      <div id="fields"></div>
+      <div id="say-notes" aria-live="polite"></div>
+    </form>
     <div id="wallside">
-    <div id="panel">
-      <canvas id="mosaic" role="img" aria-label="The QR code, laid in tiles"></canvas>
-      <p id="stale" hidden>The last one that worked. See the note in red.</p>
-      <noscript><p class="noscript">Quiet zone needs JavaScript to lay the tiles. Everything it does happens on your own device.</p></noscript>
-    </div>
-    <button id="loose" type="button"><span></span></button>
-    <p id="loose-say">One came off. It still scans.</p>
-    </div>
-    <div id="beside">
-      <header>
-        <h1 id="name">Quiet zone</h1>
-        <p>QR codes that go straight where you point them. There is no service in the middle to expire, and nothing you type or open leaves this page.</p>
-      </header>
-      <form id="say" autocomplete="off">
-        <div class="kind"><label for="kind">When someone scans it,</label>
-          <select id="kind"></select></div>
-        <div id="fields"></div>
-        <div id="say-notes" aria-live="polite"></div>
-      </form>
-      <div id="reach">
-        <p><b id="far">1.3 m</b><span id="far-say">is how far away a phone can be</span></p>
-        <div class="mm"><label for="mm">printed</label><span class="stepper"><button type="button" id="mm-less" aria-label="Smaller">−</button><input id="mm" type="number" inputmode="numeric" min="8" max="2000" value="40"><button type="button" id="mm-more" aria-label="Bigger">+</button></span><span>mm wide</span></div>
+      <div id="panel">
+        <canvas id="mosaic" role="img" aria-label="The QR code, laid in tiles"></canvas>
+        <p id="stale" hidden>The last one that worked. See the note in red.</p>
+        <noscript><p class="noscript">Quiet zone needs JavaScript to lay the tiles. Everything it does happens on your own device.</p></noscript>
       </div>
-      <div id="save" role="group" aria-label="Save this code">
-        <button type="button" data-save="pdf">PDF<small>for a printer</small></button>
-        <button type="button" data-save="svg">SVG<small>for a designer</small></button>
-        <button type="button" data-save="png">PNG<small>for slides and email</small></button>
-        <button type="button" data-save="copy">Copy<small>to paste in</small></button>
-      </div>
+      <button id="loose" type="button"><span></span></button>
+      <p id="loose-say">One came off. It still scans.</p>
+    </div>
+    <div id="reach">
+      <p><b id="far">1.3 m</b><span id="far-say">testing how far away it reads</span></p>
+      <div class="mm"><label for="mm">printed</label><span class="stepper"><button type="button" id="mm-less" aria-label="Smaller">−</button><input id="mm" type="number" inputmode="numeric" min="8" max="2000" value="40"><button type="button" id="mm-more" aria-label="Bigger">+</button></span><span>mm wide</span></div>
+    </div>
+    <div id="save" role="group" aria-label="Save this code">
+      <button type="button" data-save="png" class="main">Save the picture<small>PNG, for slides, email and documents</small></button>
+      <button type="button" data-save="pdf">PDF<small>for a printer</small></button>
+      <button type="button" data-save="svg">SVG<small>for a designer</small></button>
+      <button type="button" data-save="copy">Copy<small>to paste in</small></button>
+    </div>
+    <div id="more">
       <p id="saved" class="done" role="status"></p>
       <details id="look">
         <summary>Colours, shape and logo</summary>
@@ -69,7 +73,7 @@
           <label class="f tick"><input type="checkbox" id="look-keep"><span>Start with this look every time, on this device</span></label>
         </div>
       </details>
-      <p class="quiet">Coming back to it? <button type="button" class="link" id="keep">Keep it as a file</button> and drop that on this page next time, or <button type="button" class="link" id="keep-open">open one here</button>.<input type="file" id="keep-file" accept=".json,application/json" hidden aria-label="A file this page kept"></p>
+      <p class="quiet">Coming back to it? Keep it, and drop the file on this page next time.<span class="links"><button type="button" class="link" id="keep">Keep it as a file</button><button type="button" class="link" id="keep-open">Open one you kept</button></span><input type="file" id="keep-file" accept=".json,application/json" hidden aria-label="A file this page kept"></p>
       <p id="kept" class="done" role="status"></p>
     </div>
   </section>
@@ -77,11 +81,11 @@
   <section id="test" class="depth" aria-labelledby="test-h">
     <div class="head">
       <h2 id="test-h">Now walk away from it</h2>
-      <p id="test-say">The same code as a phone camera would see it, from close up to too far. Each picture is blurred, darkened and shrunk like the real thing, then read by the app.</p>
+      <p id="test-say">Your code as a phone camera would see it, from close up to too far. Each picture is blurred and shrunk by the distance, then read by this page.</p>
     </div>
     <div class="switch" id="how" role="radiogroup" aria-label="Conditions"></div>
     <div id="ruler" aria-live="polite"></div>
-    <div id="knock" class="slab"></div>
+    <details id="wear" class="fold" open><summary>Knock some tiles off</summary><div id="knock" class="slab"></div></details>
   </section>
 
   <section id="print" class="depth" aria-labelledby="print-h">
@@ -95,7 +99,7 @@
   <section id="list" class="depth" aria-labelledby="list-h">
     <div class="head"><h2 id="list-h">A whole list at once</h2><p id="list-say"></p></div>
     <div id="list-in"></div>
-    <div id="list-out"></div>
+    <details id="list-more" class="fold" open><summary>See it done on the lido’s list</summary><div id="list-out"></div></details>
   </section>
 
   <section id="read" class="depth" aria-labelledby="read-h">

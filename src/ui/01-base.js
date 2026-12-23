@@ -1,6 +1,7 @@
 /* Small helpers, the background worker, and everything that saves a file. */
 const $ = id => document.getElementById(id);
 const TOUCH = matchMedia('(hover: none)').matches;
+const NARROW = () => matchMedia('(max-width: 820px)').matches;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function el(tag, props, ...kids) {

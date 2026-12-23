@@ -376,6 +376,20 @@ class AppTest(unittest.TestCase):
             .filter(e => e.offsetParent && e.getBoundingClientRect().height < 40).map(e => e.outerHTML.slice(0, 80))""")
         self.assertEqual([s for s in small if 'class="link"' not in s], [])
 
+    def test_on_a_phone_one_screen_takes_an_address_and_offers_a_tested_code(self):
+        page = self.open(390, 844, reduced_motion="reduce", has_touch=True, is_mobile=True, device_scale_factor=2)
+        page.wait_for_selector("#reach.tested")
+        self.assertEqual(texts(Image.open(io.BytesIO(page.screenshot())).convert("RGB")), ["https://example.org/wexcombe-lido/join"])
+        self.assertTrue(page.evaluate("document.querySelector('[data-save=png]').getBoundingClientRect().bottom <= document.querySelector('#gauge').getBoundingClientRect().top"))
+        page.tap("#f-url")
+        page.wait_for_function("getSelection().toString().startsWith('https://example.org')")
+        page.keyboard.type("example.org/my-club")
+        page.keyboard.press("Enter")
+        page.wait_for_selector("#reach.tested")
+        self.assertEqual(texts(Image.open(io.BytesIO(page.screenshot())).convert("RGB")), ["https://example.org/my-club"])
+        self.assertEqual(texts_in(self.save(page, "[data-save=png]")), ["https://example.org/my-club"])
+        self.assertEqual(self.trouble, [])
+
     def test_works_inside_a_frame(self):
         (self.tmp / "frame.html").write_text('<iframe src="/app/index.html" style="width:1000px;height:700px" allow="clipboard-write; fullscreen"></iframe>')
         root = self.tmp / "site"

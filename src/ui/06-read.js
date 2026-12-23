@@ -113,8 +113,9 @@ function codeCard(f, c, i) {
   for (const n of e.notes) marks.push({ level: n.id === 'crc' || n.id === 'iban' ? 'fix' : 'note', say: n.say });
   if (c.series) marks.push({ level: 'note', say: 'This is part ' + c.series.part + ' of a message split over ' + c.series.of + ' codes.' });
   if (!marks.length) marks.push({ level: 'fine', say: 'Nothing wrong with it. The margin is clear, the contrast is good and no repairs were needed.' });
-  return el('article', { class: 'slab code' },
-    el('p', { class: 'does' }, (f.codes.length > 1 ? (i + 1) + '. ' : '') + e.does),
+  const worst = marks.filter(m => m.level === 'fix').length;
+  return el('details', { class: 'slab code', open: !NARROW() || i === 0 },
+    el('summary', { class: 'does' }, el('span', {}, (f.codes.length > 1 ? (i + 1) + '. ' : '') + e.does, worst ? el('small', {}, plural(worst, 'thing') + ' to fix') : null)),
     el('dl', {}, e.lines.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]).flat(), c.mm ? [el('dt', {}, 'Printed size'), el('dd', {}, sayMm(c.mm) + ' wide, easy to read from ' + sayDistance(easyDistance(c.mm, c.size)))] : null),
     el('ul', { class: 'marks' }, marks.map(m => el('li', { class: m.level }, m.say))),
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'use', onclick: () => takeUp(c) }, 'Use a clean copy'),

@@ -36,6 +36,7 @@ function startDrops() {
     if (files && files.length && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); takeFiles(files); }
   });
 }
+// The red float slides along the lane rope to the part you are in.
 function startGauge() {
   const links = Array.from($('gauge').querySelectorAll('a'));
   const parts = links.map(a => document.querySelector(a.getAttribute('href')));
@@ -45,45 +46,25 @@ function startGauge() {
     const mid = innerHeight * 0.45;
     let at = 0;
     parts.forEach((p, i) => { if (p.getBoundingClientRect().top <= mid) at = i; });
-    const r = parts[at].getBoundingClientRect();
-    const within = Math.min(1, Math.max(0, (mid - r.top) / r.height));
     links.forEach((a, i) => (i === at ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
     const a = links[at];
-    const b = links[Math.min(at + 1, links.length - 1)];
-    const wide = getComputedStyle($('gauge')).flexDirection === 'row';
-    if (wide) {
-      const x = a.offsetLeft + a.offsetWidth / 2 - 17 + (b.offsetLeft - a.offsetLeft) * within;
-      $('float').style.transform = 'translateX(' + x + 'px)';
-    } else {
-      const y = a.offsetTop + a.offsetHeight / 2 - 6 + (b.offsetTop - a.offsetTop) * within;
-      $('float').style.transform = 'translateY(' + y + 'px)';
-    }
+    $('float').style.transform = 'translateX(' + (a.offsetLeft + a.offsetWidth / 2 - 24) + 'px)';
+    if (!calm()) $('sun').style.transform = 'translateY(' + Math.min(scrollY, 1200) * 0.28 + 'px)';
   };
   const ask = () => { if (!waiting) { waiting = true; requestAnimationFrame(move); } };
   addEventListener('scroll', ask, { passive: true });
   addEventListener('resize', ask);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(ask);
   move();
 }
-// Headings and tools slide the last few pixels into place, once.
-function startSettling() {
-  if (calm() || !('IntersectionObserver' in window)) return;
-  const parts = document.querySelectorAll('.head h2,.head p,#how,#ruler,.twocol>*,#list-in,#read-in');
-  const seen = new IntersectionObserver(list => {
-    for (const e of list) if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); setTimeout(() => e.target.classList.remove('enter', 'in'), 900); }
-  }, { rootMargin: '0px 0px -6% 0px' });
-  parts.forEach(p => {
-    if (p.getBoundingClientRect().top < innerHeight) return;
-    p.style.setProperty('--i', Array.from(p.parentNode.children).indexOf(p) % 4);
-    p.classList.add('enter');
-    seen.observe(p);
-  });
-  document.documentElement.classList.add('moves');
-  // Whatever happens, nothing stays hidden.
-  const all = () => parts.forEach(p => p.classList.add('in'));
-  addEventListener('beforeprint', all);
-  setTimeout(all, 12000);
+// On a phone the longer workings start folded, a press away.
+function startFolds() {
+  if (NARROW()) for (const id of ['wear', 'list-more']) $(id).open = false;
+  // The knocked code is drawn to the width it has, so draw it when it shows.
+  $('wear').addEventListener('toggle', () => { if ($('wear').open && $('knock-code') && S.code) drawKnocked($('knock-code')); });
 }
 
+startFolds();
 startMake();
 startTest();
 startPrint();
@@ -91,4 +72,3 @@ startDrops();
 startList();
 startRead().catch(() => drawRead());
 startGauge();
-startSettling();

@@ -4,7 +4,7 @@ const KIND_WORDS = {
   message: 'start a message', email: 'start an email', phone: 'make a call', text: 'show some words'
 };
 const FORMS = {
-  link: [['url', 'The address', { type: 'text', inputmode: 'url', placeholder: 'https://', spellcheck: 'false' }]],
+  link: [['url', 'The address', { type: 'text', inputmode: 'url', placeholder: 'https://', spellcheck: 'false', autocapitalize: 'none', enterkeyhint: 'done' }]],
   wifi: [['ssid', 'Network name', { type: 'text', spellcheck: 'false' }, 'half'], ['password', 'Password', { type: 'text', spellcheck: 'false' }, 'half'],
     ['security', 'Protection', [['WPA', 'WPA (most)'], ['nopass', 'No password'], ['WEP', 'WEP (very old)']], 'half'], ['hidden', 'It is a hidden network', 'tick', 'half']],
   contact: [['name', 'Name', { type: 'text' }, 'half'], ['org', 'Organisation', { type: 'text' }, 'half'], ['title', 'Role', { type: 'text' }, 'half'], ['phone', 'Mobile', { type: 'tel' }, 'half'],
@@ -76,9 +76,24 @@ function drawFields() {
     const input = how === 'area' ? el('textarea', { id, oninput: set }, f[key] || '')
       : Array.isArray(how) ? el('select', { id, onchange: set }, options(how, f[key] || how[0][0]))
         : el('input', Object.assign({ id, value: f[key] || '', oninput: set }, how));
+    // An invented detail is there to be typed over, so one tap selects it all.
+    if (!Array.isArray(how)) input.addEventListener('focus', () => { if (S.samples.has(S.kind)) setTimeout(() => input.select()); });
+    if (S.kind === 'link') return el('div', { class: 'f' }, el('label', { for: id }, label), el('div', { class: 'withpaste' }, input, el('button', { type: 'button', id: 'paste-url', onclick: pasteAddress }, 'Paste')));
     return field(label, input, cls);
   });
   keepFocus($('fields'), () => fill($('fields'), nodes));
+}
+// One press puts a copied address in. Where the browser keeps the clipboard
+// to itself, the box is made ready to paste into by hand.
+async function pasteAddress() {
+  let text = '';
+  try { text = (await navigator.clipboard.readText()).trim(); } catch (e) { /* not allowed here */ }
+  const box = $('f-url');
+  if (!box) return;
+  if (text) { box.value = text; box.dispatchEvent(new Event('input')); return; }
+  box.focus();
+  box.select();
+  $('say-notes').append(el('p', { class: 'note' }, TOUCH ? 'Press and hold in the box, then choose Paste.' : 'The box is ready: press Ctrl and V, or Command and V, to paste.'));
 }
 function clearSamples(keep) {
   for (const kind of S.samples) for (const [key, , how] of FORMS[kind]) if (!Array.isArray(how) && !(kind === S.kind && key === keep)) S.fields[kind][key] = '';
@@ -127,11 +142,13 @@ function remake(opts) {
     reachRun++;
     $('far').textContent = '…';
     $('far-say').textContent = 'until that is put right';
+    $('reach').className = '';
     lookChanged();
     return;
   }
   $('far').textContent = '…';
-  $('far-say').textContent = 'measuring how far away it reads';
+  $('far-say').textContent = 'testing how far away it reads';
+  $('reach').className = 'busy-now';
   suggestWords();
   const before = S.code;
   S.code = code;
@@ -197,7 +214,8 @@ function sayReach() {
   if (!S.reach || S.payload.problems.length) return;
   const far = metresAt('steady');
   $('far').textContent = far ? sayDistance(far) : 'No luck';
-  $('far-say').textContent = far ? 'is how far away a steady phone can be' : 'this design does not read. Try plainer colours, squares or a smaller logo.';
+  $('reach').className = far ? 'tested' : 'failed';
+  $('far-say').textContent = far ? 'Tested. A steady phone reads it from this far,' : 'this design does not read. Try plainer colours, squares or a smaller logo.';
 }
 
 /* ---- the wall of tiles ---- */
@@ -421,7 +439,7 @@ function startMake() {
   glaze();
   fill($('kind'), options(KINDS.map(k => [k, KIND_WORDS[k]]), S.kind));
   $('kind').addEventListener('change', e => { S.kind = e.target.value; S.exact = null; drawFields(); remake(); });
-  $('say').addEventListener('submit', e => e.preventDefault());
+  $('say').addEventListener('submit', e => { e.preventDefault(); if (TOUCH) document.activeElement.blur(); });
   $('mm').setAttribute('data-mm', '');
   $('mm').addEventListener('input', e => { if (+e.target.value >= 8) setMm(+e.target.value); });
   $('mm').addEventListener('change', e => { setMm(+e.target.value); e.target.value = S.mm; });

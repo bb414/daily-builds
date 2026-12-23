@@ -2,7 +2,7 @@
 
 **Makes QR codes that cannot expire, shows how far away they scan, prints them on labels and signs, and checks the ones already on your posters.**
 
-![The first screen: a large QR code laid in navy and white pool tiles with one tile fallen off, beside the form that made it and a reading distance of 1.3 m](docs/1-make.jpg)
+![The first screen: a large QR code laid in navy and white pool tiles with one tile fallen off, beside the box for the address, a tested reading distance of 1.3 m and a button to save the picture](docs/1-make.jpg)
 
 ## Who it is for
 
@@ -29,7 +29,7 @@ Download this branch (the green **Code** button, then **Download ZIP**), unzip i
 
 | What you have | Where it goes | What you get back |
 |---|---|---|
-| A link, Wi-Fi details, a contact, an event, a payment and so on | Type it in at the top | SVG, PDF or PNG at the exact size you asked for, or a copy on the clipboard |
+| A link, Wi-Fi details, a contact, an event, a payment and so on | Type or paste it in at the top | A tested code as PNG, PDF or SVG at the exact size you asked for, or a copy on the clipboard |
 | A code and somewhere to put it | **Print it** | A print-ready PDF: folded table cards, A4 and A5 signs, business cards, stickers, eight standard label sheets, or any sheet you measure yourself |
 | A spreadsheet: `.xlsx`, `.csv`, `.tsv` or rows pasted from anywhere | **Do a list**, or drop it anywhere | Label sheets as a PDF, or a zip with one file per row and an index saying which is which |
 | A photo, screenshot, scan, PDF, `.docx`, `.pptx`, `.odt`, SVG or a zip of them | **Read one**, or drop it anywhere | What each code does, what is wrong with it, its true printed size (PDFs), and a clean copy |
@@ -55,7 +55,7 @@ Everything here is made by `tools/make_samples.py` and is in `samples/`.
 ![A messy list read row by row, showing the four rows worth a look, beside a sheet of labels ready to print](docs/4-list.jpg)
 ![A photo of a noticeboard with three codes outlined and numbered, and what is wrong with each](docs/5-read.jpg)
 ![An A3 poster PDF with one good code and one that is only 14 mm wide](docs/6-poster.jpg)
-![The app at phone width](docs/7-phone.jpg)
+![The app on a phone: making a code on one screen, the distances it reads from, and reading a photo of a noticeboard](docs/7-phone.jpg)
 ![The companion's report on a folder of posters and photos](docs/8-report.jpg)
 
 ## The companion: `quietzone` in Python
@@ -88,9 +88,9 @@ Try it on the samples: `python -m quietzone check ../samples --distance 2m`. It 
 | `src/ui/`, `src/style.css`, `src/index.html` | JavaScript, CSS, HTML | 2,100 | The page |
 | `companion/quietzone/` | Python | 5,500 | The same rules, plus the seven commands |
 | `tests/`, `companion/tests/` | JavaScript and Python | 2,000 | See below |
-| `tools/` | Python | 350 | Puts the app together and makes the samples |
+| `tools/` | Python | 420 | Puts the app together, makes the samples and takes the pictures |
 
-`python tools/build.py` joins `src/` and `vendor/` into `app/index.html`.
+`python tools/build.py` joins `src/` and `vendor/` into `app/index.html`. `python tools/screenshots.py` retakes the pictures of the app above.
 
 ## How it works
 
