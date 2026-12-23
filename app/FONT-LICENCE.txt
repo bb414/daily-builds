@@ -1,11 +1,11 @@
 Fonts embedded in index.html
 
-- Alfa Slab One, regular (latin subset), from @fontsource/alfa-slab-one 5.3.0
+- Saira Stencil One, regular (latin subset), from @fontsource/saira-stencil-one 5.3.1
 - Source Sans 3, regular, semibold and bold (latin subset), from @fontsource/source-sans-3 5.3.1
 
 Both are licensed under the SIL Open Font License, Version 1.1.
 
-Alfa Slab One: Copyright 2016 The Alfa Slab One Project Authors (http://www.jmsole.cl | info@jmsole.cl), with Reserved Font Name "Alfa Slab".
+Saira Stencil One: Copyright 2019 The Saira Stencil Project Authors (https://github.com/Omnibus-Type/Saira)
 Source Sans 3: Google Inc.
 
 ----------------------------------------------------------------------

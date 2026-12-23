@@ -210,11 +210,43 @@ class BrowserTests(unittest.TestCase):
 
     def test_phone_layout_fits(self):
         page = self.open(390, 844)
+        page.click("#tune-fold > summary")
         page.wait_for_selector("#tune-out table.map")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
         self.assertLessEqual(page.locator("#tune-out table.map").bounding_box()["width"],
                              page.locator("#tune-card").bounding_box()["width"])
         self.assertLess(page.locator(".results").bounding_box()["y"], page.locator(".settings").bounding_box()["y"])
+        page.close()
+
+    def test_the_fleet_shows_the_verdict(self):
+        page = self.open()
+        self.assertEqual(page.locator("#fleet .berth").count(), len(M.RULES) - 1)
+        self.assertEqual(page.get_attribute("#fleet .win", "data-berth"), "smart")
+        self.assertIn("Smart saver wins", page.inner_text("#verdict-card"))
+        self.assertEqual(page.locator("#fleet .down").count(), 0)
+        amounts = page.evaluate("[...document.querySelectorAll('#table-card tbody tr td:nth-child(2)')].slice(1).map(e => Math.round(parseFloat(e.textContent.replace(/[^0-9.]/g, ''))))")
+        fleet = page.evaluate("[...document.querySelectorAll('#fleet .tag b')].map(e => Number(e.textContent.replace(/[^0-9]/g, '')))")
+        self.assertEqual(fleet, amounts)
+        page.click("#fleet [data-berth='planner']")
+        self.assertEqual(page.get_attribute("[data-view='planner']", "aria-pressed"), "true")
+        page.select_option("#preset", "tight")
+        page.select_option("#c-rescue", "never")
+        page.wait_for_function("document.querySelectorAll('#fleet .down').length === 4")
+        self.assertEqual(page.locator("#fleet .win").count(), 0)
+        self.assertIn("Nothing stays saved", page.inner_text("#verdict-card"))
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_phone_controls_are_big_enough_to_press(self):
+        page = self.open(390, 844)
+        page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true; })")
+        page.wait_for_selector("#tune-out table.map")
+        small = page.evaluate("""() => [...document.querySelectorAll('button, select, summary, a, input[type=range]')]
+            .filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).map(e => e.outerHTML.slice(0, 80))""")
+        self.assertEqual(small, [])
+        page.click("#all-figures")
+        self.assertTrue(page.is_visible("#table-card td[data-label='Moved into savings']"))
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
         page.close()
 
     def test_every_control_has_a_name(self):
