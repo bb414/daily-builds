@@ -193,6 +193,7 @@ main { padding: 34px var(--gut) 72px; outline: none; background: linear-gradient
 .verdict { margin: 0; font-weight: 900; font-size: clamp(29px, 3.9vw, 52px); line-height: 1.08; letter-spacing: -0.025em; max-width: 24ch; outline: none; overflow-wrap: break-word; }
 /* the finding, ringed by hand */
 .verdict .pen { display: inline-block; max-width: 100%; padding: 0.08em 0.42em 0.13em; margin: -0.02em -0.26em -0.02em -0.22em; background: var(--loop) center / 100% 100% no-repeat; }
+.verdict .fname { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .verdict .hi { background: linear-gradient(transparent 58%, var(--butter) 58% 94%, transparent 94%); }
 .verdict .ok { background: linear-gradient(transparent 58%, var(--mint) 58% 94%, transparent 94%); }
 .view-sub { color: var(--ink-2); font-size: 17px; margin: 14px 0 0; max-width: 66ch; }
@@ -245,7 +246,7 @@ textarea.paste { width: 100%; min-height: 170px; resize: vertical; padding: 12px
 .chip-btn:active { transform: translateY(2px); }
 .chip-btn[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px 34px; margin: 0 0 28px; }
-.facts div { display: flex; flex-direction: column-reverse; }
+.facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .facts dt { font-size: 15px; color: var(--ink-2); max-width: 15ch; line-height: 1.25; }
 .facts dd { margin: 0; font-weight: 900; font-size: 50px; line-height: 1; letter-spacing: -0.03em; }
 .facts dd small { font-weight: 500; font-size: 17px; letter-spacing: 0; margin-left: 5px; }
@@ -374,7 +375,7 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--ink); ve
 /* ---------- rehearse ---------- */
 .timebar { position: relative; margin: 46px 0 8px; }
 .cutbox { margin: 26px 0 0; padding: 14px 18px; border-left: 0; border-radius: 10px; background: var(--butter-soft); color: var(--ink); font-size: 16px; max-width: none; white-space: normal; }
-#takeaway { scroll-margin-top: 150px; }
+#takeaway, #rehearsals { scroll-margin-top: 150px; }
 /* the talk as a strip of film: sprocket holes above and below, a frame per slide */
 .timebar .track { display: flex; height: 92px; padding: 14px 0; border-radius: 6px; overflow: hidden; background: repeating-linear-gradient(90deg, transparent 0 6px, var(--lit) 6px 13px, transparent 13px 19px) 0 4px / 19px 6px repeat-x, repeating-linear-gradient(90deg, transparent 0 6px, var(--lit) 6px 13px, transparent 13px 19px) 0 calc(100% - 4px) / 19px 6px repeat-x, var(--room); }
 .timebar .seg-t { position: relative; height: 100%; border: solid var(--room); border-width: 0 1.5px; border-radius: 4px; display: grid; place-items: center; font-weight: 700; font-size: 15px; color: var(--ink); min-width: 2px; overflow: hidden; }
@@ -509,7 +510,8 @@ html.motion .hero.landing .lightbox { animation: strike 620ms linear both; }
   .hero-copy { grid-template-columns: minmax(0, 1fr); }
   .mounts { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .grid-2, .grid-2.wide-right { grid-template-columns: minmax(0, 1fr); gap: 34px; }
-  .sorter-track { grid-template-columns: repeat(6, minmax(158px, 1fr)); overflow-x: auto; scrollbar-width: none; }
+  .sorter-track { grid-template-columns: repeat(6, minmax(max-content, 1fr)); overflow-x: auto; scrollbar-width: none; }
+  .thumb { padding-right: 24px; } /* room for the red dot beside the name */
   .view-head { grid-template-columns: 1fr; }
   .head-actions { justify-content: flex-start; }
 }
@@ -543,7 +545,7 @@ html.motion .hero.landing .lightbox { animation: strike 620ms linear both; }
   .view-sub { font-size: 16px; }
   .drop { border-width: 10px; border-bottom-width: 22px; min-height: 0; padding: 24px 12px; }
   .drop-title { font-size: 28px; }
-  .facts { gap: 6px 26px; }
+  .facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 6px 14px; }
   .facts dd { font-size: 40px; }
   .readacross { margin: 0 -16px 30px; padding: 20px 16px 24px; border-radius: 0; font-size: 18px; }
   .trow { grid-template-columns: 40px minmax(0, 1fr) auto; }

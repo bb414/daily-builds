@@ -171,6 +171,73 @@ class AppTest(unittest.TestCase):
         page2.click('[data-filter="status"][data-val="done"]')
         self.assertEqual(page2.input_value(".issue .note-in input"), "Ava, Friday")
 
+    def test_typed_text_survives_a_redraw(self):
+        page = self.open()
+        page.click('[data-view="story"]')
+        page.click('[data-rewrite="4"]')
+        page.fill("#titleEdit", "Half a thought about the market")
+        page.click("summary:has-text('Edit the brief')")
+        page.fill("#briefBox", "1. Who pays for the bikes?")
+        page.click('[data-rewrite="8"]')  # another title, before the first is saved
+        self.assertEqual(page.input_value("#briefBox"), "1. Who pays for the bikes?")
+        page.click('[data-rewrite="4"]')
+        self.assertEqual(page.input_value("#titleEdit"), "Half a thought about the market")
+        page.click("[data-cancel-title]")
+        page.click('[data-rewrite="4"]')
+        self.assertEqual(page.input_value("#titleEdit"), "Market overview")
+        # an outline that cannot be read stays in its box to be put right
+        page.click('[data-view="deck"]')
+        page.click("#pasteFold summary")
+        page.fill("#pasteBox", "  \n \n")
+        page.click('[data-action="read-paste"]')
+        self.assertTrue(page.is_visible(".drop-error"))
+        page.fill("#pasteBox", "Only one idea so far")
+        page.click('[data-step="minutes"][data-by="1"]')
+        self.assertEqual(page.input_value("#pasteBox"), "Only one idea so far")
+
+    def test_a_suggested_line_is_judged_and_saving_keeps_your_place(self):
+        page = self.open(width=1280, height=620)
+        page.click('[data-view="story"]')
+        page.click('[data-rewrite="4"]')
+        self.assertIn("Still reads as a label", page.inner_text("#liveVerdict"))
+        page.click("[data-pick]")
+        self.assertIn("Makes a point", page.inner_text("#liveVerdict"))
+        page.click('[data-save-title="4"]')
+        box = page.locator("#trow-4").bounding_box()
+        bars = page.evaluate("document.querySelector('#sorter').getBoundingClientRect().bottom")
+        self.assertGreaterEqual(box["y"], bars - 1)
+        self.assertLessEqual(box["y"] + box["height"], 620)
+
+    def test_headlines_follow_what_is_dealt_with(self):
+        page = self.open()
+        self.assertIn("£450m", page.inner_text("#heroDetail"))
+        page.click('[data-view="numbers"]')
+        self.assertIn("£450m", page.inner_text("#view-numbers .verdict"))
+        page.click('[data-view="fixes"]')
+        page.click('.issue[data-issue*="figure-mismatch"] [data-s="fine"]')
+        while page.locator('.issue[data-issue*="figure-mismatch"] [data-s="fine"][aria-pressed="false"]').count():
+            page.click('.issue[data-issue*="figure-mismatch"] [data-s="fine"][aria-pressed="false"]')
+        self.assertNotIn("£450m", page.inner_text("#heroDetail"))
+        page.click('[data-view="numbers"]')
+        self.assertIn("dealt with", page.inner_text("#view-numbers .verdict"))
+        self.assertEqual(page.locator("#view-numbers tr.clash").count(), 0)
+
+    def test_a_replaced_review_is_a_click_away(self):
+        page = self.open()
+        page.set_input_files("#fileInput", os.path.join(SAMPLES, "case-deck-v1.pptx"))
+        page.wait_for_selector("#toast.show")
+        page.click('[data-tile="story"]:visible')
+        page.click('[data-rewrite="4"]')
+        page.fill("#titleEdit", "The UK market will be worth £420m by 2027")
+        page.click('[data-save-title="4"]')
+        page.click('[data-view="deck"]')
+        page.set_input_files("#fileInput", os.path.join(SAMPLES, "case-deck-v2.pptx"))
+        page.wait_for_selector('[data-action="prior"]')
+        page.click('[data-action="prior"]')
+        page.wait_for_function("document.querySelector('#deckChip').textContent === 'case-deck-v1.pptx'")
+        page.click('[data-view="story"]')
+        self.assertIn("The UK market will be worth", page.inner_text("#trow-4"))
+
     def test_rehearse_speakers_and_run_sheet(self):
         page = self.open()
         page.click('[data-view="rehearse"]')

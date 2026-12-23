@@ -9,6 +9,7 @@
   var root = doc.documentElement;
   var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   if (!reduceMotion) root.classList.add('motion');
+  var touch = !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches); // nothing to drag with
 
   var store = (function () {
     try { var k = '__gd_probe'; window.localStorage.setItem(k, '1'); window.localStorage.removeItem(k); return window.localStorage; } catch (e) { return null; }
@@ -26,7 +27,8 @@
     deck: null, bytes: null, settings: G.settingsFrom({}), marks: {}, newTitles: {}, analysis: null,
     view: 'deck', slide: null, sample: 'v1', isSample: true, editing: null,
     filters: { sev: 'all', area: 'all', status: 'open' }, compare: null, loadError: null, stored: null,
-    recent: {}, rehearsals: [], clock: null, folds: {}, noting: {}
+    recent: {}, rehearsals: [], clock: null, folds: {}, noting: {}, prior: null,
+    drafts: { brief: null, paste: null, titles: {} } // typed but not used yet, kept while the page redraws
   };
 
   // ---------------------------------------------------------------- helpers
@@ -81,6 +83,8 @@
     state.marks = opts.marks || {};
     state.newTitles = opts.newTitles || {};
     state.rehearsals = opts.rehearsals || [];
+    state.drafts = { brief: null, paste: null, titles: {} };
+    if (!state.isSample) keepPrior(opts.from);
     stopClock();
     if (opts.settings) state.settings = G.settingsFrom(opts.settings);
     else {
@@ -96,6 +100,13 @@
     analyse();
     renderAll();
     if (!state.isSample) autosave();
+  }
+
+  // opening another deck replaces the saved review, so one with work in it stays a click away
+  function keepPrior(from) {
+    var old = storedReview();
+    if (!old || old.raw === from) return;
+    state.prior = old.worked ? old : null;
   }
 
   function analyse() {
@@ -133,10 +144,10 @@
     });
   }
 
-  function openReviewBytes(bytes, name) {
+  function openReviewBytes(bytes, name, from) {
     try {
       var p = G.readProject(bytes);
-      setDeck(p.deck, p.original, { marks: p.marks, newTitles: p.newTitles, settings: p.settings, rehearsals: p.rehearsals });
+      setDeck(p.deck, p.original, { marks: p.marks, newTitles: p.newTitles, settings: p.settings, rehearsals: p.rehearsals, from: from });
       setBusy(false);
       switchView('fixes');
       var done = countDone();
@@ -174,7 +185,9 @@
       var raw = store.getItem(STORE_KEY);
       if (!raw) return null;
       var p = JSON.parse(raw);
-      return p && p.deck ? { raw: raw, name: p.deck.name, savedAt: p.savedAt } : null;
+      if (!p || !p.deck) return null;
+      var worked = Object.keys(p.marks || {}).length + Object.keys(p.newTitles || {}).length + (p.rehearsals || []).length > 0;
+      return { raw: raw, name: p.deck.name, savedAt: p.savedAt, worked: worked };
     } catch (e) { return null; }
   }
 
@@ -208,8 +221,9 @@
     void el.offsetWidth;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 5200);
+    toastTimer = setTimeout(hideToast, 5200);
   }
+  function hideToast() { $('#toast').classList.remove('show'); }
 
   function doExport(kind) {
     var a = state.analysis, nm = baseName();
@@ -334,10 +348,21 @@
 
   function renderHero() {
     var el = $('#heroDetail');
-    if (el) el.innerHTML = G.headline(state.analysis, state.isSample);
+    if (el) el.innerHTML = G.headline(asItStands(), state.isSample);
     var fp = $('#heroFine');
     if (fp) fp.textContent = state.isSample ? 'The sample deck and its company are invented. Your own deck never leaves this device.' : 'Reviewing ' + state.deck.name + '. It stays on this device: nothing is uploaded.';
     renderMounts();
+  }
+
+  // the analysis with rewritten titles and dealt-with issues taken off, so the sentence agrees with the slides under it
+  function asItStands() {
+    var a = state.analysis, now = Object.assign({}, a, { summary: Object.assign({}, a.summary) });
+    now.summary.labelTitles = labelsLeft();
+    now.issues = a.issues.filter(isOpenIssue);
+    return now;
+  }
+  function labelsLeft() {
+    return state.analysis.summary.labelTitles - Object.keys(state.newTitles).filter(function (n) { var x = slideByN(Number(n)); return x && x.verdict === 'label' && G.looksLikePoint(state.newTitles[n]); }).length;
   }
 
   // the first screen's lightbox follows the fix list: marking an issue rubs its pencil mark out
@@ -384,14 +409,14 @@
     var open = a.issues.filter(function (it) { return markOf(it.id) === 'open'; });
     var slidesWith = uniqSlides(a.issues.filter(function (it) { return it.area === 'slide' && markOf(it.id) === 'open'; }));
     var nums = a.issues.filter(function (it) { return it.area === 'numbers' && markOf(it.id) === 'open'; }).length;
-    var labels = sm.labelTitles - Object.keys(state.newTitles).filter(function (n) { var x = slideByN(Number(n)); return x && x.verdict === 'label' && G.looksLikePoint(state.newTitles[n]); }).length;
+    var labels = labelsLeft();
     var st = {
       deck: plural(sm.slides, 'slide') + ' read',
-      story: labels > 0 ? plural(labels, 'label') + ' to rewrite' : 'Every title makes a point',
+      story: labels > 0 ? labels + ' to rewrite' : 'Every title makes a point',
       slides: slidesWith.length ? plural(slidesWith.length, 'slide') + ' to fix' : 'Each slide backs its title',
-      numbers: nums ? plural(nums, 'thing') + ' to check' : 'Figures agree',
+      numbers: nums ? nums + ' to check' : 'Figures agree',
       rehearse: state.clock ? 'Clock running' : state.settings.mode === 'live' ? (a.timing.over > 0 ? G.fmtDuration(a.timing.over) + ' over' : G.fmtDuration(-a.timing.over) + ' to spare') : 'Sent to read',
-      fixes: (a.issues.length - open.length) + ' of ' + a.issues.length + ' dealt with'
+      fixes: (a.issues.length - open.length) + ' of ' + a.issues.length + ' done'
     };
     var flags = { story: labels > 0, slides: slidesWith.length > 0, numbers: nums > 0, rehearse: state.settings.mode === 'live' && a.timing.over > a.timing.limit * 0.05, fixes: open.some(function (it) { return it.severity === 'high'; }) };
     $all('.thumb').forEach(function (b) {
@@ -464,20 +489,22 @@
     var sub = 'Titles were read ' + kindText + (guessed ? '; on ' + plural(guessed, 'slide') + ' the title was taken from the biggest text at the top' : '') + (noTitle ? '; ' + plural(noTitle, 'slide') + (noTitle === 1 ? ' has' : ' have') + ' no title' : '') + '. ' +
       (sm.appendix ? plural(sm.appendix, 'slide') + (sm.appendix === 1 ? ' sits' : ' sit') + ' in the appendix' + (sm.hidden ? ' and ' + sm.hidden + ' ' + (sm.hidden === 1 ? 'is' : 'are') + ' hidden' : '') + ', so ' + (sm.appendix + sm.hidden === 1 ? 'it is' : 'they are') + ' read but not timed.' : sm.hidden ? plural(sm.hidden, 'slide') + (sm.hidden === 1 ? ' is' : ' are') + ' hidden, so not timed.' : 'Change anything that looks wrong below.');
     var out = [];
-    out.push(head(1, 'bring in the deck', h(plural(sm.slides, 'slide')) + ' read from <span class="hi">' + h(deck.name) + '</span>', h(sub)));
+    out.push(head(1, 'bring in the deck', h(plural(sm.slides, 'slide')) + ' read from <span class="hi fname">' + h(deck.name) + '</span>', h(sub),
+      state.isSample ? '' : '<button type="button" class="btn btn-primary" data-tile="story">Next: read the titles</button>'));
     var stored = !state.isSample ? null : storedReview();
     out.push('<div class="grid-2"><div class="reveal">');
     out.push('<div class="drop' + (state.loadError ? ' error' : '') + '" id="drop" tabindex="0" role="button" aria-describedby="dropHelp" aria-label="Choose or drop a deck file">' +
-      '<div><p class="drop-title">Drop your deck here</p>' +
+      '<div><p class="drop-title">' + (touch ? 'Choose your deck' : 'Drop your deck here') + '</p>' +
       '<p class="help" id="dropHelp">.pptx, .odp, a ghost-deck CSV or a Markdown outline. It is read on this device and goes nowhere else.</p>' +
       (state.loadError ? '<p class="drop-error" role="alert">' + h(state.loadError) + '</p>' : '') +
       '<div class="drop-actions"><button type="button" class="btn btn-primary" data-action="choose-file">Choose a file</button></div></div></div>');
     out.push('<div class="alt-inputs"><button type="button" class="btn-link" data-action="template">Download the CSV template</button>' +
       '<button type="button" class="btn-link" data-action="compare">Compare with an earlier version</button>' +
-      (stored ? '<button type="button" class="btn-link" data-action="resume">Resume your last review (' + h(stored.name) + ')</button>' : '') + '</div>');
+      (stored ? '<button type="button" class="btn-link" data-action="resume">Resume your last review (' + h(stored.name) + ')</button>' : '') +
+      (state.prior && !state.isSample ? '<button type="button" class="btn-link" data-action="prior">Go back to your review of ' + h(state.prior.name) + '</button>' : '') + '</div>');
     out.push(fold('exports', 'How to get a .pptx', 'from Google Slides, Keynote or Canva', '<p class="help">Google Slides: File, Download, Microsoft PowerPoint. Keynote: File, Export To, PowerPoint. Canva: Share, Download, PPTX. LibreOffice Impress .odp files are read as they are.</p>', true));
-    out.push('<details class="fold" id="pasteFold"><summary>Paste an outline or a list of titles instead</summary>' +
-      '<label class="sr" for="pasteBox">Outline</label><textarea class="paste" id="pasteBox" placeholder="# Section&#10;## The title of slide one, as a full sentence&#10;- a supporting point&#10;Notes: what you will say&#10;&#10;Or simply one title per line."></textarea>' +
+    out.push('<details class="fold" id="pasteFold"' + (state.drafts.paste ? ' open' : '') + '><summary>Paste an outline or a list of titles instead</summary>' +
+      '<label class="sr" for="pasteBox">Outline</label><textarea class="paste" id="pasteBox" placeholder="# Section&#10;## The title of slide one, as a full sentence&#10;- a supporting point&#10;Notes: what you will say&#10;&#10;Or simply one title per line.">' + h(state.drafts.paste || '') + '</textarea>' +
       '<p class="help">Markdown headings (# section, ## slide), numbered lines ("3. Title" or "Slide 3: Title"), --- between slides, or one title per line. Indented lines become bullets; "Notes:" lines become speaker notes.</p>' +
       '<button type="button" class="btn" data-action="read-paste">Read this outline</button></details>');
     out.push('<div><p class="samples-label">Or look at another sample</p><div class="samples" role="group" aria-label="Samples">' +
@@ -555,7 +582,7 @@
       out.push('<li class="sec-name" style="--i:' + (i++) + '">' + h(sc.name || 'Opening') + '</li>');
       shown.forEach(function (n) {
         var x = slideByN(n), nt = state.newTitles[n];
-        var cls = nt ? 'action' : x.verdict;
+        var cls = nt ? (G.looksLikePoint(nt) ? 'action' : 'label') : x.verdict;
         var checkable = x.presented && (x.role === 'content' || x.role === 'recommendation');
         var why = '';
         if (nt) why = G.looksLikePoint(nt) ? '<span class="badge ok">Rewritten: makes a point</span>' : '<span class="badge hi">Rewritten, but still reads as a label</span>';
@@ -578,7 +605,7 @@
 
   function editorHtml(n) {
     var x = slideByN(n), help = G.titleHelp(state.deck, n);
-    var cur = state.newTitles[n] || x.title || '';
+    var cur = state.drafts.titles[n] !== undefined ? state.drafts.titles[n] : state.newTitles[n] || x.title || '';
     var picks = '';
     if (help.lines.length) picks += '<p class="help">Lines from this slide that already make a point:</p><div class="picks">' + help.lines.map(function (l) { return '<button type="button" class="pick" data-pick="' + h(l) + '">' + h(l) + '</button>'; }).join('') + '</div>';
     if (help.figures.length) picks += '<p class="help">Figures on this slide:</p><div class="picks">' + help.figures.map(function (f) { return '<button type="button" class="pick" data-insert="' + h(f) + '">' + h(f) + '</button>'; }).join('') + '</div>';
@@ -627,7 +654,7 @@
     } else {
       out.push('<p class="help" style="margin-top:0">Paste the case brief, the client\'s questions or the judging criteria, and each question is checked for a slide whose title answers it.</p>');
     }
-    out.push('<details class="fold"' + (has ? '' : ' open') + '><summary>' + (has ? 'Edit the brief' : 'Paste the brief') + '</summary><label class="sr" for="briefBox">Brief</label><textarea class="paste" id="briefBox" placeholder="1. How large is the market?&#10;2. Which city should we launch in first?&#10;3. What should the board decide?">' + h(state.settings.brief) + '</textarea>' +
+    out.push('<details class="fold"' + (has && state.drafts.brief === null ? '' : ' open') + '><summary>' + (has ? 'Edit the brief' : 'Paste the brief') + '</summary><label class="sr" for="briefBox">Brief</label><textarea class="paste" id="briefBox" placeholder="1. How large is the market?&#10;2. Which city should we launch in first?&#10;3. What should the board decide?">' + h(state.drafts.brief === null ? state.settings.brief : state.drafts.brief) + '</textarea>' +
       '<p class="editor-actions" style="margin-top:8px"><button type="button" class="btn" data-action="read-brief">Check against this brief</button>' + (has ? '<button type="button" class="btn-link" data-action="clear-brief">Remove the brief</button>' : '') + '</p></details>');
     return '<div class="brief-block">' + out.join('') + '</div>';
   }
@@ -662,7 +689,7 @@
   function renderSlides() {
     var a = state.analysis;
     var withIssues = uniqSlides(a.issues.filter(function (it) { return it.area === 'slide' && markOf(it.id) === 'open'; }));
-    var firstHigh = a.issues.filter(function (it) { return it.slide && it.severity === 'high' && it.area === 'slide'; })[0];
+    var firstHigh = a.issues.filter(function (it) { return it.slide && it.severity === 'high' && it.area === 'slide' && markOf(it.id) === 'open'; })[0];
     var verdict = withIssues.length ? '<span class="pen">' + plural(withIssues.length, 'slide') + '</span> need' + (withIssues.length === 1 ? 's' : '') + ' fixing.' + (firstHigh ? ' Start with slide ' + firstHigh.slide + '.' : '') : '<span class="ok">Every slide</span> backs its title.';
     var n = state.slide;
     var x = slideByN(n);
@@ -805,12 +832,14 @@
   // ---------------------------------------------------------------- 4. numbers
   function renderNumbers() {
     var a = state.analysis;
-    var clashes = a.issues.filter(function (it) { return it.check === 'figure-mismatch'; });
+    var found = a.issues.filter(function (it) { return it.check === 'figure-mismatch'; });
+    var clashes = found.filter(isOpenIssue);
     var verdict;
     if (clashes.length) {
       var d = clashes[0].detail;
       verdict = d ? 'The ' + h(d.metric) + ' figure is <span class="pen">' + d.values.map(function (v) { return h(v.text) + ' on ' + slideWord(v.slides); }).join('</span> but <span class="pen">') + '</span>.' : h(clashes[0].message);
-    } else verdict = '<span class="ok">Every figure</span> quoted more than once agrees.';
+    } else if (found.length) verdict = '<span class="ok">Every clash</span> between figures is dealt with.';
+    else verdict = '<span class="ok">Every figure</span> quoted more than once agrees.';
     var out = [];
     out.push(head(4, 'make the numbers and words agree', verdict, 'Figures are grouped by the words around them, so the same thing quoted two ways stands out. Rounding is allowed for: "£4bn" and "£4.2bn" agree.'));
     var groups = {}, order = [];
@@ -1152,6 +1181,7 @@
   doc.addEventListener('click', function (e) {
     var t = e.target.closest('button, [data-action], #drop');
     if (!t) return;
+    hideToast(); // it would sit over whatever this press opens
     var d = t.dataset || {};
     if (t.id === 'drop' && !e.target.closest('button')) { $('#fileInput').click(); return; }
     if (d.view) { switchView(d.view, { focus: true }); return; }
@@ -1165,13 +1195,16 @@
       if (d.action === 'compare') { $('#compareInput').click(); return; }
       if (d.action === 'close-compare') { state.compare = null; renderDeck(); return; }
       if (d.action === 'read-brief' || d.action === 'clear-brief') {
-        setSetting('brief', d.action === 'clear-brief' ? '' : $('#briefBox').value);
+        var brief = d.action === 'clear-brief' ? '' : $('#briefBox').value;
+        state.drafts.brief = null;
+        setSetting('brief', brief);
         var blk = $('.brief-block');
         if (blk) { blk.scrollIntoView({ block: 'nearest' }); var hd = $('h2', blk); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: true }); } }
         toast(d.action === 'clear-brief' ? 'Brief removed' : 'Checked against the brief', d.action === 'clear-brief' ? 'The questions are no longer checked.' : plural(state.analysis.brief.asks.length, 'question') + ' found. Gaps are on the Fix list too.');
         return;
       }
-      if (d.action === 'resume') { var sr = storedReview(); if (sr) openReviewBytes(G.encodeUtf8(sr.raw), sr.name); return; }
+      if (d.action === 'resume') { var sr = storedReview(); if (sr) openReviewBytes(G.encodeUtf8(sr.raw), sr.name, sr.raw); return; }
+      if (d.action === 'prior') { var pr = state.prior; if (pr) openReviewBytes(G.encodeUtf8(pr.raw), pr.name); return; }
       if (d.action === 'read-paste') {
         var txt = $('#pasteBox').value;
         try { setDeck(G.readAny(txt, 'pasted outline'), null, {}); toast('Outline read', plural(state.deck.slides.length, 'slide') + ' found. The other steps now show it.'); }
@@ -1197,10 +1230,10 @@
     if (d.rewrite) { openEditor(Number(d.rewrite), t); return; }
     if (d.gotoRewrite) { switchView('story'); openEditor(Number(d.gotoRewrite), null); var row = $('#trow-' + d.gotoRewrite); if (row) row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); return; }
     if (d.saveTitle) { saveTitle(Number(d.saveTitle)); return; }
-    if (t.hasAttribute('data-cancel-title')) { var nEd = state.editing; state.editing = null; renderStory(); focusRewrite(nEd); return; }
-    if (d.resetTitle) { delete state.newTitles[d.resetTitle]; state.editing = null; refreshAfterTitles(); focusRewrite(Number(d.resetTitle)); return; }
-    if (d.pick) { var ta = $('#titleEdit'); ta.value = d.pick; ta.dispatchEvent(new Event('input')); ta.focus(); return; }
-    if (d.insert) { var tb = $('#titleEdit'); var pos = tb.selectionStart || tb.value.length; tb.value = tb.value.slice(0, pos) + (pos && !/\s$/.test(tb.value.slice(0, pos)) ? ' ' : '') + d.insert + tb.value.slice(pos); tb.dispatchEvent(new Event('input')); tb.focus(); return; }
+    if (t.hasAttribute('data-cancel-title')) { cancelTitle(); return; }
+    if (d.resetTitle) { delete state.newTitles[d.resetTitle]; delete state.drafts.titles[d.resetTitle]; state.editing = null; refreshAfterTitles(); focusRewrite(Number(d.resetTitle)); return; }
+    if (d.pick) { var ta = $('#titleEdit'); ta.value = d.pick; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); return; }
+    if (d.insert) { var tb = $('#titleEdit'); var pos = tb.selectionStart || tb.value.length; tb.value = tb.value.slice(0, pos) + (pos && !/\s$/.test(tb.value.slice(0, pos)) ? ' ' : '') + d.insert + tb.value.slice(pos); tb.dispatchEvent(new Event('input', { bubbles: true })); tb.focus(); return; }
     if (d.slide) {
       state.slide = Number(d.slide); renderSlides();
       var cur = $('.slide-pick [aria-current="true"]');
@@ -1219,7 +1252,7 @@
       var after = state.analysis.issues.filter(function (it) { return markOf(it.id) === 'open'; }).length;
       if (before > 0 && after === 0) state.justCleared = true;
       var y = window.pageYOffset;
-      renderFixes(); renderNav(); renderStory(); renderSlides(); renderNumbers();
+      renderFixes(); renderNav(); renderHero(); renderStory(); renderSlides(); renderNumbers();
       window.scrollTo(0, y);
       var again2 = $('[data-mark="' + cssEsc(d.mark) + '"][data-s="' + d.s + '"]');
       if (!again2) again2 = $('[data-mark="' + cssEsc(d.mark) + '"]');
@@ -1252,7 +1285,15 @@
     var ta = $('#titleEdit');
     if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
   }
-  function focusRewrite(n) { var b = $('[data-rewrite="' + n + '"]'); if (b) b.focus({ preventScroll: true }); }
+  function focusRewrite(n) {
+    var b = $('[data-rewrite="' + n + '"]'), row = $('#trow-' + n);
+    if (b) b.focus({ preventScroll: true });
+    // the editor has just closed above whatever was on screen: bring its row back into sight
+    if (!row) return;
+    var r = row.getBoundingClientRect(), bars = $('.topbar').offsetHeight + $('#sorter').offsetHeight;
+    if (r.top < bars || r.bottom > window.innerHeight) row.scrollIntoView({ block: 'center', behavior: 'auto' });
+  }
+  function cancelTitle() { var n = state.editing; delete state.drafts.titles[n]; state.editing = null; renderStory(); focusRewrite(n); }
 
   function saveTitle(n) {
     var v = G.norm($('#titleEdit').value);
@@ -1260,6 +1301,7 @@
     if (!v || v === x.title) delete state.newTitles[n];
     else state.newTitles[n] = v;
     state.editing = null;
+    delete state.drafts.titles[n];
     // a rewritten label that now makes a point closes its label issue
     state.analysis.issues.forEach(function (it) {
       if (it.slide === n && (it.check === 'label-title' || it.check === 'question-title' || it.check === 'missing-title' || it.check === 'long-title' || it.check === 'vague-title')) {
@@ -1269,7 +1311,7 @@
     });
     refreshAfterTitles();
     focusRewrite(n);
-    if (state.newTitles[n]) toast('Title for slide ' + n + ' updated', 'It now appears in the read-across, the summary and the deck you can download from the Fix list.');
+    if (state.newTitles[n]) toast('Title for slide ' + n + ' updated', !G.looksLikePoint(state.newTitles[n]) ? 'It still reads as a label, so its issue stays open on the Fix list.' : 'It now appears in the read-across, the summary and the deck you can download from the Fix list.');
   }
   function refreshAfterTitles() {
     analyse();
@@ -1285,7 +1327,9 @@
 
   doc.addEventListener('input', function (e) {
     var t = e.target;
-    if (t.id === 'titleEdit') { $('#liveVerdict').innerHTML = liveVerdict(t.value, state.editing); return; }
+    if (t.id === 'briefBox') { state.drafts.brief = t.value; return; }
+    if (t.id === 'pasteBox') { state.drafts.paste = t.value; return; }
+    if (t.id === 'titleEdit') { state.drafts.titles[state.editing] = t.value; $('#liveVerdict').innerHTML = liveVerdict(t.value, state.editing); return; }
     if (t.dataset && t.dataset.note) {
       var m = state.marks[t.dataset.note] || { status: 'open' };
       m.note = t.value;
@@ -1309,7 +1353,7 @@
     var t = e.target;
     if (t.id === 'drop' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('#fileInput').click(); return; }
     if (t.id === 'titleEdit' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveTitle(state.editing); return; }
-    if (t.id === 'titleEdit' && e.key === 'Escape') { var n = state.editing; state.editing = null; renderStory(); focusRewrite(n); return; }
+    if (t.id === 'titleEdit' && e.key === 'Escape') { cancelTitle(); return; }
     if (state.clock && state.view === 'rehearse' && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) {
       var map = { ' ': 'next', ArrowRight: 'next', PageDown: 'next', ArrowLeft: 'back', PageUp: 'back', p: 'pause', P: 'pause', Escape: 'finish' };
       if (map[e.key] && !(t.tagName === 'BUTTON' && e.key === ' ' && !t.dataset.clock)) { e.preventDefault(); clockAction(map[e.key]); return; }
