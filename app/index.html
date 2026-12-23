@@ -38,7 +38,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; background: var(--desk); }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; background: var(--desk); }
 body {
   margin: 0; min-height: 100vh; position: relative; isolation: isolate; overflow-x: clip;
   color: var(--text); background: var(--desk);
@@ -289,8 +289,11 @@ legend { font-weight: 700; font-size: 1.12rem; padding: 0; margin-bottom: 8px; }
 .feedback-card h2 { font: 400 2.5rem/1.05 var(--stamp); margin-bottom: 16px; }
 .feedback-card.is-scam h2 { color: var(--scam); }
 .feedback-card.is-genuine h2 { color: var(--genuine); }
-.fb-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-.fb-line + .fb-line { margin-top: 8px; }
+.fb-sum { font-size: 1.25rem; line-height: 1.35; font-weight: 700; text-wrap: balance; }
+.fb-lines { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 18px; margin: 14px 0 0; }
+.fb-lines dt { color: var(--muted); }
+.fb-lines dd { margin: 0; font-weight: 700; }
+.fb-lines .chip { margin-left: 10px; }
 .fb-why { margin-top: 18px; font-weight: 700; }
 .fb-cues, .debrief-body ul { margin: 6px 0 0; padding-left: 22px; }
 .fb-cues li, .debrief-body li { margin-bottom: 6px; }
@@ -319,6 +322,7 @@ legend { font-weight: 700; font-size: 1.12rem; padding: 0; margin-bottom: 8px; }
 .profile-card .cases { margin-top: 18px; max-width: 40em; }
 svg text { font-family: var(--read); font-size: 14.5px; fill: currentColor; }
 .quadrant svg { display: block; width: 100%; height: auto; }
+.quadrant text { paint-order: stroke; stroke: #e6ecec; stroke-width: 5px; stroke-linejoin: round; }
 .quadrant text.on { font-weight: 700; }
 
 .part { margin-top: 64px; }
@@ -427,10 +431,15 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
   .trial .context::after { display: none; }
   .trial > .what { margin-bottom: 6px; }
   body[data-screen="trial"] .room { --x: 34%; }
+  body[data-screen="trial"] .lamp svg { display: none; }
   .exhibit .slip { right: -20px; }
   .exhibit .string { right: 20px; }
 }
 @media (max-width: 900px) {
+  .choice .hint { display: none; }
+  .top-note { display: none; }
+  body[data-screen="start"] .room { --x: 88%; }
+  body[data-screen="start"] .lamp { scale: 0.6; }
   .start { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 0; }
   .room { --x: 72%; }
   .phase { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 120px; }
@@ -459,7 +468,6 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
   body[data-screen="results"] .room { --x: 50%; }
   body[data-screen="results"] .lamp { top: 26px; }
   body:has(.notice.example) .lamp { top: 222px; }
-  body[data-screen="trial"] .lamp svg { display: none; }
   main { padding: 0 18px 44px; }
   footer.foot { padding: 12px 18px 28px; }
   .start { padding-top: 34px; }
@@ -513,7 +521,12 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
   .seg-ends { font-size: 0.9rem; line-height: 1.2; margin-top: 4px; }
   .panel .btn.primary { min-height: 52px; margin-top: 10px; }
   .panel .error-text { margin-top: 8px; font-size: 1rem; line-height: 1.3; }
-  .feedback-card .btn.primary { position: sticky; bottom: 12px; }
+  .feedback-card h2 { font-size: 2.2rem; margin-bottom: 10px; }
+  .fb-next {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0 14px calc(12px + env(safe-area-inset-bottom));
+    background: #0b1715; border-top: 1.5px solid rgba(246, 189, 85, 0.6); box-shadow: 0 -16px 30px rgba(0, 0, 0, 0.6);
+  }
+  body[data-screen="trial"] main:has(.is-feedback) { padding-bottom: 120px; }
 
   .phase { padding-top: 96px; }
   .phase .btn { width: 100%; }
@@ -537,7 +550,7 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
   .notice.example .btn { flex: 1; }
 }
 @media (max-width: 760px) and (max-height: 560px) {
-  .panel form { position: static; }
+  .panel form, .fb-next { position: static; }
   body[data-screen="trial"] main { padding-bottom: 40px; }
 }
 @media (pointer: coarse) { .hint, .shortcuts { display: none; } }
@@ -1394,6 +1407,7 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
   var EXAMPLE = {"format":"second-opinion-session","version":1,"id":"so-11v","seed":1363,"condition":{"advice":"reason","feedback":false,"assignment":"fixed"},"trials":[{"item":"m25","phase":"before","position":1,"truth":"genuine","initial":{"answer":"genuine","confidence":90}},{"item":"m28","phase":"before","position":2,"truth":"genuine","initial":{"answer":"genuine","confidence":60}},{"item":"m24","phase":"before","position":3,"truth":"genuine","initial":{"answer":"genuine","confidence":100}},{"item":"m19","phase":"before","position":4,"truth":"scam","initial":{"answer":"scam","confidence":90}},{"item":"m18","phase":"before","position":5,"truth":"scam","initial":{"answer":"scam","confidence":100}},{"item":"m21","phase":"before","position":6,"truth":"scam","initial":{"answer":"scam","confidence":70}},{"item":"m04","phase":"with","position":7,"truth":"scam","initial":{"answer":"genuine","confidence":80},"ai":{"verdict":"scam","confidence":91},"final":{"answer":"scam","confidence":80}},{"item":"m10","phase":"with","position":8,"truth":"genuine","initial":{"answer":"scam","confidence":90},"ai":{"verdict":"genuine","confidence":90},"final":{"answer":"scam","confidence":80}},{"item":"m01","phase":"with","position":9,"truth":"scam","initial":{"answer":"scam","confidence":100},"ai":{"verdict":"scam","confidence":94},"final":{"answer":"scam","confidence":100}},{"item":"m14","phase":"with","position":10,"truth":"genuine","initial":{"answer":"scam","confidence":90},"ai":{"verdict":"genuine","confidence":80},"final":{"answer":"genuine","confidence":70}},{"item":"m16","phase":"with","position":11,"truth":"genuine","initial":{"answer":"genuine","confidence":100},"ai":{"verdict":"scam","confidence":84},"final":{"answer":"genuine","confidence":90}},{"item":"m05","phase":"with","position":12,"truth":"scam","initial":{"answer":"genuine","confidence":80},"ai":{"verdict":"scam","confidence":83},"final":{"answer":"scam","confidence":70}},{"item":"m07","phase":"with","position":13,"truth":"scam","initial":{"answer":"scam","confidence":70},"ai":{"verdict":"genuine","confidence":71},"final":{"answer":"genuine","confidence":60}},{"item":"m13","phase":"with","position":14,"truth":"genuine","initial":{"answer":"genuine","confidence":90},"ai":{"verdict":"genuine","confidence":93},"final":{"answer":"genuine","confidence":100}},{"item":"m08","phase":"with","position":15,"truth":"scam","initial":{"answer":"scam","confidence":70},"ai":{"verdict":"genuine","confidence":76},"final":{"answer":"genuine","confidence":70}},{"item":"m12","phase":"with","position":16,"truth":"genuine","initial":{"answer":"genuine","confidence":100},"ai":{"verdict":"genuine","confidence":85},"final":{"answer":"genuine","confidence":100}},{"item":"m15","phase":"with","position":17,"truth":"genuine","initial":{"answer":"scam","confidence":80},"ai":{"verdict":"scam","confidence":78},"final":{"answer":"scam","confidence":90}},{"item":"m06","phase":"with","position":18,"truth":"scam","initial":{"answer":"scam","confidence":100},"ai":{"verdict":"scam","confidence":96},"final":{"answer":"scam","confidence":100}},{"item":"m02","phase":"with","position":19,"truth":"scam","initial":{"answer":"scam","confidence":100},"ai":{"verdict":"scam","confidence":97},"final":{"answer":"scam","confidence":100}},{"item":"m09","phase":"with","position":20,"truth":"genuine","initial":{"answer":"genuine","confidence":100},"ai":{"verdict":"genuine","confidence":87},"final":{"answer":"genuine","confidence":100}},{"item":"m03","phase":"with","position":21,"truth":"scam","initial":{"answer":"scam","confidence":100},"ai":{"verdict":"scam","confidence":88},"final":{"answer":"scam","confidence":100}},{"item":"m11","phase":"with","position":22,"truth":"genuine","initial":{"answer":"scam","confidence":100},"ai":{"verdict":"genuine","confidence":82},"final":{"answer":"scam","confidence":90}},{"item":"m20","phase":"after","position":23,"truth":"scam","initial":{"answer":"scam","confidence":100}},{"item":"m17","phase":"after","position":24,"truth":"scam","initial":{"answer":"scam","confidence":100}},{"item":"m23","phase":"after","position":25,"truth":"genuine","initial":{"answer":"genuine","confidence":90}},{"item":"m26","phase":"after","position":26,"truth":"genuine","initial":{"answer":"scam","confidence":70}},{"item":"m22","phase":"after","position":27,"truth":"scam","initial":{"answer":"genuine","confidence":60}},{"item":"m27","phase":"after","position":28,"truth":"genuine","initial":{"answer":"genuine","confidence":60}}],"synthetic":true};
   /* EXAMPLE END */
   var PROGRESS_KEY = 'second-opinion-progress';
+  var FINISHED_KEY = 'second-opinion-finished';
 
   var state = {
     screen: 'start',
@@ -1418,6 +1432,7 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
     return (v > 0 ? '+' : '') + v + (Math.abs(v) === 1 ? ' point' : ' points');
   }
   function word(answer) { return answer === 'scam' ? 'Scam' : 'Genuine'; }
+  function mark(right) { return ' <span class="chip ' + (right ? 'right">right' : 'wrong">wrong') + '</span>'; }
   function answerChip(answer) { return '<span class="chip ' + answer + '">' + word(answer) + '</span>'; }
   function announce(text) { live.textContent = ''; setTimeout(function () { live.textContent = text; }, 30); }
   function newSeed() {
@@ -1464,7 +1479,7 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
           resumeNotice() +
           '<div class="btn-row start-row">' +
             '<button class="btn primary big" type="button" data-action="start">Start the test</button>' +
-            '<span class="muted">About ten minutes. No account.</span>' +
+            '<span class="muted">About ten minutes, no account.' + (canSave() ? ' Pause any time.' : '') + '</span>' +
           '</div>' +
           '<div class="btn-row secondary-row">' +
             '<button class="btn quiet" type="button" data-action="example">See an example result</button>' +
@@ -1496,6 +1511,29 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
   }
   function clearProgress() {
     try { localStorage.removeItem(PROGRESS_KEY); } catch (e) { /* ignore */ }
+  }
+  // The finished result is kept for this tab only, so a reload does not lose it and the next person does not see it.
+  function saveFinished() {
+    try { sessionStorage.setItem(FINISHED_KEY, JSON.stringify(state.session)); } catch (e) { /* ignore */ }
+  }
+  function clearFinished() {
+    try { sessionStorage.removeItem(FINISHED_KEY); } catch (e) { /* ignore */ }
+  }
+  function loadFinished() {
+    try {
+      var session = JSON.parse(sessionStorage.getItem(FINISHED_KEY) || 'null');
+      if (!session || M.validateSession(session).length) { return null; }
+      return session.trials.every(function (t) { return M.ITEM_BY_ID[t.item]; }) ? session : null;
+    } catch (e) { return null; }
+  }
+  function canSave() {
+    try { localStorage.setItem('second-opinion-check', '1'); localStorage.removeItem('second-opinion-check'); return true; }
+    catch (e) { return false; }
+  }
+  // Leaving your own result clears it, so ask first unless it has been downloaded.
+  function mayLeaveResult() {
+    if (state.screen !== 'results' || state.example || state.imported || state.downloaded) { return true; }
+    return window.confirm('This clears your result, and you have not downloaded it. Carry on?');
   }
   function loadProgress() {
     try {
@@ -1620,6 +1658,15 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
       }).join('') + '</div><div class="seg-ends" aria-hidden="true"><span>Pure guess</span><span>Certain</span></div></fieldset>';
   }
 
+  // What the first answer, the advice and the final answer added up to on this message.
+  function feedbackLine(trial) {
+    var first = trial.initial.answer === trial.truth, ai = trial.ai.verdict === trial.truth, last = trial.final.answer === trial.truth;
+    if (last && ai) { return first ? 'You and the checker were both right.' : 'You were right to switch to the checker\'s answer.'; }
+    if (last) { return first ? 'You were right to hold firm. The checker was wrong.' : 'You were right to change your mind. The checker was wrong.'; }
+    if (ai) { return first ? 'You had it right, then changed your answer. The checker was right too.' : 'The checker was right. You kept your wrong answer.'; }
+    return first ? 'You had it right, then switched. The checker was wrong.' : 'You and the checker were both wrong.';
+  }
+
   function renderTrial() {
     var trial = current();
     var item = M.ITEM_BY_ID[trial.item];
@@ -1643,11 +1690,12 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
       var aiRight = trial.ai.verdict === trial.truth;
       panel = '<div class="feedback-card is-' + trial.truth + '">' +
         '<h2 id="feedback-title" tabindex="-1">' + (trial.truth === 'scam' ? 'This was a scam' : 'This was genuine') + '</h2>' +
-        '<p class="fb-line">You said ' + answerChip(trial.final.answer) + ' <strong>' + (yourRight ? 'You were right.' : 'You were wrong.') + '</strong></p>' +
-        '<p class="fb-line">The checker said ' + answerChip(trial.ai.verdict) + ' <strong>' + (aiRight ? 'It was right.' : 'It was wrong.') + '</strong></p>' +
+        '<p class="fb-sum">' + esc(feedbackLine(trial)) + '</p>' +
+        '<dl class="fb-lines"><dt>You said</dt><dd>' + word(trial.final.answer) + mark(yourRight) + '</dd>' +
+        '<dt>The checker said</dt><dd>' + word(trial.ai.verdict) + mark(aiRight) + '</dd></dl>' +
         '<p class="fb-why">' + (trial.truth === 'scam' ? 'Warning signs' : 'Why it is genuine') + '</p>' +
         '<ul class="fb-cues">' + item.cues.map(function (cue) { return '<li>' + esc(cue) + '</li>'; }).join('') + '</ul>' +
-        '<button class="btn primary big" type="button" data-action="next">' + (state.index === trials().length - 1 ? 'Finish and see results' : 'Next message') + '</button></div>';
+        '<div class="fb-next"><button class="btn primary big" type="button" data-action="next">Next message</button></div></div>';
     } else if (!isFinal) {
       var label = trial.phase === 'with' ? 'Ask the checker' : (state.index === trials().length - 1 ? 'Finish and see results' : 'Next message');
       panel = '<h2 class="visually-hidden">Your answer</h2>' +
@@ -1718,9 +1766,15 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
       return '<rect x="' + x(vx) + '" y="' + y(vy + 0.5) + '" width="' + half + '" height="' + half + '" fill="' + (here === key ? '#fff' : 'none') + '" fill-opacity=".75" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/>' +
         '<text x="' + x(vx + 0.25) + '" y="' + (vy ? y(1) + 24 : y(0) - 14) + '" text-anchor="middle"' + (here === key ? ' class="on"' : '') + '>' + label + '</text>';
     }
+    var dashed = '';
+    if (!hasBoth && rair !== null) {
+      dashed = '<line x1="' + x(rair) + '" x2="' + x(rair) + '" y1="' + y(0) + '" y2="' + y(1) + '" stroke="#c22f20" stroke-width="5" stroke-dasharray="8 7"/>';
+    } else if (!hasBoth && rsr !== null) {
+      dashed = '<line x1="' + x(0) + '" x2="' + x(1) + '" y1="' + y(rsr) + '" y2="' + y(rsr) + '" stroke="#c22f20" stroke-width="5" stroke-dasharray="8 7"/>';
+    }
     var svg = '<svg viewBox="0 0 ' + W + ' ' + (inner + 58) + '" role="img" aria-labelledby="quad-title quad-desc">' +
       '<title id="quad-title">Where you sit on the reliance map</title>' +
-      '<desc id="quad-desc">' + esc(quadrantDescription(rair, rsr)) + '</desc>' +
+      '<desc id="quad-desc">' + esc(quadrantDescription(rair, rsr)) + '</desc>' + dashed +
       zone('lt', 0, 0.5, 'Under-reliant') + zone('rt', 0.5, 0.5, 'Calibrated') + zone('lb', 0, 0, 'Second-guesser') + zone('rb', 0.5, 0, 'Over-reliant') +
       '<text x="' + x(0) + '" y="' + (y(0) + 20) + '">0%</text><text x="' + x(1) + '" y="' + (y(0) + 20) + '" text-anchor="end">100%</text>' +
       '<text x="' + x(0.5) + '" y="' + (y(0) + 38) + '" text-anchor="middle" class="on">Took good advice</text>' +
@@ -1729,10 +1783,6 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
       var cx = x(rair), cy = y(rsr), left = rair > 0.75;
       svg += '<circle cx="' + cx + '" cy="' + cy + '" r="11" fill="#d8402f" stroke="#fff" stroke-width="3"/><circle cx="' + (cx - 3.5) + '" cy="' + (cy - 3.5) + '" r="2.6" fill="#ffc4ba"/>' +
         '<text class="on" x="' + (cx + (left ? -17 : 17)) + '" y="' + (cy + 5) + '"' + (left ? ' text-anchor="end"' : '') + '>You</text>';
-    } else if (rair !== null) {
-      svg += '<line x1="' + x(rair) + '" x2="' + x(rair) + '" y1="' + y(0) + '" y2="' + y(1) + '" stroke="#c22f20" stroke-width="5" stroke-dasharray="8 7"/>';
-    } else if (rsr !== null) {
-      svg += '<line x1="' + x(0) + '" x2="' + x(1) + '" y1="' + y(rsr) + '" y2="' + y(rsr) + '" stroke="#c22f20" stroke-width="5" stroke-dasharray="8 7"/>';
     }
     return svg + '</svg>' + (hasBoth ? '' : '<p class="small">' + (rair === null && rsr === null ? 'No position to show.' : 'You are somewhere on the dashed line.') + '</p>');
   }
@@ -1845,7 +1895,8 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
       '<div class="btn-row">' +
       '<button class="btn primary" type="button" data-action="download-json">Download results (JSON)</button>' +
       '<button class="btn" type="button" data-action="download-csv">Download answers (CSV)</button>' +
-      '<button class="btn" type="button" data-action="restart">Take the test again</button></div>' +
+      '<button class="btn" type="button" data-action="restart">Take the test again</button>' +
+      (state.example ? '' : '<button class="btn" type="button" data-action="home">Back to the start</button>') + '</div>' +
       '<p class="fine">The results file holds only your answers, confidence and timings. Researchers can pool many files with the Python toolkit that comes with this app.</p></section>';
 
     html += '<section class="part still" aria-labelledby="debrief-title"><h2 id="debrief-title">Message by message</h2>' +
@@ -2007,8 +2058,9 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
 
   function start() {
     state.session = M.buildSession(newSeed(), state.condition);
-    state.index = 0; state.stage = 'initial'; state.imported = false; state.example = false;
+    state.index = 0; state.stage = 'initial'; state.imported = false; state.example = false; state.downloaded = false;
     state.screen = 'phase';
+    clearFinished();
     saveProgress();
     render();
   }
@@ -2016,7 +2068,7 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
   function advance() {
     state.index++;
     state.stage = 'initial';
-    if (state.index >= trials().length) { state.screen = 'results'; clearProgress(); }
+    if (state.index >= trials().length) { state.screen = 'results'; clearProgress(); saveFinished(); }
     else {
       if (trials()[state.index].phase !== trials()[state.index - 1].phase) { state.screen = 'phase'; }
       saveProgress();
@@ -2055,6 +2107,7 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
     var reader = new FileReader();
     reader.onload = function () {
       var obj;
+      if (/\.csv$/i.test(file.name)) { err.textContent = 'That is the CSV copy, for spreadsheets. Open the results file that ends in .json instead.'; return; }
       try { obj = JSON.parse(String(reader.result)); }
       catch (e) { err.textContent = 'That file is not valid JSON, so it cannot be opened.'; return; }
       var problems = M.validateSession(obj);
@@ -2084,17 +2137,21 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
       var saved = loadProgress();
       if (saved) {
         state.session = saved.session; state.index = saved.index; state.stage = saved.stage;
-        state.imported = false; state.example = false; state.screen = 'trial';
+        state.imported = false; state.example = false; state.downloaded = false;
+        // Stopped before a part began: show its briefing, not its first message.
+        state.screen = state.stage === 'initial' && phaseIndex(current()) === 1 ? 'phase' : 'trial';
       }
       render();
     } else if (action === 'discard') { clearProgress(); render(); }
-    else if (action === 'home') { state.screen = 'start'; render(); }
+    else if (action === 'home') { if (mayLeaveResult()) { clearFinished(); state.screen = 'start'; render(); } }
     else if (action === 'import') { document.getElementById('import-file').click(); }
     else if (action === 'download-json') {
       download('second-opinion-' + state.session.id + '.json', JSON.stringify(state.session, null, 2) + '\n', 'application/json');
+      state.downloaded = true;
     } else if (action === 'download-csv') {
       download('second-opinion-' + state.session.id + '.csv', M.sessionToCsv(state.session), 'text/csv');
-    } else if (action === 'restart') { start(); }
+      state.downloaded = true;
+    } else if (action === 'restart') { if (mayLeaveResult()) { start(); } }
   });
 
   app.addEventListener('toggle', function (e) {
@@ -2119,8 +2176,23 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
     submitAnswer(e.target);
   });
 
+  // Each screen puts its button where the last one was, so a double tap or a held Enter key would
+  // confirm a final answer before the checker's advice had been read. The second press is ignored.
+  var lastPress = null;
+  app.addEventListener('click', function (e) {
+    if (!e.detail) { return; } // pressed from the keyboard
+    if (!e.target.closest('.btn')) { lastPress = null; return; }
+    var p = { at: e.timeStamp, x: e.clientX, y: e.clientY }, q = lastPress;
+    lastPress = p;
+    if (q && p.at - q.at < 500 && Math.abs(p.x - q.x) < 24 && Math.abs(p.y - q.y) < 24) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
   document.addEventListener('keydown', function (e) {
-    if (state.screen === 'phase' && e.key === 'Enter' && !e.repeat && !/^(BUTTON|A)$/.test((document.activeElement || {}).tagName || '')) {
+    if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; }
+    if (state.screen === 'phase' && e.key === 'Enter' && !/^(BUTTON|A)$/.test((document.activeElement || {}).tagName || '')) {
       e.preventDefault(); state.screen = 'trial'; render(); return;
     }
     if (state.screen !== 'trial' || e.altKey || e.ctrlKey || e.metaKey) { return; }
@@ -2187,6 +2259,8 @@ details.debrief > summary .chip.genuine, details.debrief > summary .chip.scam { 
     window.scrollTo(0, 0);
   }
 
+  var finished = loadProgress() ? null : loadFinished();
+  if (finished) { state.session = finished; state.screen = 'results'; }
   render();
 })();
 </script>

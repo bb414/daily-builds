@@ -37,8 +37,8 @@ What you can do in it:
 - **Read your results.** Your reliance profile and where you sit on the reliance map; your score at each stage beside the checker's own, on one chart; the four kinds of moment (both right, checker right and you wrong, you right and checker wrong, both wrong); how well your confidence matched your accuracy; and a message-by-message debrief with the warning signs.
 - **See what a simple rule would have done.** Twelve rules (always keep your first answer, always go with the checker, go with it only when you were unsure, go with it only when it was confident) are replayed on your own answers.
 - **See whether your trust changed** after the checker's first mistake, on a timeline of all sixteen checker messages.
-- **Run it as an experiment.** Under "Running this as an experiment? Settings": show the checker's verdict only, add its confidence, or add its reason too; assign one of those at random to each participant; and optionally show the right answer after each checker message.
-- **Keep or share results.** Download your answers as JSON or CSV, open a saved file later, or see an example result without taking the test. If you close the page halfway, it offers to resume.
+- **Run it as an experiment.** Under "Running this as an experiment? Settings": show the checker's verdict only, add its confidence, or add its reason too; assign one of those at random to each participant; and optionally show the right answer after each checker message, with a line on what your choice did: held firm, switched, or both wrong.
+- **Keep or share results.** Download your answers as JSON or CSV, open a saved file later, or see an example result without taking the test. If you close the page halfway, it offers to resume; a finished result survives a reload, and the app asks before clearing one you have not downloaded.
 
 It is styled as a detective's desk at night, lit by one hanging lamp. Each message appears on Alex's phone as a text, chat, direct message or email, what Alex already knows is a note tied to it with red string, the checker's advice is a torn paper slip, and verdicts land as rubber stamps. The two fonts are embedded in the file: Special Elite for headings and stamps, Alegreya Sans for reading (licences in `app/FONT-LICENCE.txt`). It works on a phone as well as a desktop, with the answer buttons fixed under your thumb, and every control can be used with a keyboard.
 
@@ -79,9 +79,9 @@ The Python suite also runs the Node.js tests. Tests that need Node.js, or Playwr
 
 | Part | Language | Roughly | What it does |
 |---|---|---|---|
-| `app/index.html` | HTML, CSS, JavaScript | 2,200 lines: 540 of styles (with the embedded fonts), 780 of model (340 of them the message bank), 830 of interface, 40 of page markup and the lamp | The whole test, scoring and results, in one offline file |
+| `app/index.html` | HTML, CSS, JavaScript | 2,270 lines: 550 of styles (with the embedded fonts), 780 of model (340 of them the message bank), 890 of interface, 40 of page markup and the lamp | The whole test, scoring and results, in one offline file |
 | `second_opinion/` | Python | 1,370 lines | Scoring (a line-for-line mirror of the app's), synthetic participants, pooling and statistics, power by simulation, text and HTML reports |
-| `tests/` | Python and JavaScript | 1,320 lines | Unit tests for both, agreement tests, and end-to-end browser tests |
+| `tests/` | Python and JavaScript | 1,410 lines | Unit tests for both, agreement tests, and end-to-end browser tests |
 
 The app does the job for one person. The toolkit does what a browser page cannot do well: batch work over hundreds of files, resampling statistics, thousands of simulated studies, and reports you can keep. The scoring logic exists in both languages, so `tests/test_agreement.py` runs the app's own model block in Node.js and checks that it gives exactly the same results as Python on more than 200 sessions, including unfinished and malformed ones; that both build the same message order from the same seed; and that a CSV exported by the app loads into Python unchanged.
 
@@ -125,7 +125,7 @@ These come from `examples/cohort-report.html`: 60 synthetic people who saw only 
 - **It is a lab task, not real life.** People know they are being tested, nothing is at stake, and Alex's situation is not theirs.
 - **The synthetic people are assumptions.** The power estimates and example cohort are only as good as the assumed effects, which can be changed with `--assume`.
 - **The profile cut-off at 50% is a convention**, chosen for clarity rather than derived from data.
-- **Resuming uses the browser's own storage** on this computer only, and is skipped silently if the browser blocks it.
+- **Resuming uses the browser's own storage** on this computer only, and is skipped silently if the browser blocks it. A finished result is kept only until its tab is closed.
 
 ## What could come next
 
