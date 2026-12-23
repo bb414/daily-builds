@@ -2,7 +2,7 @@
 
 **When should the AI run? Carbon-aware scheduling for AI compute, and the gap between the saving a carbon report would show and the saving the grid actually sees.**
 
-![The app on the windy grid: a travel-poster header of wind turbines and a data centre under a sky that turns from noon to midnight, then the settings, headline tiles and a verdict](docs/overview.png)
+![The app: a travel-poster morning of wind turbines and a data centre, with the panel for tonight on a real grid on the grass in front, and the year's result on the afternoon sky below](docs/overview.png)
 
 Clean hours takes a fleet of AI compute jobs (fine-tunes, retrains, nightly embedding refreshes, evaluation suites) and an invented electricity grid with a year of hourly weather, demand and power stations. It moves the flexible jobs into "cleaner" hours with six schedulers, then scores every choice twice:
 
@@ -13,7 +13,7 @@ The two can differ in size and even in sign. The three example grids are built t
 
 There are two parts, built on the same model and tested to give identical numbers:
 
-- **The browser app** (`app/index.html`): one self-contained file. Double-click it and it runs offline, with no installs and nothing sent anywhere. One panel, **Tonight on a real grid**, goes online only if you press its button: it fetches Great Britain's real 48-hour carbon forecast and picks the cleanest start for a job (the reported, average-intensity saving only).
+- **The browser app** (`app/index.html`): one self-contained file. Double-click it and it runs offline, with no installs and nothing sent anywhere. The panel at the top, **Tonight on a real grid**, goes online only if you press its button: it fetches Great Britain's real 48-hour carbon forecast and picks the cleanest start for a job (the reported, average-intensity saving only).
 - **The Python companion** (`cleanhours/`): a command-line tool for your own jobs file, full-year CSV exports, and batch sweeps across grids, weather years and settings. Standard library only.
 
 ## What it shows
@@ -49,7 +49,7 @@ It connects to the brief's themes on sustainability and carbon (green forecastin
 1. Download the branch: on GitHub, choose **Code**, then **Download ZIP**, and unzip it.
 2. Double-click `app/index.html`. It opens in any modern browser and works offline.
 
-Pick a grid on the left, move the sliders, and choose which scheduler to highlight. Everything recalculates in the browser. You can edit the jobs, save and load your settings as a JSON file, and download or load the jobs as CSV (the same format the Python companion reads).
+The page runs from morning at the top to midnight at the bottom. Press the yellow button for the real forecast, or scroll down to the invented year: pick a grid, move the sliders, and choose which scheduler to highlight. Everything recalculates in the browser. Five tabs show why the paper and real figures differ. On a phone the sliders and each job fold away until you tap them. You can edit the jobs, save and load your settings as a JSON file, and download or load the jobs as CSV (the same format the Python companion reads).
 
 ![The app at phone width on the sunny grid](docs/phone.png)
 
@@ -77,11 +77,11 @@ Use `--help` on any command for every option.
 
 | Part | Language | Roughly | What it does |
 |---|---|---:|---|
-| `app/index.html` | HTML, CSS and SVG | 750 lines | Layout, the screenprinted travel-poster look and its header illustration, embedded fonts, phone layout |
-| | JavaScript, model block | 630 lines | The grid, forecasts, schedulers, accounting, curves, weather-year checks, run explainer, jobs CSV |
-| | JavaScript, interface | 900 lines | Controls, hand-drawn SVG charts, tooltips, keyboard reading of charts, tables, saving and loading |
+| `app/index.html` | HTML, CSS and SVG | 760 lines | Layout, the screenprinted travel-poster look, its day-to-night landscape, embedded fonts, phone layout |
+| | JavaScript, model block | 660 lines | The grid, forecasts, schedulers, accounting, curves, weather-year checks, run explainer, jobs CSV |
+| | JavaScript, interface | 1,060 lines | Controls, hand-drawn SVG charts, tooltips, keyboard reading of charts, tables, saving and loading |
 | `cleanhours/` | Python | 1,090 lines | A line-by-line port of the model (570), the command-line tool (280), reports (150) and jobs CSV (70) |
-| `tests/` | JavaScript and Python | 800 lines | Node tests of the app's model, Python tests, a parity test across the two languages, and browser tests |
+| `tests/` | JavaScript and Python | 880 lines | Node tests of the app's model, Python tests, a parity test across the two languages, and browser tests |
 
 The browser app is the version anyone can open and explore. The Python companion does what a browser page does badly: reading your own jobs file, writing full-year CSVs for other tools, and running hundreds of combinations in one go.
 
@@ -120,7 +120,7 @@ node --test                              # the app's model in Node.js
 python -m unittest discover -s tests     # Python model and CLI, parity with the app, and the app in headless Chromium
 ```
 
-The browser tests need Playwright for Python with Chromium and are skipped without it; the parity tests are skipped without Node.js. The browser tests check that the app loads with no console errors and no network requests, that every control has a label, that switching grids changes the story, that invalid jobs show an error and recover, that saving and loading work, that bad settings files are refused, that the page fits a phone screen, and that the heaviest legal job at the most extreme settings still finishes promptly.
+The browser tests need Playwright for Python with Chromium and are skipped without it; the parity tests are skipped without Node.js. The browser tests check that the app loads with no console errors and no network requests, that every control has a label, that switching grids changes the story, that invalid jobs show an error and recover, that saving and loading work, that bad settings files are refused, that the tabs work from the keyboard, that the page fits a phone screen with controls big enough to press, and that the heaviest legal job at the most extreme settings still finishes promptly.
 
 ## Limitations
 

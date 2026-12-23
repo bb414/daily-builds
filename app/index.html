@@ -13,575 +13,534 @@
 @font-face{font-family:'Libre Franklin';font-style:normal;font-weight:700;font-display:swap;src:url(data:font/woff2;base64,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) format('woff2');}
 </style>
 <style>
-/* Clean hours: a screenprinted travel poster. Flat inks on cream paper. */
+/* Clean hours: a run of screenprinted posters. The day starts at the top of the page and it is night by the bottom.
+   Flat inks and hard edges throughout; each stretch of sky sets its own ink, surface and chart colours. */
 :root {
   color-scheme: light;
-  /* poster inks */
-  --paper: #efe3c7;
-  --cream: #f8f0dd;
-  --navy: #1e2a44;
-  --pine: #1f4433;
-  --forest: #2f6340;
-  --mustard: #e2a62f;
-  --mustard-soft: #f2d898;
-  --rust: #b5512a;
-  --rule: #a3946f;
-  /* roles read by the script and the charts */
-  --bg: #efe3c7;
-  --surface: #f8f0dd;
-  --surface-2: #f1e5c8;
-  --border: #1e2a44;
-  --grid: #cbbb94;
-  --text: #1c2334;
-  --text-2: #3d4254;
-  --muted: #5e5849;
-  --accent: #1f4433;
-  --accent-soft: #f2d898;
-  --avg: #2e4f7a;
-  --marg: #c4532a;
-  --wind: #4f8a5b;
-  --solar: #e2a62f;
-  --nuclear: #7483a8;
-  --ccgt: #d98c6a;
-  --ocgt: #8e3524;
-  --coal: #5a4a3a;
-  --reserve: #1e2a44;
-  --surplus: #2f6340;
-  --spare: #bfd39c;
-  --now-line: #b07c12;
-  --ink-line: #1f4433;
-  --lane: #e6d8b7;
-  --good: #2f6340;
-  --bad: #9a3a1b;
-  --warn-bg: #f2d898;
-  --warn-text: #1c2334;
+  --ink: #101a3e;
+  --sun: #ffdc3d;
+  --sun-deep: #f3c71c;
+  --ground: #0f463a;
+  --white: #ffffff;
+  /* roles read by the charts: daylight */
+  --surface: #f1f8fd;
+  --field: #ffffff;
+  --border: #101a3e;
+  --grid: #b7cbe0;
+  --rule: #a9bfd6;
+  --text: #101a3e;
+  --text-2: #33416a;
+  --muted: #44527a;
+  --accent: #1f5fc4;
+  --row: #fff3b0;
+  --avg: #1f5fc4;
+  --marg: #c81e5b;
+  --bad: #b0124a;
+  --focus-ring: #c81e5b;
   --display: "Bebas Neue", "Oswald", Impact, "Arial Narrow", sans-serif;
   --body: "Libre Franklin", "Franklin Gothic Book", "Helvetica Neue", Arial, sans-serif;
+  --gutter: 28px;
+  --page: min(1240px, 100vw - 2 * var(--gutter));
+  --side: 284px;
+  --gap: 36px;
+  --bleed: calc((var(--page) - 100vw) / 2 - var(--side) - var(--gap));
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='-.32 0 0 0 1.14 -.32 0 0 0 1.12 -.32 0 0 0 1.1 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  background-color: var(--bg);
-  background-image: var(--grain);
-  background-blend-mode: multiply;
+/* after dark: the settings board, and everything below the sunset */
+.dark {
+  --surface: #20275f;
+  --field: #141a45;
+  --border: #7f8ac6;
+  --grid: #434c8c;
+  --rule: #434c8c;
+  --text: #f3f6ff;
+  --text-2: #ccd4f5;
+  --muted: #b9c3ec;
+  --accent: #ffdc3d;
+  --row: #333c80;
+  --avg: #6ba8f7;
+  --marg: #f0638f;
+  --bad: #ff9dbb;
+  --focus-ring: #ffdc3d;
+  --wind: #2aa37c;
+  --solar: #e3b92b;
+  --nuclear: #7a78dd;
+  --ccgt: #c26fa0;
+  --ocgt: #8f3f86;
+  --coal: #8d93ab;
+  --reserve: #f3f6ff;
+  --surplus: #2aa37c;
+  --spare: #a5ecc9;
+  --now-line: #e3b92b;
+  --ink-line: #8ee0c0;
+  --lane: #161c47;
   color: var(--text);
-  font: 15px/1.55 var(--body);
 }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 72px; }
+body { margin: 0; background: #0b0f2b; color: var(--text); font: 16px/1.55 var(--body); }
 a { color: var(--accent); }
-h1, h2, h3 { line-height: 1.1; margin: 0; }
-h1, h2 { font-family: var(--display); font-weight: 400; letter-spacing: .03em; }
-h1 { font-size: 1.8rem; }
-h2 { font-size: 1.9rem; color: var(--navy); }
-h3 { font-size: 1rem; font-weight: 700; }
-p { margin: 0 0 .6em; }
-em { font-style: italic; }
-.wrap { max-width: 1240px; margin: 0 auto; padding: 0 16px; }
+h1, h2, h3, h4 { line-height: 1; margin: 0; font-family: var(--display); font-weight: 400; letter-spacing: .015em; }
+h2 { font-size: clamp(2.6rem, 4.6vw, 3.9rem); line-height: .94; }
+h3 { font-size: 2rem; }
+p { margin: 0 0 .7em; }
+.wrap { width: var(--page); margin: 0 auto; }
 #themeBtn { display: none; }
+.hint { color: var(--muted); font-size: .9rem; max-width: 74ch; }
+.stack > * + * { margin-top: 20px; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
-/* ---------- the poster ---------- */
-header.top { padding: 22px 0 8px; }
-.poster {
-  border: 5px solid var(--navy);
-  box-shadow: 0 0 0 5px var(--bg), 0 0 0 7px var(--navy);
-  margin: 7px;
-  background: var(--pine);
-}
-.poster-art { position: relative; height: clamp(170px, calc((100vw - 56px) / 4), 296px); overflow: hidden; background: #e6a853; }
-.poster-art svg { width: 100%; height: 100%; display: block; }
-.poster-art::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background-image: var(--grain); mix-blend-mode: multiply; opacity: .75;
-}
+/* ---------- the clock bar: the page runs from six in the morning to midnight ---------- */
+.bar { position: sticky; top: 0; z-index: 8; background: var(--ink); color: #fff; }
+.bar .wrap { display: flex; align-items: stretch; gap: 26px; min-height: 52px; }
+.clock { display: flex; align-items: center; gap: 10px; font: 1.7rem/1 var(--display); letter-spacing: .04em; font-variant-numeric: tabular-nums; min-width: 6.2rem; }
+.clock i { position: relative; width: 22px; height: 22px; border-radius: 50%; background: var(--sun); overflow: hidden; flex: none; }
+.clock i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--ink); transform: translate(calc(110% - var(--moon, 0) * 72%), -10%); }
+.bar nav { display: flex; margin-left: auto; }
+.bar a { color: #dfe7ff; text-decoration: none; font-size: .95rem; font-weight: 700; padding: 0 16px; display: flex; align-items: center; min-height: 48px; }
+.bar a:hover { color: var(--ink); background: var(--sun); }
+.bar a:active { background: var(--sun-deep); }
+.bar a:focus-visible { outline-offset: -4px; outline-color: var(--sun); }
+.bar::after { content: ""; display: block; height: 4px; background: var(--sun); transform-origin: 0 0; transform: scaleX(var(--day, 0)); }
+
+/* ---------- morning: the poster ---------- */
+.hero { position: relative; background: var(--ground); isolation: isolate; }
+.poster { position: relative; height: clamp(400px, 33.8vw, 610px); overflow: hidden; background: #8fcdf0; }
+.poster svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.poster::after { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: var(--grain); mix-blend-mode: multiply; opacity: .5; }
+.poster .wrap { position: relative; padding-top: clamp(12px, 1.6vw, 32px); }
+.poster h1 { font-size: min(21.9vw, 288px); line-height: .8; letter-spacing: 0; color: var(--ink); margin-left: -.03em; padding-top: .045em; white-space: nowrap; }
+.lede { position: relative; font-size: clamp(1.1rem, 1.65vw, 1.4rem); line-height: 1.35; font-weight: 700; color: var(--ink); max-width: 31em; margin: 2px 0 0; }
 .rotor { animation: spin 14s linear infinite; }
 .rotor.r2 { animation-duration: 11s; animation-delay: -3s; }
 .rotor.r3 { animation-duration: 17s; animation-delay: -7s; }
 .rotor.r4 { animation-duration: 12.5s; animation-delay: -5s; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.poster-title {
-  display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 10px 40px; align-items: end;
-  padding: 6px 28px 24px; color: var(--cream);
-}
-header.top .kicker {
-  font-family: var(--display); font-size: 1.12rem; letter-spacing: .16em; color: var(--mustard-soft);
-  display: flex; align-items: center; gap: 10px; margin-bottom: 2px;
-}
-header.top .kicker::before { content: ""; width: 26px; height: 3px; background: var(--mustard); flex: none; }
-header.top h1 {
-  font-size: clamp(3.6rem, 8.6vw, 6.6rem); line-height: .86; color: var(--mustard);
-  letter-spacing: .02em; text-shadow: 3px 3px 0 #13291f; white-space: nowrap;
-}
-header.top .lede { color: var(--cream); max-width: 62ch; margin: 0; font-size: 1rem; line-height: 1.5; }
-.readme-line {
-  display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; padding-top: 9px;
-  border-top: 1px dashed rgba(248, 240, 221, .45); font-size: .86rem; color: #ece2c8;
-}
-.readme-line strong { color: var(--cream); }
-.readme-line .key { box-shadow: 0 0 0 1.5px var(--cream); }
 
-/* ---------- layout and framed panels ---------- */
-.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 22px; align-items: start; padding: 22px 0 40px; }
-.panel {
-  background: var(--surface); border: 3px solid var(--navy); padding: 22px 24px; min-width: 0;
-  outline: 1px solid var(--navy); outline-offset: -10px;
+/* ---------- tonight on a real grid, on the grass in front ---------- */
+.tonight {
+  --text: #ffffff; --text-2: #d5ece2; --muted: #bfe0d2; --grid: #2f6b5c; --surface: #0f463a; --field: #0a3229; --border: #8fc9b3;
+  --accent: #ffdc3d; --rule: #2f6b5c; --bars: #7cc7ae; --focus-ring: #ffdc3d;
+  position: relative; margin-top: -1px; background: var(--ground); color: var(--text); padding: 7px 0 34px;
 }
-.stack > * + * { margin-top: 20px; }
-aside.controls { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding-top: 0; }
-aside.controls::before {
-  content: "Settings" / ""; display: block; margin: 0 -24px 16px; padding: 9px 24px 6px;
-  background: var(--navy); color: var(--mustard); font: 1.3rem/1 var(--display); letter-spacing: .14em;
+.tonight .wrap { display: grid; grid-template-columns: minmax(300px, 410px) minmax(0, 1fr); gap: 0 44px; align-items: start; }
+.tonight h2 { color: #fff; font-size: 2.85rem; }
+.live-ask { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0 16px; }
+.live-ask label { font-weight: 700; display: flex; align-items: center; gap: 12px; flex: 1 0 100%; }
+.live-ask button { flex: 1 1 auto; padding-inline: 12px; font-size: 1.36rem; }
+#liveSay { margin: 0 0 10px; font-size: 1rem; }
+#liveSay:empty { display: none; }
+#liveSay strong { display: block; font: 400 2.7rem/.98 var(--display); letter-spacing: .015em; color: var(--sun); margin-bottom: 8px; }
+.live-chart-col { min-width: 0; }
+#liveChart { margin-top: 4px; }
+#liveChart.asking .wait { animation: breathe 1.2s ease-in-out infinite alternate; }
+@keyframes breathe { from { opacity: .45; } to { opacity: 1; } }
+#liveMore .table-scroll { max-height: 280px; overflow-y: auto; }
+
+/* ---------- afternoon into dusk ---------- */
+.world { position: relative; isolation: isolate; overflow-x: clip; background: #0b0f2b; }
+.layout { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); gap: 0 var(--gap); align-items: start; }
+.band { position: relative; }
+.band::before { content: ""; position: absolute; z-index: -2; top: 0; bottom: 0; left: var(--bleed); width: 100vw; }
+.dusk { padding: 44px 0 30px; }
+.dusk::before {
+  bottom: -200px;
+  background: linear-gradient(180deg, #a9d8f3 0 15%, #bcdcf4 15% 30%, #cfdcf3 30% 44%, #dcd3ee 44% 57%, #e3c1e2 57% 69%, #dba3cf 69% 80%, #b985bf 80% 90%, #8d6bb0 90%);
 }
-aside.controls > fieldset { margin-top: 0; }
+.night { padding: 24px 0 70px; }
+.night::before { background: linear-gradient(180deg, #1a2054 0 22%, #161b49 22% 46%, #12163e 46% 72%, #0e1233 72%); }
+.night::after {
+  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: var(--bleed); width: calc(-1 * var(--bleed) - 12px); pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='620' height='540' fill='%23e8edff'%3E%3Ccircle cx='24' cy='60' r='1.6'/%3E%3Ccircle cx='96' cy='210' r='1.1'/%3E%3Ccircle cx='150' cy='34' r='1.3'/%3E%3Ccircle cx='212' cy='330' r='1.7'/%3E%3Ccircle cx='268' cy='120' r='1'/%3E%3Ccircle cx='318' cy='470' r='1.4'/%3E%3Ccircle cx='372' cy='52' r='1.8'/%3E%3Ccircle cx='430' cy='262' r='1.1'/%3E%3Ccircle cx='486' cy='150' r='1.5'/%3E%3Ccircle cx='540' cy='400' r='1.2'/%3E%3Ccircle cx='594' cy='24' r='1.2'/%3E%3Ccircle cx='58' cy='452' r='1.3'/%3E%3Ccircle cx='598' cy='300' r='1.7'/%3E%3C/svg%3E");
+}
+.scene { position: relative; z-index: -1; left: var(--bleed); width: 100vw; height: clamp(170px, 20.6vw, 460px); margin-top: 0; overflow: hidden; pointer-events: none; }
+.scene svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ---------- the settings board ---------- */
+aside.controls { position: sticky; top: 68px; max-height: calc(100vh - 80px); overflow-y: auto; margin: 44px 0; background: #1a2054; padding: 16px 20px; scrollbar-width: thin; scrollbar-color: #5a65a8 transparent; }
+aside.controls h2 { font-size: 1.9rem; margin-bottom: 12px; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-legend, .label { font-weight: 700; font-size: .9rem; margin-bottom: 6px; padding: 0; display: block; }
-.hint { color: var(--muted); font-size: .82rem; }
-.presets { display: grid; gap: 7px; }
+legend, .label { font-weight: 700; font-size: .95rem; margin-bottom: 6px; padding: 0; display: block; }
+.presets { display: grid; gap: 4px; }
 .preset {
-  display: grid; grid-template-columns: 40px 16px minmax(0, 1fr); gap: 0 10px; align-items: center;
-  min-height: 40px; padding: 0 10px 0 0; border: 2px solid var(--navy); background: var(--cream);
-  cursor: pointer; font-size: .92rem; font-weight: 700; color: var(--navy);
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 12px; align-items: center; position: relative;
+  min-height: 42px; padding: 0 12px; background: #2c3574; cursor: pointer; font-weight: 700; color: #fff;
 }
-.preset::before {
-  content: ""; align-self: stretch; border-right: 2px dashed var(--navy);
-  background: var(--mustard-soft) center / 24px 24px no-repeat;
-}
-.preset:has(input[value="windy"])::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%231e2a44'%3E%3Cpath d='M11.2 9h1.6l.9 14h-3.4z'/%3E%3Cg transform='translate(12 8.6)'%3E%3Cpath d='M-.8 0l.3-8h1L1 0z'/%3E%3Cpath d='M-.8 0l.3-8h1L1 0z' transform='rotate(120)'/%3E%3Cpath d='M-.8 0l.3-8h1L1 0z' transform='rotate(240)'/%3E%3Ccircle r='1.7'/%3E%3C/g%3E%3C/svg%3E"); }
-.preset:has(input[value="coal"])::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%231e2a44'%3E%3Cpath d='M2 23V14l5-3v3l5-3v3l3-1.8V6h3.4v17z'/%3E%3Ccircle cx='17.6' cy='3.6' r='1.7'/%3E%3Ccircle cx='20.6' cy='1.9' r='1.3'/%3E%3C/svg%3E"); }
-.preset:has(input[value="sunny"])::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%231e2a44'%3E%3Cg transform='translate(12 12)'%3E%3Ccircle r='5'/%3E%3Cg id='r'%3E%3Cpath d='M-1 -11h2v3.6h-2z'/%3E%3Cpath d='M-1 -11h2v3.6h-2z' transform='rotate(90)'/%3E%3Cpath d='M-1 -11h2v3.6h-2z' transform='rotate(180)'/%3E%3Cpath d='M-1 -11h2v3.6h-2z' transform='rotate(270)'/%3E%3C/g%3E%3Cuse href='%23r' transform='rotate(45)'/%3E%3C/g%3E%3C/svg%3E"); }
-.preset input {
-  -webkit-appearance: none; appearance: none; margin: 0; width: 16px; height: 16px; flex: none;
-  border: 2px solid var(--navy); border-radius: 50%; background: var(--cream); cursor: pointer;
-}
-.preset:has(input:checked) { background: var(--pine); color: var(--cream); }
-.preset:has(input:checked)::before { background-color: var(--mustard); }
-.preset input:checked { background: var(--mustard); border-color: var(--cream); box-shadow: inset 0 0 0 3px var(--pine); }
-.preset:hover:not(:has(input:checked)) { background: #fbf6ea; }
-.preset input:focus-visible { outline: 0; }
-.preset:has(input:focus-visible) { outline: 3px solid var(--rust); outline-offset: 2px; }
-.blurb { color: var(--text-2); font-size: .84rem; margin: 9px 0 0; line-height: 1.45; }
-.slider { display: grid; gap: 0; }
-.slider .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: .9rem; font-weight: 700; }
-.slider output, .inline-control output, .run-controls output {
-  font-variant-numeric: tabular-nums; color: var(--text-2); font-size: .82rem; font-weight: 400; text-align: right;
-}
+.preset::before { content: ""; width: 30px; height: 30px; background: currentColor; -webkit-mask: var(--pic) center / contain no-repeat; mask: var(--pic) center / contain no-repeat; }
+.preset:has(input[value="windy"]) { --pic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M11.2 9h1.6l.9 14h-3.4z'/%3E%3Cg transform='translate(12 8.6)'%3E%3Cpath d='M-.8 0l.3-8h1L1 0z'/%3E%3Cpath d='M-.8 0l.3-8h1L1 0z' transform='rotate(120)'/%3E%3Cpath d='M-.8 0l.3-8h1L1 0z' transform='rotate(240)'/%3E%3Ccircle r='1.5'/%3E%3C/g%3E%3C/svg%3E"); }
+.preset:has(input[value="coal"]) { --pic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 23V14l5-3v3l5-3v3l3-1.8V6h3.4v17z'/%3E%3Ccircle cx='17.6' cy='3.6' r='1.7'/%3E%3Ccircle cx='20.6' cy='1.9' r='1.3'/%3E%3C/svg%3E"); }
+.preset:has(input[value="sunny"]) { --pic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24'%3E%3Ccircle r='5'/%3E%3Cpath id='r' d='M-1 -11h2v3.6h-2zM-1 7.4h2V11h-2zM-11 -1h3.6v2H-11zM7.4 -1H11v2H7.4z'/%3E%3Cpath d='M-1 -11h2v3.6h-2zM-1 7.4h2V11h-2zM-11 -1h3.6v2H-11zM7.4 -1H11v2H7.4z' transform='rotate(45)'/%3E%3C/svg%3E"); }
+.preset input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.preset:hover { background: #3a4590; }
+.preset:active { background: #4652a5; }
+.preset:has(input:checked) { background: var(--sun); color: var(--ink); }
+.preset:has(input:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; z-index: 1; }
+.blurb { color: var(--text-2); font-size: .9rem; margin: 10px 0 0; line-height: 1.45; }
+.dials { margin-top: 16px; }
+.dials > summary { display: none; }
+.control-grid { display: grid; gap: 9px; }
+.slider .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: .95rem; font-weight: 700; }
+.slider output, .inline-control output, .run-controls output { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: .9rem; font-weight: 400; text-align: right; }
+.slider .hint { font-size: .85rem; line-height: 1.4; display: block; }
 
-/* railway-track sliders with a sun for a thumb */
-input[type="range"] {
-  -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 2px 0;
-  background: transparent; cursor: pointer;
-}
-input[type="range"]::-webkit-slider-runnable-track {
-  height: 10px;
-  background:
-    linear-gradient(var(--navy), var(--navy)) center / 100% 3px no-repeat,
-    repeating-linear-gradient(90deg, var(--rule) 0 2px, transparent 2px 8px);
-}
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; width: 20px; height: 20px; margin-top: -5px; border-radius: 50%;
-  background: var(--mustard); border: 3px solid var(--navy); box-shadow: 0 0 0 2px var(--surface);
-}
-input[type="range"]::-moz-range-track {
-  height: 10px;
-  background:
-    linear-gradient(var(--navy), var(--navy)) center / 100% 3px no-repeat,
-    repeating-linear-gradient(90deg, var(--rule) 0 2px, transparent 2px 8px);
-}
-input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--mustard); border: 3px solid var(--navy); }
-input[type="range"]:hover::-webkit-slider-thumb { background: #f0bd52; }
+/* the sun rides along the horizon */
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 0; background: transparent; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: var(--border); }
+input[type="range"]::-moz-range-track { height: 4px; background: var(--border); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--sun); border: 0; box-shadow: 0 0 0 4px rgba(255, 220, 61, .28); transition: box-shadow .15s; }
+input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--sun); border: 0; box-shadow: 0 0 0 4px rgba(255, 220, 61, .28); }
+input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:active::-webkit-slider-thumb { box-shadow: 0 0 0 8px rgba(255, 220, 61, .34); }
 input[type="range"]:disabled { opacity: .45; cursor: default; }
 
 select, input[type="number"], input[type="text"] {
-  font: inherit; font-size: .9rem; color: var(--text); background: var(--cream); border: 2px solid var(--navy);
-  border-radius: 0; padding: 5px 8px; min-width: 0; max-width: 100%;
+  font: inherit; font-size: 1rem; color: var(--text); background-color: var(--field); border: 2px solid var(--border);
+  border-radius: 0; padding: 6px 10px; min-width: 0; max-width: 100%; min-height: 44px;
 }
 select {
-  -webkit-appearance: none; appearance: none; padding-right: 32px; cursor: pointer;
-  background: var(--cream) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231e2a44' stroke-width='2.2'/%3E%3C/svg%3E") right 10px center / 12px 8px no-repeat;
+  -webkit-appearance: none; appearance: none; padding-right: 36px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--accent) 50%), linear-gradient(-45deg, transparent 50%, var(--accent) 50%);
+  background-size: 7px 7px; background-position: right 19px center, right 12px center; background-repeat: no-repeat;
 }
-input[type="checkbox"] { accent-color: var(--pine); width: 16px; height: 16px; margin: 0; }
+aside.controls select { width: 100%; font-size: .92rem; padding-left: 8px; padding-right: 30px; }
+select option { color: #101a3e; background: #fff; }
+select:hover, input[type="number"]:hover, input[type="text"]:hover { border-color: var(--accent); }
+input[type="checkbox"] { accent-color: var(--sun); width: 22px; height: 22px; margin: 0; }
 button, label.button {
-  font-family: var(--display); font-size: 1.12rem; letter-spacing: .07em; line-height: 1; font-weight: 400;
-  color: var(--navy); background: var(--mustard); border: 2px solid var(--navy); border-radius: 0;
-  padding: 8px 14px 6px; cursor: pointer; display: inline-block; box-shadow: 3px 3px 0 var(--navy);
+  font: 400 1.3rem/1 var(--display); letter-spacing: .045em; color: var(--text); background: transparent; border: 2px solid var(--border); border-radius: 0;
+  padding: 4px 16px 2px; min-height: 44px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-align: center;
 }
-button:hover, label.button:hover { background: #efba4e; }
-button:active, label.button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--navy); }
-:focus-visible { outline: 3px solid var(--rust); outline-offset: 2px; }
-input[type="file"]:focus-visible + label.button { outline: 3px solid var(--rust); outline-offset: 2px; }
-.btn-row { display: flex; gap: 10px 12px; flex-wrap: wrap; align-items: center; }
+button:hover, label.button:hover { background: var(--text); color: var(--surface); border-color: var(--text); }
+button:active, label.button:active { transform: translateY(2px); }
+button:disabled { cursor: progress; }
+button.go { background: var(--sun); color: var(--ink); border-color: var(--sun); font-size: 1.45rem; min-height: 52px; box-shadow: 0 5px 0 #b98f00; }
+button.go:hover { background: #ffe875; color: var(--ink); border-color: #ffe875; }
+button.go:active { transform: translateY(4px); box-shadow: 0 1px 0 #b98f00; }
+button.go:disabled { background: #e6d68c; border-color: #e6d68c; box-shadow: 0 5px 0 #8f7a2c; }
+:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+input[type="file"]:focus-visible + label.button { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+aside.controls .btn-row { margin-top: 16px; gap: 8px; }
+aside.controls .btn-row > * { flex: 1 1 0; padding-inline: 6px; font-size: 1.15rem; white-space: nowrap; }
+#fileMsg, #jobsMsg { margin: 10px 0 0; color: var(--text); }
+#fileMsg:empty, #jobsMsg:empty { display: none; }
 
-/* ---------- headline tickets ---------- */
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.tile {
-  position: relative; background: var(--surface); border: 3px solid var(--navy); border-top-width: 12px;
-  padding: 10px 14px 12px; min-width: 0;
-}
-.tile:nth-child(1) { border-top-color: var(--avg); }
+/* ---------- the answer, printed straight on the sky ---------- */
+.headline { display: flex; flex-direction: column; }
+.headline h2 { font: 700 1.05rem/1.5 var(--body); letter-spacing: 0; margin: 0 0 8px; max-width: 62ch; }
+.verdict { order: 1; margin: 0; font-size: 1.08rem; max-width: 74ch; }
+.verdict strong { display: block; font: 400 clamp(2.5rem, 4.7vw, 4.1rem)/.94 var(--display); letter-spacing: .01em; margin-bottom: 14px; text-wrap: balance; }
+.verdict .hint { display: block; margin-top: 8px; }
+.tiles { order: 2; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 22px 24px; margin-top: 26px; }
+.tile { min-width: 0; grid-column: span 3; }
+.tile:nth-child(-n+2) { grid-column: span 6; border-top: 10px solid var(--avg); padding-top: 12px; }
 .tile:nth-child(2) { border-top-color: var(--marg); }
-.tile:nth-child(3) { border-top-color: var(--mustard); }
-.tile:nth-child(4) { border-top-color: var(--forest); }
-.tile .t-label { font-family: var(--display); font-size: 1.12rem; letter-spacing: .06em; color: var(--navy); display: flex; align-items: center; }
-.tile .t-value {
-  font-size: 1.85rem; font-weight: 700; font-variant-numeric: tabular-nums lining-nums; margin: 2px 0 6px;
-  white-space: nowrap; letter-spacing: -.01em; color: var(--text);
-}
-.tile .t-sub { color: var(--muted); font-size: .8rem; padding-top: 7px; border-top: 2px dotted var(--rule); }
-.key { display: inline-block; width: 11px; height: 11px; margin-right: 7px; vertical-align: baseline; flex: none; }
+.tile:nth-child(n+3) { grid-column: span 6; border-top: 2px solid var(--ink); padding-top: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 16px; align-items: center; }
+.t-label { font-weight: 700; font-size: 1.05rem; }
+.t-label .key { display: none; }
+.t-value { font-family: var(--display); font-size: clamp(4rem, 8.4vw, 7rem); line-height: .86; padding-top: .08em; white-space: nowrap; }
+.t-value small { font: 700 .34em/1 var(--body); letter-spacing: 0; }
+.tile:nth-child(n+3) .t-value { font-size: 2.9rem; grid-row: 1 / 3; }
+.t-sub { color: var(--text-2); font-size: .95rem; line-height: 1.4; }
+.key { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -1px; flex: none; }
 
-/* the verdict: a poster caption, ruled rather than boxed */
-.verdict.panel {
-  background: transparent; outline: 0; border: 0; border-top: 4px solid var(--navy); border-bottom: 1px solid var(--navy);
-  position: relative; padding: 16px 4px 16px 80px; font-size: 1.04rem; line-height: 1.55; margin-bottom: 0;
-}
-.verdict.panel::before {
-  content: ""; position: absolute; left: 2px; top: 18px; width: 58px; height: 58px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 58 58'%3E%3Cdefs%3E%3CclipPath id='c'%3E%3Ccircle cx='29' cy='29' r='25.5'/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle cx='29' cy='29' r='27' fill='%23e2a62f' stroke='%231e2a44' stroke-width='3'/%3E%3Cg clip-path='url(%23c)'%3E%3Crect width='58' height='20' fill='%23d98a43'/%3E%3Crect y='20' width='58' height='8' fill='%23e6a853'/%3E%3Ccircle cx='31' cy='32' r='9' fill='%23f8f0dd'/%3E%3Cpath d='M0 38c9-7 18-8 28-3s20 3 30-3v26H0z' fill='%232f6340'/%3E%3Cpath d='M0 47c12-5 24-5 36 0s16 2 22-1v12H0z' fill='%231f4433'/%3E%3Cpath d='M15.4 37.5h1.2l.6 6h-2.4z' fill='%231e2a44'/%3E%3Cg transform='translate(16 37)' fill='%231e2a44'%3E%3Cpath d='M-.5 0l.2-7h.6L.5 0z'/%3E%3Cpath d='M-.5 0l.2-7h.6L.5 0z' transform='rotate(120)'/%3E%3Cpath d='M-.5 0l.2-7h.6L.5 0z' transform='rotate(240)'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
-}
-.verdict strong { font-weight: 700; }
-.verdict .hint { display: block; margin-top: 8px; font-size: .84rem; }
-
-/* ---------- section heads ---------- */
-main { counter-reset: sec; }
-main section.panel { counter-increment: sec; }
-.chart-head {
-  display: flex; justify-content: space-between; align-items: flex-end; gap: 8px 18px; flex-wrap: wrap;
-  margin-bottom: 10px; padding-bottom: 8px; border-bottom: 2px solid var(--navy);
-}
-main section.panel h2 { display: flex; align-items: center; gap: 12px; }
-main section.panel h2::before {
-  content: counter(sec, decimal-leading-zero);
-  content: counter(sec, decimal-leading-zero) / "";
-  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
-  background: var(--mustard); color: var(--navy); border: 2px solid var(--navy); box-shadow: inset 0 0 0 3px var(--mustard-soft);
-  font-size: 1.15rem; letter-spacing: .02em; padding-top: 2px;
-}
-.legend { display: flex; flex-wrap: wrap; gap: 3px 16px; font-size: .82rem; color: var(--text-2); }
-.legend span { white-space: nowrap; display: inline-flex; align-items: center; }
-.legend b { font-weight: 700; color: var(--text); margin-right: 2px; min-width: 5.6em; }
-.legends { display: grid; gap: 3px; margin-bottom: 6px; }
+/* ---------- panels, charts and tables ---------- */
+.panel { background: var(--surface); padding: 26px 28px 28px; min-width: 0; }
+.dusk .panel { margin-top: 34px; }
+.chart-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px 22px; flex-wrap: wrap; margin-bottom: 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: .9rem; color: var(--text-2); }
+.legend span { display: inline-flex; align-items: center; }
+.legend b { font-weight: 700; color: var(--text); min-width: 5.8em; }
+.legends { display: grid; gap: 4px; margin-bottom: 14px; }
 .chart { margin-top: 8px; position: relative; }
-.chart:focus-visible { outline-offset: 4px; }
-
-/* ---------- charts: flat inks, dotted printer's rules ---------- */
-svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart svg text { fill: var(--text-2); font-size: 11px; font-family: var(--body); font-variant-numeric: tabular-nums; }
-.chart svg .title { fill: var(--navy); font-weight: 700; font-size: 12px; }
-.chart svg .row-label { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.chart:focus-visible { outline-offset: 6px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart svg text { fill: var(--text-2); font-size: 12px; font-family: var(--body); font-variant-numeric: tabular-nums; }
+.chart svg .title { fill: var(--text); font-weight: 700; font-size: 13px; }
+.chart svg .row-label { fill: var(--text); font-size: 13px; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
 .chart svg .row-label.focus { font-weight: 700; }
-.chart svg .axis-line { stroke: var(--grid); stroke-width: 1; stroke-dasharray: 2 3; }
-.chart svg .zero-line { stroke: var(--navy); stroke-width: 1.5; }
-.chart svg .xhair { stroke: var(--navy); stroke-dasharray: 3 2; }
+.chart svg .axis-line { stroke: var(--grid); stroke-width: 1; }
+.chart svg .zero-line { stroke: var(--text); stroke-width: 1.5; }
+.chart svg .xhair { stroke: var(--text); stroke-dasharray: 3 2; }
 .chart svg path[fill="none"] { stroke-linecap: round; }
-#weekChart path[fill="none"] { stroke-width: 2.25px; }
-#curveWind path[fill="none"], #curveSlack path[fill="none"] { stroke-width: 2.5px; }
-
-/* ---------- timetables ---------- */
-table { border-collapse: collapse; width: 100%; font-size: .86rem; font-variant-numeric: tabular-nums lining-nums; }
-th, td { text-align: right; padding: 7px 8px; border-bottom: 1px dashed var(--rule); vertical-align: top; }
+table { border-collapse: collapse; width: 100%; font-size: .94rem; font-variant-numeric: tabular-nums lining-nums; }
+th, td { text-align: right; padding: 9px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
 th:first-child, td:first-child { text-align: left; }
 td:not(:first-child) { white-space: nowrap; }
-thead th { color: var(--navy); font-weight: 700; font-size: .76rem; border-bottom: 2px solid var(--navy); vertical-align: bottom; }
-tbody tr:last-child td { border-bottom: 2px solid var(--navy); }
-tr.focus td { background: var(--mustard-soft); }
-tr.focus td:first-child { box-shadow: inset 5px 0 0 var(--mustard); padding-left: 13px; }
-.table-scroll { overflow-x: auto; margin-top: 10px; }
+td .hint { font-size: .85rem; }
+thead th { font-weight: 700; font-size: .85rem; line-height: 1.3; color: var(--text-2); border-bottom: 2px solid var(--border); vertical-align: bottom; }
+tr.focus td { background: var(--row); font-weight: 700; }
+tr.focus .hint { font-weight: 400; color: var(--text-2); }
+.table-scroll { overflow-x: auto; margin-top: 14px; }
 .neg { color: var(--bad); font-weight: 700; }
-.tooltip {
-  position: fixed; pointer-events: none; z-index: 10; background: var(--navy); color: var(--cream);
-  border: 0; border-radius: 0; padding: 9px 12px; font-size: .8rem; line-height: 1.5;
-  box-shadow: 4px 4px 0 var(--mustard); max-width: 290px; display: none;
-}
-.tooltip b { font-weight: 700; color: #f5c95c; }
-.inline-control { display: flex; gap: 10px; align-items: center; font-size: .88rem; color: var(--text-2); font-weight: 700; }
-.inline-control input[type="range"] { width: 180px; }
-.errors {
-  background: var(--warn-bg); color: var(--warn-text); border: 2px solid var(--navy); border-left: 10px solid var(--rust);
-  padding: 10px 14px; font-size: .88rem; display: none;
-}
+details summary { cursor: pointer; font-weight: 700; font-size: .95rem; min-height: 44px; display: flex; align-items: center; gap: 10px; list-style: none; width: fit-content; }
+details summary::-webkit-details-marker { display: none; }
+details summary::before { content: ""; width: 9px; height: 9px; border: solid var(--accent); border-width: 0 3px 3px 0; transform: rotate(-45deg); margin-left: 2px; flex: none; transition: transform .15s; }
+details[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
+details summary:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.tooltip { position: fixed; pointer-events: none; z-index: 10; background: var(--ink); color: #fff; border: 2px solid var(--sun); padding: 10px 13px; font-size: .88rem; line-height: 1.5; max-width: 300px; display: none; }
+.tooltip b { font-weight: 700; color: var(--sun); }
+.inline-control { display: flex; gap: 12px; align-items: center; font-size: .95rem; font-weight: 700; }
+.inline-control input[type="range"] { width: 200px; }
+.inline-control output { min-width: 4.5em; }
+.run-controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; font-weight: 700; margin-bottom: 10px; }
+.run-controls label { display: flex; gap: 10px; align-items: center; }
+.curves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px; }
+.curves figure { margin: 0; min-width: 0; }
+.curves figcaption { font-weight: 700; }
+.errors { position: sticky; top: 64px; z-index: 6; margin: 16px 0; background: #fff; color: var(--ink); border: 3px solid var(--marg); padding: 12px 16px; font-size: .95rem; display: none; }
 .errors.show { display: block; }
 .errors ul { margin: 4px 0 0; padding-left: 20px; }
-.stale { opacity: .45; transition: opacity .2s; }
-.pending { color: var(--muted); font-size: .85rem; padding: 40px 0; text-align: center; font-style: italic; }
+.headline, .dusk .panel, .closer-panels, .job-results { transition: opacity .2s; }
+.stale .headline, .stale .dusk .panel, .stale .closer-panels, .stale .job-results, .chart.stale { opacity: .45; }
+.pending { color: var(--muted); padding: 60px 0; text-align: center; }
 
-/* ---------- jobs as tickets ---------- */
-.jobs { display: grid; gap: 12px; }
-.job {
-  border: 2px solid var(--navy); padding: 10px 12px 10px 34px; display: grid;
-  grid-template-columns: 2fr repeat(6, minmax(0, 1fr)) auto; gap: 8px; align-items: end;
-  background:
-    radial-gradient(circle at 16px 50%, var(--navy) 0 1.5px, transparent 2px) 0 2px / 32px 7px repeat-y,
-    linear-gradient(90deg, var(--mustard-soft) 0 16px, var(--cream) 16px);
-}
-.job label { display: grid; gap: 2px; font-size: .75rem; color: var(--text-2); }
+/* ---------- after dark ---------- */
+.night > * + * { margin-top: 64px; }
+.night-head { position: relative; min-height: 92px; padding-right: 130px; }
+.night-head::after { content: ""; position: absolute; right: 18px; top: -14px; width: 84px; height: 84px; border-radius: 50%; box-shadow: inset 22px -12px 0 0 #f4f1c9; transform: rotate(-8deg); }
+.night-head p { margin: 10px 0 0; color: var(--text-2); max-width: 60ch; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 22px; }
+.tabs button { flex: 1 1 auto; border: 0; background: #2c3574; color: #fff; padding: 5px 14px 3px; min-height: 50px; }
+.tabs button:hover { background: #3a4590; color: #fff; }
+.tabs button[aria-selected="true"] { background: var(--sun); color: var(--ink); }
+.tabs button:focus-visible { outline-color: #fff; outline-offset: -5px; }
+.tabs button[aria-selected="true"]:focus-visible { outline-color: var(--ink); }
+.panel[hidden] { display: none; }
+
+/* the fleet: a timetable on a wide screen, one folded ticket each on a phone */
+.jobs { margin-top: 8px; }
+.job { border-top: 1px solid var(--rule); padding: 10px 0 12px; }
+.job:last-child { border-bottom: 1px solid var(--rule); }
+.job > summary { display: none; }
+.job-in { display: grid; grid-template-columns: 2.9fr repeat(6, minmax(0, 1fr)) auto; gap: 4px 8px; align-items: end; }
+.job-in > label { display: grid; gap: 3px; font-size: .85rem; line-height: 1.25; color: var(--text-2); }
 .job input[type="number"], .job input[type="text"] { width: 100%; }
-.job .check { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--text-2); padding-bottom: 4px; }
-.job .check label { display: inline; font-size: .8rem; }
-.job .check button { font-size: .98rem; padding: 6px 10px 4px; background: var(--cream); box-shadow: 2px 2px 0 var(--navy); margin-left: 4px; }
-.job .slack { font-size: .75rem; color: var(--muted); grid-column: 1 / -1; }
-.run-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: .88rem; color: var(--text-2); font-weight: 700; }
-.run-controls label { display: flex; gap: 8px; align-items: center; }
-.run-controls select { font-weight: 400; }
-.curves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
-.curves figure { margin: 0; min-width: 0; }
-.curves figcaption { font-weight: 700; font-size: .9rem; color: var(--navy); }
-details summary { cursor: pointer; color: var(--pine); font-weight: 700; font-size: .86rem; margin-top: 12px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-details summary::marker { color: var(--rust); }
+.job .check { display: flex; align-items: center; gap: 8px; font-size: .92rem; min-height: 44px; }
+.job .check button { margin-left: 6px; font-size: 1.1rem; padding-inline: 10px; }
+.job .slack { font-size: .85rem; color: var(--muted); grid-column: 1 / -1; }
+.jobs-panel .btn-row { margin: 16px 0 0; }
+.jobs-panel h3 { margin-top: 34px; }
 
-/* sections ruled onto the paper instead of framed */
-#main section[aria-labelledby="h-mix"], #main section[aria-labelledby="h-years"] {
-  --surface: var(--bg);
-  background: transparent; border: 0; outline: 0; padding: 18px 2px 14px;
-  border-top: 6px double var(--navy); border-bottom: 1px solid var(--navy);
+.notes h3 { font-size: 1.7rem; margin: 26px 0 6px; color: var(--sun); }
+.notes p, .notes li { max-width: 72ch; }
+.notes ul { padding-left: 20px; margin: 0; }
+.notes li + li { margin-top: 6px; }
+.notes details > summary { font-size: 1.05rem; }
+
+/* ---------- midnight ---------- */
+footer.foot { position: relative; background: #050718; color: #dbe3ff; font-size: .95rem; }
+.foot-art { position: relative; height: clamp(170px, 20vw, 400px); overflow: hidden; background: #0e1233; }
+.foot-art svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.foot-band { padding: 14px 0 30px; }
+
+@media (min-width: 1101px) {
+  /* one set of column headings, on the first row; the rest keep theirs for screen readers */
+  .job:not(:first-child) .job-in > label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .job-in { position: relative; }
 }
-#main section[aria-labelledby="h-mix"] .chart-head, #main section[aria-labelledby="h-years"] .chart-head { border-bottom-width: 1px; }
-
-/* the notes as a park information board */
-.notes.panel {
-  --text-2: #e9dfc6; --muted: #e9dfc6;
-  background: var(--pine); color: var(--cream); border: 0; border-radius: 10px; padding: 26px 30px 24px;
-  outline: 2px solid rgba(248, 240, 221, .55); outline-offset: -10px;
+@media (max-width: 1100px) {
+  .job-in { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .job-in .name { grid-column: span 4; }
+  .job-in .check { grid-column: span 2; order: 1; }
+  .job-in .slack { order: 2; }
 }
-.notes.panel h2 { color: var(--mustard); }
-.notes.panel h2::before { box-shadow: none; }
-.notes .chart-head, .notes h2 { border-color: var(--mustard); }
-.notes h2 { padding-bottom: 10px; border-bottom: 2px solid var(--mustard); margin-bottom: 4px; }
-.notes h3 { margin: 18px 0 4px; color: var(--mustard); font: 400 1.3rem/1 var(--display); letter-spacing: .06em; }
-.notes p, .notes li { color: #efe6cf; max-width: 76ch; }
-.notes ul { padding-left: 20px; }
-.notes li::marker { color: var(--mustard); }
-.notes strong { color: var(--cream); }
-
-/* ---------- footer: the hills again ---------- */
-footer.foot { color: var(--cream); font-size: .84rem; margin-top: 10px; }
-footer.foot svg { display: block; width: 100%; height: 58px; }
-footer.foot .foot-band { background: var(--pine); padding: 4px 0 26px; }
-footer.foot .foot-band .wrap { display: flex; align-items: center; gap: 12px; }
-footer.foot .foot-band .wrap::before { content: ""; width: 30px; height: 3px; background: var(--mustard); flex: none; }
-.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-
 @media (max-width: 960px) {
+  aside.controls select { font-size: 1rem; }
+  :root { --bleed: calc((var(--page) - 100vw) / 2); }
   .layout { grid-template-columns: minmax(0, 1fr); }
-  aside.controls { position: static; max-height: none; }
-  .control-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
-  .control-grid.stack > * + * { margin-top: 0; }
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .job { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .job .name { grid-column: 1 / -1; }
-  .poster-title { grid-template-columns: minmax(0, 1fr); }
+  /* on a small screen the board sits on the afternoon sky, above the answer */
+  aside.controls { position: relative; top: 0; max-height: none; overflow: visible; margin: 0; background: none; padding: 26px 0 0; color: #101a3e; --text: #101a3e; --text-2: #33416a; --muted: #33416a; --border: #101a3e; --field: #fff; --accent: #1f5fc4; --surface: #a9d8f3; --focus-ring: #c81e5b; }
+  aside.controls::before { content: ""; position: absolute; z-index: -2; top: 0; bottom: 0; left: var(--bleed); width: 100vw; background: #a9d8f3; }
+  .presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .preset { background: var(--ink); }
+  .dials { margin-top: 8px; }
+  .dials > summary { display: flex; }
+  .control-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; padding: 6px 0 4px; }
+  .dusk { padding-top: 24px; }
+  .tonight .wrap { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .job-in { padding: 6px 0 8px; }
+  .job { padding: 0; }
+  .job > summary { display: flex; width: 100%; padding: 10px 0; font-size: 1rem; }
+  .job > summary span { font-weight: 400; color: var(--text-2); font-size: .9rem; display: block; }
 }
 @media (max-width: 640px) {
+  :root { --gutter: 16px; }
+  html { scroll-padding-top: 60px; }
+  .bar .wrap { gap: 6px; min-height: 48px; }
+  .clock { font-size: 1.45rem; min-width: 5.2rem; gap: 7px; }
+  .clock i { width: 18px; height: 18px; }
+  .bar nav { flex: 1; justify-content: space-between; margin-left: 4px; }
+  .bar a { padding: 0 9px; font-size: .95rem; }
+  .bar a:last-child { display: none; }
+  .poster { height: calc(76vw + 166px); }
+  .poster .wrap { padding-top: 12px; }
+  .poster h1 { font-size: 47vw; line-height: .765; }
+  .poster h1 span { display: block; }
+  .lede { font-size: 1.08rem; margin-top: 6px; }
+  .tonight { padding: 0 0 26px; }
+  .tonight h2 { font-size: 2.7rem; }
+  .live-ask { margin: 12px 0; }
+  .presets { gap: 3px; }
+  .preset { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 4px; padding: 10px 4px 9px; font-size: .92rem; line-height: 1.2; align-content: start; }
   .control-grid { grid-template-columns: minmax(0, 1fr); }
-  .curves { grid-template-columns: minmax(0, 1fr); }
+  .curves { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .opt { display: none; }
-  .poster { margin: 7px 7px 4px; }
-  .poster-title { padding: 10px 16px 18px; }
-  h2 { font-size: 1.65rem; }
-  main section.panel h2::before { width: 32px; height: 32px; font-size: 1rem; }
-}
-@media (max-width: 480px) {
-  header.top { padding-top: 14px; }
-  header.top h1 { font-size: 3.7rem; }
-  header.top .kicker { font-size: .98rem; letter-spacing: .1em; }
-  header.top .kicker::before { width: 16px; }
-  header.top .lede { font-size: .93rem; }
-  .panel { padding: 16px 16px; outline-offset: -8px; }
-  aside.controls::before { margin: 0 -16px 14px; padding-left: 16px; }
-  .notes.panel { padding: 20px 18px; }
-  .verdict.panel { padding: 14px 2px 14px 0; }
-  .verdict.panel::before { position: static; display: block; width: 46px; height: 46px; float: right; margin: 2px 0 6px 12px; }
-  .tile { padding: 8px 10px 10px; }
-  .tile .t-label { font-size: 1rem; }
-  .tile .t-value { font-size: 1.32rem; }
-  .job { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 30px; }
-  th, td { padding: 6px 5px; }
-  tr.focus td:first-child { padding-left: 9px; }
-  .inline-control input[type="range"] { width: 130px; }
+  .panel { margin-inline: calc(-1 * var(--gutter)); padding: 22px var(--gutter) 24px; }
+  h3 { font-size: 1.75rem; }
+  .tiles { gap: 20px 14px; }
+  .t-value { font-size: 17.4vw; }
+  .t-value small { font-size: .28em; }
+  .tile:nth-child(n+3) { display: block; }
+  .tile:nth-child(n+3) .t-value { font-size: 2.5rem; margin: 4px 0; }
+  .t-sub { font-size: .9rem; }
+  .night > * + * { margin-top: 48px; }
+  .night-head { padding-right: 84px; }
+  .night::after { display: none; }
+  .night-head::after { right: 0; width: 66px; height: 66px; box-shadow: inset 17px -9px 0 0 #f4f1c9; }
+  .tabs button { flex: 1 1 calc(50% - 4px); min-height: 46px; font-size: 1.2rem; }
+  .tabs button:first-child { flex-basis: calc(33% - 4px); }
+  .tabs button:nth-child(2) { flex-basis: calc(33% - 4px); }
+  th, td { padding: 9px 5px; }
+  input[type="range"] { height: 44px; }
+  .inline-control { width: 100%; }
+  .inline-control input[type="range"] { flex: 1; width: auto; min-width: 0; }
+  .run-controls label { width: 100%; }
+  .run-controls label > * { flex: 1; min-width: 0; }
+  .job-in { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-bottom: 18px; }
+  .job-in .name, .job-in .check { grid-column: 1 / -1; }
+  .job .check button { margin-left: auto; }
+  .jobs-panel .btn-row > * { flex: 1 1 calc(50% - 5px); padding-inline: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .stale { transition: none; }
-  .rotor { animation: none; }
-  button:active, label.button:active { transform: none; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (forced-colors: active) {
+  .preset:has(input:checked), .tabs button[aria-selected="true"] { outline: 3px solid Highlight; }
 }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
-    <div class="poster">
-      <div class="poster-art" aria-hidden="true">
-        <svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice" focusable="false">
-          <defs>
-            <path id="tw" d="M-1.6,0 L1.6,0 L2.9,64 L-2.9,64 Z"/>
-            <g id="bl">
-              <path d="M-1.5,0 L-0.8,-31 Q0,-34 0.9,-31 L2.3,-1 Z"/>
-              <path d="M-1.5,0 L-0.8,-31 Q0,-34 0.9,-31 L2.3,-1 Z" transform="rotate(120)"/>
-              <path d="M-1.5,0 L-0.8,-31 Q0,-34 0.9,-31 L2.3,-1 Z" transform="rotate(240)"/>
-            </g>
-            <path id="pine" d="M0,-36 L10,-18 L5,-18 L13,-6 L3,-6 L3,3 L-3,3 L-3,-6 L-13,-6 L-5,-18 L-10,-18 Z"/>
-            <path id="pylon" d="M-7,0 L-1.6,-34 L1.6,-34 L7,0 L5,0 L0.6,-27 L-0.6,-27 L-5,0 Z M-10,-29 H10 V-27 H-10 Z M-8,-21 H8 V-19 H-8 Z"/>
-            <clipPath id="land"><path d="M0,190 C80,175 140,168 210,176 C280,184 330,160 410,165 C480,170 540,196 600,208 C640,215 700,216 760,206 C830,194 880,160 960,158 C1040,156 1100,178 1200,172 L1200,300 L0,300 Z"/></clipPath>
-          </defs>
-          <!-- the sky: one band for each hour from noon to midnight -->
-          <rect x="0" width="101" height="300" fill="#f7efd9"/>
-          <rect x="100" width="101" height="300" fill="#f5e7c4"/>
-          <rect x="200" width="101" height="300" fill="#f3dcaa"/>
-          <rect x="300" width="101" height="300" fill="#f0cf8c"/>
-          <rect x="400" width="101" height="300" fill="#ebbd6c"/>
-          <rect x="500" width="101" height="300" fill="#e6a853"/>
-          <rect x="600" width="101" height="300" fill="#da8b45"/>
-          <rect x="700" width="101" height="300" fill="#c66c3c"/>
-          <rect x="800" width="101" height="300" fill="#9b553f"/>
-          <rect x="900" width="101" height="300" fill="#5f4a56"/>
-          <rect x="1000" width="101" height="300" fill="#36395a"/>
-          <rect x="1100" width="100" height="300" fill="#1f2742"/>
-          <g stroke-width="2">
-            <path d="M100,0 V8 M200,0 V8 M300,0 V14 M400,0 V8 M500,0 V8 M600,0 V14 M700,0 V8 M800,0 V8" stroke="#1e2a44" stroke-opacity=".4"/>
-            <path d="M900,0 V14 M1000,0 V8 M1100,0 V8" stroke="#f8f0dd" stroke-opacity=".45"/>
-          </g>
-          <g font-family="'Bebas Neue', Impact, sans-serif" font-size="16" letter-spacing="1.5">
-            <text x="10" y="25" fill="#1e2a44" fill-opacity=".6">12:00</text>
-            <text x="310" y="25" fill="#1e2a44" fill-opacity=".6">15:00</text>
-            <text x="610" y="25" fill="#1e2a44" fill-opacity=".6">18:00</text>
-            <text x="910" y="25" fill="#f8f0dd" fill-opacity=".7">21:00</text>
-          </g>
-          <!-- clouds by day, stars and a moon by night -->
-          <g fill="#fbf5e6">
-            <rect x="322" y="70" width="132" height="11" rx="5.5"/>
-            <rect x="356" y="84" width="152" height="11" rx="5.5"/>
-            <rect x="476" y="114" width="96" height="9" rx="4.5"/>
-          </g>
-          <g fill="#ead3a0">
-            <rect x="56" y="92" width="124" height="10" rx="5"/>
-            <rect x="94" y="105" width="100" height="10" rx="5"/>
-            <rect x="214" y="58" width="70" height="8" rx="4"/>
-          </g>
-          <g fill="#f8f0dd">
-            <circle cx="922" cy="44" r="1.3" opacity=".6"/>
-            <circle cx="958" cy="96" r="1.2" opacity=".55"/>
-            <circle cx="984" cy="62" r="1.5" opacity=".7"/>
-            <circle cx="1012" cy="30" r="1.6"/>
-            <circle cx="1034" cy="104" r="1.3" opacity=".8"/>
-            <circle cx="1062" cy="56" r="1.8"/>
-            <circle cx="1084" cy="128" r="1.2" opacity=".8"/>
-            <circle cx="1096" cy="22" r="1.3"/>
-            <circle cx="1120" cy="104" r="1.6"/>
-            <circle cx="1176" cy="122" r="1.4"/>
-            <circle cx="1188" cy="30" r="1.8"/>
-            <circle cx="1048" cy="140" r="1"/>
-            <circle cx="1150" cy="66" r="14"/>
-          </g>
-          <circle cx="1157" cy="60" r="12" fill="#1f2742"/>
-          <!-- a low sun -->
-          <circle cx="652" cy="202" r="60" fill="none" stroke="#f6cd5f" stroke-width="3" stroke-opacity=".55"/>
-          <circle cx="652" cy="202" r="46" fill="#f6cd5f"/>
-          <!-- the far ridge and its small turbines -->
-          <path d="M0,190 C80,175 140,168 210,176 C280,184 330,160 410,165 C480,170 540,196 600,208 C640,215 700,216 760,206 C830,194 880,160 960,158 C1040,156 1100,178 1200,172 L1200,300 L0,300 Z" fill="#a9bc98"/>
-          <g fill="#4a5873">
-            <g transform="translate(500,146) scale(.55)"><use href="#tw"/><rect x="-3" y="-3" width="9" height="6" rx="2"/><use href="#bl" class="rotor r3"/></g>
-            <g transform="translate(548,163) scale(.5)"><use href="#tw"/><rect x="-3" y="-3" width="9" height="6" rx="2"/><use href="#bl" class="rotor r2"/></g>
-            <g transform="translate(804,161) scale(.55)"><use href="#tw"/><rect x="-3" y="-3" width="9" height="6" rx="2"/><use href="#bl" class="rotor r4"/></g>
-          </g>
-          <!-- the middle hills with the wind farm -->
-          <path d="M0,212 C60,196 150,160 250,158 C340,156 420,188 500,222 C560,246 610,252 660,250 C720,248 780,232 840,206 C900,182 960,170 1030,172 C1100,174 1160,192 1200,200 L1200,300 L0,300 Z" fill="#6f9a68"/>
-          <g fill="#1e2a44">
-            <g transform="translate(170,105)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor"/><circle r="2.6"/></g>
-            <g transform="translate(255,96)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor r2"/><circle r="2.6"/></g>
-            <g transform="translate(336,104)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor r3"/><circle r="2.6"/></g>
-            <g transform="translate(420,128)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor r4"/><circle r="2.6"/></g>
-          </g>
-          <g fill="#f1e7cc">
-            <g transform="translate(885,128)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor r2"/><circle r="2.6"/></g>
-            <g transform="translate(950,114)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor"/><circle r="2.6"/></g>
-            <g transform="translate(1030,110)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor r4"/><circle r="2.6"/></g>
-            <g transform="translate(1112,119)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor r3"/><circle r="2.6"/></g>
-          </g>
-          <!-- the near hills -->
-          <path d="M0,240 C80,226 170,214 260,222 C350,230 430,256 520,266 C600,274 700,274 780,266 C870,256 950,234 1040,228 C1110,224 1160,232 1200,236 L1200,300 L0,300 Z" fill="#3f7550"/>
-          <g fill="#2c5a3f">
-            <use href="#pine" transform="translate(196,222) scale(.55)"/>
-            <use href="#pine" transform="translate(214,223) scale(.45)"/>
-            <use href="#pine" transform="translate(236,224) scale(.6)"/>
-            <use href="#pine" transform="translate(1062,231) scale(.5)"/>
-            <use href="#pine" transform="translate(1084,230) scale(.62)"/>
-          </g>
-          <!-- a modest data centre in the valley -->
-          <g>
-            <rect x="566" y="228" width="24" height="9" fill="#3d4a63"/>
-            <rect x="600" y="228" width="24" height="9" fill="#3d4a63"/>
-            <rect x="634" y="228" width="24" height="9" fill="#3d4a63"/>
-            <rect x="668" y="228" width="24" height="9" fill="#3d4a63"/>
-            <g fill="#a9bc98"><circle cx="573" cy="232.5" r="2.4"/><circle cx="583" cy="232.5" r="2.4"/><circle cx="607" cy="232.5" r="2.4"/><circle cx="617" cy="232.5" r="2.4"/><circle cx="641" cy="232.5" r="2.4"/><circle cx="651" cy="232.5" r="2.4"/><circle cx="675" cy="232.5" r="2.4"/><circle cx="685" cy="232.5" r="2.4"/></g>
-            <rect x="552" y="240" width="150" height="48" fill="#ede2c6"/>
-            <rect x="690" y="240" width="12" height="48" fill="#d8caa6"/>
-            <rect x="548" y="236" width="158" height="6" fill="#1e2a44"/>
-            <g fill="#f2b84b">
-              <rect x="562" y="250" width="10" height="6"/><rect x="578" y="250" width="10" height="6"/><rect x="594" y="250" width="10" height="6"/><rect x="610" y="250" width="10" height="6"/><rect x="626" y="250" width="10" height="6"/><rect x="642" y="250" width="10" height="6"/><rect x="658" y="250" width="10" height="6"/><rect x="674" y="250" width="10" height="6"/>
-              <rect x="562" y="262" width="10" height="6"/><rect x="594" y="262" width="10" height="6"/><rect x="642" y="262" width="10" height="6"/><rect x="658" y="262" width="10" height="6"/>
-            </g>
-            <g fill="#3d4a63"><rect x="578" y="262" width="10" height="6"/><rect x="674" y="262" width="10" height="6"/></g>
-            <rect x="614" y="272" width="16" height="16" fill="#1e2a44"/>
-            <rect x="702" y="256" width="34" height="32" fill="#d8caa6"/>
-            <rect x="700" y="252" width="38" height="5" fill="#1e2a44"/>
-            <path d="M705,252 L713,244 L735,244 L727,252 Z" fill="#2e4f7a"/>
-            <path d="M712,248 H731" stroke="#f1e7cc" stroke-width=".8"/>
-          </g>
-          <!-- the foreground -->
-          <path d="M0,272 C120,262 260,262 380,272 C460,279 520,282 600,282 C700,282 780,276 860,268 C980,258 1100,262 1200,270 L1200,300 L0,300 Z" fill="#1f4433"/>
-          <g fill="#16301f">
-            <use href="#pine" transform="translate(34,286) scale(1.15)"/>
-            <use href="#pine" transform="translate(62,290) scale(.85)"/>
-            <use href="#pine" transform="translate(96,284) scale(1.3)"/>
-            <use href="#pine" transform="translate(132,290) scale(.9)"/>
-            <use href="#pine" transform="translate(160,288) scale(1.05)"/>
-            <use href="#pine" transform="translate(1008,282) scale(1.05)"/>
-            <use href="#pine" transform="translate(1040,286) scale(.85)"/>
-            <use href="#pine" transform="translate(1074,280) scale(1.3)"/>
-            <use href="#pine" transform="translate(1116,286) scale(.95)"/>
-            <use href="#pine" transform="translate(1160,282) scale(1.2)"/>
-          </g>
-          <!-- night falls across the land, one hour at a time -->
-          <g clip-path="url(#land)" fill="#1e2a44">
-            <rect x="900" width="100" height="300" opacity=".14"/>
-            <rect x="1000" width="100" height="300" opacity=".25"/>
-            <rect x="1100" width="100" height="300" opacity=".35"/>
-          </g>
-          <!-- the line from the wind farm to the valley -->
-          <g fill="none" stroke="#1e2a44" stroke-width="1.1">
-            <path d="M736,256 Q762,252 783,236 Q826,240 869,220 Q900,222 930,206"/>
-            <path d="M736,259 Q764,255 797,236 Q840,240 891,220 Q915,220 940,210"/>
-          </g>
-          <g fill="#1e2a44">
-            <use href="#pylon" transform="translate(790,266)"/>
-            <use href="#pylon" transform="translate(880,252)"/>
-          </g>
-        </svg>
-      </div>
-      <div class="poster-title">
-        <div class="poster-name">
-          <div class="kicker">Sustainability and carbon · green forecasting</div>
-          <h1>Clean hours</h1>
-        </div>
-        <div class="poster-copy">
-          <p class="lede">When should the AI run? Move flexible compute jobs, such as fine-tunes, retrains and nightly batch runs, into cleaner hours on an invented grid. Then compare the saving a carbon report would show with the saving the grid actually sees.</p>
-          <div class="readme-line">
-            <span><i class="key" style="background:var(--avg)"></i><strong>Reported</strong>: average grid intensity, as most carbon reports count it</span>
-            <span><i class="key" style="background:var(--marg)"></i><strong>Real</strong>: the power station that ramps up for your extra load</span>
-          </div>
-        </div>
-      </div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <path id="tw" d="M-1.6,0 L1.6,0 L2.9,64 L-2.9,64 Z"/>
+    <g id="bl">
+      <path d="M-1.5,0 L-0.8,-31 Q0,-34 0.9,-31 L2.3,-1 Z"/>
+      <path d="M-1.5,0 L-0.8,-31 Q0,-34 0.9,-31 L2.3,-1 Z" transform="rotate(120)"/>
+      <path d="M-1.5,0 L-0.8,-31 Q0,-34 0.9,-31 L2.3,-1 Z" transform="rotate(240)"/>
+    </g>
+    <path id="pine" d="M0,-36 L10,-18 L5,-18 L13,-6 L3,-6 L3,3 L-3,3 L-3,-6 L-13,-6 L-5,-18 L-10,-18 Z"/>
+    <path id="pylon" d="M-7,0 L-1.6,-34 L1.6,-34 L7,0 L5,0 L0.6,-27 L-0.6,-27 L-5,0 Z M-10,-29 H10 V-27 H-10 Z M-8,-21 H8 V-19 H-8 Z"/>
+    <!-- a modest data centre, its walls and windows coloured by the hour -->
+    <g id="dc">
+      <path d="M14,-8h24v9h-24z M48,-8h24v9h-24z M82,-8h24v9h-24z M116,-8h24v9h-24z" fill="var(--roof)"/>
+      <rect y="4" width="150" height="48" fill="var(--wall)"/>
+      <rect x="138" y="4" width="12" height="48" fill="var(--wall-2)"/>
+      <rect x="150" y="20" width="34" height="32" fill="var(--wall-2)"/>
+      <rect x="-4" width="158" height="6" fill="var(--roof)"/>
+      <rect x="148" y="16" width="38" height="5" fill="var(--roof)"/>
+      <path d="M10,14h10v6h-10z M26,14h10v6h-10z M42,14h10v6h-10z M58,14h10v6h-10z M74,14h10v6h-10z M90,14h10v6h-10z M106,14h10v6h-10z M122,14h10v6h-10z M10,26h10v6h-10z M42,26h10v6h-10z M90,26h10v6h-10z M106,26h10v6h-10z" fill="var(--lit)"/>
+      <path d="M26,26h10v6h-10z M122,26h10v6h-10z M62,36h16v16h-16z" fill="var(--roof)"/>
+    </g>
+  </defs>
+</svg>
+
+<div class="bar">
+  <div class="wrap">
+    <div class="clock" aria-hidden="true"><i></i><span id="clock">06:00</span></div>
+    <nav aria-label="On this page">
+      <a href="#tonight">Tonight</a><a href="#answer">Result</a><a href="#closer">Why</a><a href="#fleet">Jobs</a><a href="#method">Method</a>
+    </nav>
+  </div>
+</div>
+
+<div class="hero">
+  <header class="poster">
+    <svg viewBox="0 0 1200 450" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+      <!-- the sky: one band for each hour from six in the morning -->
+      <path fill="#cfc6ee" d="M-400 0h501v450h-501z"/><path fill="#c6d6f4" d="M100 0h101v450h-101z"/><path fill="#b5dcf6" d="M200 0h101v450h-101z"/><path fill="#a0d4f4" d="M300 0h101v450h-101z"/>
+      <path fill="#8bccf1" d="M400 0h101v450h-101z"/><path fill="#78c3ee" d="M500 0h101v450h-101z"/><path fill="#69bbea" d="M600 0h101v450h-101z"/><path fill="#5fb4e7" d="M700 0h101v450h-101z"/>
+      <path fill="#69bbea" d="M800 0h101v450h-101z"/><path fill="#78c3ee" d="M900 0h101v450h-101z"/><path fill="#8bccf1" d="M1000 0h101v450h-101z"/><path fill="#a0d4f4" d="M1100 0h501v450h-501z"/>
+      <g class="far" data-drift=".22"><circle cx="1010" cy="128" r="112" fill="#ffe983"/><circle cx="1010" cy="128" r="88" fill="#ffdc3d"/></g>
+      <g fill="#fff" data-drift=".12">
+        <rect x="560" y="60" width="150" height="12" rx="6"/><rect x="606" y="75" width="176" height="12" rx="6"/>
+        <rect x="60" y="22" width="150" height="12" rx="6"/><rect x="24" y="37" width="130" height="12" rx="6"/>
+        <rect x="1070" y="270" width="110" height="10" rx="5"/>
+      </g>
+      <g data-drift=".1">
+        <path d="M-400,350 L0,340 C80,325 140,318 210,326 C280,334 330,310 410,315 C480,320 540,346 600,350 C640,352 700,350 760,338 C830,322 880,300 960,298 C1040,296 1100,316 1200,312 L1600,330 L1600,520 L-400,520 Z" fill="#a4dcbd"/>
+        <g fill="#5d86a8">
+          <g transform="translate(838,284) scale(.55)"><use href="#tw"/><rect x="-3" y="-3" width="9" height="6" rx="2"/><use href="#bl" class="rotor r3"/></g>
+          <g transform="translate(804,296) scale(.5)"><use href="#tw"/><rect x="-3" y="-3" width="9" height="6" rx="2"/><use href="#bl" class="rotor r2"/></g>
+        </g>
+      </g>
+    </svg>
+    <div class="wrap">
+      <h1>Clean <span>hours</span></h1>
+      <p class="lede">When should the AI run? Find the cleanest hours for your compute jobs, then see if the carbon saving is real.</p>
     </div>
+    <svg viewBox="0 0 1200 450" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+      <!-- the wind farm stands in front of the title -->
+      <g data-drift=".05">
+        <path d="M-400,410 L0,392 C60,384 150,372 250,372 C340,372 420,384 500,396 C560,404 610,404 660,398 C720,388 780,372 840,350 C900,328 960,318 1030,320 C1100,322 1160,338 1200,346 L1600,360 L1600,520 L-400,520 Z" fill="#4fae7b"/>
+        <g fill="#fff">
+          <g transform="translate(872,222) scale(1.9)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor r2"/><circle r="2.6"/></g>
+          <g transform="translate(968,232) scale(1.45)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor"/><circle r="2.6"/></g>
+          <g transform="translate(1066,212) scale(1.75)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor r4"/><circle r="2.6"/></g>
+          <g transform="translate(1150,258) scale(1.3)"><use href="#tw"/><rect x="-3" y="-3.5" width="10" height="7" rx="2"/><use href="#bl" class="rotor r3"/><circle r="2.6"/></g>
+        </g>
+      </g>
+      <path d="M-400,420 L0,404 C80,392 170,388 260,394 C350,400 430,414 520,418 C600,421 700,420 780,412 C870,402 950,384 1040,378 C1110,374 1160,382 1200,386 L1600,396 L1600,520 L-400,520 Z" fill="#237a59"/>
+      <g fill="#155c45">
+        <use href="#pine" transform="translate(196,394) scale(.55)"/><use href="#pine" transform="translate(214,395) scale(.45)"/><use href="#pine" transform="translate(236,396) scale(.6)"/>
+        <use href="#pine" transform="translate(1062,381) scale(.5)"/><use href="#pine" transform="translate(1084,380) scale(.62)"/>
+      </g>
+      <use href="#dc" transform="translate(552,386)" style="--roof:#101a3e;--wall:#eef6fb;--wall-2:#c3d9e8;--lit:#4a90c4"/>
+      <g fill="none" stroke="#101a3e" stroke-width="1.1"><path d="M736,406 Q762,402 783,386 Q826,390 869,370 Q900,366 930,340"/><path d="M736,409 Q764,405 797,386 Q840,390 891,370 Q915,366 940,344"/></g>
+      <g fill="#101a3e"><use href="#pylon" transform="translate(790,416)"/><use href="#pylon" transform="translate(880,402)"/></g>
+      <path d="M-400,424 L0,426 C120,418 260,418 380,428 C460,434 520,437 600,437 C700,437 780,432 860,424 C980,414 1100,418 1200,426 L1600,430 L1600,470 L-400,470 Z" fill="#0f463a"/>
+      <g fill="#0a3229">
+        <use href="#pine" transform="translate(34,440) scale(1.15)"/><use href="#pine" transform="translate(62,444) scale(.85)"/><use href="#pine" transform="translate(96,438) scale(1.3)"/><use href="#pine" transform="translate(132,444) scale(.9)"/><use href="#pine" transform="translate(160,442) scale(1.05)"/>
+        <use href="#pine" transform="translate(1008,436) scale(1.05)"/><use href="#pine" transform="translate(1040,440) scale(.85)"/><use href="#pine" transform="translate(1074,434) scale(1.3)"/><use href="#pine" transform="translate(1116,440) scale(.95)"/><use href="#pine" transform="translate(1160,436) scale(1.2)"/>
+      </g>
+    </svg>
     <button type="button" id="themeBtn">Dark theme</button>
   </header>
 
+  <section class="tonight" id="tonight" aria-labelledby="h-live">
+    <div class="wrap">
+      <div>
+        <h2 id="h-live">Tonight on a real grid</h2>
+        <div class="live-ask">
+          <label for="liveHours">My job runs for <select id="liveHours"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4" selected>4 hours</option><option value="8">8 hours</option><option value="12">12 hours</option><option value="24">24 hours</option></select></label>
+          <button type="button" id="liveBtn" class="go">Get Great Britain's next 48 hours</button>
+        </div>
+        <p id="liveSay" role="status"></p>
+        <p class="hint" id="liveHint">Finds the cleanest time to start, from the National Energy System Operator's real forecast. It needs the internet. Only the time now is sent; your jobs and settings stay here.</p>
+      </div>
+      <div class="live-chart-col">
+        <div class="chart" id="liveChart"></div>
+        <details id="liveMore" hidden><summary>Show the forecast as a table</summary><div class="table-scroll" tabindex="0" role="group" aria-label="Forecast table"><table id="liveTable"></table></div></details>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="world">
+<div class="wrap">
   <div class="layout">
-    <aside class="controls panel stack" aria-label="Settings">
+    <aside class="controls dark" aria-label="Settings">
       <fieldset>
-        <legend>Grid</legend>
+        <legend>Pick an invented grid</legend>
         <div class="presets" id="presets"></div>
         <p class="blurb" id="blurb"></p>
       </fieldset>
-      <div class="control-grid stack">
+      <details class="dials" id="dials" open><summary>Change the scheduler, wind, solar and more</summary>
+      <div class="control-grid">
+        <div>
+          <label class="label" for="focus">Scheduler to highlight</label>
+          <select id="focus"></select>
+        </div>
         <div class="slider">
           <div class="row"><label for="windScale">Wind fleet size</label><output id="windScaleOut" for="windScale"></output></div>
           <input type="range" id="windScale" min="0.5" max="3" step="0.25" value="1">
@@ -593,20 +552,16 @@ footer.foot .foot-band .wrap::before { content: ""; width: 30px; height: 3px; ba
         <div class="slider">
           <div class="row"><label for="forecastError">Forecast error</label><output id="forecastErrorOut" for="forecastError"></output></div>
           <input type="range" id="forecastError" min="0" max="3" step="0.25" value="1" aria-describedby="feHint">
-          <span class="hint" id="feHint">0 is a perfect forecast; 1 is roughly a typical wind forecast.</span>
+          <span class="visually-hidden" id="feHint">0 is a perfect forecast; 1 is roughly a typical wind forecast.</span>
         </div>
         <div class="slider">
           <div class="row"><label for="slack">Flexibility</label><output id="slackOut" for="slack"></output></div>
           <input type="range" id="slack" min="0" max="3" step="0.25" value="1" aria-describedby="slackHint">
-          <span class="hint" id="slackHint">Scales every job's slack (window minus run time). 0 means nothing can move.</span>
+          <span class="hint" id="slackHint">How long jobs can wait. At none, nothing can move.</span>
         </div>
         <div class="slider">
           <div class="row"><label for="seed">Weather year</label><output id="seedOut" for="seed"></output></div>
           <input type="range" id="seed" min="1" max="30" step="1" value="1">
-        </div>
-        <div>
-          <label class="label" for="focus">Scheduler to highlight</label>
-          <select id="focus"></select>
         </div>
       </div>
       <div class="btn-row">
@@ -614,31 +569,70 @@ footer.foot .foot-band .wrap::before { content: ""; width: 30px; height: 3px; ba
         <input type="file" id="loadSettings" accept=".json,application/json" class="visually-hidden">
         <label class="button" for="loadSettings">Load settings</label>
       </div>
+      </details>
       <p class="hint" id="fileMsg" role="status"></p>
     </aside>
 
-    <main class="stack" id="main">
+    <main id="main">
       <div class="errors" id="errors" role="alert"></div>
-      <div class="stack" id="results">
-        <section aria-labelledby="h-headline" class="stack">
-          <h2 id="h-headline" class="visually-hidden">Headline results</h2>
-          <div class="tiles" id="tiles"></div>
-          <p class="verdict panel" id="verdict" aria-live="polite"></p>
-        </section>
+      <div id="results">
+        <div class="band dusk" id="answer">
+          <section aria-labelledby="h-headline" class="headline">
+            <h2 id="h-headline">A year of invented weather and AI jobs. The jobs that can wait move to cleaner hours, and the saving is counted twice: on paper, and at the power station.</h2>
+            <div class="tiles" id="tiles"></div>
+            <p class="verdict" id="verdict" aria-live="polite"></p>
+          </section>
 
-        <section class="panel" aria-labelledby="h-policies">
-          <div class="chart-head">
-            <h2 id="h-policies">Tonnes of CO₂ saved by each scheduler in a year</h2>
-            <div class="legend"><span><i class="key" style="background:var(--avg)"></i>Reported</span><span><i class="key" style="background:var(--marg)"></i>Real</span></div>
-          </div>
-          <p class="hint">Against running every job as soon as it is ready. Hover or tap a bar for the percentage.</p>
-          <div class="chart" id="policyChart"></div>
-          <div class="table-scroll"><table id="policyTable"></table></div>
-        </section>
+          <section class="panel" aria-labelledby="h-policies">
+            <div class="chart-head">
+              <h3 id="h-policies">Tonnes of CO₂ saved by each scheduler in a year</h3>
+              <div class="legend"><span><i class="key" style="background:var(--avg)"></i>Reported</span><span><i class="key" style="background:var(--marg)"></i>Real</span></div>
+            </div>
+            <div class="chart" id="policyChart"></div>
+            <p class="hint" style="margin-top:10px">Against running every job as soon as it is ready. Hover or tap a bar for the percentage.</p>
+            <details><summary>Show every figure as a table</summary><div class="table-scroll"><table id="policyTable"></table></div></details>
+          </section>
+        </div>
 
-        <section class="panel" aria-labelledby="h-week">
+        <div class="scene" aria-hidden="true">
+          <svg viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" focusable="false">
+            <g id="setSun"><circle cx="652" cy="120" r="92" fill="#ffe983" fill-opacity=".45"/><circle cx="652" cy="120" r="70" fill="#ffdc3d"/></g>
+            <path d="M-400,150 L0,150 C80,135 140,128 210,136 C280,144 330,120 410,125 C480,130 540,156 600,168 C640,175 700,176 760,166 C830,154 880,120 960,118 C1040,116 1100,138 1200,132 L1600,140 V270 H-400 Z" fill="#6a4f9c"/>
+            <g fill="#4a3b86">
+              <g transform="translate(500,106) scale(.55)"><use href="#tw"/><use href="#bl" class="rotor r3"/></g><g transform="translate(548,123) scale(.5)"><use href="#tw"/><use href="#bl" class="rotor r2"/></g><g transform="translate(804,121) scale(.55)"><use href="#tw"/><use href="#bl" class="rotor r4"/></g>
+            </g>
+            <path d="M-400,190 L0,172 C60,156 150,120 250,118 C340,116 420,148 500,182 C560,206 610,212 660,210 C720,208 780,192 840,166 C900,142 960,130 1030,132 C1100,134 1160,152 1200,160 L1600,176 V270 H-400 Z" fill="#43367c"/>
+            <g fill="#2a2660">
+              <g transform="translate(170,65)"><use href="#tw"/><use href="#bl" class="rotor"/></g><g transform="translate(255,56)"><use href="#tw"/><use href="#bl" class="rotor r2"/></g><g transform="translate(336,64)"><use href="#tw"/><use href="#bl" class="rotor r3"/></g><g transform="translate(420,88)"><use href="#tw"/><use href="#bl" class="rotor r4"/></g>
+              <g transform="translate(950,74)"><use href="#tw"/><use href="#bl" class="rotor"/></g><g transform="translate(1030,70)"><use href="#tw"/><use href="#bl" class="rotor r4"/></g><g transform="translate(1112,79)"><use href="#tw"/><use href="#bl" class="rotor r3"/></g>
+            </g>
+            <path d="M-400,214 L0,200 C80,186 170,174 260,182 C350,190 430,216 520,226 C600,234 700,234 780,226 C870,216 950,194 1040,188 C1110,184 1160,192 1200,196 L1600,206 V270 H-400 Z" fill="#2b2966"/>
+            <use href="#dc" transform="translate(552,196)" style="--roof:#151a45;--wall:#8f7fc0;--wall-2:#6f60a6;--lit:#ffdc3d"/>
+            <g fill="#1a2054">
+              <use href="#pylon" transform="translate(790,226)"/><use href="#pylon" transform="translate(880,212)"/>
+              <path d="M-400,240 L0,232 C120,222 260,222 380,232 C460,239 520,246 600,246 C700,246 780,238 860,230 C980,220 1100,224 1200,232 L1600,240 V270 H-400 Z"/>
+              <use href="#pine" transform="translate(34,246) scale(1.15)"/><use href="#pine" transform="translate(62,250) scale(.85)"/><use href="#pine" transform="translate(96,244) scale(1.3)"/><use href="#pine" transform="translate(132,250) scale(.9)"/><use href="#pine" transform="translate(1008,242) scale(1.05)"/><use href="#pine" transform="translate(1074,240) scale(1.3)"/><use href="#pine" transform="translate(1116,246) scale(.95)"/><use href="#pine" transform="translate(1160,242) scale(1.2)"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="band night dark">
+          <div id="closer">
+            <div class="night-head">
+              <h2>Why paper and reality differ</h2>
+              <p>Five ways to look underneath the result. All follow the grid and settings you picked.</p>
+            </div>
+            <div class="tabs" id="tabs" role="tablist" aria-label="Look underneath the result">
+              <button type="button" role="tab" id="tab-week" aria-controls="p-week" aria-selected="true">One week</button>
+              <button type="button" role="tab" id="tab-run" aria-controls="p-run" aria-selected="false" tabindex="-1">One run</button>
+              <button type="button" role="tab" id="tab-mix" aria-controls="p-mix" aria-selected="false" tabindex="-1">Which plant answered</button>
+              <button type="button" role="tab" id="tab-curves" aria-controls="p-curves" aria-selected="false" tabindex="-1">What would change it</button>
+              <button type="button" role="tab" id="tab-years" aria-controls="p-years" aria-selected="false" tabindex="-1">Other weather years</button>
+            </div>
+            <div class="closer-panels">
+        <section class="panel" id="p-week" role="tabpanel" aria-labelledby="tab-week">
           <div class="chart-head">
-            <h2 id="h-week">One week on the grid</h2>
+            <h3 id="h-week">One week on the grid</h3>
             <div class="inline-control">
               <label for="week">Week</label>
               <input type="range" id="week" min="1" max="52" step="1" value="10">
@@ -647,14 +641,14 @@ footer.foot .foot-band .wrap::before { content: ""; width: 30px; height: 3px; ba
           </div>
           <div class="legends" id="weekLegend"></div>
           <div class="chart" id="weekChart" tabindex="0" role="group" aria-label="Week chart" aria-describedby="weekHelp"></div>
-          <p class="hint" id="weekHelp">Hover, tap, or focus the chart and use the arrow keys to read any hour (Shift and an arrow moves a day).</p>
+          <p class="hint" id="weekHelp" style="margin-top:10px">Hover, tap, or focus the chart and use the arrow keys to read any hour (Shift and an arrow moves a day).</p>
           <p class="visually-hidden" id="weekLive" aria-live="polite"></p>
           <details><summary>Show this week as a table</summary><div class="table-scroll"><table id="weekTable"></table></div></details>
         </section>
 
-        <section class="panel" aria-labelledby="h-run">
+        <section class="panel" id="p-run" role="tabpanel" aria-labelledby="tab-run" hidden>
           <div class="chart-head">
-            <h2 id="h-run">Look inside one run</h2>
+            <h3 id="h-run">Look inside one run</h3>
           </div>
           <div class="run-controls">
             <label>Job <select id="runJob"></select></label>
@@ -662,25 +656,25 @@ footer.foot .foot-band .wrap::before { content: ""; width: 30px; height: 3px; ba
             <output id="runOut" for="runIndex"></output>
           </div>
           <p class="hint" id="runHint"></p>
-          <div class="legend" id="runLegend"></div>
+          <div class="legend" id="runLegend" style="margin-bottom:14px"></div>
           <div class="chart" id="runChart" tabindex="0" role="group" aria-label="Run chart" aria-describedby="runHelp"></div>
-          <p class="hint" id="runHelp">Faint lines are the forecast each scheduler saw when the job became ready; solid lines are what happened. Focus the chart and use the arrow keys to read any hour.</p>
+          <p class="hint" id="runHelp" style="margin-top:10px">Faint lines are the forecast each scheduler saw when the job became ready; solid lines are what happened. Focus the chart and use the arrow keys to read any hour.</p>
           <p class="visually-hidden" id="runLive" aria-live="polite"></p>
           <div class="table-scroll"><table id="runTable"></table></div>
         </section>
 
-        <section class="panel" aria-labelledby="h-mix">
+        <section class="panel" id="p-mix" role="tabpanel" aria-labelledby="tab-mix" hidden>
           <div class="chart-head">
-            <h2 id="h-mix">What was on the margin when the jobs ran</h2>
+            <h3 id="h-mix">What was on the margin when the jobs ran</h3>
           </div>
-          <div class="legend" id="mixLegend"></div>
           <p class="hint">Share of the jobs' energy used in hours when each kind of plant would answer extra demand. Real savings come from moving energy into hours of spare clean power, or out of hours when a dirtier plant is on the margin.</p>
+          <div class="legend" id="mixLegend" style="margin-bottom:14px"></div>
           <div class="chart" id="mixChart"></div>
         </section>
 
-        <section class="panel" aria-labelledby="h-curves">
+        <section class="panel" id="p-curves" role="tabpanel" aria-labelledby="tab-curves" hidden>
           <div class="chart-head">
-            <h2 id="h-curves">What would change the answer</h2>
+            <h3 id="h-curves">What would change the answer</h3>
             <div class="legend"><span><i class="key" style="background:var(--avg)"></i>Reported</span><span><i class="key" style="background:var(--marg)"></i>Real</span><span><i class="key" style="background:var(--now-line)"></i>Best possible real (hindsight)</span></div>
           </div>
           <p class="hint">Tonnes of CO₂ saved in a year by the highlighted scheduler as one setting changes, with everything else as set. The ringed points are your current setting.</p>
@@ -691,33 +685,22 @@ footer.foot .foot-band .wrap::before { content: ""; width: 30px; height: 3px; ba
           <details><summary>Show these curves as a table</summary><div class="table-scroll"><table id="curveTable"></table></div></details>
         </section>
 
-        <section class="panel" aria-labelledby="h-years">
+        <section class="panel" id="p-years" role="tabpanel" aria-labelledby="tab-years" hidden>
           <div class="chart-head">
-            <h2 id="h-years">Does it hold in other weather years?</h2>
+            <h3 id="h-years">Does it hold in other weather years?</h3>
             <div class="legend"><span><i class="key" style="background:var(--avg)"></i>Reported</span><span><i class="key" style="background:var(--marg)"></i>Real</span></div>
           </div>
-          <p class="hint">The same grid, jobs and settings in ten weather years. Each line runs from the worst year to the best; the dot is the median.</p>
+          <p class="hint">Tonnes of CO₂ saved with the same grid, jobs and settings in ten weather years. Each line runs from the worst year to the best; the dot is the median.</p>
           <div class="chart" id="yearsChart"></div>
           <div class="table-scroll"><table id="yearsTable"></table></div>
         </section>
-
-        <section class="panel" aria-labelledby="h-live">
-          <div class="chart-head">
-            <h2 id="h-live">Tonight on a real grid</h2>
-            <div class="btn-row">
-              <label for="liveHours">Job length <select id="liveHours"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4" selected>4 hours</option><option value="8">8 hours</option><option value="12">12 hours</option><option value="24">24 hours</option></select></label>
-              <button type="button" id="liveBtn">Get Great Britain's next 48 hours</button>
             </div>
           </div>
-          <p class="hint" id="liveHint">Everything above is invented. This asks the National Energy System Operator for the real forecast, so it needs the internet. Only the time now is sent; your jobs and settings stay here.</p>
-          <p id="liveSay" role="status"></p>
-          <div class="chart" id="liveChart"></div>
-          <details id="liveMore" hidden><summary>Show the forecast as a table</summary><div class="table-scroll"><table id="liveTable"></table></div></details>
-        </section>
 
-        <section class="panel" aria-labelledby="h-jobs">
-          <div class="chart-head">
+          <section class="jobs-panel" id="fleet" aria-labelledby="h-jobs">
             <h2 id="h-jobs">Your compute jobs</h2>
+            <p class="hint" style="margin-top:12px">An invented fleet for a mid-sized AI team: change it to yours. Power is the average draw while running. The window runs from when the job is ready to its deadline; pausable jobs can be split across separate hours. Day 0 is the Monday of week 1.</p>
+            <div class="jobs" id="jobs"></div>
             <div class="btn-row">
               <button type="button" id="addJob">Add a job</button>
               <button type="button" id="resetJobs">Reset to the example</button>
@@ -725,15 +708,17 @@ footer.foot .foot-band .wrap::before { content: ""; width: 30px; height: 3px; ba
               <input type="file" id="loadCsv" accept=".csv,text/csv" class="visually-hidden">
               <label class="button" for="loadCsv">Load jobs CSV</label>
             </div>
-          </div>
-          <p class="hint">An invented fleet for a mid-sized AI team. Power is the average draw while running. The window runs from when the job is ready to its deadline; pausable jobs can be split across separate hours. Day 0 is the Monday of week 1. The jobs CSV is the same format the Python companion reads.</p>
-          <div class="jobs" id="jobs"></div>
-          <h3 style="margin-top:16px">Results by job for the highlighted scheduler</h3>
-          <div class="table-scroll"><table id="jobTable"></table></div>
-        </section>
+            <p class="hint" id="jobsMsg"></p>
+            <div class="job-results">
+              <h3>Results by job for the highlighted scheduler</h3>
+              <div class="table-scroll"><table id="jobTable"></table></div>
+            </div>
+          </section>
 
-        <section class="panel notes" aria-labelledby="h-notes">
-          <h2 id="h-notes">How it works and what it leaves out</h2>
+          <section class="notes" id="method" aria-labelledby="h-notes">
+            <h2 id="h-notes">How it works and what it leaves out</h2>
+            <p style="margin-top:14px">Simplified and illustrative: a teaching model, not a carbon accounting tool. The grids, weather and jobs are invented. Only <a href="#tonight">Tonight on a real grid</a> uses real figures.</p>
+            <details><summary>Read the method and its limits</summary>
           <h3>Reported against real</h3>
           <p>Company carbon reports usually multiply electricity use by the grid's <em>average</em> intensity (the location-based method). Moving a job into an hour with a lower average makes the reported footprint fall. The atmosphere only notices the plant that actually ramps up to serve the extra load: the <em>marginal</em> plant. When gas is on the margin almost all the time, a cleaner-looking average hour is still a gas hour, so the real saving is small. Real savings come from using power that would otherwise be thrown away (curtailed wind and solar), or from avoiding hours when a dirtier plant is on the margin. Because the marginal plant is usually dirtier than the average, the real saving can also be <em>larger</em> than the report shows.</p>
           <h3>The grid</h3>
@@ -747,17 +732,29 @@ footer.foot .foot-band .wrap::before { content: ""; width: 30px; height: 3px; ba
             <li>No interconnectors, storage, network constraints, or switching between coal and gas as carbon prices change.</li>
             <li>Simplified and illustrative: a teaching model, not a carbon accounting tool.</li>
           </ul>
-        </section>
+            </details>
+          </section>
+        </div>
       </div>
     </main>
   </div>
 </div>
+</div>
 <footer class="foot">
-  <svg viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-    <path d="M0,60 V30 C110,8 230,6 350,24 C460,40 560,12 690,10 C810,8 900,38 1010,32 C1100,27 1160,14 1200,18 V60 Z" fill="#6f9a68"/>
-    <path d="M0,60 V40 C140,22 280,26 430,40 C580,54 740,26 890,28 C1030,30 1120,44 1200,38 V60 Z" fill="#3f7550"/>
-    <path d="M0,60 V52 C200,42 400,46 600,52 C800,58 1000,44 1200,50 V60 Z" fill="#1f4433"/>
-  </svg>
+  <div class="foot-art" aria-hidden="true">
+    <svg viewBox="0 0 1200 230" preserveAspectRatio="xMidYMax slice" focusable="false">
+      <path d="M-400,120 L0,120 C80,105 140,98 210,106 C280,114 330,90 410,95 C480,100 540,126 600,138 C640,145 700,146 760,136 C830,124 880,90 960,88 C1040,86 1100,108 1200,102 L1600,110 V240 H-400 Z" fill="#1b2152"/>
+      <path d="M-400,160 L0,142 C60,126 150,90 250,88 C340,86 420,118 500,152 C560,176 610,182 660,180 C720,178 780,162 840,136 C900,112 960,100 1030,102 C1100,104 1160,122 1200,130 L1600,146 V240 H-400 Z" fill="#141a42"/>
+      <g fill="#8f9cd8">
+        <g transform="translate(170,35)"><use href="#tw"/><use href="#bl" class="rotor"/></g><g transform="translate(255,26)"><use href="#tw"/><use href="#bl" class="rotor r2"/></g><g transform="translate(336,34)"><use href="#tw"/><use href="#bl" class="rotor r3"/></g>
+        <g transform="translate(950,44)"><use href="#tw"/><use href="#bl" class="rotor"/></g><g transform="translate(1030,40)"><use href="#tw"/><use href="#bl" class="rotor r4"/></g><g transform="translate(1112,49)"><use href="#tw"/><use href="#bl" class="rotor r3"/></g>
+      </g>
+      <path d="M-400,184 L0,170 C80,156 170,144 260,152 C350,160 430,186 520,196 C600,204 700,204 780,196 C870,186 950,164 1040,158 C1110,154 1160,162 1200,166 L1600,176 V240 H-400 Z" fill="#0c1030"/>
+      <use href="#dc" transform="translate(552,164)" style="--roof:#050718;--wall:#2b3270;--wall-2:#222860;--lit:#ffdc3d"/>
+      <path d="M-400,210 L0,202 C120,192 260,192 380,202 C460,209 520,216 600,216 C700,216 780,208 860,200 C980,190 1100,194 1200,202 L1600,210 V240 H-400 Z" fill="#050718"/>
+      <g fill="#050718"><use href="#pylon" transform="translate(790,196)"/><use href="#pylon" transform="translate(880,182)"/><use href="#pine" transform="translate(62,216) scale(1.2)"/><use href="#pine" transform="translate(96,214) scale(1.5)"/><use href="#pine" transform="translate(140,218) scale(1.1)"/><use href="#pine" transform="translate(1030,212) scale(1.2)"/><use href="#pine" transform="translate(1074,210) scale(1.5)"/><use href="#pine" transform="translate(1120,216) scale(1.1)"/></g>
+    </svg>
+  </div>
   <div class="foot-band"><div class="wrap">Clean hours runs entirely in your browser. Nothing is sent anywhere unless you ask for the real grid, and then only the time now.</div></div>
 </footer>
 <div class="tooltip" id="tooltip" aria-hidden="true"></div>
@@ -1437,7 +1434,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
   /* ---------- small helpers ---------- */
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function $(id) { return document.getElementById(id); }
-  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -1559,6 +1555,64 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     box.onblur = function () { line.style.display = 'none'; hideTip(); };
   }
 
+  /* ---------- tabs: hidden charts are drawn again at the right width when shown ---------- */
+  var DRAW = { week: renderWeek, run: renderRun, mix: renderMix, curves: function () { CURVES.forEach(drawCurve); }, years: renderYears };
+  function showTab(btn, focus) {
+    $('tabs').querySelectorAll('[role=tab]').forEach(function (b) {
+      var on = b === btn;
+      b.setAttribute('aria-selected', on);
+      b.tabIndex = on ? 0 : -1;
+      $(b.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) btn.focus();
+    hideTip();
+    if (last) DRAW[btn.id.slice(4)]();
+  }
+  $('tabs').addEventListener('click', function (e) { var b = e.target.closest('[role=tab]'); if (b) showTab(b); });
+  $('tabs').addEventListener('keydown', function (e) {
+    var all = Array.prototype.slice.call(this.querySelectorAll('[role=tab]')), i = all.indexOf(document.activeElement), n = all.length;
+    var to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (i < 0 || to === undefined) return;
+    e.preventDefault();
+    showTab(all[(to + n) % n], true);
+  });
+
+  /* ---------- wide screens show every control; small ones fold them away ---------- */
+  var wide = window.matchMedia('(min-width: 961px)');
+  function foldForWidth() {
+    $('dials').open = wide.matches;
+    document.querySelectorAll('.job').forEach(function (d) { d.open = wide.matches; });
+  }
+  if (wide.addEventListener) wide.addEventListener('change', foldForWidth);
+
+  /* ---------- the day passes as you scroll: a clock from six to midnight, and land that drifts by depth ---------- */
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)'), ticking = false;
+  var drift = Array.prototype.map.call(document.querySelectorAll('[data-drift]'), function (el) { return { el: el, by: Number(el.getAttribute('data-drift')) }; });
+  function passTime() {
+    ticking = false;
+    var y = window.scrollY, room = document.documentElement.scrollHeight - window.innerHeight;
+    var p = room > 0 ? Math.min(1, Math.max(0, y / room)) : 0;
+    // six at the top, mid-afternoon at the answer, eight at the sunset, midnight at the foot
+    var top = function (el) { return el.getBoundingClientRect().top + y - 90; };
+    var at = [[0, 6], [top($('answer')), 15], [top(document.querySelector('.scene')), 20], [Math.max(room, 1), 24]], mins = 1440;
+    for (var i = 1; i < at.length; i++) {
+      if (y <= at[i][0]) { mins = Math.round((at[i - 1][1] + (at[i][1] - at[i - 1][1]) * Math.max(0, y - at[i - 1][0]) / Math.max(1, at[i][0] - at[i - 1][0])) * 12) * 5; break; }
+    }
+    $('clock').textContent = pad2(Math.floor(mins / 60) % 24) + ':' + pad2(mins % 60);
+    var root = document.documentElement.style;
+    root.setProperty('--day', p.toFixed(4));
+    root.setProperty('--moon', Math.min(1, Math.max(0, (mins / 60 - 19) / 1.5)).toFixed(3));
+    var calm = still.matches;
+    if (y < window.innerHeight || calm) drift.forEach(function (d) { d.el.setAttribute('transform', calm ? '' : 'translate(0,' + (y * d.by).toFixed(1) + ')'); });
+    var sun = $('setSun'), r = sun.parentNode.getBoundingClientRect(), seen = (window.innerHeight - r.top) / (window.innerHeight + r.height);
+    if (calm) sun.setAttribute('transform', 'translate(0,20)');
+    else if (seen > -0.1 && seen < 1.1) sun.setAttribute('transform', 'translate(0,' + (seen * 130 - 30).toFixed(1) + ')');
+  }
+  function tick() { if (!ticking) { ticking = true; requestAnimationFrame(passTime); } }
+  window.addEventListener('scroll', tick, { passive: true });
+  window.addEventListener('resize', tick);
+  if (still.addEventListener) still.addEventListener('change', tick);
+
   /* ---------- controls ---------- */
   function buildControls() {
     var html = '';
@@ -1586,6 +1640,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
       state.jobs.push({ name: 'New job', mw: 2, hours: 6, everyDays: 7, firstDay: 0, releaseHour: 9, window: 48, pausable: true });
       buildJobs(); schedule();
       var boxes = document.querySelectorAll('.job');
+      boxes[boxes.length - 1].open = true;
       var inp = boxes[boxes.length - 1].querySelector('input');
       inp.focus(); inp.select();
     });
@@ -1616,17 +1671,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
   function buildJobs() {
     var html = '';
     state.jobs.forEach(function (j, i) {
-      html += '<div class="job" data-i="' + i + '">';
-      html += '<label class="name">Job name<input type="text" data-k="name" value="' + esc(j.name) + '"></label>';
+      html += '<details class="job" data-i="' + i + '"' + (wide.matches ? ' open' : '') + '><summary><span class="job-say">' + jobSay(j, i) + '</span></summary><div class="job-in">';
+      html += '<label class="name"><span>Job name</span><input type="text" data-k="name" value="' + esc(j.name) + '"></label>';
       JOB_FIELDS.forEach(function (f) {
-        html += '<label>' + f.label + '<input type="number" data-k="' + f.key + '" step="' + f.step + '" min="' + f.min + '" value="' + (isFinite(j[f.key]) ? j[f.key] : '') + '"></label>';
+        html += '<label><span>' + f.label + '</span><input type="number" data-k="' + f.key + '" step="' + f.step + '" min="' + f.min + '" value="' + (isFinite(j[f.key]) ? j[f.key] : '') + '"></label>';
       });
       html += '<div class="check"><input type="checkbox" id="pause' + i + '" data-k="pausable"' + (j.pausable ? ' checked' : '') +
         '><label for="pause' + i + '">Pausable</label> <button type="button" data-remove="' + i + '" aria-label="Remove ' + esc(j.name || 'job ' + (i + 1)) + '">Remove</button></div>';
       html += '<div class="slack">' + slackText(j) + '</div>';
-      html += '</div>';
+      html += '</div></details>';
     });
     $('jobs').innerHTML = html;
+  }
+
+  // The folded line for one job on a small screen.
+  function jobSay(j, i) {
+    var n = function (v) { return isFinite(v) ? v : '?'; };
+    return '<b>' + esc(j.name || 'Job ' + (i + 1)) + '</b><span>' + n(j.mw) + ' MW for ' + n(j.hours) + ' h, ' + (j.everyDays === 1 ? 'every day' : 'every ' + n(j.everyDays) + ' days') + ', done within ' + n(j.window) + ' h</span>';
   }
 
   function slackText(j) {
@@ -1643,6 +1704,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     else if (el.dataset.k === 'pausable') j.pausable = el.checked;
     else j[el.dataset.k] = el.value === '' ? NaN : Number(el.value);
     box.querySelector('.slack').textContent = slackText(j);
+    box.querySelector('.job-say').innerHTML = jobSay(j, Number(box.dataset.i));
     schedule();
   });
   $('jobs').addEventListener('click', function (e) {
@@ -1719,13 +1781,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
   function renderTiles() {
     var F = last.policies[state.focus], gap = F.reportedSavedT - F.realSavedT;
     var tiles = [
-      { l: '<i class="key" style="background:var(--avg)"></i>Reported saving', v: signedT(F.reportedSavedT), s: signed(F.reportedSaving) + ' of the reported footprint' },
-      { l: '<i class="key" style="background:var(--marg)"></i>Real saving', v: signedT(F.realSavedT), s: signed(F.realSaving) + ' of real emissions' },
+      { l: '<i class="key" style="background:var(--avg)"></i>Reported saving', v: signedT(F.reportedSavedT), s: signed(F.reportedSaving) + ' of the reported footprint, at the grid\'s average intensity: how most carbon reports count it' },
+      { l: '<i class="key" style="background:var(--marg)"></i>Real saving', v: signedT(F.realSavedT), s: signed(F.realSaving) + ' of real emissions, from the power station that ramps up for the extra load' },
       { l: 'Report minus reality', v: signedT(gap), s: Math.abs(gap) < 0.5 ? 'the report is right' : gap > 0 ? 'the report overstates the saving' : 'the report understates the saving' },
       { l: 'Average wait', v: F.meanDelay.toFixed(1) + ' h', s: 'extra hours to finish each run' }
     ];
     $('tiles').innerHTML = tiles.map(function (t) {
-      return '<div class="tile"><div class="t-label">' + t.l + '</div><div class="t-value">' + t.v + '</div><div class="t-sub">' + t.s + '</div></div>';
+      return '<div class="tile"><div class="t-label">' + t.l + '</div><div class="t-value">' + t.v.replace(/ (t|h)$/, '<small> $1</small>') + '</div><div class="t-sub">' + t.s + '</div></div>';
     }).join('');
     var p = M.PRESETS[state.preset], s = last.summary;
     $('verdict').innerHTML = verdictText(state.focus, F) + ' <span class="hint">' + esc(p.label) + ', weather year ' + state.seed + ': spare clean power in ' +
@@ -1844,7 +1906,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     var g = last.grid, start = (state.week - 1) * 168, n = 168, box = $('weekChart');
     var series = stackSeries(g), W = chartWidth(box), padL = 42, padR = 8, plotW = W - padL - padR;
     var x = function (i) { return padL + (i + 0.5) / n * plotW; };
-    var h1 = 150, h2 = 100, h3 = 64, gap = 30, top = 18;
+    var h1 = 150, h2 = 100, h3 = 64, gap = 38, top = 24;
     var y1o = top, y2o = y1o + h1 + gap, y3o = y2o + h2 + gap, H = y3o + h3 + 24;
     var s = [svgOpen(W, H, 'Generation mix, average and marginal intensity, and AI compute load in week ' + state.week)];
     // generation
@@ -1856,7 +1918,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     }
     var tk1 = ticks(0, maxG, 3), top1 = tk1[tk1.length - 1];
     var y1 = function (v) { return y1o + h1 - v / top1 * h1; };
-    s.push('<text class="title" x="0" y="' + (y1o - 8) + '">Generation (GW)</text>');
+    s.push('<text class="title" x="0" y="' + (y1o - 13) + '">Generation (GW)</text>');
     hGrid(s, tk1, y1, padL, W - padR, function (t) { return t; });
     var cum = [], shown = [];
     for (i = 0; i < n; i++) cum.push(0);
@@ -1876,7 +1938,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     for (i = 0; i < n; i++) maxI = Math.max(maxI, g.avg[start + i], g.marg[start + i]);
     var tk2 = ticks(0, maxI, 3), top2 = tk2[tk2.length - 1];
     var y2 = function (v) { return y2o + h2 - v / top2 * h2; };
-    s.push('<text class="title" x="0" y="' + (y2o - 8) + '">Grid intensity (g CO₂/kWh)</text>');
+    s.push('<text class="title" x="0" y="' + (y2o - 13) + '">Grid intensity (g CO₂/kWh)</text>');
     hGrid(s, tk2, y2, padL, W - padR, fmtInt);
     [['marg', 'var(--marg)'], ['avg', 'var(--avg)']].forEach(function (m) {
       var d = '';
@@ -1889,7 +1951,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     var tk3 = ticks(0, maxL, 2), top3 = tk3[tk3.length - 1];
     var y3 = function (v) { return y3o + h3 - v / top3 * h3; };
     var focShort = policy(state.focus).short;
-    s.push('<text class="title" x="0" y="' + (y3o - 8) + '">AI compute load (MW)</text>');
+    s.push('<text class="title" x="0" y="' + (y3o - 13) + '">AI compute load (MW)</text>');
     hGrid(s, tk3, y3, padL, W - padR, function (t) { return t; });
     [[now, 'var(--now-line)'], [foc, 'var(--ink-line)']].forEach(function (m) {
       var d = '', half = plotW / n / 2;
@@ -1963,9 +2025,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     $('runHint').textContent = 'Ready ' + hourLabel(it.release) + ', deadline ' + hourLabel(it.release + it.window) + '. Needs ' + it.hours + ' hour' + (it.hours === 1 ? '' : 's') +
       ' at ' + it.mw + ' MW' + (it.pausable ? ' and can be paused.' : ' in one block.') + (it.window === it.hours ? ' It has no slack, so every scheduler runs it straight away.' : '');
     var n = it.window, W = chartWidth(box), narrow = W < 560;
-    var padL = narrow ? 88 : 112, padR = 8, plotW = W - padL - padR, cellW = plotW / n;
+    var padL = narrow ? 92 : 112, padR = 8, plotW = W - padL - padR, cellW = plotW / n;
     var x = function (k) { return padL + (k + 0.5) * cellW; };
-    var hI = 80, gap = 30, top = 18, laneH = 15, laneGap = 4, pols = M.POLICIES;
+    var hI = 80, gap = 38, top = 24, laneH = 15, laneGap = 4, pols = M.POLICIES;
     var y1o = top, y2o = y1o + hI + gap, y3o = y2o + hI + 16, H = y3o + pols.length * (laneH + laneGap) + 20;
     var s = [svgOpen(W, H, 'Forecast and actual intensity during this run\'s window, and the hours each scheduler chose')];
     [['marg', 'Marginal intensity (g/kWh)', 'var(--marg)', y1o], ['avg', 'Average intensity (g/kWh)', 'var(--avg)', y2o]].forEach(function (m) {
@@ -1973,7 +2035,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
       for (var k = 0; k < n; k++) mx = Math.max(mx, ex.forecast[key][k], ex.actual[key][k]);
       var tk = ticks(0, mx, 3), topV = tk[tk.length - 1];
       var y = function (v) { return yo + hI - v / topV * hI; };
-      s.push('<text class="title" x="0" y="' + (yo - 8) + '">' + m[1] + '</text>');
+      s.push('<text class="title" x="0" y="' + (yo - 13) + '">' + m[1] + '</text>');
       hGrid(s, tk, y, padL, W - padR, fmtInt);
       [['forecast', 1.5, 0.45], ['actual', 2, 1]].forEach(function (src) {
         var d = '';
@@ -1983,7 +2045,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     });
     pols.forEach(function (p, i) {
       var y = y3o + i * (laneH + laneGap);
-      s.push('<text class="row-label' + (p.key === state.focus ? ' focus' : '') + '" x="0" y="' + (y + 11.5) + '" style="font-size:11.5px">' + esc(p.short) + '</text>');
+      s.push('<text class="row-label' + (p.key === state.focus ? ' focus' : '') + '" x="0" y="' + (y + 11.5) + '" style="font-size:12.5px">' + esc(p.short) + '</text>');
       s.push('<rect x="' + padL + '" y="' + y + '" width="' + plotW + '" height="' + laneH + '" fill="var(--lane)"/>');
       var gapPx = cellW > 4 ? 1 : 0;
       ex.policies[p.key].offsets.forEach(function (o) {
@@ -2029,7 +2091,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     if (liveBusy) return;
     liveBusy = true;
     var btn = $('liveBtn'), now = Date.now(), stop = window.AbortController ? new AbortController() : null;
-    btn.disabled = true; btn.textContent = 'Asking\u2026';
+    btn.disabled = true; btn.textContent = 'Asking\u2026'; $('liveChart').classList.add('asking');
     var late = setTimeout(function () { if (stop) stop.abort(); }, 15000);
     fetch(M.liveUrl(now), { credentials: 'omit', referrerPolicy: 'no-referrer', signal: stop ? stop.signal : undefined }).then(function (r) {
       if (!r.ok) throw new Error('refused');
@@ -2042,10 +2104,36 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     }).catch(function () {
       $('liveSay').textContent = 'The real forecast could not be fetched. Check your connection and try again; everything else here works without it.';
       btn.textContent = 'Try again';
-    }).then(function () { clearTimeout(late); liveBusy = false; btn.disabled = false; });
+    }).then(function () { clearTimeout(late); liveBusy = false; btn.disabled = false; $('liveChart').classList.remove('asking'); });
+  }
+  // The strip of sky under the bars: night, dawn, day or dusk by the clock in London.
+  function skyAt(h) { return h < 5 || h >= 21 ? '#1a2054' : h < 7 ? '#8d6bb0' : h < 9 ? '#cfc6ee' : h < 17 ? '#78c3ee' : h < 19 ? '#dba3cf' : '#6a4f9c'; }
+  function londonHour(ms) { return Number(new Date(ms).toLocaleString('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/London' })); }
+  function liveFrame(box, starts, short) {
+    var W = chartWidth(box), H = W < 480 ? (short ? 136 : 220) : 256, x0 = 40, x1 = W - 4, y0 = H - 46, bw = (x1 - x0) / starts.length, s = '', prev = -1;
+    starts.forEach(function (ms, i) {
+      var h = londonHour(ms), x = x0 + i * bw;
+      s += '<path d="M' + x.toFixed(1) + ',' + (y0 + 5) + 'h' + (bw + 0.6).toFixed(1) + 'v12h-' + (bw + 0.6).toFixed(1) + 'z" fill="' + skyAt(h) + '"/>';
+      if (h !== prev && prev >= 0 && (h === 0 || h === 12) && x < x1 - 34 && x > x0 + 34) {
+        s += '<path d="M' + x.toFixed(1) + ',' + (y0 + 5) + 'v18" stroke="var(--text)" stroke-width="1.5"/><text x="' + x.toFixed(1) + '" y="' + (y0 + 38) + '" text-anchor="middle">' + (h ? 'noon' : esc(new Date(ms + 3600000).toLocaleString('en-GB', { weekday: 'short', timeZone: 'Europe/London' })) + ' midnight') + '</text>';
+      }
+      prev = h;
+    });
+    return { W: W, H: H, x0: x0, x1: x1, y0: y0, y1: 34, bw: bw, sky: s + '<text x="' + x0 + '" y="' + (y0 + 38) + '">now</text>' };
+  }
+  // Before anyone asks: the real 48 hours ahead, with nothing in them.
+  function renderLiveEmpty() {
+    var box = $('liveChart'), first = Math.floor(Date.now() / 1800000) * 1800000, starts = [];
+    for (var i = 0; i < 96; i++) starts.push(first + i * 1800000);
+    var F = liveFrame(box, starts, true), s = svgOpen(F.W, F.H, 'The next 48 hours, waiting for the forecast') + '<g class="wait">', d = '';
+    for (i = 0; i < 96; i++) d += 'M' + (F.x0 + (i + 0.5) * F.bw).toFixed(1) + ',' + F.y0 + 'V' + (F.y0 - 6);
+    s += '<path d="' + d + '" stroke="var(--bars)" stroke-width="' + Math.max(1, F.bw - 1.5).toFixed(1) + '"/>';
+    s += '<text x="' + (F.x0 + F.x1) / 2 + '" y="' + (F.y0 / 2 + 6) + '" text-anchor="middle" style="font-size:' + (F.W < 480 ? 14 : 16) + 'px">The next 48 hours, half an hour at a time.</text>';
+    s += '<text x="' + (F.x0 + F.x1) / 2 + '" y="' + (F.y0 / 2 + 30) + '" text-anchor="middle" style="font-size:' + (F.W < 480 ? 14 : 16) + 'px">Press the button and the forecast lands here.</text></g>';
+    box.innerHTML = s + F.sky + '</svg>';
   }
   function renderLive() {
-    if (!live) return;
+    if (!live) { renderLiveEmpty(); return; }
     var hours = Number($('liveHours').value), w = M.liveWindow(live, hours), say = $('liveSay');
     if (!w) say.textContent = 'The forecast is too short for a job that long.';
     else {
@@ -2054,19 +2142,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
         : '<strong>Start at ' + esc(londonTime(w.best.from, true)) + '.</strong> Those ' + (hours === 1 ? '60 minutes' : hours + ' hours') + ' average ' + Math.round(w.best.avg) + ' g of CO\u2082 per kWh, against ' + Math.round(w.now.avg) + ' g starting now: ' + Math.round(cut * 100) + '% lower.') +
         ' That is the <em>reported</em> saving. The forecast gives average intensity only, so it cannot say which plant would answer, or what the real saving is.';
     }
-    var box = $('liveChart'), W = chartWidth(box), H = 210, x0 = 44, x1 = W - 8, y0 = 178, y1 = 12;
+    var box = $('liveChart'), F = liveFrame(box, live.map(function (p) { return p.from; })), bw = F.bw;
     var top = Math.max.apply(null, live.map(function (s) { return s.g; })), tk = ticks(0, Math.max(50, top), 4), hi = Math.max(tk[tk.length - 1], top, 50);
-    var bw = (x1 - x0) / live.length, y = function (v) { return y0 - (y0 - y1) * v / hi; };
-    var s = svgOpen(W, H, 'Forecast carbon intensity in Great Britain for the next ' + Math.round(live.length / 2) + ' hours');
-    tk.forEach(function (t) { s += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + y(t) + '" y2="' + y(t) + '" stroke="' + css('--grid') + '"/><text x="' + (x0 - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end" font-size="11" fill="' + css('--text-2') + '">' + t + '</text>'; });
+    var y = function (v) { return F.y0 - (F.y0 - F.y1) * v / hi; };
+    var s = svgOpen(F.W, F.H, 'Forecast carbon intensity in Great Britain for the next ' + Math.round(live.length / 2) + ' hours');
+    tk.forEach(function (t) { s += '<line class="axis-line" x1="' + F.x0 + '" x2="' + F.x1 + '" y1="' + y(t) + '" y2="' + y(t) + '"/><text x="' + (F.x0 - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + t + '</text>'; });
     live.forEach(function (p, i) {
       var on = w && i >= w.best.start && i < w.best.start + w.half;
-      s += '<rect x="' + (x0 + i * bw).toFixed(1) + '" y="' + y(p.g).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + Math.max(0, y0 - y(p.g)).toFixed(1) + '" fill="' + css(on ? '--forest' : '--avg') + '"' + (on ? '' : ' fill-opacity=".55"') + '/>';
+      s += '<rect x="' + (F.x0 + i * bw).toFixed(1) + '" y="' + y(p.g).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + Math.max(0, F.y0 - y(p.g)).toFixed(1) + '" fill="' + (on ? 'var(--sun)' : 'var(--bars)') + '" data-tip="' + esc(londonTime(p.from, true) + '|' + p.g + ' g of CO\u2082 per kWh' + (on ? ', in the cleanest start' : '')) + '"/>';
     });
-    var step = W < 480 ? 24 : 12;
-    for (var i = 0; i < live.length; i += step) s += '<text x="' + (x0 + i * bw).toFixed(1) + '" y="' + (y0 + 18) + '" font-size="11" fill="' + css('--text-2') + '">' + esc(londonTime(live[i].from, true)) + '</text>';
-    box.innerHTML = s + '</svg>';
-    $('liveHint').textContent = 'Grams of CO\u2082 per kWh, UK time; the cleanest start is in green. Source: NESO Carbon Intensity API, CC BY 4.0. Fetched at ' + londonTime(Date.now()) + '.';
+    if (w) {
+      // a bracket over the chosen hours, so they are named as well as coloured
+      var a = F.x0 + w.best.start * bw, b = a + w.half * bw - 1, mid = Math.max(F.x0 + 42, Math.min(F.x1 - 42, (a + b) / 2));
+      s += '<path d="M' + a.toFixed(1) + ',30V24H' + b.toFixed(1) + 'V30" fill="none" stroke="var(--sun)" stroke-width="2.5"/><text x="' + mid.toFixed(1) + '" y="15" text-anchor="middle" style="fill:var(--sun);font-weight:700;font-size:14px">Run it here</text>';
+    }
+    box.innerHTML = s + F.sky + '</svg>';
+    $('liveHint').textContent = 'Grams of CO\u2082 per kWh, UK time; the cleanest start is in yellow. Source: NESO Carbon Intensity API, CC BY 4.0. Fetched at ' + londonTime(Date.now()) + '.';
     $('liveMore').hidden = false;
     $('liveTable').innerHTML = '<thead><tr><th scope="col">Half-hour from</th><th scope="col">Forecast, g per kWh</th></tr></thead><tbody>' + live.map(function (p) { return '<tr><td>' + esc(londonTime(p.from, true)) + '</td><td>' + p.g + '</td></tr>'; }).join('') + '</tbody>';
   }
@@ -2078,8 +2169,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
 
   /* ---------- margin mix ---------- */
   // White or near-black text inside a coloured fill, whichever contrasts more.
-  function inkOn(varName) {
-    var m = /^#?([0-9a-f]{6})$/i.exec(css(varName));
+  function inkOn(varName, el) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(getComputedStyle(el).getPropertyValue(varName).trim());
     if (!m) return '#ffffff';
     var n = parseInt(m[1], 16), ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (c) {
       c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
@@ -2105,7 +2196,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
         var w = v / tot * plotW;
         s += '<rect x="' + xx + '" y="' + by + '" width="' + Math.max(w - 2, 0.75) + '" height="' + barH + '" rx="2" fill="var(' + vars[c] + ')" data-tip="' +
           esc(pol.label + '|' + labels[c] + ': ' + fmtPct(v / tot) + ' of the energy') + '"/>';
-        if (w > 40) s += '<text x="' + (xx + w / 2 - 1) + '" y="' + (by + 14) + '" text-anchor="middle" style="fill:' + inkOn(vars[c]) + '">' + fmtPct(v / tot, 0) + '</text>';
+        if (w > 40) s += '<text x="' + (xx + w / 2 - 1) + '" y="' + (by + 14) + '" text-anchor="middle" style="fill:' + inkOn(vars[c], el) + '">' + fmtPct(v / tot, 0) + '</text>';
         xx += w;
       });
     });
@@ -2285,7 +2376,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
     r.onload = function () { done(String(r.result), f.name); input.value = ''; };
     r.readAsText(f);
   }
-  function fileMsg(text) { $('fileMsg').textContent = text; }
+  function fileMsg(text) { $('fileMsg').textContent = text; $('jobsMsg').textContent = ''; }
+  // Said again beside the jobs buttons, which can be a long way from the settings.
+  function jobsMsg(text) { fileMsg(text); $('jobsMsg').textContent = text; }
 
   var SETTINGS_KEYS = ['preset', 'seed', 'windScale', 'solarScale', 'forecastError', 'slack', 'focus', 'week'];
   var LIMITS = { seed: [1, 30, 1], windScale: [0.5, 3, 0.25], solarScale: [0.5, 3, 0.25], forecastError: [0, 3, 0.25], slack: [0, 3, 0.25], week: [1, 52, 1] };
@@ -2339,15 +2432,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
   });
   $('saveCsv').addEventListener('click', function () {
     download('jobs.csv', M.formatJobsCsv(state.jobs), 'text/csv');
-    fileMsg('Jobs saved as jobs.csv. The Python companion reads it with --jobs.');
+    jobsMsg('Jobs saved as jobs.csv. The Python companion reads it with --jobs.');
   });
   $('loadCsv').addEventListener('change', function () {
     readFile(this, function (text, name) {
       var res = M.parseJobsCsv(text);
-      if (res.error) { fileMsg('Could not load ' + name + ': ' + res.error); return; }
+      if (res.error) { jobsMsg('Could not load ' + name + ': ' + res.error); return; }
       state.jobs = res.jobs;
       buildJobs(); recompute();
-      fileMsg('Loaded ' + res.jobs.length + ' job' + (res.jobs.length === 1 ? '' : 's') + ' from ' + name + '.');
+      jobsMsg('Loaded ' + res.jobs.length + ' job' + (res.jobs.length === 1 ? '' : 's') + ' from ' + name + '.');
     });
   });
 
@@ -2375,7 +2468,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CleanHours
   });
 
   buildControls();
+  foldForWidth();
   buildJobs();
+  passTime();
   themeLabel();
   recompute();
 })();

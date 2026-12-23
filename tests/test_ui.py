@@ -114,12 +114,15 @@ class UiTests(unittest.TestCase):
 
     def test_weather_years_and_one_run(self):
         page = self.open()
+        page.click("#tab-years")
         page.wait_for_selector("#yearsChart svg")
         self.assertEqual(page.locator("#yearsTable tbody tr").count(), 5)
         self.assertIn("of 10", page.inner_text("#yearsTable"))
+        page.click("#tab-run")
         self.assertEqual(page.locator("#runTable tbody tr").count(), 6)
         page.select_option("#runJob", "0")
         self.assertIn("no slack", page.inner_text("#runHint"))
+        page.click("#tab-curves")
         page.wait_for_selector("#curveWind svg")
         self.assertEqual(self.problems, [])
 
@@ -158,6 +161,7 @@ class UiTests(unittest.TestCase):
         page.wait_for_selector("#errors.show")
         page.fill("#week", "30")
         page.select_option("#focus", "spare")
+        page.click("#tab-run")
         page.select_option("#runJob", "4")
         self.assertEqual(self.problems, [])
         self.assertIn("stale", page.get_attribute("#results", "class"))
@@ -179,6 +183,39 @@ class UiTests(unittest.TestCase):
     def test_fits_a_phone_screen(self):
         page = self.open(390, 844)
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
+
+    def test_tabs_show_one_chart_at_a_time_at_full_width(self):
+        page = self.open()
+        page.focus("#tab-week")
+        for key in ("run", "mix", "curves", "years", "week"):
+            page.keyboard.press("ArrowRight")
+            self.assertEqual(page.evaluate("document.activeElement.id"), "tab-" + key)
+            self.assertEqual(page.evaluate("[...document.querySelectorAll('[role=tabpanel]')].filter(p => !p.hidden).map(p => p.id)"), ["p-" + key])
+            page.wait_for_selector("#p-%s .chart svg" % key)
+            self.assertLessEqual(page.evaluate("k => { const p = document.getElementById('p-' + k); return p.scrollWidth - p.clientWidth; }", key), 0)
+        self.assertEqual(self.problems, [])
+
+    def test_phone_folds_the_jobs_and_keeps_controls_big_enough_to_press(self):
+        page = self.open(390, 844)
+        self.assertEqual(page.locator(".job[open]").count(), 0)
+        self.assertFalse(page.is_visible("#windScale"))
+        page.click(".job[data-i='1'] summary")
+        page.fill(".job[data-i='1'] input[data-k='mw']", "3")
+        self.assertIn("3 MW for 4 h", page.inner_text(".job[data-i='1'] summary"))
+        page.click("#dials > summary")
+        page.click("#addJob")
+        self.assertTrue(page.is_visible(".job[data-i='6'] input[data-k='name']"))
+        small = page.evaluate("""() => [...document.querySelectorAll('button, select, summary, label.button, .preset, input[type=number], input[type=text], input[type=range]')]
+            .filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).map(e => e.outerHTML.slice(0, 80))""")
+        self.assertEqual(small, [])
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
+        self.assertEqual(self.problems, [])
+
+    def test_the_clock_runs_from_morning_to_midnight(self):
+        page = self.open()
+        self.assertEqual(page.inner_text("#clock"), "06:00")
+        page.evaluate("window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })")
+        page.wait_for_function("document.getElementById('clock').textContent === '00:00'")
 
     def test_extreme_settings_stay_responsive(self):
         page = self.open()
