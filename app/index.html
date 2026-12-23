@@ -46,7 +46,8 @@ h1, h2, h3 { margin: 0; font-stretch: 125%; font-weight: 750; line-height: 1.1; 
 /* ---------- The face of the document ---------- */
 .face { position: relative; isolation: isolate; overflow: hidden; padding-bottom: 26px;
   background: radial-gradient(ellipse 90% 110% at 12% 0, var(--paper-lit), rgba(253, 235, 238, 0) 62%), linear-gradient(160deg, var(--paper), var(--paper-low)); }
-.lathe { position: absolute; z-index: -1; width: 1080px; height: 1080px; left: calc(50% - 540px); top: calc(50% - 560px); max-width: none; opacity: .24; pointer-events: none; overflow: visible; transform-origin: 50% 50%; }
+.lathe { position: absolute; z-index: -1; width: 1080px; height: 1080px; left: calc(50% - 540px); top: calc(50% - 560px); max-width: none; opacity: .24; pointer-events: none; overflow: visible; transform-origin: 50% 50%;
+  -webkit-mask: radial-gradient(circle closest-side, #000 46%, rgba(0, 0, 0, .3) 64%); mask: radial-gradient(circle closest-side, #000 46%, rgba(0, 0, 0, .3) 64%); }
 .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; padding-top: 20px; }
 .head h1 { font-size: 30px; font-weight: 800; text-transform: uppercase; letter-spacing: .035em; }
 .disclaimer { margin-left: auto; color: var(--red); font-weight: 650; }
@@ -85,7 +86,7 @@ select:hover, input:hover { background-color: #fff; box-shadow: 0 0 0 1px var(--
 .tile.lead { grid-column: 1 / -1; }
 .tile.lead .label { font-size: 20px; }
 .tile.lead .big {
-  font-weight: 800; font-size: clamp(92px, 15.6vw, 204px); line-height: .92; letter-spacing: -.035em; margin: 6px 0 10px -6px; padding-right: .04em; width: fit-content; max-width: none; white-space: nowrap;
+  font-weight: 800; font-size: clamp(92px, 15.6vw, 204px); line-height: .92; letter-spacing: -.01em; margin: 6px 0 10px -6px; padding-right: .04em; width: fit-content; max-width: none; white-space: nowrap;
   color: var(--ink); -webkit-text-stroke: 3px var(--ink);
 }
 @supports (-webkit-background-clip: text) {
@@ -94,6 +95,8 @@ select:hover, input:hover { background-color: #fff; box-shadow: 0 0 0 1px var(--
     -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
   }
 }
+@media print { .tile.lead .big { background: none; -webkit-text-fill-color: var(--ink); } }
+@media (forced-colors: active) { .tile.lead .big { background: none; color: CanvasText; -webkit-text-fill-color: CanvasText; -webkit-text-stroke-width: 0; } .seal figcaption { background: none; } }
   .tile.lead.words .big { white-space: normal; -webkit-text-fill-color: var(--ink); font-size: clamp(50px, 7.4vw, 92px); -webkit-text-stroke-width: 0; letter-spacing: -.02em; line-height: 1; }
 .tile.lead .sub { font-size: 18px; max-width: 52ch; }
 .tile:not(.lead) { border-top: 1px solid var(--ink); padding-top: 10px; }
@@ -102,8 +105,8 @@ select:hover, input:hover { background-color: #fff; box-shadow: 0 0 0 1px var(--
 .seal { position: relative; margin: 0; min-width: 0; }
 #seal svg { display: block; width: 100%; height: auto; overflow: visible; }
 .seal .disc { filter: drop-shadow(3px 16px 16px rgba(22, 31, 102, .28)); }
-.seal text { font-family: var(--sans); font-size: 15px; fill: var(--ink); font-weight: 500; } .seal .nm { font-weight: 750; } .seal .ap { fill: var(--red); font-weight: 700; } .seal .over { fill: var(--red); font-weight: 750; }
-.seal figcaption { font-size: 15px; color: var(--ink-2); text-align: center; margin-top: 4px; }
+.seal text { font-family: var(--sans); font-size: 15px; fill: var(--ink); font-weight: 500; } .seal .clear text { fill: #f3cdd6; stroke: #f3cdd6; stroke-width: 12px; stroke-linejoin: round; } .seal .nm { font-weight: 750; } .seal .ap { fill: var(--red); font-weight: 700; } .seal .over { fill: var(--red); font-weight: 750; }
+.seal figcaption { width: fit-content; margin: 6px auto 0; padding: 2px 12px; border-radius: 14px; background: rgba(241, 199, 209, .9); font-size: 15px; text-align: center; text-wrap: balance; }
 
 /* ---------- The conditions: folded clauses, each with its finding on the outside ---------- */
 .body { background: var(--paper-lit); padding-bottom: 60px; }
@@ -219,6 +222,7 @@ tfoot td { border-top: 1.5px solid var(--ink); border-bottom: 0; }
 /* Clause 7 */
 #catalogue .covh { vertical-align: bottom; padding: 0 3px 8px; text-align: center; } #catalogue .covh abbr { writing-mode: vertical-rl; transform: rotate(180deg); text-decoration: none; }
 #catalogue .covtd { padding: 10px 2px; width: 46px; } .cov { display: grid; place-items: center; height: 40px; min-width: 40px; font-weight: 600; } .covk { display: none; }
+#choices-clear { margin-bottom: 20px; } #choices-clear[hidden] { display: none; }
 #catalogue .c-tech { max-width: 400px; } .tmeta, .tsub, .unavail { font-size: 15px; color: var(--ink-2); } .tmeta .tag:first-child { margin-left: 0; } .unavail { color: var(--red); font-weight: 600; }
 #catalogue .c-choice { padding-left: 14px; }
 .choice { display: grid; grid-auto-flow: column; grid-auto-columns: auto; border: 1.5px solid var(--ink); border-radius: 2px; background: var(--field); overflow: hidden; }
@@ -226,7 +230,7 @@ tfoot td { border-top: 1.5px solid var(--ink); border-bottom: 0; }
 .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .choice span { display: grid; place-items: center; min-height: 43px; padding: 2px 10px; font-size: 15px; font-weight: 600; white-space: nowrap; }
 .choice label:hover span { background: var(--paper); } .choice input:checked + span { background: var(--ink); color: #fff; }
-.choice input:focus-visible + span { outline: 3px solid var(--red); outline-offset: -5px; } .choice input:disabled { cursor: default; } .choice input:disabled:not(:checked) + span { color: #6d6f93; background: none; }
+.choice input:focus-visible + span { outline: 3px solid var(--red); outline-offset: -5px; } .choice input:checked:focus-visible + span { outline-color: #fff; } .choice input:disabled { cursor: default; } .choice input:disabled:not(:checked) + span { color: #6d6f93; background: none; }
 .prose { max-width: 74ch; } .prose p { margin-bottom: 14px; } .prose h3 { font-size: 20px; margin: 24px 0 8px; } .sources { margin: 0; padding-left: 20px; } .sources li { margin-bottom: 8px; }
 .notes-box { margin-top: 24px; padding: 14px 20px; border: 2px solid var(--red); } .notes-box h2 { font-size: 20px; color: var(--red); } .notes { margin: 6px 0 0; padding-left: 20px; }
 
@@ -236,6 +240,7 @@ footer { background: var(--ink); color: #f3d9e0; padding: 24px 28px 96px; } foot
 
 /* The strip that keeps the answer in sight */
 .mobile-bar { position: fixed; z-index: 5; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 8px 8px 8px 18px; background: #fff; border: 1.5px solid var(--ink); box-shadow: 0 10px 28px rgba(22, 31, 102, .3); font-weight: 700; transition: opacity .2s, visibility .2s; width: max-content; max-width: calc(100% - 24px); }
+.mobile-bar .btn { flex: none; white-space: nowrap; } #mobile-sum { text-wrap: balance; line-height: 1.3; }
 .mobile-bar.gone { opacity: 0; visibility: hidden; }
 
 @media (max-width: 1080px) {
@@ -417,6 +422,7 @@ footer { background: var(--ink); color: #f3d9e0; padding: 24px 28px 96px; } foot
       <summary><span class="no" aria-hidden="true">7</span><h2 id="catalogue-title">All techniques</h2><span class="finding" id="f-catalogue"></span><span class="mark" aria-hidden="true"></span></summary>
       <div class="inner">
         <p class="intro">Coverage is the chance (%) the technique catches a material problem of that kind, if there is one. Set any technique to Must, Done (you already have it) or Rule out.</p>
+        <button class="btn" type="button" id="choices-clear" hidden>Set them all back to Auto</button>
         <table class="stack" id="catalogue"></table>
       </div>
     </details></section>
@@ -457,7 +463,7 @@ footer { background: var(--ink); color: #f3d9e0; padding: 24px 28px 96px; } foot
     </section>
   </div>
 </main>
-<div class="mobile-bar gone" id="mobile-bar"><span id="mobile-sum" aria-live="polite"></span><a href="#results" class="btn primary">See the results</a></div>
+<div class="mobile-bar gone" id="mobile-bar"><span id="mobile-sum" aria-live="polite"></span><a href="#results" class="btn primary">See results</a></div>
 <footer><p>Assurance mix is a planning aid with invented example systems and illustrative numbers. It runs entirely in this page and sends nothing anywhere.</p></footer>
 <div class="tooltip" id="tooltip" role="status" aria-live="off"></div>
 
@@ -1153,8 +1159,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
     done: [],
     confidence: 0.8,
     view: 'cheapest',
-    custom: null
+    custom: null,
+    mine: false   // true once the reader has ticked the custom mix by hand
   };
+  let own = null;
   let result = null, custom = null, ladderTimer = null, robust = null;
 
   function esc(s) {
@@ -1175,16 +1183,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
       legalMust: state.legalMust, must: state.must, exclude: state.exclude, done: state.done };
   }
 
+  // Both lists are drawn again after every change, so put the keyboard back where it was.
+  function refocus(sel) { const el = document.querySelector(sel); if (el) el.focus({ preventScroll: true }); }
+
   // ---------- controls ----------
   function buildControls() {
     const ex = $('example');
     ex.innerHTML = D.examples.map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>'; }).join('') +
       '<option value="custom">Your own system</option>';
     ex.addEventListener('change', function () {
+      // Your own answers are set aside, not lost: choosing "Your own system" again brings them back.
+      if (state.example === 'custom') own = { answers: Object.assign({}, state.answers), custom: state.custom, mine: state.mine };
       state.example = ex.value;
       const e = D.examples.find(function (x) { return x.id === ex.value; });
       if (e) state.answers = Object.assign({}, e.answers);
-      state.custom = null;
+      else if (own) state.answers = Object.assign({}, own.answers);
+      state.mine = !e && !!own && own.mine;
+      state.custom = state.mine ? own.custom : null;
       syncControls();
       update();
     });
@@ -1200,7 +1215,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
       state.answers[q] = ev.target.value;
       const match = D.examples.find(function (e) { return D.questions.every(function (qq) { return e.answers[qq.id] === state.answers[qq.id]; }); });
       state.example = match ? match.id : 'custom';
-      state.custom = null;
+      if (!state.mine) state.custom = null;   // a mix ticked by hand is kept
       syncControls();
       update();
     });
@@ -1249,16 +1264,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
     $('custom-from-cheapest').addEventListener('click', function () {
       const p = result.cheapest || result.best;
       state.custom = p ? p.ids.slice() : [];
+      state.mine = false;
       update();
     });
-    $('custom-clear').addEventListener('click', function () { state.custom = []; update(); });
+    $('custom-clear').addEventListener('click', function () { state.custom = []; state.mine = true; update(); });
     $('custom-list').addEventListener('change', function (ev) {
       const id = ev.target.getAttribute('data-t');
       if (!id) return;
       const set = state.custom.filter(function (x) { return x !== id; });
       if (ev.target.checked) set.push(id);
       state.custom = set;
+      state.mine = true;
       update();
+      refocus('#custom-list input[data-t="' + id + '"]');
     });
     $('catalogue').addEventListener('change', function (ev) {
       const id = ev.target.getAttribute('data-t');
@@ -1268,9 +1286,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
       state.done = state.done.filter(function (x) { return x !== id; });
       if (ev.target.value === 'must') state.must.push(id);
       if (ev.target.value === 'exclude') state.exclude.push(id);
-      if (ev.target.value === 'done') state.done.push(id);
+      const value = ev.target.value;
+      if (value === 'done') state.done.push(id);
       update();
+      refocus('#catalogue input[data-t="' + id + '"][value="' + value + '"]');
     });
+    $('choices-clear').addEventListener('click', function () { state.must = []; state.exclude = []; state.done = []; update(); $('catalogue-title').closest('summary').focus(); });
     const conf = $('confidence');
     conf.innerHTML = [0.7, 0.8, 0.9].map(function (v) { return '<button type="button" data-v="' + v + '">' + Math.round(v * 100) + '%</button>'; }).join('');
     conf.addEventListener('click', function (ev) {
@@ -1296,7 +1317,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
       reader.onload = function () {
         let data;
         try { data = JSON.parse(String(reader.result)); } catch (e) { $('file-status').textContent = 'That file is not valid JSON, so nothing was changed.'; return; }
-        if (!data || typeof data !== 'object' || Array.isArray(data)) { $('file-status').textContent = 'That file does not hold saved settings, so nothing was changed.'; return; }
+        if (!isSettings(data)) { $('file-status').textContent = 'That file does not hold saved settings, so nothing was changed.'; return; }
         const notes = restore(data);
         $('file-status').textContent = 'Opened ' + f.name + '.' + (notes.length ? ' ' + notes.join(' ') : '');
       };
@@ -1353,6 +1374,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
       done: state.done, custom: state.custom };
   }
 
+  // Anything without a single setting in it is some other file, and must not wipe what is on the page.
+  function isSettings(d) {
+    return !!d && typeof d === 'object' && !Array.isArray(d) && ['answers', 'appetite', 'budget', 'weeks', 'legalMust', 'must', 'exclude', 'done', 'custom'].some(function (k) { return k in d; });
+  }
+
   // Load saved settings through the model's own checks; returns notes on anything repaired.
   function restore(data) {
     const inp = M.normaliseInput(data);
@@ -1365,6 +1391,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
     state.exclude = inp.exclude.slice();
     state.done = inp.done.slice();
     state.custom = Array.isArray(data.custom) ? data.custom.filter(function (x) { return typeof x === 'string' && TECH[x]; }) : null;
+    state.mine = state.custom !== null;
     const match = D.examples.find(function (e) { return D.questions.every(function (q) { return e.answers[q.id] === state.answers[q.id]; }); });
     state.example = match ? match.id : 'custom';
     syncControls();
@@ -1457,7 +1484,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
       '<p class="hint">' + esc(label) + '. Worst principle: ' + sc(r.low) + ' to ' + sc(r.high) + ' in the middle 80% of draws (typical ' + sc(r.median) + ').</p>' + rows + '</div>' +
       '<div class="robust-box">' + advice + '</div></div>';
     const use = $('use-robust');
-    if (use) use.addEventListener('click', function () { state.custom = robust.robust.ids.slice(); state.view = 'custom'; update(); $('tab-custom').focus(); });
+    if (use) use.addEventListener('click', function () { state.custom = robust.robust.ids.slice(); state.mine = true; state.view = 'custom'; $('plan-title').closest('details').open = true; update(); $('tab-custom').focus(); });
   }
 
   const STAGE_NAME = { pilot: 'Pilot', rollout: 'Limited roll-out', scale: 'Full scale' };
@@ -1560,7 +1587,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
     const t3 = '<div class="tile"><p class="label">Before any assurance</p><p class="big">' + sc(r.inherentWorst) + ' <span style="font-size:17px;font-weight:500">' + esc(M.band(r.inherentWorst).toLowerCase()) + '</span></p>' +
       '<p class="sub">Worst principle: ' + esc(PSHORT[worstP.id]) + '. ' + (above ? plural(above, 'principle is', 'principles are') + ' above your appetite of ' + sc(a) + '.' : 'Every principle is already within your appetite.') + '</p></div>';
     $('summary').innerHTML = t1 + t2 + t3;
+    const set = state.must.length + state.exclude.length + state.done.length;
+    if (set) {
+      const note = document.createElement('p');
+      note.className = 'sub';
+      note.textContent = 'Uses ' + plural(set, 'choice', 'choices') + ' you made under All techniques.';
+      $('summary').firstChild.appendChild(note);
+    }
     $('mobile-sum').textContent = r.cheapest ? 'Cheapest plan: ' + money(r.cheapest.cost) + ', worst ' + sc(r.cheapest.worst) : (r.best ? 'Appetite out of reach' : 'No plan fits in time');
+    if (state.view === 'custom' && custom) $('mobile-sum').textContent = 'Your own mix: ' + money(custom.cost) + ', worst ' + sc(custom.worst) + (custom.meets ? ', within appetite' : ', above appetite');
     $('searched').textContent = result.plansSearched.toLocaleString('en-GB') + ' combinations of ' + result.usable.length + ' usable techniques searched';
   }
 
@@ -1577,7 +1612,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
     const box = $('seal');
     const plan = result.cheapest || result.best;
     const W = Math.max(280, Math.min(470, box.clientWidth || 470));
-    const R = W / 2 - 34, r0 = W * 0.055, cx = W / 2, cy = 40 + R, H = cy + R + 44;
+    const R = W / 2 - 34, r0 = W * 0.055, cx = W / 2, cy = 47 + R + (W < 330 ? 20 : 0), H = cy + R + 44;
     const reach = function (s) { return r0 + (R - r0) * Math.min(25, s) / 25; };
     const n = result.risk.length, each = 2 * Math.PI / n;
     const ring = function (scores, k, twist) {
@@ -1603,15 +1638,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
       for (let k = 2; k <= 5; k++) svg.appendChild(svgEl('path', { d: ring(after, k / 6, 0), fill: 'none', stroke: '#f7d6dd', 'stroke-width': 0.7, opacity: 0.8 }));
     }
     svg.appendChild(svgEl('circle', { cx: cx, cy: cy, r: reach(state.appetite), fill: 'none', stroke: 'var(--red)', 'stroke-width': 2.5 }));
+    const clear = svg.appendChild(svgEl('g', { class: 'clear' }));   // plain paper behind the lettering, so no line runs through it
     result.risk.forEach(function (x, i) {
       const a = -Math.PI / 2 + i * each, px = cx + (R + 5) * Math.cos(a), py = cy + (R + 5) * Math.sin(a);
       const side = i === 1 ? 'end' : i === 4 ? 'start' : 'middle';
-      const lx = i === 1 ? W : i === 4 ? 0 : i === 0 ? px : px + (i === 2 ? 40 : -40), ly = i === 0 ? 14 : i === 1 || i === 4 ? cy - R * 0.8 - 26 : cy + R + 16;
+      const lx = i === 1 ? W : i === 4 ? 0 : i === 0 ? px : Math.max(56, Math.min(W - 48, px + (i === 2 ? 40 : -40))), ly = i === 0 ? 14 : i === 1 || i === 4 ? cy - R * 0.8 - 26 : cy + R + 16;
       if (i === 1 || i === 4) svg.appendChild(svgEl('path', { d: 'M' + (i === 1 ? W - 12 : 12) + ' ' + (ly + 26) + 'V' + (py - 8).toFixed(1) + 'L' + px.toFixed(1) + ' ' + py.toFixed(1), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1 }));
       svg.appendChild(svgEl('text', { x: lx, y: ly, 'text-anchor': side, class: 'nm' }, PSHORT[x.id]));
       const over = (after ? after[i] : x.score) > state.appetite + M.EPS;
       svg.appendChild(svgEl('text', { x: lx, y: ly + 18, 'text-anchor': side, class: over ? 'over' : '' }, sc(x.score) + (after ? ' \u2192 ' + sc(after[i]) : '') + (over ? ' \u25b2' : '')));
     });
+    svg.querySelectorAll(':scope > text').forEach(function (t) { const under = t.cloneNode(true); if (under.classList.contains('over')) under.setAttribute('class', 'nm'); clear.appendChild(under); });
     box.innerHTML = '';
     box.appendChild(svg);
   }
@@ -1895,6 +1932,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
     const inPlan = plan ? plan.ids : [];
     const set = state.must.length + state.exclude.length + state.done.length;
     $('f-catalogue').textContent = D.techniques.length + ' to choose from, ' + (set ? set + ' set by you' : 'none set by you yet');
+    $('choices-clear').hidden = !set;
     const head = '<caption class="sr-only">All assurance techniques, their coverage of each principle for this system, and your choices</caption><thead><tr><th>Technique</th><th class="num">Cost</th>' +
       D.principles.map(function (p) { return '<th class="covh" title="' + esc(p.name) + '"><abbr title="' + esc(p.name) + '">' + esc(p.short) + '</abbr></th>'; }).join('') + '<th>Your choice</th></tr></thead>';
     const rows = D.techniques.map(function (t) {
@@ -1927,18 +1965,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AssuranceM
 
   buildControls();
   syncControls();
-  const hash = location.hash.match(/^#settings=(.*)$/);
-  let loaded = false;
-  if (hash) {
+  function openLink(otherwise) {
+    const hash = location.hash.match(/^#settings=(.*)$/);
+    if (!hash) return false;
     try {
-      const notes = restore(JSON.parse(decodeURIComponent(hash[1])));
+      const data = JSON.parse(decodeURIComponent(hash[1]));
+      if (!isSettings(data)) throw new Error('no settings');
+      const notes = restore(data);
       $('file-status').textContent = 'Opened the settings in this link.' + (notes.length ? ' ' + notes.join(' ') : '');
-      loaded = true;
+      return true;
     } catch (e) {
-      $('file-status').textContent = 'The settings in this link could not be read, so the first example is shown.';
+      $('file-status').textContent = 'The settings in this link could not be read, so ' + otherwise;
+      return false;
     }
   }
-  if (!loaded) update();
+  if (!openLink('the first example is shown.')) update();
+  // A link pasted into a page that is already open changes only the address, so read it then too.
+  window.addEventListener('hashchange', function () { openLink('nothing was changed.'); });
   // The sum is measured to fit its column, so measure again once the embedded font is ready.
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSum);
 })();

@@ -1,5 +1,6 @@
 """Browser tests: open the app in headless Chromium and use it like a person would."""
 
+import base64
 import json
 import time
 import unittest
@@ -204,6 +205,97 @@ class UiTests(unittest.TestCase):
         self.assertEqual(page3.input_value("#example"), "fraud")
         page3.close()
         page.close()
+
+    def test_a_file_that_is_not_settings_changes_nothing(self):
+        page = self.open()
+        page.fill("#budget", "77")
+        page.wait_for_timeout(300)
+        page.set_input_files("#open-file", files=[{"name": "other.json", "mimeType": "application/json", "buffer": b'{"hello": 1}'}])
+        page.wait_for_function("document.getElementById('file-status').textContent.includes('nothing was changed')")
+        self.assertEqual(page.input_value("#budget"), "77")
+        # a link pasted into the open page changes only the address, and is read all the same
+        page.evaluate("location.hash = '#settings=' + encodeURIComponent(JSON.stringify({budget: 60, appetite: 12}))")
+        page.wait_for_function("document.getElementById('budget').value === '60'")
+        self.assertEqual(page.input_value("#appetite"), "12")
+        page.close()
+
+    def test_keyboard_keeps_its_place(self):
+        page = self.open()
+        page.click("#tab-custom")
+        page.focus("#custom-list input[data-t='conformity']")
+        page.keyboard.press("Space")
+        self.assertEqual(page.evaluate("document.activeElement.getAttribute('data-t')"), "conformity")
+        self.assertTrue(page.is_checked("#custom-list input[data-t='conformity']"))
+        self.assertIn("Your own mix", page.inner_text("#mobile-sum"))
+        page.focus("#catalogue input[data-t='redteam'][value='auto']")
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowRight")
+        self.assertTrue(page.is_checked("#catalogue input[data-t='redteam'][value='done']"), "two arrows, two steps")
+        self.assertIn("Uses 1 choice you made", page.inner_text("#summary"))
+        page.click("#choices-clear")
+        self.assertNotIn("choice you made", page.inner_text("#summary"))
+        self.assertTrue(page.is_checked("#catalogue input[data-t='redteam'][value='auto']"))
+        page.close()
+
+    def test_own_answers_and_own_mix_are_not_lost(self):
+        page = self.open()
+        page.click("#tab-custom")
+        page.click("#custom-clear")
+        page.check("#custom-list input[data-t='conformity']")
+        mix = "Array.from(document.querySelectorAll('#custom-list input:checked')).map(x => x.dataset.t).join()"
+        mine = page.evaluate(mix)
+        page.select_option("#q-stage", "scale")
+        self.assertEqual(page.evaluate(mix), mine, "changing an answer keeps the mix")
+        page.select_option("#example", "policy")
+        self.assertNotEqual(page.evaluate(mix), mine)
+        page.select_option("#example", "custom")
+        self.assertEqual(page.input_value("#q-stage"), "scale")
+        self.assertEqual(page.evaluate(mix), mine)
+        page.close()
+
+    def test_robust_plan_opens_the_plan_clause(self):
+        page = self.open(unfold=False)
+        page.click("#plan-title")
+        page.click("#robust-title")
+        page.click("#use-robust")
+        self.assertTrue(page.is_visible("#custom-list"))
+        self.assertEqual(page.evaluate("document.activeElement.id"), "tab-custom")
+        page.close()
+
+    def test_seal_labels_stay_readable_over_the_rosette(self):
+        # Hide the lettering, photograph what lies behind each label and compare it with the label's own colour.
+        for width in (1280, 390, 320):
+            page = self.open(width, unfold=False)
+            page.fill("#appetite", "0.5")
+            page.wait_for_function("document.querySelectorAll('#seal .over').length === 5")
+            boxes = page.evaluate("""() => Array.from(document.querySelectorAll('#seal svg > text')).map(t => {
+                const b = t.getBoundingClientRect();
+                return {x: b.x + scrollX, y: b.y + scrollY, w: b.width, h: b.height, ink: getComputedStyle(t).fill, over: t.textContent};
+            })""")
+            for i, a in enumerate(boxes):
+                self.assertGreaterEqual(a["x"], 0)
+                self.assertLessEqual(a["x"] + a["w"], width)
+                for b in boxes[i + 1:]:
+                    apart = a["x"] + a["w"] <= b["x"] or b["x"] + b["w"] <= a["x"] or a["y"] + a["h"] <= b["y"] + 3 or b["y"] + b["h"] <= a["y"] + 3
+                    self.assertTrue(apart, "%s and %s overlap at %d" % (a["over"], b["over"], width))
+            page.add_style_tag(content="#seal svg > text { fill: transparent !important } .mobile-bar { display: none !important }")
+            shot = base64.b64encode(page.screenshot(full_page=True)).decode("ascii")
+            worst = page.evaluate("""async ([src, boxes]) => {
+                const img = new Image(); img.src = 'data:image/png;base64,' + src; await img.decode();
+                const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+                const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(img, 0, 0);
+                const lum = (r, gr, b) => [r, gr, b].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); })
+                    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+                let low = 99;
+                for (const b of boxes) {
+                    const ink = lum(...b.ink.match(/[0-9.]+/g).slice(0, 3).map(Number));
+                    const d = g.getImageData(Math.ceil(b.x), Math.ceil(b.y + b.h * 0.25), Math.floor(b.w) - 1, Math.floor(b.h * 0.5)).data;
+                    for (let i = 0; i < d.length; i += 4) low = Math.min(low, (lum(d[i], d[i + 1], d[i + 2]) + 0.05) / (ink + 0.05));
+                }
+                return low;
+            }""", [shot, boxes])
+            self.assertGreaterEqual(worst, 4.5, "contrast at %d" % width)
+            page.close()
 
     def test_bad_share_link(self):
         page = self.open(suffix="#settings=%7Bbroken")
