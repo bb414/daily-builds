@@ -191,6 +191,48 @@ class AppTests(unittest.TestCase):
                              page.evaluate("document.querySelector('#check-table').parentElement.clientWidth"))
         self.assertEqual(self.problems, [])
 
+    def test_phone_shows_the_check_answer_and_its_errors(self):
+        # Both used to land below the screen, so pressing the button seemed to do nothing.
+        page = self.open(390, 844)
+        page.locator("#check-text").scroll_into_view_if_needed()
+        seen = "q => { const r = document.querySelector(q).getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 60; }"
+        page.fill("#check-text", "Autumn cup\nTeam,Return\nA,4%\nB,2%\nC,-1%\n")
+        page.click("#check-run")
+        expect(page.locator("#check-status")).to_contain_text("The first line looks like a title")
+        page.wait_for_function(seen, arg="#check-status")
+        page.fill("#check-text", "Team,Return\nA,4%\nB,2%\nC,-1%\n")
+        page.click("#check-run")
+        expect(page.locator("#check-status")).to_have_text("Checked 3 teams over 20 trading days (4 weeks).")
+        page.wait_for_function(seen, arg="#check-verdict")
+        self.assertEqual(self.problems, [])
+
+    def test_own_table_after_an_example_keeps_its_own_length(self):
+        page = self.open()
+        page.click("#check-example-year")
+        self.assertEqual(page.input_value("#check-days"), "250")
+        page.fill("#check-text", "Team,Return\nA,4%\nB,2%\nC,-1%\n")
+        self.assertEqual(page.input_value("#check-days"), "20")
+        expect(page.locator("#check-status")).to_contain_text("The table has changed")
+        self.assertEqual(self.problems, [])
+
+    def test_link_opened_in_the_same_tab(self):
+        page = self.open()
+        page.evaluate("location.hash = '#rule=sharpe&days=60'")
+        self.wait_for_new_result(page)
+        self.assertTrue(page.is_checked("input[name=rule][value=sharpe]"))
+        self.assertEqual(page.input_value("#s-days"), "60")
+        self.assertEqual(self.problems, [])
+
+    def test_extreme_leads_keep_the_axis_readable(self):
+        page = self.open(390, 844)
+        page.fill("#check-text", "Team,Return,Volatility\nA,300%,10%\nB,100%,10%\nC,-50%,10%\nD,-60%,10%\n")
+        page.click("#check-run")
+        boxes = page.evaluate("""[...document.querySelectorAll('#check-chart text[text-anchor=middle]')].slice(0, -1)
+            .map(t => t.getBoundingClientRect()).map(r => [r.left, r.right])""")
+        self.assertGreater(len(boxes), 2)
+        for (_, right), (left, _) in zip(boxes, boxes[1:]):
+            self.assertLess(right, left)
+
     def test_fits_a_phone(self):
         page = self.open(390, 844)
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
