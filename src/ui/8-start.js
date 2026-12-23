@@ -24,8 +24,8 @@ function paint() {
   $('n-pages').textContent = pages ? `${pages} in${job.aside.length ? `, ${job.aside.length} out` : ''}` : 'none yet';
   $('n-marks').textContent = m.numbers.on ? (result ? `${m.numbers.start} to ${m.numbers.start + result.files.reduce((n, f) => n + f.pages, 0) - 1}` : 'on') : 'off';
   $('n-size').innerHTML = result ? `${Core.size(bytes)}${job.size.limit ? `<span class="wide"> of ${Core.size(job.size.limit)}</span>` : ''}` : 'nothing yet';
-  $('n-give').textContent = app.saved ? 'saved' : t ? (t.broken.length ? `${t.broken.length} to fix` : 'ready') : app.working ? 'one moment' : 'not yet';
-  for (const [v, bad] of [['size', result && !result.fits], ['give', t && t.broken.length > 0]]) document.querySelector(`.divider[data-go="${v}"]`).classList.toggle('is-off', Boolean(bad));
+  $('n-give').textContent = app.saved ? 'saved' : behind() && t && !app.sample ? 'one moment' : t ? (t.broken.length ? `${t.broken.length} to fix` : 'ready') : app.working ? 'one moment' : 'not yet';
+  for (const [v, bad] of [['size', result && !result.fits], ['give', t && t.broken.length > 0 && !behind()]]) document.querySelector(`.divider[data-go="${v}"]`).classList.toggle('is-off', Boolean(bad));
   ({ ask: () => { paintAsk(); paintStrip(); paintFiles(); }, pages: paintPages, marks: paintMarks, size: paintSize, give: paintGive })[app.view]();
   paintActions();
 }
@@ -70,6 +70,9 @@ function readAsk() {
   } else { replan(text); app.job.fields = fields; refresh(); }
   keepAsk(text);
   showAsk(false);
+  // On to the next step: the files, or back to the words if the files are already here.
+  const next = app.order.length || app.opening ? $('asked').querySelector('.reword') : $('brought-go');
+  if (next) { next.focus({ preventScroll: true }); if (next.id && next.getBoundingClientRect().bottom > window.innerHeight - 90) next.scrollIntoView({ block: 'end' }); }
 }
 
 // A changed request, after the pages were arranged by hand. Documents it still asks for keep their
@@ -114,7 +117,16 @@ const DO = {
   'see-bad': () => { $('went-in').open = true; const row = document.querySelector('.file.is-bad'); if (row) { row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); const i = row.querySelector('input'); if (i) i.focus({ preventScroll: true }); } },
   forget: () => { try { localStorage.removeItem('one-pdf-please'); } catch (e) { /* nothing was kept */ } app.forgot = true; app.yourName = ''; app.job.fields = {}; offerAsks(); toast('Forgotten, and nothing more is kept until you next open this page.'); refresh(); },
   undo,
-  save: saveAll,
+  save: () => {
+    // From the first view, with blanks still in the file name they asked for: fill those in on the way.
+    if (app.view === 'ask' && !app.sample && !timer && app.result && app.result.missing.length) {
+      go('give');
+      const blank = [...document.querySelectorAll('#give-form input[name^="field-"]')].find((i) => !i.value.trim());
+      if (blank) { blank.focus(); toast('This goes in the file name they asked for. Fill it in, then save.'); return; }
+    }
+    saveAll();
+  },
+  'say-what': () => { const s = document.querySelector('.brought select.ask-me'); if (s) { s.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); s.focus({ preventScroll: true }); } },
   unsave: () => { app.saved = null; paint(); },
   'edit-ask': () => { offerAsks(); $('ask-text').value = app.job.ask; $('ask-cancel').hidden = false; showAsk(true); },
   reverse: (b) => change('Pages put in reverse order.', () => { section(b.dataset.id).pages.reverse(); }),
@@ -166,6 +178,7 @@ function listen() {
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (el.id === 'picker') { const list = [...el.files]; el.value = ''; if (list.length) addFiles(list); }
+    else if (el.dataset.what) sayWhat(el.dataset.what, el.value);
     else if (el.id === 'move-to') { if (el.value) act('move', el.value); }
     else if (el.dataset.rename) change('', () => { section(el.dataset.rename).title = el.value.trim() || 'Untitled'; }, { quiet: true });
     else if (el.closest('#marks-form')) marksChanged(el);
@@ -181,7 +194,10 @@ function listen() {
     const f = app.files.get(id), pw = e.target.querySelector('input').value;
     await openOne(id, f.rec.name, f.bytes, pw);
     if (fileOf(id).problem) { paintFiles(); const i = $(`pw-${id}`); if (i) i.focus(); return; }
-    placeNew([id]); refresh(); toast(`${esc(f.rec.name)} is unlocked and in the pack.`);
+    placeNew([id]); refresh();
+    const home = homesOf(id), next = $(`is-${id}`);
+    toast(`${esc(f.rec.name)} is unlocked${home.length ? ` and goes in as ${esc(home.map((s) => s.title).join(', '))}` : ', but nothing in it says what it is'}.`);
+    if (next) next.focus({ preventScroll: true });
   });
   $('ask-read').addEventListener('click', readAsk);
   $('ask-cancel').addEventListener('click', () => showAsk(false));

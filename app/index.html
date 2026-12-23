@@ -79,6 +79,10 @@ body:not(.is-sample) #start-own{background:none;box-shadow:none;color:inherit;fo
 .brought ul{border-top:1.5px solid var(--ink)}
 .brought li{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.35}
 .brought b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brought .bad span{color:var(--wrong);font-weight:600}
+.brought li:has(select){align-items:center;padding:5px 0;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:8px}.brought select{width:100%;min-height:44px;padding:6px 2px 6px 6px;font-size:15px;border-color:transparent;background-color:transparent;text-overflow:ellipsis}.brought select:hover{border-color:var(--ink)}.brought select.ask-me{border-color:var(--wrong);background-color:#fff;color:var(--wrong);font-weight:600}
+.working:not(.is-sample) :is(.verdict .call,.divider[data-go=ask] .d-note){opacity:.55}.hold{white-space:nowrap}#brought-go{scroll-margin-bottom:104px}
+/* files arriving do not carry a phone down to the foot of the page */
+.brought,.comes-out,.went-in,.colophon{overflow-anchor:none}
 .bring{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:16px;font-size:15px}
 .bring.is-empty{margin:0;border:2.5px dashed var(--ink);min-height:236px;flex-direction:column;justify-content:center;text-align:center;padding:24px;gap:16px;background:rgba(255,255,255,.2)}
 .bring.is-empty button{font-size:19px;min-height:58px;padding:12px 30px}.bring.is-empty p{max-width:21em}
@@ -4740,6 +4744,7 @@ async function openOne(id, name, bytes, password = '') {
 
 // Files added after the pages were arranged by hand are slotted in without disturbing anything.
 function placeNew(ids) {
+  app.saved = null;                                       // what was saved no longer has everything in it
   if (!app.hand) {
     const had = new Map(app.job.sections.filter((s) => s.item !== null).flatMap((s) => s.pages.map((p) => [p.file, s.item])));
     replan();
@@ -4805,9 +4810,12 @@ function clearAll() {
 
 function refresh() {
   app.job.files = recs();
-  paint();
   schedule();
+  paint();
 }
+
+// True from the moment something changes until the finished file has caught up with it.
+const behind = () => !app.booting && (Boolean(timer) || app.working);
 
 function schedule() { clearTimeout(timer); timer = setTimeout(() => { timer = 0; build(); }, 180); }
 
@@ -5048,7 +5056,30 @@ function paintVerdict() {
   const went = recs().filter((r) => !r.problem), was = went.reduce((n, r) => n + r.size, 0), bad = recs().filter((r) => r.problem);
   const call = t.broken.length ? `${t.broken.length === 1 ? 'One thing' : `${t.broken.length} things`} to fix: ${esc(t.broken[0].says)}` : t.you.length ? `Ready, once you have checked ${t.you.length === 1 ? 'one thing' : `${t.you.length} things`} only you can.` : t.all ? 'Ready. Everything highlighted is met.' : 'Ready.';
   const how = one ? `<strong>${esc(f[0].name)}</strong> is ${Core.plural(pages, 'page')} and ${Core.size(total)}. ${Core.plural(went.length, 'file')} went in at ${Core.size(was)}.${app.sample || !t.all ? '' : ' If they said anything that is not highlighted, check that yourself.'}` : `<strong>${f.length} PDFs</strong>, ${Core.plural(pages, 'page')} and ${Core.size(total)} between them.`;
-  redraw(box, `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p>${bad.length ? `<p class="how"><b>${bad.length === 1 ? `${esc(bad[0].name)} is not in it.` : `${bad.length} files are not in it.`}</b> <button type="button" class="word" data-do="see-bad">${bad.length === 1 && /password/.test(bad[0].code) ? 'Type its password' : 'See why'}</button></p>` : ''}</div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`);
+  redraw(box, `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p>${todo(t)}${bad.length ? `<p class="how"><b>${bad.length === 1 ? `${esc(bad[0].name)} is not in it.` : `${bad.length} files are not in it.`}</b> <button type="button" class="word" data-do="see-bad">${bad.length === 1 && /password/.test(bad[0].code) ? 'Type its password' : 'See why'}</button></p>` : ''}</div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`);
+}
+
+// Under the verdict: the quickest way to put the first thing right.
+function todo(t) {
+  if (app.sample || !t.broken.length) return '';
+  const lost = app.order.filter(unplaced).length, first = t.broken[0], gap = t.broken.some((c) => c.kind === 'item' && c.short === 'missing');
+  if (lost && gap) return `<p class="how"><b>${lost === 1 ? 'One file is' : `${lost} files are`} set aside</b>, because nothing in ${lost === 1 ? 'it' : 'them'} says what ${lost === 1 ? 'it is' : 'they are'}. <button type="button" class="word" data-do="say-what">Say what ${lost === 1 ? 'it is' : 'each one is'}</button></p>`;
+  return first.view && first.view !== 'ask' ? `<p class="how"><button type="button" class="word" data-go="${first.view}"${first.kind === 'item' ? ` data-item="${first.from}"` : ''}>${first.view === 'give' ? 'Fill it in' : 'Show me where'}</button></p>` : '';
+}
+const homesOf = (id) => (app.job ? app.job.sections.filter((s) => s.pages.some((p) => p.file === id)) : []);
+const loosePages = (id) => app.job.aside.filter((p) => p.file === id && (p.why === 'spare' || p.why === 'hand')).sort((x, y) => x.index - y.index);
+const unplaced = (id) => !fileOf(id).problem && !homesOf(id).length && loosePages(id).some((p) => p.why === 'spare');
+
+// What a file is, as a choice: a scan called scan0043 can be named without leaving this view.
+function whatIs(id, home) {
+  const { job } = app, listed = job.sections.filter((s) => s.item !== null);
+  if (app.sample || !listed.length || home.length > 1 || (!home.length && !loosePages(id).length)) return '';
+  const at = home[0], own = at && at.item === null ? [at] : [], lost = unplaced(id);
+  return `<select id="is-${id}" class="${lost ? 'ask-me' : ''}" data-what="${id}" aria-label="What ${esc(fileOf(id).name)} is">${at ? '' : `<option value="" selected>${lost ? 'What is this?' : 'Left out'}</option>`}${[...listed, ...own].map((s) => `<option value="${s.id}" ${s === at ? 'selected' : ''}>${esc(s.title)}${s.pages.length || job.items[s.item].optional ? '' : ' (missing)'}</option>`).join('')}${at ? '<option value="aside">Leave it out</option>' : ''}</select>`;
+}
+function sayWhat(id, to) {
+  const home = homesOf(id)[0], pages = home ? home.pages.filter((p) => p.file === id) : loosePages(id), s = section(to), name = fileOf(id).name;
+  if (to && pages.length) moveTo(pages, to, -1, s ? `${name} goes in as ${s.title}.` : `${name} is left out.`);
 }
 
 // The finished pack, strung together.
@@ -5122,7 +5153,7 @@ function paintFiles() {
   });
   if (app.opening) rows.push(`<li class="file reading"><div class="f-name"><strong>Reading ${Core.plural(app.opening, 'file')}</strong></div></li>`);
   redraw($('files'), rows.join('') || '<li class="file none"><p>Nothing yet. PDFs, photos, scans, Word documents and text files all go in, and a zip opens up into whatever is inside it.</p></li>');
-  if (recs().some((r) => r.problem)) $('went-in').open = true;
+  if (recs().some((r) => r.problem) && window.innerWidth > 720) $('went-in').open = true;
   $('went-in').hidden = !rows.length; $('awkward').hidden = !app.sample;
   paintBrought();
 }
@@ -5131,7 +5162,7 @@ function paintFiles() {
 function paintBrought() {
   const lines = app.order.map((id) => {
     const { rec } = app.files.get(id), home = app.job ? app.job.sections.filter((s) => s.pages.some((p) => p.file === id)) : [];
-    return `<li class="${rec.problem ? 'bad' : ''}"><b title="${esc(rec.name)}">${esc(rec.name)}</b><span>${rec.problem ? `<button type="button" class="word" data-do="see-bad">${/password/.test(rec.code) ? 'needs its password' : 'not in it: see why'}</button>` : home.length ? esc(home.length > 2 ? `${home.length} documents` : home.map((s) => s.title).join(', ')) : 'set aside'}</span></li>`;
+    return `<li class="${rec.problem ? 'bad' : ''}"><b title="${esc(rec.name)}">${esc(rec.name)}</b><span>${rec.problem ? `<button type="button" class="word" data-do="see-bad">${/password/.test(rec.code) ? 'needs its password' : 'not in it: see why'}</button>` : whatIs(id, home) || (home.length ? esc(home.length > 2 ? `${home.length} documents` : home.map((s) => s.title).join(', ')) : 'set aside')}</span></li>`;
   });
   if (app.opening) lines.push(`<li><b>Reading ${Core.plural(app.opening, 'file')}</b><span></span></li>`);
   const none = !lines.length;
@@ -5155,7 +5186,7 @@ function paintPages() {
   redraw($('sections'), job.sections.map((s, i) => {
     const it = s.item !== null ? job.items[s.item] : null, c = it ? checks.get(`${it.from}`) : null;
     return `<section class="group" data-section="${s.id}"><div class="g-head"><span class="g-no">${i + 1}</span><div><label class="sr" for="t-${s.id}">Name of document ${i + 1}</label><input type="text" class="g-name" id="t-${s.id}" data-rename="${s.id}" value="${esc(s.title)}" spellcheck="false">
-      <p class="g-says ${c ? c.state : ''}">${c ? `${ICON[c.state]}${esc(c.state === 'met' ? `They asked for this: ${c.short}` : c.says)}` : Core.plural(s.pages.length, 'page')}</p></div>
+      <p class="g-says ${c && !(c.state !== 'met' && s.pages.length && behind()) ? c.state : ''}">${c && c.state !== 'met' && s.pages.length && behind() ? 'One moment, checking again' : c ? `${ICON[c.state]}${esc(c.state === 'met' ? `They asked for this: ${c.short}` : c.says)}` : Core.plural(s.pages.length, 'page')}</p></div>
       <div class="g-tools"><button type="button" class="word" data-shift="${s.id}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.title)} earlier">Earlier</button><button type="button" class="word" data-shift="${s.id}" data-by="1" ${i < job.sections.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.title)} later">Later</button>${s.pages.length > 1 ? `<details class="more"><summary>More</summary><div><button type="button" data-do="reverse" data-id="${s.id}">Put its pages in reverse order</button><button type="button" data-do="shuffle" data-id="${s.id}">Fix fronts then backs (double-sided scan)</button>${canDivide(s) ? `<button type="button" data-do="divide" data-id="${s.id}">Divide where each document starts</button>` : ''}${s.item === null ? `<button type="button" data-do="burst" data-id="${s.id}">Make each page its own document</button>` : ''}</div></details>` : ''}</div></div>
       ${hint(s)}<div class="lane" data-lane="${s.id}">${s.pages.map((p, k) => tile(p, s.id, k)).join('') || `<button type="button" class="gap" data-do="pick">${it ? (it.optional ? 'Optional. Nothing here.' : 'Still missing. Drop it here or choose a file.') : 'Empty. Move pages here.'}</button>${it ? offers(s.id) : ''}`}</div></section>`;
   }).join('') + (job.sections.length ? '<button type="button" class="word new-doc" data-do="new-section">Add an empty document to move pages into</button>' : ''));
@@ -5167,7 +5198,7 @@ function paintPages() {
 // Files waiting in the tray are offered where something is missing.
 function offers(id) {
   const spare = [...new Set(app.job.aside.filter((p) => p.why === 'spare').map((p) => p.file))].slice(0, 4);
-  return spare.length ? `<p class="offers">or is it ${spare.map((f) => `<button type="button" class="word" data-place="${f}" data-to="${id}">${esc(fileOf(f).name)}</button>`).join(', ')}?</p>` : '';
+  return spare.length ? `<p class="offers">or is it ${spare.map((f) => `<button type="button" class="word" data-place="${f}" data-to="${id}">${esc(fileOf(f).name)}</button>`).join(', ').replace(/(<button(?:(?!<button).)*)$/, '<span class="hold">$1?</span>')}</p>` : '';
 }
 
 // Things worth suggesting but not worth doing unasked.
@@ -5284,8 +5315,8 @@ function splitAt(where, k) {
   });
 }
 
-function moveTo(pages, where, index) {
-  change(`${Core.plural(pages.length, 'page')} moved.`, (job) => {
+function moveTo(pages, where, index, says) {
+  change(says || `${Core.plural(pages.length, 'page')} moved.`, (job) => {
     let target = where === 'new' ? null : where;
     if (where === 'new') { const s = { id: `s${job.serial++}`, title: 'New document', item: null, pages: [] }; job.sections.push(s); target = s.id; }
     const list = target === 'aside' ? job.aside : job.sections.find((s) => s.id === target).pages;
@@ -5370,7 +5401,7 @@ function paintMarks() {
   const { job } = app;
   if (!job) return;
   const { marks } = job, total = app.result ? app.result.files.reduce((n, f) => n + f.pages, 0) : 0;
-  $('marks-says').textContent = marks.numbers.on ? `Every page is numbered, ${marks.numbers.pos.replace('-', ' ')}. What you see here is the finished file.` : 'No page numbers at the moment. Switch them on and every page shows where it belongs.';
+  $('marks-says').textContent = marks.numbers.on ? `Every page is numbered, ${marks.numbers.pos.replace('-', ' ')}. ${behind() ? 'Making the finished file again…' : 'What you see here is the finished file.'}` : 'No page numbers at the moment. Switch them on and every page shows where it belongs.';
   const spots = (name, value, taken) => `<fieldset class="spots"><legend>Where</legend><div class="mini">${SPOTS.map(([v, label]) => `<label title="${label}"><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''} ${v === taken ? 'disabled' : ''}><span class="sr">${label}</span><i></i></label>`).join('')}</div></fieldset>`;
   const sw = (key, on, label, help) => `<label class="switch"><input type="checkbox" name="${key}" ${on ? 'checked' : ''}><i></i><span><b>${label}</b>${help ? `<small>${help}</small>` : ''}</span></label>`;
   const named = Plan.tagsOf(job), firsts = [...named.values()], n = marks.numbers.start, last = n + Math.max(0, total - 1), head = app.job.rules.find((r) => r.kind === 'header');
@@ -5678,8 +5709,8 @@ function paint() {
   $('n-pages').textContent = pages ? `${pages} in${job.aside.length ? `, ${job.aside.length} out` : ''}` : 'none yet';
   $('n-marks').textContent = m.numbers.on ? (result ? `${m.numbers.start} to ${m.numbers.start + result.files.reduce((n, f) => n + f.pages, 0) - 1}` : 'on') : 'off';
   $('n-size').innerHTML = result ? `${Core.size(bytes)}${job.size.limit ? `<span class="wide"> of ${Core.size(job.size.limit)}</span>` : ''}` : 'nothing yet';
-  $('n-give').textContent = app.saved ? 'saved' : t ? (t.broken.length ? `${t.broken.length} to fix` : 'ready') : app.working ? 'one moment' : 'not yet';
-  for (const [v, bad] of [['size', result && !result.fits], ['give', t && t.broken.length > 0]]) document.querySelector(`.divider[data-go="${v}"]`).classList.toggle('is-off', Boolean(bad));
+  $('n-give').textContent = app.saved ? 'saved' : behind() && t && !app.sample ? 'one moment' : t ? (t.broken.length ? `${t.broken.length} to fix` : 'ready') : app.working ? 'one moment' : 'not yet';
+  for (const [v, bad] of [['size', result && !result.fits], ['give', t && t.broken.length > 0 && !behind()]]) document.querySelector(`.divider[data-go="${v}"]`).classList.toggle('is-off', Boolean(bad));
   ({ ask: () => { paintAsk(); paintStrip(); paintFiles(); }, pages: paintPages, marks: paintMarks, size: paintSize, give: paintGive })[app.view]();
   paintActions();
 }
@@ -5724,6 +5755,9 @@ function readAsk() {
   } else { replan(text); app.job.fields = fields; refresh(); }
   keepAsk(text);
   showAsk(false);
+  // On to the next step: the files, or back to the words if the files are already here.
+  const next = app.order.length || app.opening ? $('asked').querySelector('.reword') : $('brought-go');
+  if (next) { next.focus({ preventScroll: true }); if (next.id && next.getBoundingClientRect().bottom > window.innerHeight - 90) next.scrollIntoView({ block: 'end' }); }
 }
 
 // A changed request, after the pages were arranged by hand. Documents it still asks for keep their
@@ -5768,7 +5802,16 @@ const DO = {
   'see-bad': () => { $('went-in').open = true; const row = document.querySelector('.file.is-bad'); if (row) { row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); const i = row.querySelector('input'); if (i) i.focus({ preventScroll: true }); } },
   forget: () => { try { localStorage.removeItem('one-pdf-please'); } catch (e) { /* nothing was kept */ } app.forgot = true; app.yourName = ''; app.job.fields = {}; offerAsks(); toast('Forgotten, and nothing more is kept until you next open this page.'); refresh(); },
   undo,
-  save: saveAll,
+  save: () => {
+    // From the first view, with blanks still in the file name they asked for: fill those in on the way.
+    if (app.view === 'ask' && !app.sample && !timer && app.result && app.result.missing.length) {
+      go('give');
+      const blank = [...document.querySelectorAll('#give-form input[name^="field-"]')].find((i) => !i.value.trim());
+      if (blank) { blank.focus(); toast('This goes in the file name they asked for. Fill it in, then save.'); return; }
+    }
+    saveAll();
+  },
+  'say-what': () => { const s = document.querySelector('.brought select.ask-me'); if (s) { s.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); s.focus({ preventScroll: true }); } },
   unsave: () => { app.saved = null; paint(); },
   'edit-ask': () => { offerAsks(); $('ask-text').value = app.job.ask; $('ask-cancel').hidden = false; showAsk(true); },
   reverse: (b) => change('Pages put in reverse order.', () => { section(b.dataset.id).pages.reverse(); }),
@@ -5820,6 +5863,7 @@ function listen() {
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (el.id === 'picker') { const list = [...el.files]; el.value = ''; if (list.length) addFiles(list); }
+    else if (el.dataset.what) sayWhat(el.dataset.what, el.value);
     else if (el.id === 'move-to') { if (el.value) act('move', el.value); }
     else if (el.dataset.rename) change('', () => { section(el.dataset.rename).title = el.value.trim() || 'Untitled'; }, { quiet: true });
     else if (el.closest('#marks-form')) marksChanged(el);
@@ -5835,7 +5879,10 @@ function listen() {
     const f = app.files.get(id), pw = e.target.querySelector('input').value;
     await openOne(id, f.rec.name, f.bytes, pw);
     if (fileOf(id).problem) { paintFiles(); const i = $(`pw-${id}`); if (i) i.focus(); return; }
-    placeNew([id]); refresh(); toast(`${esc(f.rec.name)} is unlocked and in the pack.`);
+    placeNew([id]); refresh();
+    const home = homesOf(id), next = $(`is-${id}`);
+    toast(`${esc(f.rec.name)} is unlocked${home.length ? ` and goes in as ${esc(home.map((s) => s.title).join(', '))}` : ', but nothing in it says what it is'}.`);
+    if (next) next.focus({ preventScroll: true });
   });
   $('ask-read').addEventListener('click', readAsk);
   $('ask-cancel').addEventListener('click', () => showAsk(false));

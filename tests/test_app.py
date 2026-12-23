@@ -154,6 +154,43 @@ class App(unittest.TestCase):
         self.assertIn('Unlocked with the password you gave', page.inner_text('#files'))
         self.assertEqual(page.inner_text('#n-pages'), '6 in')
 
+    def test_a_scan_with_a_meaningless_name_can_be_named_on_the_first_view(self):
+        page = self.ready(width=390, has_touch=True, is_mobile=True)
+        ask = 'One PDF, in this order:\n1. Academic transcript\n2. CV\n3. Copy of your passport\nSave the file as SURNAME_Firstname.pdf.'
+        scan = (SAMPLES / 'Transcript scan 2026-12-03.pdf').read_bytes()
+        photo = (SAMPLES / 'IMG_5521.JPG').read_bytes()
+        self.own(page, ask)
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'brought-go')
+        page.set_input_files('#picker', [{'name': 'scan0043.pdf', 'mimeType': 'application/pdf', 'buffer': scan}, {'name': 'IMG_2207.jpg', 'mimeType': 'image/jpeg', 'buffer': photo}, {'name': 'Malinova CV.pdf', 'mimeType': 'application/pdf', 'buffer': (SAMPLES / 'Malinova_CV_final_v3.pdf').read_bytes()}])
+        self.settle(page)
+        self.assertIn('2 files are set aside', page.inner_text('#verdict'))
+        page.click('[data-do=say-what]')
+        self.assertEqual(page.evaluate('document.activeElement.dataset.what'), page.locator('.brought select.ask-me').first.get_attribute('data-what'))
+        first = page.locator('.brought li', has_text='scan0043').locator('select')
+        first.select_option(label='Passport (missing)')            # the wrong one, then the right one
+        first.select_option(label='Academic transcript (missing)')
+        page.locator('.brought li', has_text='IMG_2207').locator('select').select_option(label='Passport (missing)')
+        # Until the file has caught up, nothing claims the transcript is missing while its pages are in view.
+        page.click('[data-go=pages]')
+        self.assertNotIn('Nothing here for', page.inner_text('#sections'))
+        self.settle(page)
+        self.assertNotIn('Nothing here for', page.inner_text('#sections'))
+        # Saving from the first view goes by way of the name they asked for.
+        page.click('[data-go=ask]')
+        page.click('#verdict [data-do=save]')
+        self.assertEqual(page.evaluate('document.activeElement.name'), 'field-surname')
+        page.fill('[name=field-surname]', 'Whitfield')
+        page.fill('[name=field-firstname]', 'Rosa')
+        self.settle(page)
+        path = self.saved(page, '#give-body [data-do=save]')
+        self.assertEqual(path.name, 'WHITFIELD_Rosa.pdf')
+        self.assertEqual(PdfReader(path).outline[0].title, 'Academic transcript')
+        # A file that arrives afterwards is not in what was saved, so it no longer says saved.
+        self.assertEqual(page.inner_text('#n-give'), 'saved')
+        page.set_input_files('#picker', str(SAMPLES / 'english-test-result.pdf'))
+        self.settle(page)
+        self.assertNotEqual(page.inner_text('#n-give'), 'saved')
+
     def test_separate_files_parts_and_a_pack_to_finish_later(self):
         page = self.ready()
         self.own(page, 'Send separate PDFs, one per document. Maximum 900 KB each.', SAMPLES / 'Transcript scan 2026-12-03.pdf', SAMPLES / 'english-test-result.pdf')

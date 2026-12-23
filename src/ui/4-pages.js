@@ -9,7 +9,7 @@ function paintPages() {
   redraw($('sections'), job.sections.map((s, i) => {
     const it = s.item !== null ? job.items[s.item] : null, c = it ? checks.get(`${it.from}`) : null;
     return `<section class="group" data-section="${s.id}"><div class="g-head"><span class="g-no">${i + 1}</span><div><label class="sr" for="t-${s.id}">Name of document ${i + 1}</label><input type="text" class="g-name" id="t-${s.id}" data-rename="${s.id}" value="${esc(s.title)}" spellcheck="false">
-      <p class="g-says ${c ? c.state : ''}">${c ? `${ICON[c.state]}${esc(c.state === 'met' ? `They asked for this: ${c.short}` : c.says)}` : Core.plural(s.pages.length, 'page')}</p></div>
+      <p class="g-says ${c && !(c.state !== 'met' && s.pages.length && behind()) ? c.state : ''}">${c && c.state !== 'met' && s.pages.length && behind() ? 'One moment, checking again' : c ? `${ICON[c.state]}${esc(c.state === 'met' ? `They asked for this: ${c.short}` : c.says)}` : Core.plural(s.pages.length, 'page')}</p></div>
       <div class="g-tools"><button type="button" class="word" data-shift="${s.id}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.title)} earlier">Earlier</button><button type="button" class="word" data-shift="${s.id}" data-by="1" ${i < job.sections.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.title)} later">Later</button>${s.pages.length > 1 ? `<details class="more"><summary>More</summary><div><button type="button" data-do="reverse" data-id="${s.id}">Put its pages in reverse order</button><button type="button" data-do="shuffle" data-id="${s.id}">Fix fronts then backs (double-sided scan)</button>${canDivide(s) ? `<button type="button" data-do="divide" data-id="${s.id}">Divide where each document starts</button>` : ''}${s.item === null ? `<button type="button" data-do="burst" data-id="${s.id}">Make each page its own document</button>` : ''}</div></details>` : ''}</div></div>
       ${hint(s)}<div class="lane" data-lane="${s.id}">${s.pages.map((p, k) => tile(p, s.id, k)).join('') || `<button type="button" class="gap" data-do="pick">${it ? (it.optional ? 'Optional. Nothing here.' : 'Still missing. Drop it here or choose a file.') : 'Empty. Move pages here.'}</button>${it ? offers(s.id) : ''}`}</div></section>`;
   }).join('') + (job.sections.length ? '<button type="button" class="word new-doc" data-do="new-section">Add an empty document to move pages into</button>' : ''));
@@ -21,7 +21,7 @@ function paintPages() {
 // Files waiting in the tray are offered where something is missing.
 function offers(id) {
   const spare = [...new Set(app.job.aside.filter((p) => p.why === 'spare').map((p) => p.file))].slice(0, 4);
-  return spare.length ? `<p class="offers">or is it ${spare.map((f) => `<button type="button" class="word" data-place="${f}" data-to="${id}">${esc(fileOf(f).name)}</button>`).join(', ')}?</p>` : '';
+  return spare.length ? `<p class="offers">or is it ${spare.map((f) => `<button type="button" class="word" data-place="${f}" data-to="${id}">${esc(fileOf(f).name)}</button>`).join(', ').replace(/(<button(?:(?!<button).)*)$/, '<span class="hold">$1?</span>')}</p>` : '';
 }
 
 // Things worth suggesting but not worth doing unasked.
@@ -138,8 +138,8 @@ function splitAt(where, k) {
   });
 }
 
-function moveTo(pages, where, index) {
-  change(`${Core.plural(pages.length, 'page')} moved.`, (job) => {
+function moveTo(pages, where, index, says) {
+  change(says || `${Core.plural(pages.length, 'page')} moved.`, (job) => {
     let target = where === 'new' ? null : where;
     if (where === 'new') { const s = { id: `s${job.serial++}`, title: 'New document', item: null, pages: [] }; job.sections.push(s); target = s.id; }
     const list = target === 'aside' ? job.aside : job.sections.find((s) => s.id === target).pages;

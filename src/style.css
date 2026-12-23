@@ -58,6 +58,10 @@ body:not(.is-sample) #start-own{background:none;box-shadow:none;color:inherit;fo
 .brought ul{border-top:1.5px solid var(--ink)}
 .brought li{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.35}
 .brought b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brought .bad span{color:var(--wrong);font-weight:600}
+.brought li:has(select){align-items:center;padding:5px 0;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:8px}.brought select{width:100%;min-height:44px;padding:6px 2px 6px 6px;font-size:15px;border-color:transparent;background-color:transparent;text-overflow:ellipsis}.brought select:hover{border-color:var(--ink)}.brought select.ask-me{border-color:var(--wrong);background-color:#fff;color:var(--wrong);font-weight:600}
+.working:not(.is-sample) :is(.verdict .call,.divider[data-go=ask] .d-note){opacity:.55}.hold{white-space:nowrap}#brought-go{scroll-margin-bottom:104px}
+/* files arriving do not carry a phone down to the foot of the page */
+.brought,.comes-out,.went-in,.colophon{overflow-anchor:none}
 .bring{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:16px;font-size:15px}
 .bring.is-empty{margin:0;border:2.5px dashed var(--ink);min-height:236px;flex-direction:column;justify-content:center;text-align:center;padding:24px;gap:16px;background:rgba(255,255,255,.2)}
 .bring.is-empty button{font-size:19px;min-height:58px;padding:12px 30px}.bring.is-empty p{max-width:21em}

@@ -103,7 +103,30 @@ function paintVerdict() {
   const went = recs().filter((r) => !r.problem), was = went.reduce((n, r) => n + r.size, 0), bad = recs().filter((r) => r.problem);
   const call = t.broken.length ? `${t.broken.length === 1 ? 'One thing' : `${t.broken.length} things`} to fix: ${esc(t.broken[0].says)}` : t.you.length ? `Ready, once you have checked ${t.you.length === 1 ? 'one thing' : `${t.you.length} things`} only you can.` : t.all ? 'Ready. Everything highlighted is met.' : 'Ready.';
   const how = one ? `<strong>${esc(f[0].name)}</strong> is ${Core.plural(pages, 'page')} and ${Core.size(total)}. ${Core.plural(went.length, 'file')} went in at ${Core.size(was)}.${app.sample || !t.all ? '' : ' If they said anything that is not highlighted, check that yourself.'}` : `<strong>${f.length} PDFs</strong>, ${Core.plural(pages, 'page')} and ${Core.size(total)} between them.`;
-  redraw(box, `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p>${bad.length ? `<p class="how"><b>${bad.length === 1 ? `${esc(bad[0].name)} is not in it.` : `${bad.length} files are not in it.`}</b> <button type="button" class="word" data-do="see-bad">${bad.length === 1 && /password/.test(bad[0].code) ? 'Type its password' : 'See why'}</button></p>` : ''}</div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`);
+  redraw(box, `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p>${todo(t)}${bad.length ? `<p class="how"><b>${bad.length === 1 ? `${esc(bad[0].name)} is not in it.` : `${bad.length} files are not in it.`}</b> <button type="button" class="word" data-do="see-bad">${bad.length === 1 && /password/.test(bad[0].code) ? 'Type its password' : 'See why'}</button></p>` : ''}</div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`);
+}
+
+// Under the verdict: the quickest way to put the first thing right.
+function todo(t) {
+  if (app.sample || !t.broken.length) return '';
+  const lost = app.order.filter(unplaced).length, first = t.broken[0], gap = t.broken.some((c) => c.kind === 'item' && c.short === 'missing');
+  if (lost && gap) return `<p class="how"><b>${lost === 1 ? 'One file is' : `${lost} files are`} set aside</b>, because nothing in ${lost === 1 ? 'it' : 'them'} says what ${lost === 1 ? 'it is' : 'they are'}. <button type="button" class="word" data-do="say-what">Say what ${lost === 1 ? 'it is' : 'each one is'}</button></p>`;
+  return first.view && first.view !== 'ask' ? `<p class="how"><button type="button" class="word" data-go="${first.view}"${first.kind === 'item' ? ` data-item="${first.from}"` : ''}>${first.view === 'give' ? 'Fill it in' : 'Show me where'}</button></p>` : '';
+}
+const homesOf = (id) => (app.job ? app.job.sections.filter((s) => s.pages.some((p) => p.file === id)) : []);
+const loosePages = (id) => app.job.aside.filter((p) => p.file === id && (p.why === 'spare' || p.why === 'hand')).sort((x, y) => x.index - y.index);
+const unplaced = (id) => !fileOf(id).problem && !homesOf(id).length && loosePages(id).some((p) => p.why === 'spare');
+
+// What a file is, as a choice: a scan called scan0043 can be named without leaving this view.
+function whatIs(id, home) {
+  const { job } = app, listed = job.sections.filter((s) => s.item !== null);
+  if (app.sample || !listed.length || home.length > 1 || (!home.length && !loosePages(id).length)) return '';
+  const at = home[0], own = at && at.item === null ? [at] : [], lost = unplaced(id);
+  return `<select id="is-${id}" class="${lost ? 'ask-me' : ''}" data-what="${id}" aria-label="What ${esc(fileOf(id).name)} is">${at ? '' : `<option value="" selected>${lost ? 'What is this?' : 'Left out'}</option>`}${[...listed, ...own].map((s) => `<option value="${s.id}" ${s === at ? 'selected' : ''}>${esc(s.title)}${s.pages.length || job.items[s.item].optional ? '' : ' (missing)'}</option>`).join('')}${at ? '<option value="aside">Leave it out</option>' : ''}</select>`;
+}
+function sayWhat(id, to) {
+  const home = homesOf(id)[0], pages = home ? home.pages.filter((p) => p.file === id) : loosePages(id), s = section(to), name = fileOf(id).name;
+  if (to && pages.length) moveTo(pages, to, -1, s ? `${name} goes in as ${s.title}.` : `${name} is left out.`);
 }
 
 // The finished pack, strung together.
@@ -177,7 +200,7 @@ function paintFiles() {
   });
   if (app.opening) rows.push(`<li class="file reading"><div class="f-name"><strong>Reading ${Core.plural(app.opening, 'file')}</strong></div></li>`);
   redraw($('files'), rows.join('') || '<li class="file none"><p>Nothing yet. PDFs, photos, scans, Word documents and text files all go in, and a zip opens up into whatever is inside it.</p></li>');
-  if (recs().some((r) => r.problem)) $('went-in').open = true;
+  if (recs().some((r) => r.problem) && window.innerWidth > 720) $('went-in').open = true;
   $('went-in').hidden = !rows.length; $('awkward').hidden = !app.sample;
   paintBrought();
 }
@@ -186,7 +209,7 @@ function paintFiles() {
 function paintBrought() {
   const lines = app.order.map((id) => {
     const { rec } = app.files.get(id), home = app.job ? app.job.sections.filter((s) => s.pages.some((p) => p.file === id)) : [];
-    return `<li class="${rec.problem ? 'bad' : ''}"><b title="${esc(rec.name)}">${esc(rec.name)}</b><span>${rec.problem ? `<button type="button" class="word" data-do="see-bad">${/password/.test(rec.code) ? 'needs its password' : 'not in it: see why'}</button>` : home.length ? esc(home.length > 2 ? `${home.length} documents` : home.map((s) => s.title).join(', ')) : 'set aside'}</span></li>`;
+    return `<li class="${rec.problem ? 'bad' : ''}"><b title="${esc(rec.name)}">${esc(rec.name)}</b><span>${rec.problem ? `<button type="button" class="word" data-do="see-bad">${/password/.test(rec.code) ? 'needs its password' : 'not in it: see why'}</button>` : whatIs(id, home) || (home.length ? esc(home.length > 2 ? `${home.length} documents` : home.map((s) => s.title).join(', ')) : 'set aside')}</span></li>`;
   });
   if (app.opening) lines.push(`<li><b>Reading ${Core.plural(app.opening, 'file')}</b><span></span></li>`);
   const none = !lines.length;

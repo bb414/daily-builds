@@ -117,6 +117,7 @@ async function openOne(id, name, bytes, password = '') {
 
 // Files added after the pages were arranged by hand are slotted in without disturbing anything.
 function placeNew(ids) {
+  app.saved = null;                                       // what was saved no longer has everything in it
   if (!app.hand) {
     const had = new Map(app.job.sections.filter((s) => s.item !== null).flatMap((s) => s.pages.map((p) => [p.file, s.item])));
     replan();
@@ -182,9 +183,12 @@ function clearAll() {
 
 function refresh() {
   app.job.files = recs();
-  paint();
   schedule();
+  paint();
 }
+
+// True from the moment something changes until the finished file has caught up with it.
+const behind = () => !app.booting && (Boolean(timer) || app.working);
 
 function schedule() { clearTimeout(timer); timer = setTimeout(() => { timer = 0; build(); }, 180); }
 

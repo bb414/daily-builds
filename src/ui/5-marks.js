@@ -6,7 +6,7 @@ function paintMarks() {
   const { job } = app;
   if (!job) return;
   const { marks } = job, total = app.result ? app.result.files.reduce((n, f) => n + f.pages, 0) : 0;
-  $('marks-says').textContent = marks.numbers.on ? `Every page is numbered, ${marks.numbers.pos.replace('-', ' ')}. What you see here is the finished file.` : 'No page numbers at the moment. Switch them on and every page shows where it belongs.';
+  $('marks-says').textContent = marks.numbers.on ? `Every page is numbered, ${marks.numbers.pos.replace('-', ' ')}. ${behind() ? 'Making the finished file again…' : 'What you see here is the finished file.'}` : 'No page numbers at the moment. Switch them on and every page shows where it belongs.';
   const spots = (name, value, taken) => `<fieldset class="spots"><legend>Where</legend><div class="mini">${SPOTS.map(([v, label]) => `<label title="${label}"><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''} ${v === taken ? 'disabled' : ''}><span class="sr">${label}</span><i></i></label>`).join('')}</div></fieldset>`;
   const sw = (key, on, label, help) => `<label class="switch"><input type="checkbox" name="${key}" ${on ? 'checked' : ''}><i></i><span><b>${label}</b>${help ? `<small>${help}</small>` : ''}</span></label>`;
   const named = Plan.tagsOf(job), firsts = [...named.values()], n = marks.numbers.start, last = n + Math.max(0, total - 1), head = app.job.rules.find((r) => r.kind === 'header');
