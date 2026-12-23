@@ -1,13 +1,14 @@
 """Opening the work: a run file, a project saved by the app, or a list and templates named on the command line."""
+import datetime
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .fields import field_key
 from .layout import FontShelf
 from .lists import PeopleList, file_ext, group_choices, load_list
 from .mail import read_email_template
-from .run import Plan, Run, check_pdf_fits, plan_run, read_project, template_label
+from .run import Plan, Run, check_pdf_fits, match_files, plan_run, read_project, template_label
 from .slides import read_pptx_template
 from .templates import Template
 from .textio import UserError, from_utf8
@@ -19,13 +20,33 @@ KINDS = {'docx': 'docx', 'dotx': 'docx', 'docm': 'docx', 'dotm': 'docx', 'pptx':
 
 
 @dataclass
+class Attachments:
+    """Files that already exist: one for each person, matched by file name, and the same ones for everybody."""
+    own: list = field(default_factory=list)         # (name, bytes)
+    shared: list = field(default_factory=list)
+    matches: dict = None
+
+    def for_entry(self, entry):
+        names = {m['file'] for m in self.matches['byPerson'].get(entry.id, [])} if self.matches else set()
+        return [f for f in self.own if f[0] in names] + self.shared
+
+
+@dataclass
 class Job:
     """A run that is ready to make: its name, its plan and its fonts."""
     name: str
     run: Run
     plan: Plan
     fonts: FontShelf
+    attachments: Attachments
     notes: list
+
+    def attach(self, own=(), shared=()):
+        """Add files to the emails; one with the same name as before takes its place."""
+        a = self.attachments
+        a.own = [f for f in a.own if f[0] not in dict(own)] + list(own)
+        a.shared = [f for f in a.shared if f[0] not in dict(shared)] + list(shared)
+        a.matches = match_files([n for n, _ in a.own], self.plan, self.run) if a.own else None
 
 
 @dataclass
@@ -39,6 +60,7 @@ class Source:
     include: dict
     edits: dict
     fonts: FontShelf
+    attachments: Attachments = field(default_factory=Attachments)
 
 
 def read_file(path):
@@ -102,6 +124,9 @@ def _templates(items):
         chosen = (meta.get('email') or {}).get('attach')        # documents by their place in the file
         if chosen is not None:
             tpl.attach = [out[k].id for k in chosen if 0 <= k < len(out)]
+    # a run sends one email: the last one given
+    for tpl in [t for t in out if t.kind == 'email' and t.use][:-1]:
+        tpl.use = False
     return out
 
 
@@ -170,7 +195,8 @@ def _from_project(path):
     name, data = p['list']
     return Source(template_label(name), _guarded(name, load_list, name, data, p['sheet'], p['headerRow']),
                   _templates([(t.get('name') or '', t['data'], t) for t in p['templates']]),
-                  p['settings'], p['overrides'], p['include'], p['edits'], FontShelf(p['fonts']))
+                  {**p['settings'], 'date': datetime.date.today().isoformat()},     # not the day it was saved
+                  p['overrides'], p['include'], p['edits'], FontShelf(p['fonts']), Attachments(p['own'], p['shared']))
 
 
 def find_column(name, columns):
@@ -203,4 +229,8 @@ def plan_job(source, settings=None, joins=None):
             notes.append(f"Rows with the same {choices[0]['column']} share one letter, because a template uses {{{{each}}}}. Use --group-by to choose another column.")
             run, plan = work_out()
     check_pdf_fits(run, plan, source.fonts)
-    return Job(source.name, run, plan, source.fonts, notes)
+    notes += [f'{name} is a variable font: PDFs will use only its default weight, which can be very thin. The static version of the font (Regular or Bold) is safer.'
+              for name, m in source.fonts.custom.items() if m.variable]
+    job = Job(source.name, run, plan, source.fonts, Attachments(source.attachments.own, source.attachments.shared), notes)
+    job.attach()
+    return job

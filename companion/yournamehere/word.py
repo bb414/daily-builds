@@ -425,16 +425,20 @@ def _content_control(sdt, ctx):
     content = child(sdt, 'w:sdtContent')
     if not content:
         return
-    pr.c = [x for x in pr.c if not is_el(x, 'w:showingPlcHdr')]
-    paras = children(content, 'w:p')
+    # linked to a document property, it would change back when the file opens;
+    # and the grey of "click to enter text" is not for the finished letter
+    was_prompt = child(pr, 'w:showingPlcHdr')
+    pr.c = [x for x in pr.c if not (is_el(x) and x.n in ('w:showingPlcHdr', 'w:dataBinding', 'w15:dataBinding'))]
+    paras = find_all(content, 'w:p')
     holder = paras[0] if paras else content
     runs = find_all(holder, 'w:r')
     props = child(runs[0], 'w:rPr') if runs else None
+    if props and was_prompt:
+        props = El('w:rPr', props.a, [x for x in props.c if not (is_el(x, 'w:rStyle') or is_el(x, 'w:color'))])
     for parent in [holder] + find_all(holder, 'w:hyperlink'):
         parent.c = [x for x in parent.c if x not in runs]
     holder.c.append(word_run(props, r.text))
-    for extra in paras[1:]:
-        _remove_node(content, extra)
+    drop_paragraphs(content, paras[1:])
 
 
 def _typed_matches(p, tokens, still_open, ctx):
@@ -454,12 +458,15 @@ def _typed_matches(p, tokens, still_open, ctx):
     return segs, text, matches
 
 
-OPEN_FIELD = 'A Word field carries on over more than one paragraph; it was left as it is.'
+OPEN_FIELD = ('a Word field (such as IF) runs over more than one paragraph, which this page cannot follow. Everyone gets the wording that was '
+              'showing when the letter was saved. Put the field on one paragraph, or use line breaks inside it.')
 
 
 def _scan_paragraph(p, ctx):
     tokens = inline_tokens(p)
     fields, still_open = paragraph_fields(tokens)
+    if still_open:
+        ctx.note(OPEN_FIELD)
     if fields:
         text, spans = display_text(tokens, fields)
         for i, f in enumerate(fields):
@@ -602,6 +609,23 @@ LOST_NAMES = {'header': 'header', 'footer': 'footer', 'styles': 'styles', 'numbe
               'footnotes': 'footnotes', 'endnotes': 'endnotes', 'fontTable': 'font list', 'theme': 'theme', 'settings': 'settings'}
 
 
+def accept_changes(node):
+    """Turn tracked changes into the text as it would be with all of them accepted."""
+    out = []
+    for x in node.c:
+        if is_el(x) and test(r'^w:(del|moveFrom|moveFromRangeStart|moveFromRangeEnd|moveToRangeStart|moveToRangeEnd|[a-zA-Z]+Change)$', x.n):
+            continue
+        # a paragraph or table row deleted as a whole goes, mark and all
+        row_gone = is_el(x, 'w:tr') and child(child(x, 'w:trPr'), 'w:del')
+        para_gone = is_el(x, 'w:p') and child(child(child(x, 'w:pPr'), 'w:rPr'), 'w:del')
+        if is_el(x):
+            accept_changes(x)
+        if row_gone or para_gone and not find_all(x, 'w:r'):
+            continue
+        out += x.c if is_el(x, 'w:ins') or is_el(x, 'w:moveTo') else [x]
+    node.c = out
+
+
 def repair_package(parts, binary, main_path):
     """After a cut-short download: drop links to parts that did not survive.
 
@@ -694,6 +718,13 @@ def read_docx_template(name, data):
     if '<w:mailMerge' in settings:
         ds = re.search('Data Source=([^;"]+)', settings)
         notes.append(f"Word had this letter linked to {ds[1].replace('&amp;', '&') if ds else 'a data source'}; that link is taken out of the letters so Word does not ask for it when they open.")
+    tracked = [p for p in [main_path] + tpl.related if test(r'<w:(ins|del|moveFrom|moveTo|rPrChange|pPrChange)[ >]', parts[p])]
+    for path in tracked:
+        root = parse_xml(parts[path])
+        accept_changes(root)
+        parts[path] = serialize_xml(root)
+    if tracked:
+        notes.append('The tracked changes in this file are accepted in the letters, so deleted words and reviewers’ names do not go out with them.')
     if first(parse_xml(parts[main_path]), 'w:commentReference'):
         notes.append('The comments in this file are taken out of the letters.')
     tpl.fields = scan_fields(tpl)
@@ -704,6 +735,7 @@ def scan_fields(tpl):
     """List the fields a template uses, where, and what is around them."""
     found = FieldCollector()
     tpl.has_next = False
+    tpl.warnings = []
     for path in [tpl.main_path] + tpl.related:
         label = ('header' if 'header' in path else 'footer' if 'footer' in path
                  else 'notes' if test('footnotes|endnotes', path) else 'body')
@@ -731,7 +763,7 @@ def scan_fields(tpl):
 
         columns = tpl.known_columns
         process_part(parse_xml(tpl.parts[path]), Context(
-            scan=True, scan_field=scan_field,
+            scan=True, scan_field=scan_field, note=lambda m: None if m in tpl.warnings else tpl.warnings.append(m),
             is_known=lambda n: columns is not None and (names_a_column(n, columns) or bool(virtual_kind(field_key(n)))),
             found=lambda ref, snippet: found.add(ref, snippet, label)))
     tpl.has_each = found.has_each
@@ -818,6 +850,46 @@ class _Notes:
     next_id: int = 1000
 
 
+def _start_on_new_page(sect):
+    sect.c = [x for x in sect.c if not is_el(x, 'w:type')]
+    ahead = [i for i, x in enumerate(sect.c) if is_el(x) and x.n in ('w:headerReference', 'w:footerReference', 'w:footnotePr', 'w:endnotePr')]
+    sect.c.insert(ahead[-1] + 1 if ahead else 0, El('w:type', [['w:val', 'nextPage']]))
+
+
+class _Numbering:
+    """Makes numbered lists start again at 1 in every letter: each letter after the first uses its own copy of the list."""
+
+    def __init__(self, path, xml):
+        self.path, self.root = path, parse_xml(xml)
+        self.holder = first(self.root, 'w:numbering')
+        self.lists = {attr(n, 'w:numId'): n for n in reversed(children(self.holder, 'w:num'))}
+        self.next_id = max([0] + [int(to_number(i)) for i in self.lists]) + 1
+
+    def _start_of(self, num, level):
+        own = next((o for o in children(num, 'w:lvlOverride') if attr(o, 'w:ilvl') == str(level)), None)
+        if child(own, 'w:startOverride'):
+            return attr(child(own, 'w:startOverride'), 'w:val')
+        abstract = attr(child(num, 'w:abstractNumId'), 'w:val')
+        found = next((a for a in children(self.holder, 'w:abstractNum') if attr(a, 'w:abstractNumId') == abstract), None)
+        lvl = next((l for l in children(found, 'w:lvl') if attr(l, 'w:ilvl') == str(level)), None)
+        return attr(child(lvl, 'w:start'), 'w:val') or '1'
+
+    def restart(self, letter):
+        copies = {}
+        for ref in find_all(letter, 'w:numId'):
+            old = attr(ref, 'w:val')
+            num = self.lists.get(old)
+            if not num:
+                continue
+            if old not in copies:
+                copies[old] = str(self.next_id)
+                self.next_id += 1
+                levels = [El('w:lvlOverride', [['w:ilvl', str(i)]], [El('w:startOverride', [['w:val', self._start_of(num, i)]])]) for i in range(9)]
+                last = max(i for i, x in enumerate(self.holder.c) if is_el(x, 'w:num'))
+                self.holder.c.insert(last + 1, El('w:num', [['w:numId', copies[old]]], [clone(child(num, 'w:abstractNumId')), *levels]))
+            set_attr(ref, 'w:val', copies[old])
+
+
 def combine_docx(tpl, contexts):
     """One Word file with everyone's letters, each starting on a new page.
 
@@ -834,6 +906,7 @@ def combine_docx(tpl, contexts):
     rel_root = parse_xml(tpl.parts.get(rels_at) or f'<Relationships xmlns="{PACKAGE_REL}"/>')
     ct_root = parse_xml(tpl.parts[CONTENT_TYPES])
     notes = _open_notes(tpl, rels)
+    numbering = next((_Numbering(r.full, parts[r.full]) for r in rels if r.type == 'numbering' and parts.get(r.full)), None)
     new_body = []
     doc_pr = bookmark_base = 0
     for idx, ctx in enumerate(contexts):
@@ -861,9 +934,14 @@ def combine_docx(tpl, contexts):
             for ref in children(s, 'w:headerReference') + children(s, 'w:footerReference'):
                 if attr(ref, 'r:id') in new_ids:
                     set_attr(ref, 'r:id', new_ids[attr(ref, 'r:id')])
+        if idx:
+            # a section's type says how it starts, so it is each letter's first
+            # section that has to begin on a new page
+            _start_on_new_page(first(letter, 'w:sectPr') or sect)
+            if numbering:
+                numbering.restart(letter)
         new_body += letter.c
         if idx < len(contexts) - 1:
-            sect.c = [El('w:type', [['w:val', 'nextPage']])] + [x for x in sect.c if not is_el(x, 'w:type')]
             new_body.append(El('w:p', [], [El('w:pPr', [], [sect])]))
         else:
             new_body.append(sect)
@@ -875,7 +953,7 @@ def combine_docx(tpl, contexts):
     if tpl.parts.get(rels_at):
         parts[rels_at] = serialize_xml(rel_root)
     parts[CONTENT_TYPES] = serialize_xml(ct_root)
-    for np in notes:
+    for np in notes + ([numbering] if numbering else []):
         parts[np.path] = serialize_xml(np.root)
     _finish_package(parts, tpl)
     return pack_office(tpl, parts)
@@ -930,12 +1008,20 @@ def _copy_header(tpl, r, number, ctx, parts, rel_list, types):
 # ---------------------------------------------------------------- reading text back
 
 def docx_paragraphs(data):
-    """The paragraphs of a Word file as plain text, without deleted text."""
-    xml = read_zip(data).get('word/document.xml')
+    """The paragraphs of a Word file as plain text: the body, then headers, footers and notes.
+
+    Any link address that still holds a placeholder comes last.
+    """
+    entries = read_zip(data).entries
     out = []
-    for p in find_all(parse_xml(from_utf8(xml)), 'w:p') if xml else []:
-        deleted = {r for d in find_all(p, 'w:del') for r in find_all(d, 'w:r')}
-        out.append(''.join(run_text(r) for r in find_all(p, 'w:r') if r not in deleted))
+    for pattern in (r'^word\/document\.xml$', r'^word\/(header|footer|footnotes|endnotes)[^/]*\.xml$'):
+        for name, body in entries:
+            if test(pattern, name):
+                out += [''.join(map(run_text, find_all(p, 'w:r'))) for p in find_all(parse_xml(from_utf8(body)), 'w:p')]
+    for name, body in entries:
+        if test(r'^word\/_rels\/.*\.rels$', name):
+            targets = [attr(r, 'Target') or '' for r in find_all(parse_xml(from_utf8(body)), 'Relationship')]
+            out += [re.sub('(?i)%7B', '{', re.sub('(?i)%7D', '}', t)).replace('%20', ' ') for t in targets if test(r'%7B%7B|\{\{', t, 'i')]
     return out
 
 

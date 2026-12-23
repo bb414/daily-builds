@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .lists import csv_rows, valid_email
 from .mail import build_eml, parse_address_list
-from .run import csv_cell, csv_line, email_for, plain_name
+from .run import csv_cell, csv_line, plain_name
 from .textio import UserError, decode_text
 
 HEADER = ['Time', 'Name', 'Email', 'Subject', 'Result', 'Detail']
@@ -50,16 +50,10 @@ class Outgoing:
         return ', '.join(a.address for a in parse_address_list(self.message.to))
 
 
-def outgoing(job, maker, attachments, entries):
+def outgoing(job, maker, entries):
     """The emails for these people, each with their own files."""
-    template = job.plan.email_template()
-    wanted = [t for t in job.plan.documents() if not t.has_next and (template.attach is None or t.id in template.attach)]
-    personal = maker.personal_files(wanted, entries)
-    out = []
-    for e in entries:
-        msg = email_for(job.run, job.plan, e)
-        out.append(Outgoing(e, e.person.label, msg, maker.attached(personal[e.id], template) + attachments.for_entry(e)))
-    return out
+    personal = maker.personal_files(maker.attached_templates(), entries)
+    return [Outgoing(e, e.person.label, maker.email(e), maker.attached(personal[e.id]) + job.attachments.for_entry(e)) for e in entries]
 
 
 def message_bytes(out, keep_bcc=False):

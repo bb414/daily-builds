@@ -29,7 +29,7 @@ from yournamehere.word import docx_paragraphs  # noqa: E402
 
 try:
     from pypdf import PdfReader, PdfWriter
-    from pypdf.generic import NameObject, NumberObject, RectangleObject, TextStringObject
+    from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, FloatObject, NameObject, NumberObject, RectangleObject, TextStringObject
 except ImportError:
     PdfReader = None
 
@@ -74,6 +74,7 @@ class Check(CompanionTest):
     def test_says_who_is_in_and_why_not(self):
         text = self.run_cli('check', CUP)
         self.assertIn('42 rows, 40 in, 2 held back', text)
+        self.assertIn('The list is comma-separated text, UTF-8 with byte order mark, with its headings in row 1', text)
         self.assertIn('Row 2, Test Test: looks like someone testing the form', text)
         self.assertIn('First name                 from  first word of Full name', text)
         self.assertIn('To check: No email address', text)
@@ -123,6 +124,7 @@ class Make(CompanionTest):
         self.assertEqual(len(pdf.pages), 40)
         self.assertEqual(pdf.metadata.title, 'Winter Case Cup run: certificates')
         text = [p.extract_text() for p in pdf.pages]
+        self.assertNotIn('certificate.pdf', Path('cup/Merge log.csv').read_text(encoding='utf-8'), 'nobody was given a file of their own')
         self.assertIn('Tereza Dvořáková', text[1])
         self.assertIn('Łukasz Wiśniewski', text[7])
         self.assertIn('Christopher Lam', text[6])
@@ -165,7 +167,7 @@ class Make(CompanionTest):
         args = ['--list', SUBS, '--template', 'mail.txt', '--template', SAMPLES / 'more/subs-reminder.docx']
         text = self.run_cli('make', *args, '--group-by', 'player', '--attach-from', 'invoices', '--attach', 'terms.txt', '--out', 'one')
         self.assertIn('2 people matched to a file', text)
-        self.assertIn('Not used: somebody else.pdf (fits nobody in this run)', text)
+        self.assertIn('Not used: somebody else.pdf (fits nobody in this list)', text)
         draft = email.message_from_bytes(Path('one/Email drafts/Jo Harcastle.eml').read_bytes(), policy=email.policy.default)
         self.assertEqual([a.get_filename() for a in draft.iter_attachments()], ['Jo Harcastle - subs reminder.docx', 'Jo Harcastle invoice.pdf', 'terms.txt'])
         body = draft.get_body().get_content()
@@ -174,6 +176,21 @@ class Make(CompanionTest):
         self.write('later.csv', Path(SUBS).read_text(encoding='utf-8-sig') + 'Huw Merrick,huw@players.example,Socks,£5.00,1/12/2026\n')
         self.run_cli('make', '--list', 'later.csv', *args[2:], '--group-by', 'Player', '--new-since', 'one/Merge log.csv', '--out', 'two')
         self.assertEqual([f for f in self.files('two') if f.startswith('Email')], ['Email drafts/Huw Merrick.eml'])
+
+    def test_nothing_writes_over_anything(self):
+        """Two people with one name, two templates with one name, and two emails: the last email is the one that goes."""
+        self.write('people.csv', "Name,Email\nAda O'Neill,a@x.example\nAda O'Neill,b@x.example\n")
+        for name, words in (('one.txt', 'Subject: First\n\nx'), ('two.txt', 'Subject: Second {{oops\n\nx')):
+            self.write(name, words)
+        letter = (SAMPLES / 'more/subs-reminder.docx').read_bytes()
+        self.write('a/letter.docx', letter)
+        self.write('b/letter.docx', letter)
+        text = self.run_cli('make', '--list', 'people.csv', '--template', 'a/letter.docx', '--template', 'b/letter.docx', '--template', 'one.txt', '--template', 'two.txt', '--out', 'out',
+                            *(x for f in ('Item', 'Due', 'Amount', 'Total Amount') for x in ('--text', f + '=x')))
+        self.assertEqual(self.files('out'), ["Email drafts/Ada O'Neill 2.eml", "Email drafts/Ada O'Neill.eml", 'Everyone - letter 2s.docx', 'Everyone - letters.docx', 'Merge log.csv',
+                                             "letter 2s/Ada O'Neill - letter 2 2.docx", "letter 2s/Ada O'Neill - letter 2.docx", "letters/Ada O'Neill - letter 2.docx", "letters/Ada O'Neill - letter.docx"])
+        self.assertIn('Subject: Second', Path("out/Email drafts/Ada O'Neill.eml").read_text(encoding='utf-8'))
+        self.assertIn('email still says {{oops', text)
 
     def test_labels_and_slides(self):
         self.run_cli('make', '--list', SAMPLES / 'awkward/sponsors-semicolons-windows-1252.csv', '--template', SAMPLES / 'awkward/envelope-labels-14-per-sheet.docx',
@@ -230,6 +247,38 @@ class Forms(CompanionTest):
         looks = [a.get_object()['/AP']['/N'].get_data() for a in own.pages[0]['/Annots']]
         self.assertTrue(all(b'Tf' in look for look in looks))
         self.assertIn('Žofie Łoś', everyone.pages[0].extract_text(), 'the file for printing is always flat')
+
+    def test_choices(self):
+        """A drop-down and radio buttons take one of the form's own choices, however it was typed; anything else is warned about."""
+        writer = PdfWriter()
+        page = writer.add_blank_page(300, 200)
+
+        def widget(y, **more):
+            return writer._add_object(DictionaryObject({NameObject('/Subtype'): NameObject('/Widget'), NameObject('/Rect'): ArrayObject(map(FloatObject, (20, y, 120, y + 16))),
+                                                        **{NameObject('/' + k): v for k, v in more.items()}}))
+
+        def button(name):
+            mark = DecodedStreamObject()
+            mark.set_data(b'0 0 9 9 re f')
+            mark.update({NameObject('/Subtype'): NameObject('/Form'), NameObject('/BBox'): ArrayObject(map(FloatObject, (0, 0, 9, 9)))})
+            return widget({'S': 60, 'M': 90}[name], Parent=group, AS=NameObject('/Off'), AP=DictionaryObject({NameObject('/N'): DictionaryObject({NameObject('/' + name): writer._add_object(mark)})}))
+        kit = widget(20, FT=NameObject('/Ch'), Ff=NumberObject(1 << 17), T=TextStringObject('Kit'), Opt=ArrayObject([TextStringObject('Home shirt'), TextStringObject('Away')]), DA=TextStringObject('/Helv 10 Tf 0 g'))
+        group = writer._add_object(DictionaryObject({NameObject('/FT'): NameObject('/Btn'), NameObject('/Ff'): NumberObject(1 << 15), NameObject('/T'): TextStringObject('Size')}))
+        kids = ArrayObject([button('S'), button('M')])
+        group.get_object()[NameObject('/Kids')] = kids
+        page[NameObject('/Annots')] = ArrayObject([kit, *kids])
+        writer.root_object[NameObject('/AcroForm')] = DictionaryObject({NameObject('/Fields'): ArrayObject([kit, group])})
+        writer.write('kit.pdf')
+        self.write('people.csv', 'Name,Kit,Size\nAda Low,HOME SHIRT,m\nBob Lee,Third,XXL\n')
+        self.write('run.json', json.dumps({'app': 'your-name-here', 'kind': 'run', 'list': 'people.csv', 'templates': [{'file': 'kit.pdf', 'flatten': False}]}))
+        text = self.run_cli('check', 'run.json')
+        for want in ('“Third” is not one of the choices for Kit', '“XXL” is not one of the choices for Size'):
+            self.assertIn(want, text)
+        self.run_cli('make', 'run.json', '--out', 'out')
+        ada, bob = (PdfReader(f'out/kits/{n} - kit.pdf') for n in ('Ada Low', 'Bob Lee'))
+        self.assertEqual([ada.get_fields()[k].get('/V') for k in ('Kit', 'Size')], ['Home shirt', '/M'])
+        self.assertEqual([a.get_object().get('/AS') for a in ada.pages[0]['/Annots']][1:], ['/Off', '/M'])
+        self.assertFalse([bob.get_fields()[k].get('/V') for k in ('Kit', 'Size') if bob.get_fields()[k].get('/V')])
 
     def test_turned_page(self):
         """Text on a page turned a quarter must read upright as the page is shown."""
@@ -481,6 +530,12 @@ class Sending(CompanionTest):
         self.assertEqual((done['count'], done['emails'][0]), (4, 'zofie@x.example'))
         self.assertIn('nobody left', self.send(server, '--really-send'))
         self.assertEqual(len(server.messages), 4)
+
+    def test_a_saved_draft_says_who_it_is_from(self):
+        server = self.server(FakeSmtp)
+        self.write('mail.eml', 'From: Ada <ada@fernhill.example>\nTo: old@x.example\nSubject: Hi\n\nDear {{Full name}}\n')
+        self.run_cli('send', '--list', 'people.csv', '--template', 'mail.eml', '--host', '127.0.0.1', '--port', server.port, '--tls', 'none', '--limit', '1', '--really-send')
+        self.assertEqual([(sender, to) for sender, to, _ in server.messages], [('<ada@fernhill.example>', ['zofie@x.example'])])
 
     def test_limit_then_carry_on(self):
         server = self.server(FakeSmtp)

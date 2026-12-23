@@ -318,6 +318,7 @@ function formatValue(raw, format, opts) {
   }
   if (/[#0]/.test(f)) {
     const n = parseNumber(v);
+    if (n !== null && /%\s*$/.test(v) && !f.includes('%')) return formatNumber(roundHalfAway(n * 100, 6), f) + '%';
     return n === null ? v : formatNumber(n, f);
   }
   return v;
@@ -326,7 +327,7 @@ function formatValue(raw, format, opts) {
 // The value one person gives a field, after its column, format and fallback.
 // Add up a column over a person's rows, keeping its currency sign.
 function sumColumn(rows, column) {
-  let total = 0, any = false, sign = '', pence = false;
+  let total = 0, any = false, sign = '', pence = false, percent = true;
   for (const r of rows) {
     const v = r[column] || '';
     const n = parseNumber(v);
@@ -335,8 +336,10 @@ function sumColumn(rows, column) {
     total += n;
     const s = /[£$€]/.exec(v);
     if (s) sign = s[0];
+    if (!/%\s*$/.test(v)) percent = false;
     if (n % 1) pence = true;
   }
+  if (any && percent) return formatNumber(roundHalfAway(total * 100, 6), '0.##') + '%';
   return any ? formatNumber(total, `${sign}#,##0${sign || pence ? '.00' : ''}`) : '';
 }
 

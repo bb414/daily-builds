@@ -12,7 +12,7 @@ function fieldsOf(tpl, columns) {
   if (tpl._scannedFor === key && tpl.fields && (tpl.kind === 'docx' || tpl.kind === 'pptx')) return tpl.fields;
   if (tpl.kind === 'docx') { tpl.knownColumns = columns; tpl.fields = scanFields(tpl); }
   else if (tpl.kind === 'pptx') { tpl.knownColumns = columns; tpl.fields = scanPptx(tpl); }
-  else if (tpl.kind === 'email') tpl.fields = scanTextFields([tpl.subject, tpl.to, tpl.cc, tpl.text, tpl.html], columns);
+  else if (tpl.kind === 'email') tpl.fields = scanTextFields([tpl.subject, tpl.to, tpl.cc, tpl.text, decodeEntities(tpl.html || '')], columns);
   else if (tpl.kind === 'pdf') {
     const fromBoxes = scanTextFields((tpl.boxes || []).map((b) => b.text), columns);
     for (const f of fromBoxes) f.parts = ['box'];
@@ -367,16 +367,18 @@ function matchFiles(names, plan, run) {
       const v = e.person.values;
       const email = plan.roles.email && v[plan.roles.email];
       const name = plainName(e.person.label);
-      // rank 3 names the file or a reference, 2 the address, 1 the whole name (longer is better)
+      // rank 3 names the file or a reference, 2 the address, 1 the whole name
       for (const c of cols) if (v[c] && v[c].trim().toLowerCase() === base.toLowerCase()) { hits.push({ e, rank: 3, why: `the ${c} column` }); return; }
       for (const c of cols) if (plain[i][c].length >= 4 && /\d/.test(plain[i][c]) && counts[c][plain[i][c]] === 1 && words.includes(' ' + plain[i][c] + ' ')) { hits.push({ e, rank: 3, why: `the ${c} column` }); return; }
       const local = email ? email.split('@')[0] : '';
       if (/[\d._-]/.test(local) && base.toLowerCase().includes(local.toLowerCase()) && plainName(local).length > 3 && words.includes(' ' + plainName(local) + ' ') && !name.startsWith(plainName(local) + ' ')) { hits.push({ e, rank: 2, why: 'their email address' }); return; }
-      if (name.includes(' ') && words.includes(' ' + name + ' ')) hits.push({ e, rank: 1 + Math.min(name.length, 99) / 100, why: 'their name' });
-      else if (name.includes(' ') && words.includes(' ' + name.split(' ').reverse().join(' ') + ' ')) hits.push({ e, rank: 1 + Math.min(name.length, 99) / 100, why: 'their name' });
+      if (name.includes(' ') && words.includes(' ' + name + ' ')) hits.push({ e, rank: 1, name, why: 'their name' });
+      else if (name.includes(' ') && words.includes(' ' + name.split(' ').reverse().join(' ') + ' ')) hits.push({ e, rank: 1, name, why: 'their name' });
     });
     const top = Math.max(0, ...hits.map((h) => h.rank));
-    const best = hits.filter((h) => h.rank === top);
+    let best = hits.filter((h) => h.rank === top);
+    // Ann Lee Smith.pdf is not Ann Lee's: a longer name takes in the shorter ones inside it
+    if (top === 1) best = best.filter((h) => !best.some((o) => o.name.length > h.name.length && ` ${o.name} `.includes(` ${h.name} `)));
     if (best.length === 1 && best[0].e.included) (byPerson[best[0].e.id] = byPerson[best[0].e.id] || []).push({ file, why: best[0].why });
     else unmatched.push({ file, why: best.length === 1 ? `is for ${best[0].e.person.label}, who is not in this run` : best.length ? `fits ${best.length} people` : 'fits nobody in this list' });
   }

@@ -126,12 +126,17 @@ def _start_tag(text, j):
         j = k
 
 
+def _writable(s):
+    """XML 1.0 has no way to write most control characters."""
+    return re.sub('[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]', '', s)
+
+
 def _esc_text(s):
-    return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    return _writable(s).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 
 def _esc_attr(s):
-    return (s.replace('&', '&amp;').replace('<', '&lt;').replace('"', '&quot;')
+    return (_writable(s).replace('&', '&amp;').replace('<', '&lt;').replace('"', '&quot;')
             .replace('\n', '&#10;').replace('\r', '&#13;').replace('\t', '&#9;'))
 
 

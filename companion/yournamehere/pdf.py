@@ -7,7 +7,7 @@ import io
 import re
 from dataclasses import dataclass, field
 
-from .jslike import test, trim, units
+from .jslike import test, trim
 from .layout import FontMetrics, box_text, layout_text, place_lines, text_width
 from .run import PersonValue, form_values
 from .templates import Template
@@ -168,13 +168,15 @@ class PdfTemplate:
                 self._read_field(k, known, name, places)
             return
         flags = int(known.get('/Ff') or 0)
-        kind = {'/Tx': 'text', '/Btn': 'button' if flags & 0x10000 else 'radio' if flags & 0x8000 else 'checkbox',
-                '/Ch': 'dropdown' if flags & 0x20000 else 'optionlist'}.get(known.get('/FT'), 'other')
+        kind = {'/Tx': 'text', '/Btn': 'other' if flags & 0x10000 else 'radio' if flags & 0x8000 else 'checkbox',
+                '/Ch': 'dropdown' if flags & 0x20000 else 'other'}.get(known.get('/FT'), 'other')
         f = FormField(name, kind, str(known.get('/V') or ''), flags, int(known.get('/Q') or 0), int(known.get('/MaxLen') or 0) if kind == 'text' else 0,
                       str(known.get('/DA') or ''))
         for option in known.get('/Opt') or []:
             option = option.get_object()
             f.options.append(str(option[-1] if isinstance(option, list) else option))
+        if kind == 'radio' and not f.options:
+            f.options = [next((s[1:] for s in _look(k.get_object()) or [] if s != '/Off'), '') for k in kids or [ref]]
         f.widgets = [places[k.idnum] for k in kids or [ref] if getattr(k, 'idnum', None) in places]
         self.fields.append(f)
 
@@ -354,14 +356,7 @@ class PdfMaker:
     # ------------------------------------------------------------ the PDF's own form
 
     def _fill_field(self, f, value, sheets, entry, flatten):
-        text = f.value
-        if value is not None and f.type == 'text':
-            if f.max_length and units(value) > f.max_length:
-                value = None        # the plan has already said so
-            else:
-                text = value
-        elif f.type == 'dropdown' and value in f.options:
-            text = value
+        text = f.value if value is None else value
         for page_at, k in f.widgets:
             sheet = sheets[page_at]
             widget = sheet.page['/Annots'][k].get_object()
@@ -380,16 +375,14 @@ class PdfMaker:
 
     def _set_tick(self, f, value, widget, states, index):
         """Tick or clear a checkbox, or the button of a radio group that carries the value."""
-        if value is None or f.type == 'radio' and not value:
+        if value is None:
             return
         if states is None:
             widget[_name('AP')] = _dict(N=_dict(Yes=self._tick_mark(widget)))
             states = widget['/AP']['/N']
         on = next((s for s in states if s != '/Off'), '/Yes')
         if f.type == 'radio':
-            if value not in (f.options or [s[1:] for s in states]) and value != on[1:]:
-                return
-            value = f.options[index] == value if index < len(f.options) else on[1:] == value
+            value = f.options[index:index + 1] == [value]
         widget[_name('AS')] = NameObject(on if value else '/Off')
         if value or f.type == 'checkbox':
             _owner(widget)[_name('V')] = NameObject(on if value else '/Off')

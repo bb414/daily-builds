@@ -12,8 +12,8 @@ DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 class Date:
     """A calendar date with a time that may be midnight."""
 
-    def __init__(self, y, m, d, H=0, M=0, S=0, time=False):
-        self.y, self.m, self.d, self.H, self.M, self.S, self.time = y, m, d, H, M, S, time
+    def __init__(self, y, m, d, H=0, M=0, S=0):
+        self.y, self.m, self.d, self.H, self.M, self.S = y, m, d, H, M, S
 
     def weekday(self):
         return datetime.date(self.y, self.m, self.d).isoweekday() % 7
@@ -73,7 +73,7 @@ def parse_date(s, order=None):
         mo, d, y = month_index(m[1]), int(m[2]), int(m[3])
     else:
         return None
-    return Date(y, mo, d, H, M, S, tm is not None) if valid_date(y, mo, d) else None
+    return Date(y, mo, d, H, M, S) if valid_date(y, mo, d) else None
 
 
 _DATE_PARTS = {
@@ -110,10 +110,13 @@ def format_date(date, picture):
 
 
 def excel_date(serial, date1904=False):
-    """An Excel day number as yyyy-mm-dd, with hh:mm when it has a time."""
+    """An Excel day number as yyyy-mm-dd, with hh:mm when it has a time, or hh:mm for a time on its own."""
+    clock = round_half_up(math.fmod(serial, 1) * 86400)
+    if 0 <= serial < 1:
+        return f'{clock // 3600 % 24:02}:{clock // 60 % 60:02}'
     ms = round_half_up(((serial + 1462 if date1904 else serial) - 25569) * 86400000)
     if not math.isfinite(ms) or abs(ms) > 8.64e15:
-        return 'NaN-NaN-NaN' if math.fmod(serial, 1) == 0 else 'NaN-NaN-NaN NaN:NaN'
+        return 'NaN-NaN-NaN' if clock in (0, 86400) else 'NaN-NaN-NaN NaN:NaN'
     days, rest = divmod(int(ms), 86400000)
     # days to a civil date, for any year at all
     z = days + 719468
@@ -123,8 +126,7 @@ def excel_date(serial, date1904=False):
     mp = (5 * doy + 2) // 153
     d, m = doy - (153 * mp + 2) // 5 + 1, mp + 3 if mp < 10 else mp - 9
     day = f'{yoe + era * 400 + (m <= 2)}-{m:02}-{d:02}'
-    secs = round_half_up(math.fmod(serial, 1) * 86400)
-    if secs in (0, 86400):
+    if clock in (0, 86400):
         return day
     return f'{day} {rest // 3600000:02}:{rest // 60000 % 60:02}'
 
@@ -132,17 +134,20 @@ def excel_date(serial, date1904=False):
 # ---------------------------------------------------------------- numbers
 
 def parse_number(s):
-    """Read an amount: £1,250.50, (30), 1.234,56 or 12 %. None if it is not a number."""
+    """Read an amount: £1,250.50, (30), 1.234,56 or 12 % (0.12). None if it is not a number."""
     v = sub(r'[£$€¥\u00A0]|GBP|EUR|USD|CZK|K[čČ]', '', trim(s or ''), 'i')
     v = sub(r'\s+', '', v)
     if not v:
         return None
+    if v.endswith('%'):
+        n = parse_number(v[:-1])
+        return None if n is None else n / 100
     neg = False
     if test(r'^\(.*\)$', v):
         neg, v = True, v[1:-1]
     if v.startswith('-'):
         neg, v = True, v[1:]
-    if test(r'^\d{1,3}(\.\d{3})+(,\d+)?$', v) or test(r'^\d+,\d{1,2}$', v):
+    if test(r'^\d{1,3}(\.\d{3}){2,}$', v) or test(r'^\d{1,3}(\.\d{3})+,\d+$', v) or test(r'^\d+,\d{1,2}$', v):
         v = v.replace('.', '').replace(',', '.', 1)
     else:
         v = v.replace(',', '')

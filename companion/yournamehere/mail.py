@@ -4,7 +4,7 @@ import zlib
 from dataclasses import dataclass
 
 from .fields import SYNTAXES, TYPED_FIELD, has_each, names_a_column, parse_typed_field, typed_fields
-from .jslike import rx, sub, sub1, test, trim
+from .jslike import head_units, rx, sub, sub1, test, trim
 from .lists import clean_email, file_ext
 from .templates import FieldCollector, Template, context_snippet
 from .textio import UserError, b64decode, b64encode, decode_charset, decode_text, qp_bytes, utf8
@@ -36,22 +36,26 @@ def _header_param(value, name):
 
 
 def parse_mime(raw):
-    """A small MIME reader for .eml drafts used as templates: (headers, text, html)."""
+    """A small MIME reader for .eml drafts used as templates: (headers, text, html, names of attached files)."""
     head, _, body = raw.replace('\r\n', '\n').partition('\n\n')
     headers = _headers(head)
     full_type = headers.get('content-type') or ''
     kind = (full_type or 'text/plain').lower()
     text = html = ''
+    files = []
     if kind.startswith('multipart/'):
         boundary = _header_param(full_type, 'boundary')
         for piece in body.split('--' + boundary)[1:] if boundary else []:
             if piece.startswith('--'):
                 break
-            _, sub_text, sub_html = parse_mime(piece.removeprefix('\n'))
+            _, sub_text, sub_html, sub_files = parse_mime(piece.removeprefix('\n'))
             text, html = text or sub_text, html or sub_html
-        return headers, text, html
-    if 'attachment' in (headers.get('content-disposition') or '').lower():
-        return headers, '', ''
+            files += sub_files
+        return headers, text, html, files
+    placed = headers.get('content-disposition') or ''
+    file = decode_words(_header_param(placed, 'filename') or _header_param(full_type, 'name'))
+    if 'attachment' in placed.lower() or file and not kind.startswith('text/'):
+        return headers, '', '', [file or 'a file']
     how = (headers.get('content-transfer-encoding') or '').lower()
     charset = _header_param(full_type, 'charset') or 'utf-8'
     if how in ('base64', 'quoted-printable'):
@@ -62,7 +66,7 @@ def parse_mime(raw):
         html = body
     elif kind.startswith('text/'):
         text = body
-    return headers, text, html
+    return headers, text, html, files
 
 
 def html_to_text(html):
@@ -90,8 +94,14 @@ def read_email_template(name, data):
     text = decode_text(data)[0]
     tpl = Template('email', name)
     if ext == 'eml' or _looks_like_message(text):
-        headers, tpl.text, html = parse_mime(text)
-        tpl.subject, tpl.to, tpl.cc, tpl.bcc, tpl.reply_to = (decode_words(headers.get(h)) for h in ('subject', 'to', 'cc', 'bcc', 'reply-to'))
+        headers, tpl.text, html, files = parse_mime(text)
+        tpl.subject, tpl.to, tpl.cc, tpl.bcc, tpl.reply_to, tpl.sender = (
+            decode_words(headers.get(h)) for h in ('subject', 'to', 'cc', 'bcc', 'reply-to', 'from'))
+        if tpl.to and not test(TYPED_FIELD, tpl.to):
+            tpl.notes.append(f"This draft was addressed to {tpl.to}. Each email goes to the person's own address from the list instead.")
+            tpl.to = ''
+        if files:
+            tpl.notes.append(f"{' and '.join(files)} was attached to this draft. Attachments are not carried over: add the file again under “The same file for everyone”.")
         tpl.html = re.sub('(?i)%7D%7D', '}}', re.sub('(?i)%7B%7B', '{{', html))
         tpl.text = tpl.text or (html_to_text(html) if html else '')
     elif ext in ('html', 'htm') or test(r'^\s*<(!doctype|html)', text, 'i'):
@@ -168,7 +178,8 @@ def fill_text(text, value, escape, known_columns):
     [Square brackets] count.
     """
     def fill(m):
-        ref = parse_typed_field(m[m.lastindex], SYNTAXES[m.lastindex - 1])
+        inner = m[m.lastindex]
+        ref = parse_typed_field(decode_entities(inner) if escape else inner, SYNTAXES[m.lastindex - 1])
         if ref.syntax == 'square' and not names_a_column(ref.name, known_columns or []):
             return m.group()
         s = value(ref).text
@@ -200,7 +211,7 @@ def render_email(tpl, value, known_columns):
         subject=trim(sub(r'\s*\n\s*', ' ', fill(tpl.subject))),
         text=fill(each_lines(tpl.text, value)),
         html=fill_text(each_html(tpl.html, value), value, esc_html, known_columns),
-        to=trim(fill(tpl.to)), cc=trim(fill(tpl.cc)), bcc=trim(fill(tpl.bcc)), reply_to=tpl.reply_to)
+        to=trim(fill(tpl.to)), cc=trim(fill(tpl.cc)), bcc=trim(fill(tpl.bcc)), reply_to=tpl.reply_to, sender=tpl.sender)
 
 
 # ---------------------------------------------------------------- writing .eml files
@@ -226,13 +237,14 @@ def encode_word(s):
 
 
 def format_address(a):
-    if not a.name:
+    name = head_units(a.name, 200)
+    if not name:
         return a.address
-    if not a.name.isascii():
-        return f'{encode_word(a.name)} <{a.address}>'
-    if re.search(r'[()<>@,;:\\".\[\]]', a.name):
-        return '"' + re.sub(r'(["\\])', r'\\\1', a.name) + f'" <{a.address}>'
-    return f'{a.name} <{a.address}>'
+    if not name.isascii():
+        name = encode_word(name)
+    elif re.search(r'[()<>@,;:\\".\[\]]', name):
+        name = '"' + re.sub(r'(["\\])', r'\\\1', name) + '"'
+    return f'{name} <{a.address}>'
 
 
 def parse_address_list(s):

@@ -128,6 +128,14 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes, flatten) {
     form.updateFieldAppearances(await fontFor('archivo'));
     if (flatten || tpl.flatten !== false) form.flatten();
   }
+  if (Object.keys(cache).some((k) => k.startsWith('custom:'))) {
+    // pdf-lib names a whole .otf font as if it were a bare CFF one; say what it is
+    await doc.flush();
+    const { PDFName, PDFRawStream } = PDFLib;
+    for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+      if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype')) === PDFName.of('CIDFontType0C')) obj.dict.set(PDFName.of('Subtype'), PDFName.of('OpenType'));
+    }
+  }
   return doc;
 }
 

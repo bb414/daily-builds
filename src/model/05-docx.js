@@ -532,7 +532,11 @@ function acceptChanges(node) {
   const out = [];
   for (const x of node.c) {
     if (isEl(x) && /^w:(del|moveFrom|moveFromRangeStart|moveFromRangeEnd|moveToRangeStart|moveToRangeEnd|[a-zA-Z]+Change)$/.test(x.n)) continue;
+    // a paragraph or table row deleted as a whole goes, mark and all
+    const rowGone = isEl(x, 'w:tr') && child(child(x, 'w:trPr'), 'w:del');
+    const paraGone = isEl(x, 'w:p') && child(child(child(x, 'w:pPr'), 'w:rPr'), 'w:del');
     acceptChanges(x);
+    if (rowGone || (paraGone && !findAll(x, 'w:r').length)) continue;
     if (isEl(x) && (x.n === 'w:ins' || x.n === 'w:moveTo')) out.push(...x.c); else out.push(x);
   }
   node.c = out;
@@ -804,6 +808,8 @@ function listNumbering(root) {
   };
 }
 function startOf(holder, num, level) {
+  const own = children(num, 'w:lvlOverride').find((o) => attr(o, 'w:ilvl') === String(level));
+  if (own && child(own, 'w:startOverride')) return attr(child(own, 'w:startOverride'), 'w:val');
   const abs = children(holder, 'w:abstractNum').find((a) => attr(a, 'w:abstractNumId') === attr(child(num, 'w:abstractNumId'), 'w:val'));
   const lvl = abs && children(abs, 'w:lvl').find((l) => attr(l, 'w:ilvl') === String(level));
   return attr(child(lvl, 'w:start'), 'w:val') || '1';

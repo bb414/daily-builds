@@ -5,10 +5,9 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .jslike import test
 from .mail import build_eml
-from .run import (combined_office_file, email_for, file_safe, leftovers, match_files, merge_log_csv, office_file_for,
-                  tidied_list_csv, unique_name)
+from .run import (combined_office_file, email_for, file_safe, leftovers, merge_log_csv, office_file_for,
+                  plural_label, tidied_list_csv, unique_name)
 from .slides import pptx_paragraphs
 from .textio import UserError, utf8
 from .word import docx_paragraphs
@@ -20,30 +19,12 @@ def plural(n, one, many=None):
     return f'{n} {one if n == 1 else many or one + "s"}'
 
 
-def plural_label(tpl, n):
-    return tpl.label if n == 1 or test('s$', tpl.label, 'i') else tpl.label + 's'
-
-
 @dataclass(eq=False)
 class PersonalFile:
     template: str
+    folder: str
     name: str
     data: bytes
-
-
-@dataclass
-class Attachments:
-    """Files that already exist: one for each person, matched by file name, and the same ones for everybody."""
-    own: list = field(default_factory=list)         # (name, bytes)
-    shared: list = field(default_factory=list)
-    matches: dict = None
-
-    def match(self, job):
-        self.matches = match_files([n for n, _ in self.own], job.plan, job.run) if self.own else None
-
-    def for_entry(self, entry):
-        names = {m['file'] for m in self.matches['byPerson'].get(entry.id, [])} if self.matches else set()
-        return [f for f in self.own if f[0] in names] + self.shared
 
 
 # ---------------------------------------------------------------- LibreOffice
@@ -121,7 +102,7 @@ class Maker:
         out = {e.id: [] for e in entries}
         for e in entries:
             for t in templates:
-                name = next(f['name'] for f in e.files if f['template'] == t.id)
+                file = next(f for f in e.files if f['template'] == t.id)
                 if t.kind == 'pdf':
                     data = self.pdf_maker(t).for_person(e)
                 else:
@@ -130,36 +111,48 @@ class Maker:
                     if left:
                         self.problems.append(f"{e.person.label}'s {t.label} still says {', '.join(left)}.")
                     self.problems += [n for n in notes if n not in self.problems]
-                out[e.id].append(PersonalFile(t.id, name, data))
+                out[e.id].append(PersonalFile(t.id, file['folder'], file['name'], data))
         if self.to_pdf:
             office = [(files, f) for files in out.values() for f in files if not f.name.endswith('.pdf')]
             for (files, f), data in zip(office, office_to_pdf([(f.name.rpartition('.')[2], f.data) for _, f in office])):
-                files.insert(files.index(f) + 1, PersonalFile(f.template, f.name.rpartition('.')[0] + '.pdf', data))
+                files.insert(files.index(f) + 1, PersonalFile(f.template, f.folder, f.name.rpartition('.')[0] + '.pdf', data))
         return out
 
-    def attached(self, files, email):
+    def email(self, entry):
+        """A person's email, with a note if a placeholder is left in it."""
+        msg = email_for(self.job.run, self.job.plan, entry)
+        left = leftovers([msg.subject, msg.text, msg.html])
+        if left:
+            self.problems.append(f"{entry.person.label}’s email still says {', '.join(left)}.")
+        return msg
+
+    def attached(self, files):
         """The files that go with a person's email: the templates chosen for it, as PDFs when they were turned into PDFs."""
-        wanted = [f for f in files if email.attach is None or f.template in email.attach]
+        chosen = {t.id for t in self.attached_templates()}
+        wanted = [f for f in files if f.template in chosen]
         as_pdf = {f.template for f in wanted if f.name.endswith('.pdf')}
         return [(f.name, f.data) for f in wanted if f.name.endswith('.pdf') or f.template not in as_pdf]
 
 
-def make_files(job, want=('per-person', 'combined', 'emails'), to_pdf=False, attachments=None, tidied=False):
+    def attached_templates(self):
+        """The documents that go with the emails: all of them, unless some were chosen. Label sheets are for the printer."""
+        email = self.job.plan.email_template()
+        return [t for t in self.job.plan.documents() if not t.has_next and (email.attach is None or t.id in email.attach)]
+
+
+def make_files(job, want=('per-person', 'combined', 'emails'), to_pdf=False, tidied=False):
     """Everything the app puts in its zip, with the same names and folders."""
     run, plan = job.run, job.plan
     inc, documents, email = plan.included(), plan.documents(), plan.email_template()
     single = [t for t in documents if not t.has_next]
-    attachments = attachments or Attachments()
     made, maker = Made(), Maker(job, to_pdf)
     personal = maker.personal_files(single, inc) if 'per-person' in want or 'emails' in want and email else {e.id: [] for e in inc}
-    by_person = run.settings['layout'] == 'by-person'
+    # the log names what each person was given, in a folder or with their email
+    given = {t.id for t in (single if 'per-person' in want else maker.attached_templates() if 'emails' in want and email else [])}
     for e in inc:
-        made.people[e.id] = {'files': [f.name for f in personal[e.id]]}
-        if 'per-person' in want:
-            for f in personal[e.id]:
-                tpl = next(t for t in single if t.id == f.template)
-                folder = file_safe(e.person.label) or f'Person {e.number}' if by_person else file_safe(plural_label(tpl, 2)) or 'Files'
-                made.add(f'{folder}/{f.name}', f.data)
+        made.people[e.id] = {'files': [f.name for f in personal[e.id] if f.template in given]}
+        for f in personal[e.id] if 'per-person' in want else []:
+            made.add(f'{f.folder}/{f.name}', f.data)
     if 'per-person' in want:
         made.lines += [f'{len(inc)} {plural_label(t, len(inc))} ({KIND[t.kind].replace(" file", "")}), one per person' for t in single]
     if 'combined' in want:
@@ -169,9 +162,9 @@ def make_files(job, want=('per-person', 'combined', 'emails'), to_pdf=False, att
         for e in inc:
             if not e.email['ok']:
                 continue
-            files = maker.attached(personal[e.id], email) + attachments.for_entry(e)
+            files = maker.attached(personal[e.id]) + job.attachments.for_entry(e)
             name = unique_name(file_safe(e.person.label) or f'Email {e.number}', 'eml', used)
-            made.add('Email drafts/' + name, utf8(build_eml(email_for(run, plan, e), files)))
+            made.add('Email drafts/' + name, utf8(build_eml(maker.email(e), files)))
             made.people[e.id]['email'] = name
         made.lines.append(f"{plural(len(used), 'email draft')}, attachments included")
     made.add('Merge log.csv', utf8(merge_log_csv(plan, made.people)))

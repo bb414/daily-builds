@@ -7,9 +7,9 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 
-from .jslike import (fifteen_digits, number_text, ordered_keys, rx, sub, sub1, test, to_number, trim, units)
+from .jslike import (number_text, ordered_keys, rx, sub, sub1, test, to_digits, to_number, trim, units)
 from .textio import Encrypted, UserError, decode_text, from_utf8, qp_bytes, read_zip
-from .values import excel_date, parse_date
+from .values import excel_date, format_number, parse_date
 from .xmltree import attr, child, children, find_all, is_el, parse_xml, text_of
 
 
@@ -26,7 +26,6 @@ class ListFile:
     format: str
     sheets: list
     encoding: str = None
-    delimiter: str = None
     notes: list = field(default_factory=list)
 
 
@@ -34,12 +33,14 @@ class ListFile:
 class Column:
     name: str
     kind: str
+    date_order: str = None      # mdy when the dates in it can only be month first
 
 
 @dataclass
 class Record:
     n: int          # row number in the file, counting from 1
     values: dict
+    edited: tuple = ()      # columns whose value was typed over
 
 
 @dataclass
@@ -50,9 +51,7 @@ class PeopleList:
     notes: list
     format: str = ''
     encoding: str = None
-    file_name: str = ''
     sheet: str = ''
-    sheets: list = field(default_factory=list)
 
     def column_names(self):
         return [c.name for c in self.columns]
@@ -63,9 +62,8 @@ class Person:
     id: int
     n: int
     values: dict
-    held: str = None        # test, duplicate or grouped
+    held: str = None        # test, filtered, duplicate or grouped
     held_note: str = ''
-    kept_row: int = None
     label: str = ''
     rows: list = None       # all their rows, when rows are grouped
 
@@ -148,7 +146,7 @@ def sniff_delimiter(text):
 
 def plain_number(v):
     n = to_number(v)
-    return number_text(fifteen_digits(n)) if math.isfinite(n) else str(v)
+    return number_text(to_digits(n)) if math.isfinite(n) else str(v)
 
 
 def col_index(ref):
@@ -165,6 +163,17 @@ def col_letter(i):
         i, r = divmod(i - 1, 26)
         s = chr(65 + r) + s
     return s
+
+
+def styled_number(raw, style):
+    """A number as its cell shows it: 0.15 as 15%, 25 as £25.00."""
+    n = to_number(raw)
+    if not style or raw == '' or not math.isfinite(n):
+        return plain_number(raw)
+    if style == 'percent':
+        return number_text(to_digits(n * 100, 12)) + '%'
+    sign, places = style
+    return format_number(n, f"{sign}#,##0{'.' + '0' * places if places else ''}")
 
 
 def _whole(s, default):
@@ -184,8 +193,8 @@ def _shared_strings(zf):
     return out
 
 
-def _date_styles(zf):
-    """Which cell styles show a number as a date."""
+def _cell_styles(zf):
+    """How each cell style shows a number: 'date', 'percent', (currency sign, decimal places) or None."""
     data = zf.get('xl/styles.xml')
     if not data:
         return []
@@ -194,13 +203,24 @@ def _date_styles(zf):
     out = []
     for xf in children(next(iter(find_all(st, 'cellXfs')), None), 'xf'):
         num = _whole(attr(xf, 'numFmtId'), 0)
-        code = re.sub(r'\[[^\]]*\]', '', re.sub(r'"[^"]*"', '', custom.get(str(num), '')))
-        out.append(14 <= num <= 22 or 45 <= num <= 47 or 27 <= num <= 36
-                   or test('[dmyhs]', code, 'i') and not test(r'^[#0.,%\s]*$', code))
+        code = custom.get(str(num), '')
+        stripped = re.sub(r'\[[^\]]*\]', '', re.sub(r'"[^"]*"', '', code))
+        # £#,##0.00 and 0% are part of what the cell says, so they are kept
+        sign = re.search('[£$€]', re.sub(r'\[\$([^\]-]*)[^\]]*\]', r'\1', code))
+        if (14 <= num <= 22 or 45 <= num <= 47 or 27 <= num <= 36
+                or test('[dmyhs]', stripped, 'i') and not test(r'^[#0.,%\s]*$', stripped)):
+            out.append('date')
+        elif num in (9, 10) or '%' in stripped:
+            out.append('percent')
+        elif sign:
+            places = re.search(r'0\.(0+)', code)
+            out.append((sign.group(), len(places[1]) if places else 0))
+        else:
+            out.append(('£', 2 if num >= 7 else 0) if 5 <= num <= 8 else None)
     return out
 
 
-def _xlsx_cell(c, strings, date_styles, date1904):
+def _xlsx_cell(c, strings, styles, date1904):
     t, v = attr(c, 't'), child(c, 'v')
     if t == 's':
         at = _whole(text_of(v) or '0', -1)
@@ -214,10 +234,11 @@ def _xlsx_cell(c, strings, date_styles, date1904):
     if t == 'e' or v is None:
         return ''
     raw = text_of(v)
-    style = _whole(attr(c, 's'), 0)
-    if style < len(date_styles) and date_styles[style] and raw != '' and math.isfinite(to_number(raw)):
-        return excel_date(to_number(raw), date1904)
-    return plain_number(raw)
+    at = _whole(attr(c, 's'), 0)
+    style = styles[at] if at < len(styles) else None
+    if style == 'date':
+        return excel_date(to_number(raw), date1904) if raw != '' and math.isfinite(to_number(raw)) else plain_number(raw)
+    return styled_number(raw, style)
 
 
 def read_xlsx(zf):
@@ -226,7 +247,7 @@ def read_xlsx(zf):
     date1904 = any(attr(n, 'date1904') in ('1', 'true') for n in find_all(wb, 'workbookPr'))
     rels_xml = zf.get('xl/_rels/workbook.xml.rels')
     rels = {attr(r, 'Id'): attr(r, 'Target') or '' for r in find_all(parse_xml(from_utf8(rels_xml)), 'Relationship')} if rels_xml else {}
-    strings, date_styles = _shared_strings(zf), _date_styles(zf)
+    strings, styles = _shared_strings(zf), _cell_styles(zf)
     sheets = []
     for s in find_all(wb, 'sheet'):
         target = rels.get(attr(s, 'r:id') or attr(s, 'id'), '').removeprefix('/').removeprefix('xl/')
@@ -242,7 +263,7 @@ def read_xlsx(zf):
                 pos = ci + 1
                 if ci >= 0:
                     cells += [''] * (ci + 1 - len(cells))
-                    cells[ci] = _xlsx_cell(c, strings, date_styles, date1904)
+                    cells[ci] = _xlsx_cell(c, strings, styles, date1904)
             rows += [[] for _ in range(rn - len(rows))]
             if rn > 0:
                 rows[rn - 1] = cells
@@ -384,7 +405,7 @@ def read_list_file(name, data):
         return read_html_table(text, encoding)
     delim = sniff_delimiter(text)
     label = {'\t': 'tab-separated', ',': 'comma-separated', ';': 'semicolon-separated', '|': 'bar-separated'}[delim]
-    return ListFile(f'{label} text', [Sheet(name or 'Pasted', csv_rows(text, delim))], encoding, delim)
+    return ListFile(f'{label} text', [Sheet(name or 'Pasted', csv_rows(text, delim))], encoding)
 
 
 def _read_zipped_list(name, data):
@@ -430,7 +451,7 @@ def build_list(rows, header_row=None):
     """Turn raw rows into named columns and records.
 
     Finds the real header row under any title rows, and leaves out blank,
-    repeated-header and total rows.
+    repeated-header and total rows. header_row 0 means there is no such row.
     """
     notes = []
     indexed = [(i + 1, r) for i, r in enumerate(rows) if any(map(trim, r))]
@@ -440,7 +461,13 @@ def build_list(rows, header_row=None):
         h = next((k for k, (n, _) in enumerate(indexed) if n == header_row), 0)
     else:
         h = _find_header(indexed, max(sum(1 for c in r if trim(c)) for _, r in indexed[:50]))
-    if h > 0:
+    # a first row that is already somebody: name the columns from what they hold
+    if header_row == 0 or header_row is None and any(valid_email(trim(c)) for c in indexed[h][1]):
+        h = 0 if header_row == 0 else h
+        names = _name_columns([r for _, r in indexed[h:]])
+        indexed.insert(h, (0, names))
+        notes.append(f"There is no row of headings, so the columns were named from what is in them: {', '.join(n or f'Column {col_letter(i)}' for i, n in enumerate(names))}.")
+    elif h > 0:
         notes.append(f"Started at row {indexed[h][0]}: the {'row' if h == 1 else f'{h} rows'} above {'is a title' if h == 1 else 'are titles'}, not people.")
     head, below = indexed[h][1], indexed[h + 1:]
     last_col = max(c for _, r in indexed[h:] for c, v in enumerate(r) if trim(v))
@@ -455,6 +482,8 @@ def build_list(rows, header_row=None):
             if not any(trim(cell(r, c)) for _, r in below):
                 continue
             name = f'Column {col_letter(c)}'
+        if name == '__proto__':
+            name = '_proto_'        # as the app has it: JavaScript keeps the name for itself
         plain, k = name, 2
         while name.lower() in seen:
             name, k = f'{plain} ({k})', k + 1
@@ -473,15 +502,44 @@ def build_list(rows, header_row=None):
     if repeats:
         notes.append(f"Left out {repeats} repeated header {'row' if repeats == 1 else 'rows'}.")
     inside = sum(1 for r in rows[:indexed[-1][0]] if not any(map(trim, r)))
-    if inside:
+    if inside and len(rows) > len(indexed):
         notes.append(f"Skipped {inside} blank {'row' if inside == 1 else 'rows'}.")
     cols = [Column(name, column_kind(name, [r.values[name] for r in records])) for name, _ in columns]
+    for c in cols:
+        _find_date_order(c, [r.values[c.name] for r in records], notes)
     return PeopleList(indexed[h][0], cols, records, notes)
+
+
+def _name_columns(rows):
+    """Headings for a list that has none: Email, Name, or nothing for the rest."""
+    names = []
+    for c in range(max(map(len, rows))):
+        values = [trim(r[c]) if c < len(r) else '' for r in rows]
+        filled = [v for v in values if v]
+        if filled and sum(map(valid_email, filled)) > len(filled) / 2:
+            names.append('Email')
+        else:
+            names.append('Name' if 'Name' not in names and reads_like_names(values) else '')
+    return names
+
+
+def _find_date_order(column, values, notes):
+    """12/25/2026 can only be month first, so the rest of its column is too."""
+    found = [(int(m[1]) > 12, int(m[2]) > 12) for m in map(rx(r'^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})\b').search, values) if m]
+    if (False, True) not in found:
+        return
+    if (True, False) in found:
+        notes.append(f'{column.name} mixes dates written day first and month first. Dates that could be either are read as day first; check them.')
+    else:
+        column.date_order = 'mdy'
+        notes.append(f'The dates in {column.name} are written month first, so 12/05/2026 is read as 5 December.')
 
 
 NAME_HEADERS = (r'^(full name|name|your name|first name|firstname|forename|given name|last name|lastname|surname|family name|'
                 r'participant|attendee|attendee name|contact name|display name|preferred name|name for .*certificate.*|'
-                r'certificate name|name on certificate|contact)$')
+                r'certificate name|name on certificate|contact|.* (surname|forename))$')
+NOT_A_PERSON = ('team|company|organi[sz]ation|business|file|user ?name|event|school|college|university|course|module|society|club|department|venue|'
+                'city|town|product|item|project|ticket name|pet|dog|cat|house|street|bank|brand|room|table')
 
 
 @functools.lru_cache(maxsize=4096)
@@ -497,9 +555,10 @@ def column_kind(name, values):
     def share(fn):
         return sum(1 for v in filled if fn(v)) / len(filled) if filled else 0
 
-    if test('e ?mail', h) or share(lambda v: test(r'^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$', v)) > 0.6:
+    emails = share(lambda v: test(r'@[^\s@]+\.[^\s@]', v))
+    if (not filled or emails > 0.5) if test('e ?mail', h) else emails > 0.6:      # not "OK to email you?"
         return 'email'
-    if test(NAME_HEADERS, h, 'i') or test(r'\bname\b', h) and not test('team|company|organi[sz]ation|business|file|user ?name|event', h):
+    if test(NAME_HEADERS, h, 'i') or test(r'\bname\b', h) and not test(NOT_A_PERSON, h):
         return 'name'
     if test(r'\b(date|time|timestamp|submitted|created|dob|birthday|born|pledged on|joined)\b', h) and share(lambda v: parse_date(v, 'dmy')) > 0.6:
         return 'date'
@@ -520,7 +579,7 @@ def fold_accents(s):
 
 
 def tidy_spaces(s):
-    lines = [trim(re.sub('[\t \u00a0]+', ' ', line)) for line in re.split('\r\n|\r|\n', s)]
+    lines = [trim(re.sub('[\t \u00a0]+', ' ', line)) for line in re.split('\r\n|\r|\n|\x0b', s)]
     return trim('\n'.join(l for i, l in enumerate(lines) if l or 0 < i < len(lines) - 1))
 
 
@@ -586,25 +645,44 @@ def reads_like_names(values):
     return len(ok) >= len(v) * 0.8 and len(set(v)) >= len(v) * 0.6
 
 
+BUYER = r'\b(buyer|purchaser|payer|billing|booker|booked by|emergency|next of kin|referrer)\b'
+
+
+@functools.lru_cache(maxsize=4096)
+def person_header(name):
+    """A heading without the words that only say whose it is: Attendee surname is a surname."""
+    return re.sub('^(attendees?|ticket ?holders?|participants?|guests?|delegates?|contact|customers?|players?|students?|members?|child|childs|'
+                  'recipients?|applicants?|buyers?|purchasers?|billing) (?=(e ?mail|(first|last|full|given|family|sur|fore) ?name|surname|forename)(?![a-z0-9_]))',
+                  '', norm_header(name))
+
+
 def role_columns(people_list):
     """Find the columns that hold people's names and emails, by header and contents."""
-    cols = people_list.columns
+    # the buyer's name and address only count when there is no other
+    own = [c for c in people_list.columns if not test(BUYER, norm_header(c.name))]
+    cols = own + [c for c in people_list.columns if c not in own]
 
     def by_name(pattern):
-        return next((c for c in cols if test(pattern, norm_header(c.name))), None)
+        return next((c for c in cols if test(pattern, person_header(c.name))), None)
 
     first = by_name(r'^(first name|firstname|forename|given name|first)$')
     last = by_name(r'^(last name|lastname|surname|family name|last)$')
-    who = by_name(r'^(full name|name|your name|participant|attendee|attendee name|contact name|display name|contact)$') or next(
-        (c for c in cols if c.kind == 'name' and c is not first and c is not last and not test('certificate|preferred|nick', norm_header(c.name))), None)
+    who = by_name(r'^(full name|name|your name|participant|attendee|attendee name|contact name|display name|contact)$')
+    if not who and not (first and last):
+        who = next(
+            (c for c in cols if c.kind == 'name' and c is not first and c is not last and not test('certificate|preferred|nick', norm_header(c.name))), None)
     if not who and not first:
         # "Player", "Member", "Guest": a heading for a person, or a column that
         # simply reads like people's names
         who = by_name(PERSON_HEADERS) or next(
-            (c for c in cols if c.kind == 'text' and reads_like_names([r.values[c.name] for r in people_list.records])), None)
+            (c for c in people_list.columns if c.kind == 'text' and reads_like_names([r.values[c.name] for r in people_list.records])), None)
         if who:
             who.kind = 'name'
-    email = next((c for c in cols if c.kind == 'email'), None)
+
+    def worth(c):
+        valid = sum(1 for r in people_list.records if valid_email(clean_email(r.values.get(c.name) or '')))
+        return c in own and valid > 0, valid
+    email = max((c for c in people_list.columns if c.kind == 'email'), key=worth, default=None)
     stamp = by_name(r'^(timestamp|submitted|submitted at|submission date|created|created at|completion time|start time|date submitted|order date)$')
     return Roles(*(c and c.name for c in (first, last, who, email, stamp)))
 
@@ -642,7 +720,7 @@ def apply_edits(people_list, edits):
     if not edits:
         return people_list
     out = copy.copy(people_list)
-    out.records = [Record(r.n, {**r.values, **edits.get(str(r.n), {})}) for r in people_list.records]
+    out.records = [Record(r.n, {**r.values, **edits[str(r.n)]}, tuple(edits[str(r.n)])) if edits.get(str(r.n)) else r for r in people_list.records]
     return out
 
 
@@ -651,13 +729,14 @@ class Tidied:
     people: list
     roles: Roles
     changes: list       # {row, column, from, to, why}
+    notes: list         # people who share an address
 
 
 def tidy_people(people_list, settings):
     """Tidy a list for merging: spaces, name capitals and email addresses.
 
-    Then hold back test entries, and either join one person's rows or hold
-    back double sign-ups (keeping the latest answer).
+    Then hold back test entries and rows outside the chosen group, and either
+    join one person's rows or hold back double sign-ups (keeping the latest answer).
     """
     roles = role_columns(people_list)
     changes, people = [], []
@@ -672,7 +751,8 @@ def tidy_people(people_list, settings):
                 return new
             if trim(raw) != v:
                 change(v, 'spaces')
-            if settings['tidyNames'] and col.kind == 'name' and needs_case_fix(v) and title_case_name(v) != v:
+            typed = col.name in r.edited        # the user's own wording is final
+            if not typed and settings['tidyNames'] and col.kind == 'name' and needs_case_fix(v) and title_case_name(v) != v:
                 v = change(title_case_name(v), 'capitals' if v == v.upper() else 'lower case')
             if settings['tidyEmails'] and col.kind == 'email' and v and clean_email(v) != v:
                 v = change(clean_email(v), 'email')
@@ -684,11 +764,28 @@ def tidy_people(people_list, settings):
             local = address.split('@')[0]
             if is_test_name(p.label) or re.fullmatch(r'(test|testing|asdf|qwerty|dummy)[0-9]*', local) and (not p.label or p.label == address):
                 p.held, p.held_note = 'test', 'looks like someone testing the form'
+    chosen = settings.get('filter') or {}
+    if chosen.get('column') and chosen.get('values') is not None:
+        # before rows are put together, so "unpaid only" means unpaid rows
+        for p in people:
+            v = trim(p.values.get(chosen['column']) or '')
+            if not p.held and v not in chosen['values']:
+                p.held, p.held_note = 'filtered', f"not in the chosen group ({chosen['column']} is {v or 'blank'})"
     if settings.get('groupBy') in people_list.column_names():
         _join_rows(people, people_list, settings['groupBy'])
     elif settings['dropDuplicates']:
         _hold_duplicates(people, people_list, roles)
-    return Tidied(people, roles, changes)
+    return Tidied(people, roles, changes, _shared_addresses(people, roles))
+
+
+def _shared_addresses(people, roles):
+    """People who share an address are kept, and said so."""
+    shared = {}
+    for p in people:
+        if roles.email and not p.held and valid_email(p.values[roles.email]):
+            shared.setdefault(p.values[roles.email], []).append(f'{p.label} (row {p.n})')
+    return [f"{' and '.join(who)} share the address {address}. Their names differ, so each gets their own; untick one if it is the same person."
+            for address, who in shared.items() if len(who) > 1]
 
 
 def _join_rows(people, people_list, column):
@@ -697,7 +794,7 @@ def _join_rows(people, people_list, column):
     for p in people:
         if p.held:
             continue
-        key = sub(r'[^\p{L}\p{M}\p{N}@.]', '', fold_accents(p.values[column]).lower())
+        key = p.values[column].lower()
         p_rows = dict(p.values)
         if not key:
             p.rows = [p.values]
@@ -709,28 +806,32 @@ def _join_rows(people, people_list, column):
             head.rows.append(p_rows)
             for c in people_list.column_names():
                 head.values[c] = head.values[c] or p.values[c]
-            p.held, p.kept_row, p.held_note = 'grouped', head.n, f'goes in the same letter as row {head.n}'
+            p.held, p.held_note = 'grouped', f'goes in the same letter as row {head.n}'
 
 
 def _hold_duplicates(people, people_list, roles):
-    groups = {}
+    groups = {}         # by name, then by address
     for p in people:
         if p.held:
             continue
+        # the same name, and the same address where there is one: two children
+        # with one parent's email are two people
+        name = '' if re.fullmatch('Row [0-9]+', p.label) else sub(r'[^\p{L}\p{M}\p{N}]', '', fold_accents(p.label).lower())
         email = p.values[roles.email] if roles.email else ''
-        if email:
-            key = 'e:' + email.lower()
-        elif p.label and not re.fullmatch('Row [0-9]+', p.label):
-            key = 'n:' + sub(r'[^\p{L}\p{M}\p{N}]', '', fold_accents(p.label).lower())
-        else:
-            continue
-        groups.setdefault(key, []).append(p)
+        if name:
+            groups.setdefault(name, {}).setdefault(email if valid_email(email) else '', []).append(p)
+    for by_address in groups.values():
+        if len(by_address) == 2 and '' in by_address:
+            # once with an address and once without is still one person
+            by_address[''] = sorted(sum(by_address.values(), []), key=lambda p: p.id)
+            del by_address[next(a for a in by_address if a)]
+    order = next((c.date_order for c in people_list.columns if c.name == roles.stamp), None) or 'dmy'
 
     def stamp(p):
-        date = parse_date(p.values[roles.stamp], 'dmy')
+        date = parse_date(p.values[roles.stamp], order)
         return date and date.stamp()
 
-    for g in groups.values():
+    for g in (g for by_address in groups.values() for g in by_address.values()):
         keep = g[-1]
         if roles.stamp:
             for p in g:
@@ -742,7 +843,7 @@ def _hold_duplicates(people, people_list, roles):
                 continue
             diffs = [f"{c}: {p.values[c] or '(blank)'} then {keep.values[c] or '(blank)'}" for c in people_list.column_names()
                      if c != roles.stamp and p.values[c] != keep.values[c]]
-            p.held, p.kept_row = 'duplicate', keep.n
+            p.held = 'duplicate'
             p.held_note = (f"signed up twice; row {keep.n} is the {'later' if roles.stamp else 'last'} answer"
                            + (f" ({'; '.join(diffs[:2])})" if diffs else ''))
 
@@ -752,8 +853,7 @@ def load_list(name, data, sheet=None, header_row=None):
     read = read_list_file(name, data)
     chosen = next((s for s in read.sheets if sheet and s.name == sheet), None) or pick_sheet(read)
     out = build_list(chosen.rows, header_row)
-    out.format, out.encoding, out.file_name, out.sheet = read.format, read.encoding, name, chosen.name
-    out.sheets = [s.name for s in read.sheets]
+    out.format, out.encoding, out.sheet = read.format, read.encoding, chosen.name
     out.notes = read.notes + out.notes
     if read.encoding == 'Windows-1252':
         out.notes.insert(0, 'The file was saved in the older Windows-1252 text format; it was read as that, so accents and £ signs come through.')

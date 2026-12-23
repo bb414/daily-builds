@@ -228,7 +228,7 @@ input::placeholder { color: #8fa9cd; }
 .schedule { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 14.5px; }
 .schedule caption { text-align: left; padding: 10px 12px; color: var(--ink-2); font-size: 14px; border-bottom: 1.5px solid var(--line); }
 .schedule th { position: sticky; top: 0; background: var(--sheet-deep); text-align: left; font-weight: 650; font-stretch: 88%; padding: 9px 10px; border-bottom: 1.5px solid var(--line); border-right: 1px solid var(--line-soft); max-width: 12em; vertical-align: bottom; line-height: 1.25; }
-.schedule td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); vertical-align: top; max-width: 260px; overflow-wrap: anywhere; }
+.schedule td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); vertical-align: top; max-width: 260px; overflow-wrap: break-word; }
 .schedule td.num { color: var(--ink-2); font-variant-numeric: tabular-nums; width: 3.4em; }
 .schedule td.inc { width: 52px; text-align: center; }
 .schedule td.inc input { vertical-align: middle; }
@@ -398,8 +398,9 @@ body { padding-bottom: 60px; }
 @media (max-width: 760px) {
   .schedule { min-width: 0; }
   .schedule caption { white-space: normal; }
-  .schedule .status-here { display: block; margin-top: 2px; }
+  .schedule .status-here { display: inline-block; margin-top: 2px; text-decoration: none; }
   .schedule .status-cell, .schedule thead th:last-child, .schedule td:nth-child(n+5), .schedule th:nth-child(n+5), .schedule td.num, .schedule th:nth-child(2) { display: none; }
+  .schedule td { overflow-wrap: anywhere; }
   .schedule td:nth-child(4) { min-width: 0; font-size: 13px; }
   .cell, .join select, .tools-row select, .proof-bar select, .chips-insert button, .toggle, .join summary, .btn, .inspector select, .inspector input, .email-edit input[type=text], .run-date input, .more summary { min-height: 44px; }
   .cell { display: flex; align-items: center; flex-wrap: wrap; }
@@ -1456,6 +1457,7 @@ function buildList(rows, opts) {
       if (!indexed.slice(h + 1).some((r) => (r.cells[c] || '').trim())) continue;
       name = `Column ${colLetter(c)}`;
     }
+    if (name === '__proto__') name = '_proto_'; // a name JavaScript keeps for itself
     const plain = name;
     for (let k = 2; seen.has(name.toLowerCase()); k++) name = `${plain} (${k})`;
     seen.add(name.toLowerCase());
@@ -1588,7 +1590,7 @@ function roleColumns(list) {
     if (who) who.kind = 'name';
   }
   const valid = (c) => list.records.filter((r) => validEmail(cleanEmail(r.values[c.name] || ''))).length;
-  const email = list.columns.filter((c) => c.kind === 'email').map((c) => ({ c, n: valid(c) * (own.includes(c) ? 1 : 0.5) })).sort((a, b) => b.n - a.n).map((x) => x.c)[0];
+  const email = list.columns.filter((c) => c.kind === 'email').map((c) => ({ c, n: valid(c), mine: own.includes(c) && valid(c) > 0 })).sort((a, b) => b.mine - a.mine || b.n - a.n).map((x) => x.c)[0];
   const stamp = byName(/^(timestamp|submitted|submitted at|submission date|created|created at|completion time|start time|date submitted|order date)$/);
   return { first: first && first.name, last: last && last.name, full: who && who.name, email: email && email.name, stamp: stamp && stamp.name };
 }
@@ -1622,8 +1624,8 @@ function groupChoices(list) {
   return out.sort((a, b) => a.rank - b.rank);
 }
 
-function stampValue(s) {
-  const d = parseDate(s, 'dmy');
+function stampValue(s, order) {
+  const d = parseDate(s, order || 'dmy');
   return d ? Date.UTC(d.y, d.m - 1, d.d, d.H || 0, d.M || 0, d.S || 0) : null;
 }
 
@@ -1693,7 +1695,9 @@ function tidyPeople(list, settings) {
       p.heldNote = `goes in the same letter as row ${head.n}`;
     }
   } else if (settings.dropDuplicates) {
+    const order = (list.columns.find((c) => c.name === roles.stamp) || {}).dateOrder;
     const groups = Object.create(null);
+    const addresses = Object.create(null); // the addresses each name was given with
     for (const p of people) {
       if (p.held) continue;
       const email = roles.email ? p.values[roles.email] : '';
@@ -1701,8 +1705,18 @@ function tidyPeople(list, settings) {
       // with one parent's email are two people
       const label = /^Row \d+$/.test(p.label) ? '' : foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
       if (!label) continue;
-      const key = label + ' ' + (validEmail(email) ? email : '');
-      (groups[key] = groups[key] || []).push(p);
+      const address = validEmail(email) ? email : '';
+      const known = addresses[label] = addresses[label] || [];
+      if (address && !known.includes(address)) known.push(address);
+      (groups[label + ' ' + address] = groups[label + ' ' + address] || []).push(p);
+    }
+    for (const label of Object.keys(addresses)) {
+      // once with an address and once without is still one person
+      const blank = groups[label + ' '], only = groups[label + ' ' + addresses[label][0]];
+      if (addresses[label].length !== 1 || !blank) continue;
+      only.push(...blank);
+      only.sort((a, b) => a.id - b.id);
+      delete groups[label + ' '];
     }
     for (const key of Object.keys(groups)) {
       const g = groups[key];
@@ -1710,7 +1724,7 @@ function tidyPeople(list, settings) {
       let keep = g[g.length - 1];
       if (roles.stamp) {
         for (const p of g) {
-          const a = stampValue(p.values[roles.stamp]), b = stampValue(keep.values[roles.stamp]);
+          const a = stampValue(p.values[roles.stamp], order), b = stampValue(keep.values[roles.stamp], order);
           if (a !== null && (b === null || a > b)) keep = p;
         }
       }
@@ -2051,6 +2065,7 @@ function formatValue(raw, format, opts) {
   }
   if (/[#0]/.test(f)) {
     const n = parseNumber(v);
+    if (n !== null && /%\s*$/.test(v) && !f.includes('%')) return formatNumber(roundHalfAway(n * 100, 6), f) + '%';
     return n === null ? v : formatNumber(n, f);
   }
   return v;
@@ -2059,7 +2074,7 @@ function formatValue(raw, format, opts) {
 // The value one person gives a field, after its column, format and fallback.
 // Add up a column over a person's rows, keeping its currency sign.
 function sumColumn(rows, column) {
-  let total = 0, any = false, sign = '', pence = false;
+  let total = 0, any = false, sign = '', pence = false, percent = true;
   for (const r of rows) {
     const v = r[column] || '';
     const n = parseNumber(v);
@@ -2068,8 +2083,10 @@ function sumColumn(rows, column) {
     total += n;
     const s = /[£$€]/.exec(v);
     if (s) sign = s[0];
+    if (!/%\s*$/.test(v)) percent = false;
     if (n % 1) pence = true;
   }
+  if (any && percent) return formatNumber(roundHalfAway(total * 100, 6), '0.##') + '%';
   return any ? formatNumber(total, `${sign}#,##0${sign || pence ? '.00' : ''}`) : '';
 }
 
@@ -2636,7 +2653,11 @@ function acceptChanges(node) {
   const out = [];
   for (const x of node.c) {
     if (isEl(x) && /^w:(del|moveFrom|moveFromRangeStart|moveFromRangeEnd|moveToRangeStart|moveToRangeEnd|[a-zA-Z]+Change)$/.test(x.n)) continue;
+    // a paragraph or table row deleted as a whole goes, mark and all
+    const rowGone = isEl(x, 'w:tr') && child(child(x, 'w:trPr'), 'w:del');
+    const paraGone = isEl(x, 'w:p') && child(child(child(x, 'w:pPr'), 'w:rPr'), 'w:del');
     acceptChanges(x);
+    if (rowGone || (paraGone && !findAll(x, 'w:r').length)) continue;
     if (isEl(x) && (x.n === 'w:ins' || x.n === 'w:moveTo')) out.push(...x.c); else out.push(x);
   }
   node.c = out;
@@ -2908,6 +2929,8 @@ function listNumbering(root) {
   };
 }
 function startOf(holder, num, level) {
+  const own = children(num, 'w:lvlOverride').find((o) => attr(o, 'w:ilvl') === String(level));
+  if (own && child(own, 'w:startOverride')) return attr(child(own, 'w:startOverride'), 'w:val');
   const abs = children(holder, 'w:abstractNum').find((a) => attr(a, 'w:abstractNumId') === attr(child(num, 'w:abstractNumId'), 'w:val'));
   const lvl = abs && children(abs, 'w:lvl').find((l) => attr(l, 'w:ilvl') === String(level));
   return attr(child(lvl, 'w:start'), 'w:val') || '1';
@@ -3688,7 +3711,7 @@ function fieldsOf(tpl, columns) {
   if (tpl._scannedFor === key && tpl.fields && (tpl.kind === 'docx' || tpl.kind === 'pptx')) return tpl.fields;
   if (tpl.kind === 'docx') { tpl.knownColumns = columns; tpl.fields = scanFields(tpl); }
   else if (tpl.kind === 'pptx') { tpl.knownColumns = columns; tpl.fields = scanPptx(tpl); }
-  else if (tpl.kind === 'email') tpl.fields = scanTextFields([tpl.subject, tpl.to, tpl.cc, tpl.text, tpl.html], columns);
+  else if (tpl.kind === 'email') tpl.fields = scanTextFields([tpl.subject, tpl.to, tpl.cc, tpl.text, decodeEntities(tpl.html || '')], columns);
   else if (tpl.kind === 'pdf') {
     const fromBoxes = scanTextFields((tpl.boxes || []).map((b) => b.text), columns);
     for (const f of fromBoxes) f.parts = ['box'];
@@ -4043,16 +4066,18 @@ function matchFiles(names, plan, run) {
       const v = e.person.values;
       const email = plan.roles.email && v[plan.roles.email];
       const name = plainName(e.person.label);
-      // rank 3 names the file or a reference, 2 the address, 1 the whole name (longer is better)
+      // rank 3 names the file or a reference, 2 the address, 1 the whole name
       for (const c of cols) if (v[c] && v[c].trim().toLowerCase() === base.toLowerCase()) { hits.push({ e, rank: 3, why: `the ${c} column` }); return; }
       for (const c of cols) if (plain[i][c].length >= 4 && /\d/.test(plain[i][c]) && counts[c][plain[i][c]] === 1 && words.includes(' ' + plain[i][c] + ' ')) { hits.push({ e, rank: 3, why: `the ${c} column` }); return; }
       const local = email ? email.split('@')[0] : '';
       if (/[\d._-]/.test(local) && base.toLowerCase().includes(local.toLowerCase()) && plainName(local).length > 3 && words.includes(' ' + plainName(local) + ' ') && !name.startsWith(plainName(local) + ' ')) { hits.push({ e, rank: 2, why: 'their email address' }); return; }
-      if (name.includes(' ') && words.includes(' ' + name + ' ')) hits.push({ e, rank: 1 + Math.min(name.length, 99) / 100, why: 'their name' });
-      else if (name.includes(' ') && words.includes(' ' + name.split(' ').reverse().join(' ') + ' ')) hits.push({ e, rank: 1 + Math.min(name.length, 99) / 100, why: 'their name' });
+      if (name.includes(' ') && words.includes(' ' + name + ' ')) hits.push({ e, rank: 1, name, why: 'their name' });
+      else if (name.includes(' ') && words.includes(' ' + name.split(' ').reverse().join(' ') + ' ')) hits.push({ e, rank: 1, name, why: 'their name' });
     });
     const top = Math.max(0, ...hits.map((h) => h.rank));
-    const best = hits.filter((h) => h.rank === top);
+    let best = hits.filter((h) => h.rank === top);
+    // Ann Lee Smith.pdf is not Ann Lee's: a longer name takes in the shorter ones inside it
+    if (top === 1) best = best.filter((h) => !best.some((o) => o.name.length > h.name.length && ` ${o.name} `.includes(` ${h.name} `)));
     if (best.length === 1 && best[0].e.included) (byPerson[best[0].e.id] = byPerson[best[0].e.id] || []).push({ file, why: best[0].why });
     else unmatched.push({ file, why: best.length === 1 ? `is for ${best[0].e.person.label}, who is not in this run` : best.length ? `fits ${best.length} people` : 'fits nobody in this list' });
   }
@@ -5388,6 +5413,7 @@ function drawCallouts() {
   $$('.callouts', board).forEach((n) => n.remove());
   if (window.innerWidth < 1021) return;
   requestAnimationFrame(() => {
+    $$('.callouts', board).forEach((n) => n.remove());
     const br = board.getBoundingClientRect();
     if (!br.width) return;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -5395,7 +5421,7 @@ function drawCallouts() {
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('width', br.width); svg.setAttribute('height', br.height);
     const paper = $('#board-sheet .paper');
-    if (!paper) return;
+    if (!paper || !S.plan) return;
     const pr = paper.getBoundingClientRect();
     const seen = new Set();
     let k = 0;
@@ -5607,7 +5633,7 @@ function markHeldRows() {
   let noted = false;
   for (const tr of $$('tr.held', wrap)) {
     const cell = tr.querySelector('td.who');
-    const last = tr.lastElementChild;
+    const last = Array.from(tr.children).filter((td) => td.offsetWidth).pop();
     if (!cell) continue;
     const a = cell.getBoundingClientRect(), b = last.getBoundingClientRect();
     const x = a.left - wr.left + wrap.scrollLeft - 6, y = a.top - wr.top + wrap.scrollTop + 2;
@@ -5924,6 +5950,14 @@ async function personalPdf(tpl, entry, PDFLib, fontBytes, flatten) {
     }
     form.updateFieldAppearances(await fontFor('archivo'));
     if (flatten || tpl.flatten !== false) form.flatten();
+  }
+  if (Object.keys(cache).some((k) => k.startsWith('custom:'))) {
+    // pdf-lib names a whole .otf font as if it were a bare CFF one; say what it is
+    await doc.flush();
+    const { PDFName, PDFRawStream } = PDFLib;
+    for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+      if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype')) === PDFName.of('CIDFontType0C')) obj.dict.set(PDFName.of('Subtype'), PDFName.of('OpenType'));
+    }
   }
   return doc;
 }

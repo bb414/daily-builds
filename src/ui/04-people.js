@@ -174,7 +174,7 @@ function markHeldRows() {
   let noted = false;
   for (const tr of $$('tr.held', wrap)) {
     const cell = tr.querySelector('td.who');
-    const last = tr.lastElementChild;
+    const last = Array.from(tr.children).filter((td) => td.offsetWidth).pop();
     if (!cell) continue;
     const a = cell.getBoundingClientRect(), b = last.getBoundingClientRect();
     const x = a.left - wr.left + wrap.scrollLeft - 6, y = a.top - wr.top + wrap.scrollTop + 2;

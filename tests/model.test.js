@@ -247,3 +247,62 @@ test('5,000 people are planned quickly', () => {
   assert.equal(plan.counts.included, 5000);
   assert.ok(Date.now() - start < 4000);
 });
+
+test('people who are easily confused stay themselves', () => {
+  // a parent's address on two children, and two people who typed "none"
+  assert.equal(run('Name,Email\nAmy Fox,mum@x.example\nBen Fox,mum@x.example\nJo Ash,none\nAl Ash,none\n', []).plan.counts.included, 4);
+  // but the same person with and without an address is one
+  assert.equal(run('Name,Email\nAmy Fox,\nAmy Fox,amy@x.example\n', []).plan.counts.included, 1);
+  // the buyer is not the attendee
+  const { r } = run('Buyer Email,Attendee First Name,Attendee Surname,Attendee Email\npat@x.example,Ada,Orr,ada@x.example\npat@x.example,Eve,Orr,\n', []);
+  assert.equal(r.tidy.roles.email, 'Attendee Email');
+  assert.deepEqual(r.tidy.people.map((e) => e.label), ['Ada Orr', 'Eve Orr']);
+  // a yes or no question is not an address
+  assert.equal(run('Name,OK to email you?,Email address\nA B,Yes,a@x.example\nC D,Yes,c@x.example\n', []).plan.counts.included, 2);
+});
+
+test('a file for somebody else is never sent to a near namesake', () => {
+  const { r, plan } = run('Name,Email\nIan Hall,ian.hall@x.example\nSarah Brown,sarah@x.example\nAnn Lee,al@x.example\nAnn Lee Smith,als@x.example\n', []);
+  const m = M.matchFiles(['Brian Halliday.pdf', 'Invoice Sarah Jones.pdf', 'Ann Lee Smith.pdf', 'Ann Lee and Ian Hall.pdf'], plan, r);
+  assert.deepEqual(Object.keys(m.byPerson).map((id) => [plan.people[id].person.label, m.byPerson[id][0].file]), [['Ann Lee Smith', 'Ann Lee Smith.pdf']]);
+  assert.equal(m.unmatched.length, 3);
+});
+
+test('a third run still knows who the first one covered', () => {
+  const one = 'Name,Email\nJo Bird,j@x.example\n', two = one + 'Al Fox,a@x.example\n', three = two + 'Mo Ray,m@x.example\n';
+  const log1 = M.readLog('log1.csv', M.utf8(M.mergeLogCsv(run(one, []).plan)));
+  const log2 = M.readLog('log2.csv', M.utf8(M.mergeLogCsv(run(two, [], { skip: log1 }).plan)));
+  assert.deepEqual(run(three, [], { skip: log2 }).plan.people.filter((e) => e.included).map((e) => e.person.label), ['Mo Ray']);
+});
+
+test('small decimals, percentages and US dates are read as they were meant', () => {
+  assert.equal(M.parseNumber('8.125'), 8.125);
+  assert.equal(M.parseNumber('1.234.567,50'), 1234567.5);
+  assert.equal(M.formatValue('87.5%', '0.0%', {}), '87.5%');
+  assert.equal(M.formatValue('85%', '0', {}), '85%');
+  assert.equal(emails('Name,Date of birth\nA B,12/05/2026\nC D,12/25/2026', 'Subject: x\n\n{{Date of birth:d MMMM}}')[0].text.trim(), '5 December');
+});
+
+test('filtering happens before rows are put together', () => {
+  const out = emails('Player,Paid,Amount\nJo Bird,Yes,£5\nJo Bird,No,£20\nSam Lee,No,£10\nSam Lee,Yes,£25', 'Subject: x\n\n{{Total Amount}}', { groupBy: 'Player', filter: { column: 'Paid', values: ['No'] } });
+  assert.deepEqual(out.map((m) => m.text.trim()), ['£20.00', '£10.00']);
+});
+
+test('a list without headings loses nobody', () => {
+  const { plan, list } = run('Ann Lee,ann@x.example\nBob Ray,bob@x.example\n', []);
+  assert.deepEqual(plan.people.map((e) => e.person.label), ['Ann Lee', 'Bob Ray']);
+  assert.match(list.notes[0], /no row of headings/);
+});
+
+test('deleted words and odd characters do not reach the letter', () => {
+  const body = p('Hi {{Name}}', '<w:del w:author="Reviewer"><w:r><w:delText>rude words</w:delText></w:r></w:del>');
+  const x = run('Name\n"A\u000bB C"', M.readDocxTemplate('l.docx', docx(body)));
+  const xml = M.mergeDocxParts(x.templates[0], M.entryContext(x.r, x.plan, x.plan.people[0]))['word/document.xml'];
+  assert.doesNotMatch(xml, /rude|Reviewer|\u000b/);
+});
+
+test('a field Word spreads over two paragraphs is pointed out', () => {
+  const body = '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> IF 1 = 1 "a</w:instrText></w:r></w:p><w:p><w:r><w:instrText>b" "" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+  const x = run('Name\nJo Bird', M.readDocxTemplate('l.docx', docx(body)));
+  assert.ok(x.plan.issues.some((i) => i.code === 'template-warning'));
+});

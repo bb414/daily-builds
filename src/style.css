@@ -212,7 +212,7 @@ input::placeholder { color: #8fa9cd; }
 .schedule { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 14.5px; }
 .schedule caption { text-align: left; padding: 10px 12px; color: var(--ink-2); font-size: 14px; border-bottom: 1.5px solid var(--line); }
 .schedule th { position: sticky; top: 0; background: var(--sheet-deep); text-align: left; font-weight: 650; font-stretch: 88%; padding: 9px 10px; border-bottom: 1.5px solid var(--line); border-right: 1px solid var(--line-soft); max-width: 12em; vertical-align: bottom; line-height: 1.25; }
-.schedule td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); vertical-align: top; max-width: 260px; overflow-wrap: anywhere; }
+.schedule td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); border-right: 1px solid var(--line-soft); vertical-align: top; max-width: 260px; overflow-wrap: break-word; }
 .schedule td.num { color: var(--ink-2); font-variant-numeric: tabular-nums; width: 3.4em; }
 .schedule td.inc { width: 52px; text-align: center; }
 .schedule td.inc input { vertical-align: middle; }
@@ -382,8 +382,9 @@ body { padding-bottom: 60px; }
 @media (max-width: 760px) {
   .schedule { min-width: 0; }
   .schedule caption { white-space: normal; }
-  .schedule .status-here { display: block; margin-top: 2px; }
+  .schedule .status-here { display: inline-block; margin-top: 2px; text-decoration: none; }
   .schedule .status-cell, .schedule thead th:last-child, .schedule td:nth-child(n+5), .schedule th:nth-child(n+5), .schedule td.num, .schedule th:nth-child(2) { display: none; }
+  .schedule td { overflow-wrap: anywhere; }
   .schedule td:nth-child(4) { min-width: 0; font-size: 13px; }
   .cell, .join select, .tools-row select, .proof-bar select, .chips-insert button, .toggle, .join summary, .btn, .inspector select, .inspector input, .email-edit input[type=text], .run-date input, .more summary { min-height: 44px; }
   .cell { display: flex; align-items: center; flex-wrap: wrap; }

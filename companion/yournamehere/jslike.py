@@ -200,11 +200,11 @@ def fixed(x, places):
     return format(_half_up(x, Decimal(1).scaleb(-places)), 'f')
 
 
-def fifteen_digits(x):
-    """Number(x.toPrecision(15)): takes the noise off spreadsheet arithmetic."""
+def to_digits(x, digits=15):
+    """Number(x.toPrecision(digits)): takes the noise off spreadsheet arithmetic."""
     if x == 0 or not math.isfinite(x):
         return x
-    return float(_half_up(x, Decimal(1).scaleb(Decimal(x).adjusted() - 14)))
+    return float(_half_up(x, Decimal(1).scaleb(Decimal(x).adjusted() + 1 - digits)))
 
 
 def ordered_keys(d):

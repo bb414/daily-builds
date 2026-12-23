@@ -15,6 +15,7 @@ class Template:
     name: str
     notes: list = field(default_factory=list)
     fields: list = None
+    warnings: list = field(default_factory=list)
     id: str = ''
     label: str = ''
     use: bool = True
@@ -37,6 +38,7 @@ class Template:
     flatten: bool = True
     # email
     subject: str = ''
+    sender: str = ''
     to: str = ''
     cc: str = ''
     bcc: str = ''
@@ -48,16 +50,14 @@ class Template:
 
 @dataclass
 class FieldUse:
-    """A field a template uses: how often, written how, with what around it."""
+    """A field a template uses: how often, where, and with what around it."""
     name: str
     key: str
     count: int = 0
-    syntaxes: list = field(default_factory=list)
     snippets: list = field(default_factory=list)
     parts: list = field(default_factory=list)
-    formats: list = field(default_factory=list)
     bare: bool = False          # some use has no fallback wording
-    plain: bool = False         # some use is outside an IF test
+    plain: bool = False         # used in the wording itself, not only in an address block or an IF test
     group: str = None           # Address block or Greeting line
 
 
@@ -77,10 +77,6 @@ class FieldCollector:
         f = self.by_key.setdefault(ref.key, FieldUse(ref.name, ref.key))
         f.count += 1
         f.bare = f.bare or not ref.fallback
-        if ref.syntax not in f.syntaxes:
-            f.syntaxes.append(ref.syntax)
-        if ref.format and ref.format not in f.formats:
-            f.formats.append(ref.format)
         if snippet and len(f.snippets) < 3:
             f.snippets.append(snippet)
         if part not in f.parts:

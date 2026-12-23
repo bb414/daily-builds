@@ -676,6 +676,7 @@ function drawCallouts() {
   $$('.callouts', board).forEach((n) => n.remove());
   if (window.innerWidth < 1021) return;
   requestAnimationFrame(() => {
+    $$('.callouts', board).forEach((n) => n.remove());
     const br = board.getBoundingClientRect();
     if (!br.width) return;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -683,7 +684,7 @@ function drawCallouts() {
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('width', br.width); svg.setAttribute('height', br.height);
     const paper = $('#board-sheet .paper');
-    if (!paper) return;
+    if (!paper || !S.plan) return;
     const pr = paper.getBoundingClientRect();
     const seen = new Set();
     let k = 0;

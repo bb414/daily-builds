@@ -2,18 +2,21 @@
 import datetime
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 from .fields import (ValueContext, format_value, field_key, has_each, make_ref, match_fields, match_score, parse_typed_field,
-                     resolve_value, unmatched, virtual_kind)
+                     resolve_value, has_source, virtual_kind)
 from .jslike import head_units, number_text, sub, sub1, test, trim, units
-from .layout import box_text, font_label, layout_text
+from .layout import box_text, font_label, layout_text, missing_chars
 from .lists import apply_edits, build_list, fold_accents, read_list_file, tidy_people, valid_email
-from .mail import parse_address_list, render_email, scan_text_fields
+from .mail import fill_text, parse_address_list, render_email, scan_text_fields
 from .slides import combine_pptx, merge_pptx, scan_pptx
 from .templates import Context, FieldUse
 from .textio import UserError, b64decode, from_utf8
+from .values import parse_number
 from .word import combine_docx, labels_per_sheet, merge_docx, scan_fields
+from .xmltree import decode_entities
 
 
 def template_label(name):
@@ -24,7 +27,7 @@ def template_label(name):
 def default_settings():
     return {
         'tidyNames': True, 'tidyEmails': True, 'dropTests': True, 'dropDuplicates': True,
-        'dateOrder': 'dmy', 'date': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d'),
+        'dateOrder': 'dmy', 'date': datetime.date.today().isoformat(),
         'pattern': '{{Name}} - {{Document}}', 'layout': 'by-document', 'emailFrom': '',
         'filter': None, 'groupBy': None, 'skip': None,
     }
@@ -49,9 +52,7 @@ class CollectedField:
     name: str
     key: str
     templates: list = field(default_factory=list)
-    syntaxes: list = field(default_factory=list)
     snippets: list = field(default_factory=list)
-    formats: list = field(default_factory=list)
     count: int = 0
     optional: bool = True
     bare: bool = False
@@ -68,7 +69,7 @@ class Entry:
     number: int = 0
     issues: list = field(default_factory=list)
     values: dict = field(default_factory=dict)
-    files: list = field(default_factory=list)       # {template, name}
+    files: list = field(default_factory=list)       # {template, folder, name}
     email: dict = None                              # {to, ok, subject}
 
 
@@ -102,7 +103,7 @@ def fields_of(tpl, columns):
     Square brackets and content controls only count when they name a column.
     """
     key = '\x01'.join(columns)
-    if tpl.scanned_for == key and tpl.fields is not None:
+    if tpl.scanned_for == key:
         return tpl.fields
     tpl.known_columns = columns
     if tpl.kind == 'docx':
@@ -110,7 +111,7 @@ def fields_of(tpl, columns):
     elif tpl.kind == 'pptx':
         tpl.fields = scan_pptx(tpl)
     elif tpl.kind == 'email':
-        tpl.fields = scan_text_fields([tpl.subject, tpl.to, tpl.cc, tpl.text, tpl.html], columns)
+        tpl.fields = scan_text_fields([tpl.subject, tpl.to, tpl.cc, tpl.text, decode_entities(tpl.html)], columns)
     else:
         tpl.fields = scan_text_fields([b.get('text') for b in tpl.boxes], columns)
         for f in tpl.fields:
@@ -118,9 +119,9 @@ def fields_of(tpl, columns):
         seen = {f.key for f in tpl.fields}
         for ff in tpl.form:
             k = field_key(ff.name)
-            if ff.type in ('text', 'checkbox', 'dropdown', 'radio') and k not in seen:
+            if k not in seen:
                 seen.add(k)
-                tpl.fields.append(FieldUse(ff.name, k, 1, ['form'], parts=['form'], bare=True))
+                tpl.fields.append(FieldUse(ff.name, k, 1, parts=['form'], bare=True))
     tpl.scanned_for = key
     return tpl.fields
 
@@ -133,8 +134,6 @@ def collect_fields(templates, columns):
             g.templates.append(t.id)
             g.count += f.count
             g.bare = g.bare or f.bare
-            g.syntaxes += [s for s in f.syntaxes if s not in g.syntaxes]
-            g.formats += [s for s in f.formats if s not in g.formats]
             g.snippets += [{'template': t.id, **s} for s in f.snippets][:3 - len(g.snippets)]
             if f.plain:
                 g.optional = False
@@ -158,13 +157,14 @@ class PersonValue:
 
 
 def value_context(run, plan, number):
-    return ValueContext(plan.mapping, run.tidy.roles, run.settings['date'], number, run.settings['dateOrder'])
+    return ValueContext(plan.mapping, run.tidy.roles, run.settings['date'], number, run.settings['dateOrder'],
+                        {c.name: c.date_order for c in run.list.columns if c.date_order})
 
 
 # ---------------------------------------------------------------- file names
 
 def file_safe(s):
-    s = sub(r'\s+', ' ', sub(r'[^\p{L}\p{N} ._-]+', ' ', s))
+    s = sub(r'\s+', ' ', sub(r"[^\p{L}\p{M}\p{N} ._'’-]+", ' ', s))
     return trim(head_units(s.strip(' .'), 90))
 
 
@@ -176,6 +176,17 @@ def unique_name(base, ext, used):
         k += 1
     used.add(name.lower())
     return name
+
+
+def folder_for(settings, tpl, person, number):
+    """The folder a person's file goes in: one for each document, or one for each person."""
+    if settings['layout'] == 'by-person':
+        return file_safe(person.label) or f'Person {number}'
+    return file_safe(plural_label(tpl, 2)) or 'Files'
+
+
+def plural_label(tpl, n):
+    return tpl.label if n == 1 or tpl.label.lower().endswith('s') else tpl.label + 's'
 
 
 def file_name_for(pattern, person, value_of, doc_label, number, ext, used):
@@ -203,19 +214,22 @@ def _run_issues(run, plan):
     by_id = {t.id: t for t in plan.templates}
     issues = []
     for f in plan.fields:
-        if not unmatched(plan.mapping[f.key]):
+        if has_source(plan.mapping[f.key]):
             continue
         if f.optional:
             issues.append(_issue('info', 'unmatched', f'{f.name} has no column, so that part of the {f.group.lower() if f.group else "form"} stays blank.', field=f.name))
         else:
-            where = ' and '.join(template_label(by_id[t].name) for t in f.templates)
+            where = ' and '.join(by_id[t].label for t in f.templates)
             issues.append(_issue('error', 'unmatched', f'«{f.name}» is in the {where} but no column in the list matches it, so it would be blank for everyone. Pick a column for it.', field=f.name))
     email = plan.email_template()
     if email and not plan.roles.email and not test(r'@|\{\{|«|<<', email.to):
         issues.append(_issue('error', 'no-email-column', 'The list has no email address column, so there is nobody to send the emails to.'))
     for t in plan.templates:
         issues += [_issue('info', 'template-note', n, template=t.id) for n in t.notes]
+    for t in plan.templates:
+        issues += [_issue('warn', 'template-warning', f'{t.label}: {n}', template=t.id) for n in t.warnings]
     issues += [_issue('info', 'list-note', n) for n in run.list.notes]
+    issues += [_issue('info', 'shared-email', n) for n in run.tidy.notes]
     plan.uses_each = any(t.has_each or (t.kind == 'email' and has_each(t.text)) or any(has_each(b.get('text')) for b in t.boxes or [])
                          for t in plan.templates)
     if plan.uses_each and not run.settings['groupBy']:
@@ -226,11 +240,6 @@ def _run_issues(run, plan):
 def _who_is_in(run, plan, p):
     """Whether a person is in the run, and why not."""
     included, reason = not p.held, p.held_note if p.held else ''
-    chosen = run.settings['filter']
-    if included and chosen and chosen.get('column') and isinstance(chosen.get('values'), list):
-        v = trim(p.values.get(chosen['column']) or '')
-        if v not in chosen['values']:
-            included, reason = False, f"not in the chosen group ({chosen['column']} is {v or 'blank'})"
     skip = run.settings['skip']
     if included and skip and already_done(skip, p, plan.roles):
         included, reason = False, f"already in {skip.get('name') or 'the last run'}"
@@ -242,17 +251,27 @@ def _who_is_in(run, plan, p):
     return included, reason
 
 
-def _field_issues(plan, e, context):
+def _field_issues(plan, e, value_of):
+    def read(text):
+        """The words around a gap, with this person's other details in place."""
+        return fill_text(text, value_of, None, value_of.columns)
+
     for f in plan.fields:
-        r = resolve_value(make_ref(f.name), e.person, context)
+        m = plan.mapping[f.key]
+        if m.get('derive') == 'sum':
+            cells = [r.get(m['from']) or '' for r in value_of.rows()]
+            odd = [v for v in cells if v and parse_number(v) is None]
+            if odd:
+                e.issues.append(_issue('warn', 'not-added', f"“{'” and “'.join(odd)}” in {m['from']} is not a number, so it is not in the total.", field=f.name))
+        r = resolve_value(make_ref(f.name), e.person, value_of.context)
         e.values[f.key] = r.text
-        if not r.empty or unmatched(plan.mapping[f.key]) or f.optional:
+        if not r.empty or not has_source(m) or f.optional:
             continue
         if not f.bare:
             e.issues.append(_issue('info', 'fallback', f'No {f.name}, so the fallback wording is used.', field=f.name))
         elif f.snippets:
             sn = f.snippets[0]
-            e.issues.append(_issue('warn', 'blank', f"No {f.name}: “{sn['before']}___{sn['after']}”", field=f.name, snippet=sn))
+            e.issues.append(_issue('warn', 'blank', f"No {f.name}: “{read(sn['before'])}___{read(sn['after'])}”", field=f.name))
         else:
             e.issues.append(_issue('warn', 'blank', f'No {f.name}.', field=f.name))
 
@@ -272,11 +291,19 @@ def _email_issues(run, plan, e, value_of):
 def plan_run(run):
     """Work out the whole run before anything is made."""
     templates = [t for t in run.templates if t.use]
+    # two templates with one name would write over each other
+    labels = set()
+    for t in templates:
+        base, k = t.label or template_label(t.name), 2
+        t.label = base
+        while t.label.lower() in labels:
+            t.label, k = f'{base} {k}', k + 1
+        labels.add(t.label.lower())
     fields = collect_fields(templates, run.columns)
     plan = Plan(match_fields([f.name for f in fields], run.list, run.overrides), fields, templates, run.tidy.roles)
     plan.issues = _run_issues(run, plan)
     documents = [t for t in plan.documents() if not t.has_next]
-    used = {t.id: set() for t in documents}
+    used = {}       # file names already taken, folder by folder
     number = 0
     for p in run.tidy.people:
         e = Entry(p.id, p, *_who_is_in(run, plan, p))
@@ -286,10 +313,11 @@ def plan_run(run):
         number += 1
         e.number = number
         value_of = PersonValue(run, plan, p, number)
-        _field_issues(plan, e, value_of.context)
+        _field_issues(plan, e, value_of)
         for t in documents:
-            e.files.append({'template': t.id, 'name': file_name_for(
-                run.settings['pattern'], p, value_of, t.label or template_label(t.name), number, t.kind, used[t.id])})
+            folder = folder_for(run.settings, t, p, number)
+            name = file_name_for(run.settings['pattern'], p, value_of, t.label, number, t.kind, used.setdefault(folder.lower(), set()))
+            e.files.append({'template': t.id, 'folder': folder, 'name': name})
         if plan.email_template():
             _email_issues(run, plan, e, value_of)
         for c in run.tidy.changes:
@@ -403,7 +431,7 @@ def email_for(run, plan, entry):
     if not msg.to and plan.roles.email:
         msg.to = entry.person.values[plan.roles.email]
         msg.to_name = entry.person.label if entry.person.label != msg.to else ''
-    msg.sender = run.settings['emailFrom']
+    msg.sender = run.settings['emailFrom'] or msg.sender
     return msg
 
 
@@ -412,10 +440,11 @@ def email_for(run, plan, entry):
 def read_log(name, data):
     """Read a merge log from an earlier run: who it already made things for."""
     log = build_list(read_list_file(name, data).sheets[0].rows)
-    result, who, email = (next((c for c in log.column_names() if c.lower() == want), None) for want in ('result', 'name', 'email'))
+    result, who, email, why = (next((c for c in log.column_names() if c.lower() == want), None) for want in ('result', 'name', 'email', 'why'))
     if not result or not who:
         raise UserError(f'{name} is not a merge log from this page (it needs Name and Result columns).')
-    done = [r.values for r in log.records if test('^(made|sent|draft)', trim(r.values[result]), 'i')]
+    # people left out last time because an even earlier run covered them still count
+    done = [r.values for r in log.records if test('^(made|sent|draft)', trim(r.values[result]), 'i') or why and r.values[why].startswith('already in ')]
     addresses = [trim(v[email]).lower() if email else '' for v in done]
     return {'name': name, 'count': len(done), 'emails': list(dict.fromkeys(filter(None, addresses))),
             'names': list(dict.fromkeys(plain_name(v[who]) for v, a in zip(done, addresses) if not a))}
@@ -434,49 +463,51 @@ def already_done(skip, p, roles):
 
 # ---------------------------------------------------------------- files that already exist
 
-def _bare_name(file):
-    return plain_name(sub1(r'\.[a-z0-9]{1,5}$', '', file, 'i'))
-
-
 def match_files(names, plan, run):
     """Match files (invoices, photos, tickets) to people by what each file is called.
 
-    A cell that names the file counts, then the person's full name, their
-    email address, or a value only they have, such as an invoice number.
+    A cell that names the file counts, then a value only they have such as an
+    invoice number, their email address, or their whole name. Everybody in the
+    list is considered, so a file for someone left out is not handed to a
+    namesake.
     """
-    inc = plan.included()
-    plain = {e.id: {c: plain_name(e.person.values[c]) for c in run.columns} for e in inc}
-    counts = {}
-    for values in plain.values():
-        for c, v in values.items():
-            counts[c, v] = counts.get((c, v), 0) + 1
+    everyone = [(e, {c: plain_name(e.person.values[c]) for c in run.columns}) for e in plan.people if e.person.held not in ('grouped', 'duplicate', 'test')]
+    counts = Counter((c, v) for _, plain in everyone for c, v in plain.items())
 
-    def reason(e, file, stem):
-        v, words = e.person.values, f' {stem} '
-        for c in run.columns:
-            if v[c] and (trim(v[c]).lower() == file.lower() or _bare_name(v[c]) == stem and units(stem) > 2):
-                return f'the {c} column'
+    def fit(e, plain, base, stem):
+        """How well a file fits a person, as (rank, why): 3 for the file's name or a reference, 2 the address, 1 the whole name."""
+        words = f' {stem} '
+        column = next((c for c in run.columns if e.person.values[c] and trim(e.person.values[c]).lower() == base.lower()), None) or next(
+            (c for c, v in plain.items() if units(v) >= 4 and re.search('[0-9]', v) and counts[c, v] == 1 and f' {v} ' in words), None)
+        if column:
+            return 3, f'the {column} column'
         name = plain_name(e.person.label)
-        parts = [w for w in name.split(' ') if units(w) > 1]
-        if len(parts) > 1 and (all(f' {w} ' in words for w in parts) or name.replace(' ', '') in stem.replace(' ', '')):
-            return 'their name'
-        local = v[plan.roles.email].split('@')[0] if plan.roles.email else ''
-        if units(local) > 3 and f' {plain_name(local)} ' in words:
-            return 'their email address'
-        for c, t in plain[e.id].items():
-            if units(t) >= 4 and re.search('[0-9]', t) and counts[c, t] == 1 and f' {t} ' in words:
-                return f'the {c} column'
-        return ''
+        local = e.person.values[plan.roles.email].split('@')[0] if plan.roles.email else ''
+        address = plain_name(local)
+        if (re.search('[0-9._-]', local) and local.lower() in base.lower() and units(address) > 3 and f' {address} ' in words
+                and not name.startswith(address + ' ')):
+            return 2, 'their email address'
+        if ' ' in name and (f' {name} ' in words or f" {' '.join(reversed(name.split(' ')))} " in words):
+            return 1, 'their name'
+        return 0, ''
 
-    by_person, unmatched_files = {}, []
+    by_person, unmatched = {}, []
     for file in names:
-        stem = _bare_name(sub1(r'^.*[\\/]', '', file))
-        hits = [(e.id, why) for e in inc if (why := reason(e, file, stem))]
-        if len(hits) == 1:
-            by_person.setdefault(hits[0][0], []).append({'file': file, 'why': hits[0][1]})
+        base = sub1(r'^.*[\\/]', '', file)
+        stem = plain_name(sub1(r'\.[a-z0-9]{1,5}$', '', base, 'i'))
+        fits = [(e, *fit(e, plain, base, stem)) for e, plain in everyone]
+        top = max((rank for _, rank, _ in fits), default=0)
+        best = [(e, why) for e, rank, why in fits if rank == top and rank]
+        if top == 1:
+            # Ann Lee Smith.pdf is not Ann Lee's: a longer name takes in the shorter ones inside it
+            called = {e.id: f' {plain_name(e.person.label)} ' for e, _ in best}
+            best = [(e, why) for e, why in best if not any(n != called[e.id] and called[e.id] in n for n in called.values())]
+        if len(best) == 1 and best[0][0].included:
+            by_person.setdefault(best[0][0].id, []).append({'file': file, 'why': best[0][1]})
         else:
-            unmatched_files.append({'file': file, 'why': f'fits {len(hits)} people' if hits else 'fits nobody in this run'})
-    return {'byPerson': by_person, 'unmatched': unmatched_files, 'without': [e.id for e in inc if e.id not in by_person]}
+            unmatched.append({'file': file, 'why': f'is for {best[0][0].person.label}, who is not in this run' if len(best) == 1
+                              else f'fits {len(best)} people' if best else 'fits nobody in this list'})
+    return {'byPerson': by_person, 'unmatched': unmatched, 'without': [e.id for e in plan.included() if e.id not in by_person]}
 
 
 # ---------------------------------------------------------------- CSV out
@@ -497,7 +528,7 @@ def merge_log_csv(plan, made):
         m = made.get(e.id, {})
         email = e.email['to'] if e.email else plan.roles.email and e.person.values[plan.roles.email] or ''
         out += csv_line([e.person.n, e.person.label, email, 'made' if e.included else 'left out', '' if e.included else e.reason,
-                         '; '.join(m.get('files') or [f['name'] for f in e.files]), m.get('email', ''),
+                         '; '.join(m['files'] if 'files' in m else [f['name'] for f in e.files]), m.get('email', ''),
                          ' | '.join(i['text'] for i in e.issues if i['level'] != 'info')])
     return out
 
@@ -520,7 +551,6 @@ def check_pdf_fits(run, plan, fonts):
     for t in plan.templates:
         if t.kind != 'pdf':
             continue
-        label = t.label or template_label(t.name)
         for e in plan.included():
             value_of = PersonValue(run, plan, e.person, e.number)
             for b in t.boxes:
@@ -531,32 +561,61 @@ def check_pdf_fits(run, plan, fonts):
                 shown = text.replace('\n', ', ')
                 size = number_text(lay.size)
                 if lay.missing:
-                    e.issues.append(_issue('warn', 'missing-letters', f"{font_label(b.get('font'), fonts.custom)} on the {label} has no {' '.join(lay.missing)}, so “{text}” would print with gaps. Choose Archivo for that box.", template=t.id))
+                    e.issues.append(_issue('warn', 'missing-letters', f"{font_label(b.get('font'), fonts.custom)} on the {t.label} has no {' '.join(lay.missing)}, so “{text}” would print with gaps. Choose Archivo for that box.", template=t.id))
                 if not lay.fits:
-                    e.issues.append(_issue('warn', 'too-long', f'“{shown}” does not fit its box on the {label}, even at {size} pt. Make the box wider or allow a smaller size.', template=t.id))
+                    e.issues.append(_issue('warn', 'too-long', f'“{shown}” does not fit its box on the {t.label}, even at {size} pt. Make the box wider or allow a smaller size.', template=t.id))
                 elif lay.shrunk:
-                    e.issues.append(_issue('info', 'shrunk', f"“{shown}” is set at {size} pt instead of {number_text(b.get('size') or 12)} pt so it fits the {label}.", template=t.id))
+                    e.issues.append(_issue('info', 'shrunk', f"“{shown}” is set at {size} pt instead of {number_text(b.get('size') or 12)} pt so it fits the {t.label}.", template=t.id))
     for t in plan.templates:
-        limits = [f for f in t.form or [] if f.max_length]
-        for e in plan.included() if limits else []:
-            values = form_values(run, plan, t, e)
-            for f in limits:
-                if units(values.get(f.name) or '') > f.max_length:
-                    e.issues.append(_issue('warn', 'too-long', f'“{values[f.name]}” is longer than the {f.max_length} letters the form allows for {f.name}, so that field stays empty.', template=t.id))
+        for e in plan.included() if t.form else []:
+            for f, text in _form_texts(run, plan, t, e):
+                problem = text and _form_problem(f, text, t.label, fonts.metrics('archivo'))
+                if problem:
+                    e.issues.append(_issue('warn', *problem, template=t.id))
     plan.counts.update(_count_warnings(plan.included()))
     plan.proof = proof_picks(plan, run)
 
 
-def form_values(run, plan, tpl, entry):
-    """Values for a PDF form's own fields, by the field's name."""
+def _form_texts(run, plan, tpl, entry):
+    """The form's own fields with this person's text. A field nothing is joined to keeps whatever the form already says."""
     context = value_context(run, plan, entry.number)
+    return [(f, resolve_value(make_ref(f.name), entry.person, context).text) for f in tpl.form if has_source(plan.mapping.get(field_key(f.name)))]
+
+
+def _form_problem(f, text, label, metrics):
+    """What would go wrong with some text in a form field, as (code, words)."""
+    if f.type == 'text':
+        missing = missing_chars(metrics, text)
+        if f.max_length and units(text) > f.max_length:
+            return 'too-long', f'“{text}” is longer than the {f.max_length} letters the form allows for {f.name}, so that field stays empty.'
+        if missing:
+            return 'missing-letters', f"The form's font has no {' '.join(missing)}, so “{text}” would print with gaps in {f.name}. Use a text box with your own font there instead."
+    elif f.type in ('dropdown', 'radio') and _form_option(f, text) is None:
+        return 'no-option', f'“{text}” is not one of the choices for {f.name} on the {label}, so it is left as the form has it.'
+    elif f.type == 'other':
+        return 'unsupported', f'{f.name} on the {label} is a kind of form field this page cannot fill.'
+    return None
+
+
+def form_values(run, plan, tpl, entry):
+    """Values for a PDF form's own fields, by the field's name. What a field cannot take is left out."""
     out = {}
-    for ff in tpl.form:
-        if unmatched(plan.mapping.get(field_key(ff.name), {})):
-            continue        # a field nothing is joined to keeps whatever the form already says
-        text = resolve_value(make_ref(ff.name), entry.person, context).text
-        out[ff.name] = test(r'^(yes|y|true|1|x|✓|ticked|checked|on)$', trim(text), 'i') if ff.type == 'checkbox' else text
+    for f, text in _form_texts(run, plan, tpl, entry):
+        if f.type == 'checkbox':
+            out[f.name] = test(r'^(yes|y|true|1|x|✓|ticked|checked|on)$', trim(text), 'i')
+        elif f.type in ('dropdown', 'radio'):
+            option = _form_option(f, text)
+            if option is not None:
+                out[f.name] = option
+        elif f.type == 'text' and not (f.max_length and units(text) > f.max_length):
+            out[f.name] = text
     return out
+
+
+def _form_option(f, text):
+    """The form's own choice that this text means."""
+    want = plain_name(text)
+    return next((o for o in f.options if o == text), next((o for o in f.options if plain_name(o) == want), None)) if want else None
 
 
 # ---------------------------------------------------------------- project files
@@ -575,6 +634,6 @@ def read_project(data):
     return {
         'list': unpack(j.get('list')), 'sheet': j.get('sheet'), 'headerRow': j.get('headerRow'),
         'templates': [{**t, 'data': b64decode(t['data']) if t.get('data') else None} for t in j.get('templates') or []],
-        'fonts': [f for f in map(unpack, j.get('fonts') or []) if f],
+        **{k: [f for f in map(unpack, j.get(k) or []) if f] for k in ('fonts', 'own', 'shared')},
         **{k: j.get(k) or {} for k in ('overrides', 'settings', 'include', 'edits')},
     }

@@ -61,7 +61,7 @@ function readTemplate(t, i) {
 }
 
 function describeTemplate(t) {
-  return { notes: t.notes, fields: t.fields, hasNext: !!t.hasNext, subject: t.subject, to: t.to, cc: t.cc, bcc: t.bcc, replyTo: t.replyTo, text: t.text, html: t.html };
+  return { notes: t.notes, warnings: t.warnings, fields: t.fields, hasNext: !!t.hasNext, subject: t.subject, to: t.to, cc: t.cc, bcc: t.bcc, replyTo: t.replyTo, text: t.text, html: t.html };
 }
 
 function boxes(run, plan, tpl, entry) {
@@ -111,7 +111,8 @@ function dumpRun(c) {
 // A project as the app saves it, with an email that carries only some of the documents.
 function saveProject(p) {
   const templates = p.templates.map((t, i) => Object.assign(readTemplate(t, i), { bytes: t.kind === 'email' ? null : bytes(t.data), attach: t.attach || null }));
-  return M.projectJson({ listFile: { name: p.list.name, bytes: bytes(p.list.data) }, templates, overrides: p.overrides, settings: p.settings, saved: '2026-12-23T09:00:00.000Z' });
+  const pack = (list) => list.map((f) => ({ name: f.name, bytes: bytes(f.data) }));
+  return M.projectJson({ own: pack(p.own), shared: pack(p.shared), listFile: { name: p.list.name, bytes: bytes(p.list.data) }, templates, overrides: p.overrides, settings: p.settings, saved: '2026-12-23T09:00:00.000Z' });
 }
 
 const cases = JSON.parse(fs.readFileSync(0, 'utf8'));

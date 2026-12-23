@@ -1,12 +1,12 @@
 """Placeholders in templates: finding them, matching them to columns, and filling them."""
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import NamedTuple
 
 from .jslike import number_text, round_half_up, rx, sub, test, trim
-from .lists import PARTICLES, norm_header, role_columns
-from .values import format_date, format_number, ordinal, parse_date, parse_number
+from .lists import BUYER, PARTICLES, norm_header, person_header, role_columns
+from .values import format_date, format_number, ordinal, parse_date, parse_number, round_half_away
 
 # Placeholders people type into letters: {{Field}}, «Field», <<Field>> and
 # [Field]. Square brackets only count when they name a column, because legal
@@ -36,7 +36,6 @@ class Ref:
 class Value(NamedTuple):
     text: str
     empty: bool
-    used_fallback: bool = False
 
 
 @lru_cache(maxsize=4096)
@@ -81,6 +80,9 @@ SYNONYMS = [
     ['country', 'country region', 'nation'],
     ['title', 'salutation', 'prefix', 'courtesy title'],
     ['team', 'team name', 'group', 'group name'],
+    ['amount paid', 'total paid', 'paid', 'amount', 'price paid', 'order total'],
+    ['dietary requirements', 'dietary', 'dietary needs', 'any dietary needs', 'any dietary requirements', 'diet', 'dietary notes'],
+    ['meal choice', 'main course', 'meal', 'menu choice', 'main'],
     ['job title', 'role', 'position', 'job'],
     ['phone', 'mobile', 'phone number', 'telephone', 'mobile number', 'tel'],
 ]
@@ -115,9 +117,13 @@ def match_score(field_name, column_name):
         return 0
     if a == b:
         return 1
-    ga, gb = synonym_group(a), synonym_group(b)
+    # the buyer's details are second best to the person's own
+    less = 0.7 if test(BUYER, b) and not test(BUYER, a) else 1
+    ga, gb = synonym_group(a), synonym_group(person_header(b))
+    if ga >= 0 and ga == synonym_group(b):
+        return 0.9
     if ga >= 0 and gb >= 0:
-        return 0.9 if ga == gb else 0       # First name and Name share a word, not a meaning
+        return 0.88 * less if ga == gb else 0       # First name and Name share a word, not a meaning
     if b.startswith(a + ' ') or a.startswith(b + ' '):
         return 0.85
     ta, tb = ([w for w in key.split(' ') if w and w not in STOP] for key in (a, b))
@@ -127,7 +133,7 @@ def match_score(field_name, column_name):
     if shared == ['name']:
         return 0
     j = len(shared) / len(set(ta + tb))
-    return 0.6 + 0.3 * j if j >= 0.5 else 0
+    return (0.6 + 0.3 * j) * less if j >= 0.5 else 0
 
 
 def names_a_column(name, columns):
@@ -197,9 +203,9 @@ def _best_match(name, key, people_list, roles):
     return {'column': None, 'how': 'no column matches'}
 
 
-def unmatched(m):
-    """True when nothing at all fills this field."""
-    return not (m.get('column') or m.get('derive') or m.get('orColumn')) and m.get('fixed') is None
+def has_source(m):
+    """Whether anything at all fills this field: a column, something worked out, or words of the user's own."""
+    return bool(m and (m.get('column') or m.get('orColumn') or m.get('derive') or m.get('blank')) or m and m.get('fixed') is not None)
 
 
 # ---------------------------------------------------------------- values
@@ -247,6 +253,8 @@ def format_value(raw, fmt, date_order=None):
         return raw if n is None else ordinal(round_half_up(n))
     if test('[#0]', f):
         n = parse_number(raw)
+        if n is not None and '%' not in f and test(r'%\s*$', raw):
+            return format_number(round_half_away(n * 100, 6), f) + '%'
         return raw if n is None else format_number(n, f)
     if test('[dyDYMH]|mmm', sub("'[^']*'", '', f)):
         d = parse_date(raw, date_order)
@@ -255,8 +263,8 @@ def format_value(raw, fmt, date_order=None):
 
 
 def sum_column(rows, column):
-    """Add up a column over a person's rows, keeping its currency sign."""
-    total, found, sign, pence = 0.0, False, '', False
+    """Add up a column over a person's rows, keeping its currency or percent sign."""
+    total, found, sign, pence, percent = 0.0, False, '', False, True
     for r in rows:
         v = r.get(column) or ''
         n = parse_number(v)
@@ -268,6 +276,9 @@ def sum_column(rows, column):
         if currency:
             sign = currency.group()
         pence = pence or n % 1 != 0
+        percent = percent and test(r'%\s*$', v)
+    if found and percent:
+        return format_number(round_half_away(total * 100, 6), '0.##') + '%'
     return format_number(total, f"{sign}#,##0{'.00' if sign or pence else ''}") if found else ''
 
 
@@ -279,6 +290,7 @@ class ValueContext:
     date: str
     number: int = 0
     date_order: str = None
+    date_orders: dict = field(default_factory=dict)     # columns written another way
 
 
 def resolve_value(ref, person, ctx, row=None):
@@ -310,9 +322,8 @@ def resolve_value(ref, person, ctx, row=None):
         raw = ctx.date
     if derive == 'number':
         raw = number_text(ctx.number or 1)
-    text = format_value(raw, ref.format, ctx.date_order)
+    text = format_value(raw, ref.format, ctx.date_orders.get(column) or ctx.date_order)
     if ref.case:
         text = apply_case(text, ref.case)
-    if not text and ref.fallback:
-        return Value(ref.fallback, False, True)
+    text = text or m.get('blank') or ref.fallback
     return Value(text, not text)

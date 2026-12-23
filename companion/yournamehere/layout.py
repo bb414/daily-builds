@@ -38,6 +38,7 @@ class FontMetrics:
         for t in ('head', 'hhea', 'hmtx', 'cmap'):
             if t not in self.tables:
                 raise UserError(f'That font has no {t} table, so its letters cannot be measured.')
+        self.variable = 'fvar' in self.tables       # prints at its lightest or default setting in a PDF
         self.units_per_em = _be16(data, self.tables['head'] + 18)
         hhea = self.tables['hhea']
         self.ascent = _signed(_be16(data, hhea + 4)) / self.units_per_em

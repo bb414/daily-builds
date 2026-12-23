@@ -360,6 +360,7 @@ function buildList(rows, opts) {
       if (!indexed.slice(h + 1).some((r) => (r.cells[c] || '').trim())) continue;
       name = `Column ${colLetter(c)}`;
     }
+    if (name === '__proto__') name = '_proto_'; // a name JavaScript keeps for itself
     const plain = name;
     for (let k = 2; seen.has(name.toLowerCase()); k++) name = `${plain} (${k})`;
     seen.add(name.toLowerCase());
@@ -492,7 +493,7 @@ function roleColumns(list) {
     if (who) who.kind = 'name';
   }
   const valid = (c) => list.records.filter((r) => validEmail(cleanEmail(r.values[c.name] || ''))).length;
-  const email = list.columns.filter((c) => c.kind === 'email').map((c) => ({ c, n: valid(c) * (own.includes(c) ? 1 : 0.5) })).sort((a, b) => b.n - a.n).map((x) => x.c)[0];
+  const email = list.columns.filter((c) => c.kind === 'email').map((c) => ({ c, n: valid(c), mine: own.includes(c) && valid(c) > 0 })).sort((a, b) => b.mine - a.mine || b.n - a.n).map((x) => x.c)[0];
   const stamp = byName(/^(timestamp|submitted|submitted at|submission date|created|created at|completion time|start time|date submitted|order date)$/);
   return { first: first && first.name, last: last && last.name, full: who && who.name, email: email && email.name, stamp: stamp && stamp.name };
 }
@@ -526,8 +527,8 @@ function groupChoices(list) {
   return out.sort((a, b) => a.rank - b.rank);
 }
 
-function stampValue(s) {
-  const d = parseDate(s, 'dmy');
+function stampValue(s, order) {
+  const d = parseDate(s, order || 'dmy');
   return d ? Date.UTC(d.y, d.m - 1, d.d, d.H || 0, d.M || 0, d.S || 0) : null;
 }
 
@@ -597,7 +598,9 @@ function tidyPeople(list, settings) {
       p.heldNote = `goes in the same letter as row ${head.n}`;
     }
   } else if (settings.dropDuplicates) {
+    const order = (list.columns.find((c) => c.name === roles.stamp) || {}).dateOrder;
     const groups = Object.create(null);
+    const addresses = Object.create(null); // the addresses each name was given with
     for (const p of people) {
       if (p.held) continue;
       const email = roles.email ? p.values[roles.email] : '';
@@ -605,8 +608,18 @@ function tidyPeople(list, settings) {
       // with one parent's email are two people
       const label = /^Row \d+$/.test(p.label) ? '' : foldAccents(p.label).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
       if (!label) continue;
-      const key = label + ' ' + (validEmail(email) ? email : '');
-      (groups[key] = groups[key] || []).push(p);
+      const address = validEmail(email) ? email : '';
+      const known = addresses[label] = addresses[label] || [];
+      if (address && !known.includes(address)) known.push(address);
+      (groups[label + ' ' + address] = groups[label + ' ' + address] || []).push(p);
+    }
+    for (const label of Object.keys(addresses)) {
+      // once with an address and once without is still one person
+      const blank = groups[label + ' '], only = groups[label + ' ' + addresses[label][0]];
+      if (addresses[label].length !== 1 || !blank) continue;
+      only.push(...blank);
+      only.sort((a, b) => a.id - b.id);
+      delete groups[label + ' '];
     }
     for (const key of Object.keys(groups)) {
       const g = groups[key];
@@ -614,7 +627,7 @@ function tidyPeople(list, settings) {
       let keep = g[g.length - 1];
       if (roles.stamp) {
         for (const p of g) {
-          const a = stampValue(p.values[roles.stamp]), b = stampValue(keep.values[roles.stamp]);
+          const a = stampValue(p.values[roles.stamp], order), b = stampValue(keep.values[roles.stamp], order);
           if (a !== null && (b === null || a > b)) keep = p;
         }
       }

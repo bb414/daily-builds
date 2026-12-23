@@ -257,7 +257,11 @@ class AppTest(unittest.TestCase):
         page = self.open()
         rows = "\n".join(f"Person{i} Surname{i},p{i}@x.example,Team {i % 9}" for i in range(3000))
         page.set_input_files("#pick-any", {"name": "big.csv", "mimeType": "text/csv", "buffer": ("Full name,Email,Team name\n" + rows).encode()})
+        page.locator("#a1 .next-step").wait_for(timeout=8000)
+        page.click("text=Write an email")
         page.locator("#tb-status", has_text="3000 ready").wait_for(timeout=8000)
+        page.fill("#em-subject", "Hello {{Full name}}")
+        page.wait_for_timeout(900)
         ms = page.evaluate("() => { const t = performance.now(); document.querySelector('.schedule td.inc input').click(); return performance.now() - t; }")
         self.assertLess(ms, 900)
 

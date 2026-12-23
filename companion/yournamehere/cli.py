@@ -6,11 +6,11 @@ import os
 import sys
 from pathlib import Path
 
-from .fields import field_key
+from .fields import field_key, has_source
 from .job import open_source, plan_job, read_file
-from .output import Attachments, Maker, make_files, plural, write_folder
+from .output import Maker, make_files, plural, write_folder
 from .post import Imap, SendLog, Smtp, check_sender, outgoing, post_all
-from .run import file_safe, read_log, unmatched
+from .run import file_safe, read_log
 from .season import run_season
 from .textio import UserError, write_zip
 from .values import parse_date
@@ -55,20 +55,22 @@ def _open_job(args):
     return job
 
 
-def _attachments(args, job):
-    out = Attachments(shared=[(Path(p).name, read_file(p)) for p in args.attach])
+def _attach(args, job):
+    """Add the files given on the command line to those a project brought with it, and say who each one is for."""
+    own = []
     if args.attach_from:
         folder = Path(args.attach_from).expanduser()
         if not folder.is_dir():
             raise UserError(f'{folder} is not a folder.')
-        out.own = [(p.name, read_file(p)) for p in sorted(folder.iterdir()) if p.is_file() and not p.name.startswith('.')]
-        out.match(job)
-        print(f"{plural(len(out.matches['byPerson']), 'person', 'people')} matched to a file in {folder}.")
-        for m in out.matches['unmatched']:
+        own = [(p.name, read_file(p)) for p in sorted(folder.iterdir()) if p.is_file() and not p.name.startswith('.')]
+    job.attach(own, [(Path(p).name, read_file(p)) for p in args.attach])
+    found = job.attachments.matches
+    if found:
+        print(f"{plural(len(found['byPerson']), 'person', 'people')} matched to a file of their own.")
+        for m in found['unmatched']:
             print(f"  Not used: {m['file']} ({m['why']})")
-        for i in out.matches['without']:
+        for i in found['without']:
             print(f"  No file for {_entry(job, i).person.label}")
-    return out
 
 
 def _entry(job, entry_id):
@@ -95,9 +97,11 @@ def _source_of(m, field_optional):
     """Where a field's value comes from, in words."""
     if m.get('fixed') is not None:
         return f"always “{m['fixed']}”"
-    if unmatched(m):
+    if not has_source(m):
         return 'nothing: left blank' if field_optional else 'NO COLUMN'
     column = m.get('column') or m.get('orColumn')
+    if not column and not m.get('derive'):
+        return f"“{m['blank']}”"
     return f"{column} ({m['how']})" if column else m['how'] if m['how'] != 'chosen' else f"{m['derive']} (chosen)"
 
 
@@ -114,7 +118,10 @@ def check(args):
                         'files': [f['name'] for f in e.files], 'email': e.email, 'issues': e.issues} for e in plan.people],
             'proofread': [{**p, 'name': _entry(job, p['id']).person.label} for p in plan.proof]}, ensure_ascii=False, indent=1))
         return code
-    print(f"{job.name}: {plural(c['rows'], 'row')}, {c['included']} in, {c['held']} held back\n")
+    people = job.run.list
+    print(f"{job.name}: {plural(c['rows'], 'row')}, {c['included']} in, {c['held']} held back")
+    print(f"The list is {people.format}{', ' + people.encoding if people.encoding else ''}, "
+          f"with {f'its headings in row {people.header_row}' if people.header_row else 'no headings'} of {people.sheet}\n")
     print('Fields')
     width = max((len(f.name) for f in plan.fields), default=0)
     for f in plan.fields:
@@ -154,7 +161,8 @@ def make(args):
     if not job.plan.included():
         raise UserError('Nobody is in this run, so there is nothing to make. The check command says who was held back and why.')
     _print_problems(job)
-    made = make_files(job, args.only or ('per-person', 'combined', 'emails'), args.pdf, _attachments(args, job), args.tidied)
+    _attach(args, job)
+    made = make_files(job, args.only or ('per-person', 'combined', 'emails'), args.pdf, args.tidied)
     name = f"{file_safe(job.name)} merged {job.run.settings['date']}"
     if args.zip:
         path = Path(args.out or name).expanduser()
@@ -219,8 +227,9 @@ def _post(args, make_carrier, really, noun, done_words):
     _print_problems(job)
     if really and plan.counts['errors']:
         raise UserError('Nothing was sent, because a field would be blank for everyone. Put that right first.')
+    _attach(args, job)
     maker = Maker(job, args.pdf)
-    items = outgoing(job, maker, _attachments(args, job), entries)
+    items = outgoing(job, maker, entries)
     for p in maker.problems:
         print(f'Check before sending: {p}')
     log = None
@@ -238,10 +247,10 @@ def _post(args, make_carrier, really, noun, done_words):
         items = [o for o in items if o.entry.id not in already]
     if args.limit is not None:
         items = items[:max(0, args.limit)]
-    sender = job.run.settings['emailFrom']
     if not items:
         print('There is nobody left to write to.')
         return 0
+    sender = items[0].message.sender
     if not really:
         for o in items:
             _show(o, sender)

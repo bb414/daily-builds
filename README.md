@@ -62,21 +62,21 @@ A CSV or text file in any layout, an Excel (.xlsx) or OpenDocument (.ods) sheet,
 
 ![Sheet A1, the letter: a certificate with four dashed text boxes, each joined by a line to the column that fills it](docs/2-letter.jpg)
 
-**A1, The letter.** Every field is joined to a column by a line. Exact names are matched first, then other words for the same thing (Surname, Last name), then near matches; a first name is taken from a full name when there is no column for it. Change any join from the menu.
+**A1, The letter.** A line runs from every gap to the column that fills it. Exact names are matched first, then other words for the same thing (Surname, Last name), then near matches; a first name is taken from a full name when there is no column for it. Change any of them from the menu, and say what to print when somebody's is blank. You can also write an email here instead of bringing one.
 
 ![Sheet A2, the people: the list with a test entry struck out and ringed in red, and notes on what was tidied](docs/3-people.jpg)
 
-**A2, The people.** Names typed in capitals are put right, test entries and double sign-ups are held back (the later answer is kept), and each decision is listed with its row. Click any value to change it, or untick anyone. You can also put a person's rows together in one letter, pick one group, or leave out everyone a previous merge log already covers.
+**A2, The people.** Names typed in capitals are put right, test entries and double sign-ups are held back (the later answer is kept), and each decision is listed with its row. Two people who share an address are kept apart and pointed out. Click any value to change it, or untick anyone. You can also put a person's rows together in one letter, pick one group, or leave out everyone a previous merge log already covers.
 
 ![Sheet A3, the proofs: the three people most likely to go wrong, with the certificate, letter and email made for the longest name](docs/4-proofs.jpg)
 
-**A3, The proofs.** The longest name, the person with something missing and the one with accents come first, because those are the ones that go wrong. You see exactly what each of them will get.
+**A3, The proofs.** The longest name, the person with something missing and the one with accents come first, because those are the ones that go wrong. Every document each of them will get is there to read, with anything missing listed first.
 
 ![Sheet A4, take them away: the choices of what to make, and the finished run stamped Made with a list of what is in the zip](docs/5-take-away.jpg)
 
-**A4, Take them away.** One zip with a file for each person, everyone in one file for printing, the email drafts, and a log of who got what and who was left out. A project file reopens the whole run next time.
+**A4, Take them away.** One zip with a file for each person, everyone in one file for printing, the email drafts, and a log of who got what and who was left out. If a gap has nothing to fill it, the page asks you to fill it before making anything. A project file brings the whole run back next time, with today's date.
 
-Files you already have can go out with the emails too. Add a folder's worth of invoices or photos and each is matched to its person by name, email or reference number. A file that fits nobody, or more than one person, is listed and sent to no one.
+Files you already have can go out with the emails too. Add a folder's worth of invoices or photos and each is matched to its person by full name, email or reference number, and the page lists who gets which. A file that fits nobody in the list, or more than one person, is sent to no one. It cannot know about a namesake who is not in the list, so read that list through.
 
 ![A subs reminder with one repeated table row and a total, from a list with several rows for each player](docs/6-subs-reminder.jpg)
 
@@ -124,11 +124,11 @@ It takes a project file saved by the app, a small run file like [`samples/winter
 
 | Part | Language | Lines, roughly |
 |---|---|---|
-| The model: reading lists and templates, matching, tidying, filling, emails, checks (`src/model`) | JavaScript | 3,550 |
-| The page (`src/ui`, `src/page.html`, `src/style.css`) | JavaScript, HTML, CSS | 2,230 |
-| The companion (`companion/yournamehere`) | Python | 6,200 |
-| Tests | JavaScript and Python | 1,700 |
-| Sample files and build (`tools`) | Python and JavaScript | 800 |
+| The model: reading lists and templates, matching, tidying, filling, emails, checks (`src/model`) | JavaScript | 3,750 |
+| The page (`src/ui`, `src/page.html`, `src/style.css`) | JavaScript, HTML, CSS | 2,450 |
+| The companion (`companion/yournamehere`) | Python | 6,500 |
+| Tests | JavaScript and Python | 1,950 |
+| Sample files and build (`tools`) | Python and JavaScript | 850 |
 
 ## How it works
 
@@ -158,7 +158,11 @@ The last line needs `pytest`, `pypdf` and `playwright`. `tools/shots.py` retakes
 - The app gives Word and PowerPoint results in those formats. For PDFs, save the combined file as PDF from Word, or use the companion's `--pdf`.
 - Email drafts are files. Classic Outlook on Windows opens them ready to send; Apple Mail and Thunderbird need one more step; webmail cannot open them, which is what `drafts` is for.
 - It does not read .doc or .xls files, or files with a password, and says how to save a usable copy.
+- Tracked changes in a letter are accepted and comments removed, so neither goes out with it.
+- An IF field in Word that runs over more than one paragraph is not followed; the page says so.
 - Word fields that ask questions while merging (ASK, FILLIN) or skip records (SKIPIF, NEXTIF) are not followed.
+- Your own font for a PDF should be an ordinary .ttf or .otf. Variable fonts print at their default weight, and the page warns about them.
+- Forms are filled in Archivo, which covers European languages written in Latin letters. For other scripts, use a text box with your own font.
 - Text placed on a PDF is ordinary text. It is not a certificate-based digital signature.
 
 ## What could come next
