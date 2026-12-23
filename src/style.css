@@ -136,6 +136,7 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(64px, 10.6v
 .note-strip b { font-weight: 600; }
 .banner .btn-link { color: var(--wall-ink); }
 .toast { visibility: hidden; position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 140%); background: var(--ink); color: #fff; padding: 12px 20px; border-radius: var(--r); font-size: 15px; font-weight: 600; transition: transform .25s; z-index: 60; width: max-content; max-width: min(560px, calc(100vw - 32px)); }
+.toast .btn-link { color: var(--h0); margin: -8px -6px -8px 14px; padding: 8px 6px; min-height: 44px; }
 .toast.show { visibility: visible; transform: translate(-50%, 0); }
 
 /* ---------- The planner sheet ---------- */
@@ -270,6 +271,8 @@ textarea { width: 100%; min-height: 118px; resize: vertical; font-family: var(--
 .legend { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; font-size: 15px; margin: 0 0 22px; }
 .legend .sw { display: inline-flex; align-items: center; gap: 8px; }
 .legend .sw b { font-family: var(--mono); font-weight: 700; font-size: 14px; line-height: 1.5; background: var(--hl); padding: 0 6px; border-radius: 4px; }
+.notes + .legend { margin-top: 20px; }
+.phone-only { display: none; }
 .legend .key { flex-basis: 100%; color: var(--pencil); }
 .months { display: grid; gap: 34px; }
 .month h3 { font-size: 27px; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
@@ -382,6 +385,8 @@ textarea { width: 100%; min-height: 118px; resize: vertical; font-family: var(--
 .hbar .ahead { background: repeating-linear-gradient(135deg, var(--hl) 0 4px, color-mix(in srgb, var(--hl) 25%, white) 4px 10px); }
 .hbar .missed { background: repeating-linear-gradient(45deg, #b9355f 0 3px, #fff 3px 8px); }
 .hbar .short { background: repeating-linear-gradient(45deg, var(--red) 0 3px, #ffd9d5 3px 8px); }
+.hbar .short.spare { background: repeating-linear-gradient(45deg, #b3adcd 0 2px, #fff 2px 8px); }
+.next-step { margin: 14px 0 0; }
 .hbar .need { position: absolute; top: -4px; bottom: -4px; width: 3px; background: var(--ink); }
 .hkey { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 15px; color: var(--pencil); }
 .hkey b { color: var(--ink); font-weight: 600; }
@@ -538,14 +543,18 @@ textarea { width: 100%; min-height: 118px; resize: vertical; font-family: var(--
   .cell.past .chip { background: #c5c1da; }
   .chip { width: calc(50% - 1px); height: 8px; padding: 0; border-radius: 2px; }
   .chip .cc { display: none; }
-  .cell .exam-mark { font-size: 0; padding: 0; width: 22px; height: 22px; position: absolute; right: 2px; top: 2px; border-width: 3px; }
-  .cell .res-mark { font-size: 0; height: 4px; background: var(--hd); }
+  .cell .exam-mark > span, .cell .res-mark > span { display: none; }
+  .wide-only { display: none; }
+  .phone-only { display: inline; }
+  .cell .exam-mark { padding: 0; width: 22px; height: 22px; position: absolute; right: 2px; top: 2px; border-width: 3px; }
+  .cell .res-mark { height: 4px; background: var(--hd); }
   .mgrid .wdh { font-size: 13px; padding-left: 4px; }
   .month h3 { font-size: 23px; }
   .seg { width: 100%; }
   .seg button { flex: 1; }
   .wbar { grid-template-columns: 78px minmax(0, 1fr) 58px; gap: 8px; }
   .sday { font-size: 12.5px; }
+  .sday .d { white-space: normal; }
   .sess-table thead { display: none; }
   .sess-table, .sess-table tbody { display: block; }
   .sess-table tr { display: grid; grid-template-columns: 32px auto minmax(0, 1fr); gap: 2px 14px; padding: 10px 0; border-top: 1px solid var(--line); }

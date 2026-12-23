@@ -6,7 +6,7 @@
 
   var M = ExamSeason;
   var SAMPLES = JSON.parse(document.getElementById('samples').textContent);
-  var STORE = 'exam-season-project-v1';
+  var STORE = 'exam-season-project-v1', PLAYED = STORE + '-sample', BEFORE = STORE + '-before';
   var VIEWS = ['exams', 'time', 'plan', 'progress', 'topics', 'rules'];
 
   var state = {
@@ -51,13 +51,32 @@
 
   function hoursText(min) { return M.fmtHours(min); }
 
-  var toastTimer = null;
-  function toast(msg) {
+  var toastTimer = null, undoTo = null;
+  function toast(msg, undo) {
     var t = $('#toast');
     t.textContent = msg;
+    undoTo = undo || null;
+    if (undo) t.insertAdjacentHTML('beforeend', '<button type="button" class="btn-link" data-action="undo">Undo</button>');
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); undoTo = null; }, undo ? 9000 : 2600);
+  }
+
+  // The plan as it was before something was removed or rebuilt, for the Undo button.
+  function snapshot() { return { text: M.projectFile(state.project), isSample: state.isSample, fromSample: state.fromSample }; }
+  function undo() {
+    if (!undoTo) return;
+    var r = M.readProject(undoTo.text, realToday());
+    if (!r.project) return;
+    state.project = r.project;
+    state.isSample = undoTo.isSample;
+    state.fromSample = undoTo.fromSample;
+    recompute();
+    persist();
+    if (state.isSample) drop(PLAYED);
+    renderAll();
+    $('#tab-' + state.view).focus({ preventScroll: true });
+    toast('Put back.');
   }
 
   function download(name, text, type) {
@@ -107,22 +126,30 @@
   // Storage (a convenience only; the project file is the real save)
   // ------------------------------------------------------------------
 
+  // Playing with the sample is kept apart, so it never writes over a plan of your own.
   function persist() {
     if (state.isSample) return;
-    try { localStorage.setItem(STORE, M.projectFile(state.project)); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem(state.fromSample ? PLAYED : STORE, M.projectFile(state.project)); } catch (e) { /* storage blocked */ }
   }
 
-  function restore() {
+  // The plan kept under a key, if there is anything in it.
+  function kept(key) {
     try {
-      var text = localStorage.getItem(STORE);
+      var text = localStorage.getItem(key);
       if (!text) return null;
-      var r = M.readProject(text, realToday());
-      return r.project;
+      var p = M.readProject(text, realToday()).project;
+      return p && (p.exams.length || p.topics.length) ? p : null;
     } catch (e) { return null; }
   }
 
-  function forget() {
-    try { localStorage.removeItem(STORE); } catch (e) { /* storage blocked */ }
+  function drop(key) {
+    try { localStorage.removeItem(key); } catch (e) { /* storage blocked */ }
+  }
+
+  // Before a different plan takes its place, your last one is put to one side.
+  function setAside() {
+    if (!kept(STORE)) return;
+    try { localStorage.setItem(BEFORE, localStorage.getItem(STORE)); state.aside = true; } catch (e) { /* storage blocked */ }
   }
 
   // ------------------------------------------------------------------
@@ -140,6 +167,7 @@
   }
 
   function setOwn(project) {
+    setAside();
     state.fromSample = false;
     state.project = project;
     state.isSample = false;
@@ -158,7 +186,7 @@
 
   // Something the plan depends on changed. Once a plan is under way the
   // change re-plans from today, so what is ticked stays ticked.
-  function changed(msg) {
+  function changed(msg, undo) {
     var p = state.project;
     // A plan that has not started yet keeps its start day.
     if (p.planFrom < state.today) M.replan(p, state.plan, state.today, replanMinute());
@@ -166,7 +194,7 @@
     recompute();
     persist();
     renderAll();
-    if (msg) toast(msg);
+    if (msg) toast(msg, undo);
   }
 
   // Re-planning today starts from now, so nothing lands earlier today.
@@ -214,11 +242,15 @@
   }
 
   function ensureOwn() {
-    if (state.isSample) {
-      // Importing your own data starts a fresh project, so nothing of the sample is mixed in.
+    if (state.fromSample) {
+      // Importing your own data starts a fresh project, so nothing of the sample is mixed in, played with or not.
+      setAside();
       var p = M.newProject(realToday());
       state.project = p;
       state.isSample = false;
+      state.fromSample = false;
+      state.today = realToday();
+      drop(PLAYED);
     }
   }
 
@@ -257,12 +289,13 @@
 
   function importExams(text, name) {
     if (text === null) { state.imports.exams = { name: name, messages: [{ level: 'error', text: 'The file could not be read.' }], count: 0 }; renderAll(); return; }
-    var res = M.readExams(text, { ref: state.isSample ? realToday() : state.today });
+    var res = M.readExams(text, { ref: state.fromSample ? realToday() : state.today });
     state.imports.exams = { name: name || 'pasted text', messages: res.messages, count: res.exams.length, format: res.format };
     if (!res.exams.length) { renderAll(); afterImport('[data-drop=exams]', state.imports.exams); return; }
     if (res.exams.length > BIG_TIMETABLE) {
       // A whole university's timetable: keep only the student's own modules.
       state.pending = { res: res, name: name || 'pasted text' };
+      if (name === 'pasted text') sent.push('exam-text');
       state.imports.exams.count = 0;
       state.view = 'exams';
       renderAll();
@@ -271,6 +304,7 @@
       return;
     }
     state.pending = null;
+    if (name === 'pasted text' || name === 'messy-timetable.txt') sent.push('exam-text');
     ensureOwn();
     var p = state.project;
     p.exams = res.exams.map(function (e) { return { id: e.id, code: e.code, name: e.name, day: e.day, start: e.start, duration: e.duration, room: e.room, seat: e.seat, type: e.type, resit: e.resit, tbc: e.tbc, note: e.note }; });
@@ -282,12 +316,14 @@
 
   function importTopics(text, name, replace) {
     if (text === null) { state.imports.topics = { name: name, messages: [{ level: 'error', text: 'The file could not be read.' }], count: 0 }; renderAll(); return; }
-    var exams = state.isSample ? [] : state.project.exams;
+    var exams = state.fromSample ? [] : state.project.exams;
     var res = M.readTopics(text, { exams: exams });
     state.imports.topics = { name: name || 'pasted text', messages: res.messages, count: res.topics.length, format: res.format };
     if (!res.topics.length) { renderAll(); afterImport('[data-drop=topics]', state.imports.topics); return; }
     ensureOwn();
     var p = state.project;
+    if (name === 'pasted list' || name === 'topics-pasted.txt') sent.push('topic-text');
+    var before = replace && p.topics.length ? snapshot() : null;
     var kept = replace ? [] : p.topics.slice();
     var seen = {};
     kept.forEach(function (t) { seen[t.code + '|' + t.name.toLowerCase()] = true; });
@@ -302,12 +338,12 @@
     p.topics = kept;
     M.assignTopicIds(p.topics);
     addSource('topics', name, res);
-    changed((replace ? 'Replaced your topics: ' : 'Added ') + plural(added, 'topic') + '.');
+    changed((replace ? 'Replaced your topics: ' : 'Added ') + plural(added, 'topic') + '.', before);
   }
 
   function importCalendar(text, name) {
     if (text === null) { state.imports.calendar = { name: name, messages: [{ level: 'error', text: 'The file could not be read.' }] }; renderAll(); return; }
-    var h = calendarHorizon();
+    var h = state.fromSample ? [realToday() - 7, realToday() + 365] : calendarHorizon();
     var res = M.readBusy(text, h[0], h[1]);
     state.imports.calendar = { name: name || 'calendar', messages: res.messages, count: res.busy.length };
     if (!res.busy.length && !res.allDay.length) { renderAll(); afterImport('[data-drop=calendar]', state.imports.calendar); return; }
@@ -329,7 +365,7 @@
 
   function importAvailability(text, name) {
     if (text === null) { state.imports.availability = { name: name, messages: [{ level: 'error', text: 'The file could not be read.' }] }; renderAll(); return; }
-    var res = M.readAvailability(text, state.isSample ? null : state.project.week, state.today);
+    var res = M.readAvailability(text, state.fromSample ? null : state.project.week, state.fromSample ? realToday() : state.today);
     state.imports.availability = { name: name || 'availability', messages: res.messages, count: res.rows };
     if (!res.rows) { renderAll(); afterImport('[data-drop=availability]', state.imports.availability); return; }
     ensureOwn();
@@ -399,6 +435,7 @@
   function renderToday() {
     var st = state.status, sm = state.summary, plan = state.plan, today = state.today, list = st.todaySessions;
     var h = ['<div class="today-head"><h2>Today</h2><span class="today-date">' + esc(M.fmtLong(today)) + '</span></div>'];
+    if (state.project.asOf !== null && !state.fromSample) h.push('<p class="small">This date was set by hand. <button type="button" class="btn-link" data-action="real-today">Use the real date</button></p>');
     if (!plan.exams.length) {
       h.push('<p class="today-sum">Your sessions for each day appear here. Three things to load:</p><ol class="steps">' +
         '<li><b>Your exam timetable.</b> A file from your student portal, or paste it.</li><li><b>Your topics</b>, and how confident you are in each.</li><li><b>Your time</b>: a normal week, days off, your calendar.</li></ol>' +
@@ -446,7 +483,11 @@
     var b = $('#banner'), p = state.project, html = '';
     if (state.fromSample) {
       html = '<div class="note-strip"><span>This is an <b>invented</b> student\'s plan, as if today were <b>' + esc(M.fmtDay(state.today)) + '</b>. Tick things, change things, see what happens.</span>' +
-        '<button type="button" class="btn-link" data-action="try-messy">Try a messy pasted timetable</button></div>';
+        (kept(STORE) ? '<button type="button" class="btn-link" data-action="my-plan">Back to your own plan</button>'
+          : kept(BEFORE) ? '<button type="button" class="btn-link" data-action="last-plan">Bring back your last plan</button>'
+            : '<button type="button" class="btn-link" data-action="try-messy">Try a messy pasted timetable</button>') + '</div>';
+    } else if (state.aside && kept(BEFORE)) {
+      html = '<div class="note-strip"><span>The plan you had before this one is kept in this browser.</span><button type="button" class="btn-link" data-action="last-plan">Bring it back</button></div>';
     } else if (state.restored) {
       html = '<div class="note-strip"><span>Welcome back: this is your plan as you left it in this browser. Save the plan file now and then to keep it safe.</span>' +
         '<span class="btn-row"><button type="button" class="btn-link" data-action="show-sample">Show the sample instead</button></span></div>';
@@ -508,7 +549,8 @@
       '<button type="button" class="btn btn-small" data-action="replace-topics">Replace all topics</button>' +
       '<span class="btn btn-small file-btn">Choose a file<input type="file" id="topic-file" accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="Choose a topics file"></span>' +
       '<button type="button" class="btn-link" data-action="template-topics">CSV template</button><button type="button" class="btn-link" data-action="try-list">Try a pasted list</button></div>' +
-      importReport(state.imports.topics, 'topic') + '</div></div></div>');
+      importReport(state.imports.topics, 'topic') +
+      (state.imports.topics && state.imports.topics.count && plan.sessions.length ? '<p class="next-step"><b>Your plan is ready.</b> <button type="button" class="btn-link" data-go="time">Set the hours you have</button> or <button type="button" class="btn-link" data-go="plan">see the plan</button>.</p>' : '') + '</div></div></div>');
     h.push('</div>');
 
     // The exams, editable.
@@ -717,7 +759,7 @@
   function legendHtml() {
     return '<div class="legend">' + state.plan.exams.map(function (e) {
       return '<span class="sw m' + e.colour + '"><b>' + esc(e.code) + '</b>' + esc(e.name) + '</span>';
-    }).join('') + '<span class="key">Solid is learning, pale is a review, striped is a past paper, outlined is a final review. ' + (state.planMode === 'calendar' ? '\u2713 is ticked off, and a red ring is an exam.' : 'A red box is an exam.') + '</span></div>';
+    }).join('') + '<span class="key">Solid is learning, pale is a review, striped is a past paper, outlined is a final review. ' + (state.planMode === 'calendar' ? '<span class="wide-only">\u2713 is ticked off, and a</span><span class="phone-only">Grey blocks are in the past, a thin bar marks a final-review day, and a</span> red ring is an exam.' : 'A red box is an exam.') + '</span></div>';
   }
 
   // Everything you can carry away from the plan, in one place.
@@ -757,6 +799,9 @@
     if (state.planMode === 'week') {
       h.push(weekHtml() + takeHtml());
       $('#view-plan').innerHTML = h.join('');
+      // On a phone the week is wider than the screen: start at today, not Monday.
+      var strip = $('.wscroll'), now = $('.wday.is-today');
+      if (now && strip.scrollWidth > strip.clientWidth) strip.scrollLeft += now.getBoundingClientRect().left - strip.getBoundingClientRect().left - 56;
       return;
     }
     if (state.selected === null || state.selected < plan.from || state.selected > plan.last) state.selected = Math.min(Math.max(state.today, plan.from), plan.last);
@@ -856,8 +901,8 @@
         var mins = 0;
         list.forEach(function (s) { mins += s.min; });
         if (mins) inner += '<span class="hrs">' + M.tenths(mins).replace(/\.0$/, '') + 'h</span>';
-        (examOn[day] || []).forEach(function (e) { inner += '<span class="exam-mark">' + esc(e.code) + '</span>'; });
-        if (info && info.reserved.length) inner += '<span class="res-mark m' + plan.byExam[info.reserved[0]].colour + '">Final review ' + esc(info.reserved.map(function (id) { return plan.byExam[id].code; }).join(' + ')) + '</span>';
+        (examOn[day] || []).forEach(function (e) { inner += '<span class="exam-mark"><span>' + esc(e.code) + '</span></span>'; });
+        if (info && info.reserved.length) inner += '<span class="res-mark m' + plan.byExam[info.reserved[0]].colour + '"><span>Final review ' + esc(info.reserved.map(function (id) { return plan.byExam[id].code; }).join(' + ')) + '</span></span>';
         if (info && info.blocked && !list.length) inner += '<span class="why">' + esc(info.label || 'off') + '</span>';
         var shown = info && info.reserved.length ? list.slice(0, 2) : list.slice(0, 5);
         shown.forEach(function (s) {
@@ -1003,6 +1048,9 @@
       var bar = '<div class="hbar m' + r.colour + '" role="img" aria-label="' + esc(r.code + ': ' + M.fmtHours(r.done) + ' done, ' + M.fmtHours(r.ahead) + ' still planned, ' + M.fmtHours(r.need) + ' needed') + '">' +
         '<span class="done" style="width:' + pct(r.done) + '"></span><span class="ahead" style="width:' + pct(r.ahead) + '"></span>' + (r.missed ? '<span class="missed" style="width:' + pct(r.missed) + '"></span>' : '') +
         (shortMin && r.verdict !== 'sat' && r.verdict !== 'today' ? '<span class="short" style="width:' + pct(shortMin) + '"></span>' : '') + '<i class="need" style="left:calc(' + pct(r.need) + ' - 2px)"></i></div>';
+      // On track with hours left over means only third reviews were left out: no alarm.
+      var spare = r.verdict === 'ok';
+      if (spare) bar = bar.replace('class="short"', 'class="short spare"');
       var fix = '';
       if (r.verdict === 'short') {
         var names = r.quick.map(function (id) { var tp = null; p.topics.forEach(function (x) { if (x.id === id) tp = x; }); return tp ? tp.name + ' (confidence ' + tp.conf + ')' : id; });
@@ -1012,7 +1060,7 @@
           '<li>Or set a topic you can afford to lose to "Drop" under <button type="button" class="btn-link" data-go="exams">Exams and topics</button>.</li></ul></div>';
       }
       h.push('<div class="card ontrack m' + r.colour + ' mod"><div class="card-head"><div><h3>' + esc(r.code) + ' ' + esc(r.name) + '</h3><div class="when">' + esc(M.fmtDay(r.day)) + ' · ' + (r.verdict === 'sat' ? 'sat' : r.daysLeft === 0 ? 'today' : r.daysLeft + (r.daysLeft === 1 ? ' day' : ' days') + ' to go') + '</div></div><span class="verdict ' + r.verdict + '">' + esc(r.headline) + '</span></div><div class="card-body">' +
-        bar + '<div class="hkey"><span>Needed <b>' + hoursText(r.need) + '</b></span><span>Done <b>' + hoursText(r.done) + '</b></span><span>Still planned <b>' + hoursText(r.ahead) + '</b></span>' + (r.missed ? '<span>Missed <b>' + hoursText(r.missed) + '</b></span>' : '') + (shortMin && r.verdict !== 'sat' && r.verdict !== 'today' ? '<span style="color:var(--red)">Short <b>' + hoursText(shortMin) + '</b></span>' : '') + '</div>' +
+        bar + '<div class="hkey"><span>Needed <b>' + hoursText(r.need) + '</b></span><span>Done <b>' + hoursText(r.done) + '</b></span><span>Still planned <b>' + hoursText(r.ahead) + '</b></span>' + (r.missed ? '<span>Missed <b>' + hoursText(r.missed) + '</b></span>' : '') + (shortMin && r.verdict !== 'sat' && r.verdict !== 'today' ? (spare ? '<span>Later reviews with no room <b>' + hoursText(shortMin) + '</b></span>' : '<span style="color:var(--red)">Short <b>' + hoursText(shortMin) + '</b></span>') : '') + '</div>' +
         '<ul class="reasons">' + r.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' + fix + '</div></div>');
     });
     h.push('</div>');
@@ -1164,9 +1212,21 @@
     return sel === tag ? null : sel;
   }
 
+  // What is typed in a box but not yet read in or added is still there after a redraw or a look at another tab.
+  var typed = {}, sent = [];
+  function keepTyped() {
+    $all('#exam-text, #topic-text, #keep-codes, [data-form] input').forEach(function (el) {
+      if (el.id && el.value !== el.defaultValue) typed[el.id] = el.value; else delete typed[el.id];
+    });
+    sent.forEach(function (id) { delete typed[id]; });
+  }
+
   function renderAll() {
     var key = focusKey();
+    keepTyped();
     renderPage();
+    Object.keys(typed).forEach(function (id) { var box = document.getElementById(id); if (box) box.value = typed[id]; });
+    sent = [];
     if (!key) return;
     var el = null;
     try { el = document.querySelector(key); } catch (e) { el = null; }
@@ -1254,6 +1314,8 @@
 
   function ensureOwnKeep() { if (state.isSample) state.isSample = false; }
 
+  var UNDOABLE = ['del-exam', 'del-topic', 'clear-topics', 'clear-busy', 'del-override', 'block-allday', 'reset-settings', 'replan', 'block-today', 'set-weekday', 'quick-apply'];
+
   function onClick(ev) {
     var t = ev.target.closest('[data-action],[data-view],[data-go],[data-day],[data-conf],[data-mode],[data-rate]');
     if (!t) return;
@@ -1288,14 +1350,32 @@
     }
     var a = t.getAttribute('data-action');
     if (!a) return;
-    var p = state.project, plan = state.plan;
+    var p = state.project, plan = state.plan, was = null;
+    if (UNDOABLE.indexOf(a) >= 0) was = snapshot();
     switch (a) {
+      case 'undo': undo(); break;
       case 'start-own':
         // Once the plan is your own, a blank one replaces it: ask for a second press.
         if (!state.fromSample && (p.exams.length || p.topics.length) && t.getAttribute('data-sure') !== 'yes') { t.setAttribute('data-sure', 'yes'); t.textContent = 'Press again to clear this plan'; }
         else startOwn();
         break;
-      case 'show-sample': forget(); state.restored = false; loadSample(); state.view = 'plan'; renderAll(); break;
+      case 'show-sample': state.restored = false; drop(PLAYED); loadSample(); state.view = 'plan'; renderAll(); break;
+      case 'my-plan':
+      case 'last-plan':
+        var mine = kept(a === 'my-plan' ? STORE : BEFORE);
+        if (!mine) break;
+        if (a === 'last-plan') {
+          var other = kept(STORE) ? localStorage.getItem(STORE) : null;  // the two change places
+          localStorage.setItem(STORE, localStorage.getItem(BEFORE));
+          if (other) localStorage.setItem(BEFORE, other); else drop(BEFORE);
+        }
+        state.aside = false; state.isSample = false; state.fromSample = false; state.restored = false; state.selected = null; state.pending = null;
+        state.imports = { exams: null, topics: null, calendar: null, availability: null };
+        state.project = mine;
+        state.view = 'plan';
+        recompute(); renderAll();
+        toast('Your plan is back.');
+        break;
       case 'open-project': $('#file-project').click(); break;
       case 'save-project': download(fileSafe(p.name) + '.json', M.projectFile(p), 'application/json'); toast('Downloading ' + fileSafe(p.name) + '.json: open it here any time to carry on. (If no download appears, this page is in a frame that blocks them; open app/index.html directly.)'); break;
       case 'read-exams': importExams($('#exam-text').value, 'pasted text'); break;
@@ -1312,21 +1392,21 @@
         break;
       case 'template-exams': download('exam-timetable-template.csv', M.examTemplate(), 'text/csv;charset=utf-8'); break;
       case 'template-topics': download('topics-template.csv', M.topicTemplate(), 'text/csv;charset=utf-8'); break;
-      case 'del-exam': p.exams.splice(parseInt(t.getAttribute('data-i'), 10), 1); changed('Exam removed.'); break;
-      case 'del-topic': p.topics.splice(parseInt(t.getAttribute('data-i'), 10), 1); changed('Topic removed.'); break;
+      case 'del-exam': p.exams.splice(parseInt(t.getAttribute('data-i'), 10), 1); changed('Exam removed.', was); break;
+      case 'del-topic': p.topics.splice(parseInt(t.getAttribute('data-i'), 10), 1); changed('Topic removed.', was); break;
       case 'clear-topics':
-        if (t.getAttribute('data-sure') === 'yes') { p.topics = []; changed('All topics removed.'); }
+        if (t.getAttribute('data-sure') === 'yes') { p.topics = []; changed('All topics removed.', was); }
         else { t.setAttribute('data-sure', 'yes'); t.textContent = 'Press again to remove all ' + plural(p.topics.length, 'topic'); }
         break;
-      case 'clear-busy': p.busy = []; p.allDay = []; p.sources = p.sources.filter(function (s) { return s.kind !== 'calendar'; }); changed('Busy times removed.'); break;
-      case 'del-override': var dday = parseInt(t.getAttribute('data-day'), 10); p.overrides = p.overrides.filter(function (v) { return v.day !== dday; }); changed('Change removed.'); break;
+      case 'clear-busy': p.busy = []; p.allDay = []; p.sources = p.sources.filter(function (s) { return s.kind !== 'calendar'; }); changed('Busy times removed.', was); break;
+      case 'del-override': var dday = parseInt(t.getAttribute('data-day'), 10); p.overrides = p.overrides.filter(function (v) { return v.day !== dday; }); changed('Change removed.', was); break;
       case 'block-allday':
         var lab = t.getAttribute('data-label');
         p.allDay.forEach(function (x) { if (x.label === lab && x.day >= state.today) M.setOverride(p, x.day, 0, lab); });
-        changed('Blocked: ' + lab + '.');
+        changed('Blocked: ' + lab + '.', was);
         break;
       case 'save-availability': download('availability.csv', M.availabilityCsv(p), 'text/csv;charset=utf-8'); break;
-      case 'reset-settings': p.settings = M.cleanSettings({}); changed('Settings back to the defaults.'); break;
+      case 'reset-settings': p.settings = M.cleanSettings({}); changed('Settings back to the defaults.', was); break;
       case 'ics-all': download('revision-plan.ics', M.sessionsIcs(p, plan, { name: p.name, alarm: state.alarm }), 'text/calendar;charset=utf-8'); toast('Downloading the calendar file: import it into the calendar on your phone or computer.'); break;
       case 'markdown': download(fileSafe(p.name) + '.md', M.checklistMarkdown(p, plan, state.today, null), 'text/markdown;charset=utf-8'); toast('Checklist saved from today on: paste or open it in your notes app.'); break;
       case 'week-prev': state.weekStart -= 7; renderPlan(); break;
@@ -1354,27 +1434,27 @@
         var missedBefore = p.missed.length;
         M.replan(p, plan, state.today, replanMinute());
         ensureOwnKeep(); recompute(); persist(); renderAll();
-        toast('Re-planned from ' + M.fmtShort(state.today) + '. Ticks kept; ' + plural(p.missed.length - missedBefore, 'session') + ' filed as missed.');
+        toast('Re-planned from ' + M.fmtShort(state.today) + '. Ticks kept; ' + plural(p.missed.length - missedBefore, 'session') + ' filed as missed.', was);
         break;
       case 'block-today':
         M.setOverride(p, state.today, 0, 'Could not revise');
         M.replan(p, plan, state.today, 0);
         ensureOwnKeep(); recompute(); persist(); renderAll();
-        toast('Today is blocked and the plan starts again from here.');
+        toast('Today is blocked and the plan starts again from here.', was);
         break;
       case 'drop-pending': state.pending = null; renderAll(); break;
       case 'real-today': p.asOf = null; ensureOwnKeep(); recompute(); persist(); renderAll(); break;
       case 'set-weekday':
         var wdi = parseInt(t.getAttribute('data-wd'), 10);
         p.week[wdi].minutes = parseInt(t.getAttribute('data-min'), 10);
-        changed(M.WEEKDAYS[wdi] + 's now plan ' + M.fmtHours(p.week[wdi].minutes) + '; re-planned from today.');
+        changed(M.WEEKDAYS[wdi] + 's now plan ' + M.fmtHours(p.week[wdi].minutes) + '; re-planned from today.', was);
         break;
       case 'quick-apply':
         var r = null;
         state.status.exams.forEach(function (x) { if (x.id === t.getAttribute('data-exam')) r = x; });
         if (r) {
           p.topics.forEach(function (tp) { if (r.quick.indexOf(tp.id) >= 0) tp.mode = 'quick'; });
-          changed(plural(r.quick.length, 'topic') + ' switched to a quick look.');
+          changed(plural(r.quick.length, 'topic') + ' switched to a quick look.', was);
         }
         break;
       default: break;
@@ -1441,6 +1521,7 @@
       var code = M.normCode($('#ne-code').value);
       if (!code) { toast('Give the exam a module code.'); return; }
       ensureOwnKeep();
+      sent.push('ne-code', 'ne-name', 'ne-day', 'ne-start', 'ne-dur');
       p.exams.push({ id: '', code: code, name: $('#ne-name').value.trim() || code, day: M.fromIso($('#ne-day').value), start: M.parseClock($('#ne-start').value) || 570,
         duration: Math.max(15, parseInt($('#ne-dur').value, 10) || 120), room: '', seat: '', type: '', resit: false, tbc: false, note: '' });
       state.project = M.cleanProject(JSON.parse(M.projectFile(p)), realToday());
@@ -1453,6 +1534,7 @@
       var sp = M.splitTopicAttrs(txt);
       if (!sp.name) return;
       ensureOwnKeep();
+      sent.push(input.id);
       p.topics.push({ id: '', code: c, name: sp.name, conf: sp.conf === null ? 3 : sp.conf, size: sp.size === null ? M.SIZES.m : sp.size, mode: 'full', note: '' });
       M.assignTopicIds(p.topics);
       changed('Added "' + sp.name + '".');
@@ -1466,6 +1548,7 @@
       if (d2 === null || d2 < d1) d2 = d1;
       var hrs = M.scaleDecimal(String($('#ov-hours').value || '0').trim(), 60) || 0;
       ensureOwnKeep();
+      sent.push('ov-from', 'ov-to', 'ov-hours', 'ov-label');
       for (var d = d1; d <= d2 && d <= d1 + 366; d++) M.setOverride(p, d, hrs, $('#ov-label').value.trim());
       changed(hrs ? 'Hours changed.' : (d2 > d1 ? 'Days blocked.' : 'Day blocked.'));
     }
@@ -1521,11 +1604,12 @@
   // ------------------------------------------------------------------
 
   function start() {
-    var saved = restore();
-    if (saved && (saved.exams.length || saved.topics.length)) {
-      state.project = saved;
+    var saved = kept(STORE), played = saved ? null : kept(PLAYED);
+    if (saved || played) {
+      state.project = saved || played;
       state.isSample = false;
-      state.restored = true;
+      state.restored = !!saved;
+      state.fromSample = !saved;
       recompute();
     } else {
       loadSample();

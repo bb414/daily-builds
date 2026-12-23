@@ -6,6 +6,7 @@ Skipped cleanly when Playwright or its browser is not installed.
 """
 
 import csv
+import datetime
 import io
 import json
 import os
@@ -21,6 +22,10 @@ try:
     from playwright.sync_api import sync_playwright
 except ImportError:  # pragma: no cover - depends on the machine
     sync_playwright = None
+
+# The sample files are for the January 2027 exams, so the page is told it is the autumn before.
+# Without this the counts below shrink day by day as the real date passes the sample's.
+TODAY = datetime.datetime(2026, 11, 28, 9, 0)
 
 UNLABELLED = """() => {
   const bad = [];
@@ -58,6 +63,7 @@ class AppTest(unittest.TestCase):
         ctx = context or self.browser.new_context(viewport={'width': width, 'height': height}, accept_downloads=True)
         page = ctx.new_page()
         page.add_init_script('window.print = function () { window.__printed = (window.__printed || 0) + 1; };')
+        page.clock.set_fixed_time(TODAY)
         self.errors, self.requests = [], []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         page.on('console', lambda msg: self.errors.append(msg.text) if msg.type == 'error' else None)
@@ -350,8 +356,77 @@ class AppTest(unittest.TestCase):
             width = page.evaluate('document.documentElement.scrollWidth')
             self.assertLessEqual(width, 390, view)
         page.click('#tab-plan')
-        size = page.evaluate("parseFloat(getComputedStyle(document.querySelector('.cell .dn')).fontSize)")
-        self.assertGreaterEqual(size, 10)
+        small = """() => Array.from(document.querySelectorAll('body *')).filter(el => {
+          const b = el.getBoundingClientRect();
+          return b.width && b.height && getComputedStyle(el).visibility !== 'hidden' && parseFloat(getComputedStyle(el).fontSize) < 12 &&
+            Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim());
+        }).map(el => el.className + ': ' + el.textContent.slice(0, 40))"""
+        for view in ['plan', 'progress', 'exams', 'time', 'topics', 'rules']:
+            page.click('#tab-' + view)
+            self.assertEqual(page.evaluate(small), [], view)
+
+    def test_the_week_on_a_phone_opens_at_today(self):
+        page = self.open(width=390, height=844)
+        page.click('[data-mode=week]')
+        box = page.locator('.wday.is-today').bounding_box()
+        self.assertTrue(40 <= box['x'] < 200, box)
+
+    def test_own_plan_survives_the_sample_and_a_new_start(self):
+        page = self.open()
+        page.locator('#today .tick').first.check()  # played with the sample first
+        page.click('#tab-exams')
+        page.fill('#exam-text', 'Module code,Title,Date,Start\nBIO1101,Cells,14/01/2027,09:30\n')
+        page.click('[data-action=read-exams]')
+        page.wait_for_function("document.querySelectorAll('.exam-row:not(.head)').length === 1")
+        self.assertEqual(page.locator('.topic-row').count(), 0, "nothing of the sample is mixed in")
+        page.reload()
+        page.click('[data-action=show-sample]')
+        page.locator('#today .tick').first.check()
+        page.reload()
+        self.assertIn('BIO1101', page.inner_text('#stickers'), 'the sample never writes over your plan')
+        page.click('[data-action=show-sample]')
+        page.click('[data-action=my-plan]')
+        self.assertIn('BIO1101', page.inner_text('#stickers'))
+        page.click('.hero [data-action=start-own]')
+        page.click('.hero [data-action=start-own]')
+        self.assertEqual(page.inner_text('#stickers'), '')
+        page.click('[data-action=last-plan]')
+        self.assertIn('BIO1101', page.inner_text('#stickers'))
+
+    def test_a_slip_can_be_undone_and_typed_text_is_kept(self):
+        page = self.open()
+        page.click('#tab-exams')
+        page.locator('[data-action=del-exam]').first.click()
+        self.assertEqual(page.locator('.exam-row:not(.head)').count(), 4)
+        page.click('#toast [data-action=undo]')
+        self.assertEqual(page.locator('.exam-row:not(.head)').count(), 5)
+        self.assertIn('302 sessions', page.evaluate("(document.querySelector('#tab-plan').click(), document.querySelector('#view-plan').innerText)"))
+        page.click('#tab-progress')
+        page.click('[data-action=replan]')
+        self.assertIn('Nothing missed since', page.inner_text('#view-progress'))
+        page.click('#toast [data-action=undo]')
+        self.assertIn('8 sessions', page.inner_text('#view-progress'))
+        page.click('#tab-exams')
+        page.fill('#exam-text', 'my exams are soon')
+        page.click('[data-action=read-exams]')
+        page.wait_for_selector('.notes .error')
+        self.assertEqual(page.input_value('#exam-text'), 'my exams are soon')
+        page.click('#tab-plan')
+        page.click('#tab-exams')
+        self.assertEqual(page.input_value('#exam-text'), 'my exams are soon')
+
+    def test_a_date_set_by_hand_says_so_on_the_first_screen(self):
+        page = self.open()
+        page.click('[data-action=start-own]')
+        page.set_input_files('#exam-file', os.path.join(DATA, 'exam-timetable.html'))
+        page.wait_for_function("document.querySelectorAll('.exam-row:not(.head)').length === 5")
+        page.click('#tab-progress')
+        page.fill('#today-is', '2026-12-05')
+        page.keyboard.press('Tab')
+        self.assertIn('Saturday 5 December 2026', page.inner_text('#today'))
+        self.assertIn('set by hand', page.inner_text('#today'))
+        page.click('#today [data-action=real-today]')
+        self.assertIn('Saturday 28 November 2026', page.inner_text('#today'))
 
 
 if __name__ == '__main__':
