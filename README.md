@@ -11,7 +11,7 @@ There are two versions, built on the same model and tested to give exactly the s
 - **The browser app** (`app/index.html`): one file, no installs. Double-click it. Your files are read on the page and never uploaded.
 - **The Python companion** (`companion/`): the same model from the command line, for a whole folder of transcripts at once, agreement across three or more coders, an HTML report for a supervisor, export to the REFI-QDA format that NVivo, ATLAS.ti and MAXQDA import, and keyword lists run across a whole study. Standard library only.
 
-![The first screen: the title set on a visible fourteen-column grid, two figures from the sample study set large with a bar rule each (7 of 8 people raise one theme; 3 of 43 quotes from an AI assistant are not in any transcript, in red), the button to code your own interviews, and the seven numbered steps](docs/01-first-screen.jpg)
+![The first screen: the title set very large, a sentence from the sample study with a yellow highlighter across it and its code beneath, and under that all eight interviews as strips, sentence by sentence, in the colour of each theme, with how many people raised it; the button to code your own interviews and the seven numbered steps](docs/01-first-screen.jpg)
 
 ## What you put in
 
@@ -40,9 +40,9 @@ Templates for every kind of file are in `templates/`, and most are on the Transc
 
 ![Eight interviews read from eight different file layouts, each with a bar showing how much of the talking the interviewer did, and the names still to check](docs/02-transcripts.jpg)
 
-2. **Code.** Read each interview, select a sentence or several, and pick a code (number keys work too). Keyword suggestions appear as dotted underlines you can take or leave. A search box runs across every transcript, shows each hit in context, and codes the ones you tick in one go.
+2. **Code.** Read each interview, select a sentence or several, and pick a code from the bar that opens beside the words: press a number, or type the first letters of a code's name and Enter. The strips along the top show how much of each interview is coded, and in which themes. Keyword suggestions appear as dotted underlines you can take or leave. A search box runs across every transcript, shows each hit in context, and codes the ones you tick in one go.
 
-![Coding P01: coded sentences tinted and underlined in each theme's colour, code labels in the margin with star, memo and remove buttons, two sentences selected, and the code palette on the right](docs/03-code.jpg)
+![Coding P01: coded sentences tinted and underlined in each theme's colour, code labels in the margin with star, memo and remove buttons, two sentences selected with the bar of codes open beside them, and the whole codebook on the right](docs/03-code.jpg)
 
 3. **Codebook.** Themes in columns under a rule in their own colour, each code with its definition, when to use it, keywords and how many people it covers. Merge, move, recolour or delete codes; start from a template.
 
@@ -64,15 +64,15 @@ Templates for every kind of file are in `templates/`, and most are on the Transc
 
 ![The write-up: the method paragraph and the first theme with its codes and quotes, and the list of downloads](docs/08-write-up.jpg)
 
-On a phone the codes open as a sheet from the bottom of the screen when you tap a sentence.
+On a phone the codes open as a sheet from the bottom of the screen when you tap a sentence, and the later sections of each step start folded.
 
 ![Coding on a phone: a sentence selected and the sheet of codes open below it](docs/09-phone-coding.jpg)
 
 ## How it looks
 
-The page is set in the International Typographic Style, like a Swiss annual report of the 1960s turned into a working tool. A fourteen-column grid is drawn faintly behind everything, two columns for each of the seven steps, and the cover, the step headings, the interview list and the theme counts sit on it. Text is flush left and ragged right, in black on white with one signal red for the main button, flags and anything that needs checking. Each step opens with its number set very large; sections are numbered under it (4.1, 4.2) and divided by hairline rules. Figures are set as typographic tables and bar rules: the framework matrix is shaded in greys, agreement and prevalence are black bars on a hairline. The only other colours are each theme's own, kept to the data: the tint and underline on a coded sentence, the square beside a theme's name and the rule above its column. The type is Inter Tight, a neo-grotesk, set tightly. On screen the thematic map is drawn in the same black and white; the .svg and .png files you download keep the colours they have always had, so they match the companion's.
+The page is set in the International Typographic Style, like a Swiss annual report of the 1960s turned into a working tool. A fourteen-column grid is drawn faintly behind everything, two columns for each of the seven steps, and the cover, the interview list and the theme counts sit on it. Text is flush left and ragged right, in black on white with one signal red for the main button, flags and anything that needs checking. Each step opens with what it found, set large ("2 of 9 guide questions were asked in every interview"), and its sections are divided by hairline rules. Figures are set as typographic tables and bar rules: the framework matrix is shaded in greys, agreement and prevalence are black bars on a hairline. The only other colours are each theme's own, kept to the data: the highlighter on a coded sentence, the strip that stands for each interview, the square beside a theme's name and the rule above its column. The type is Inter Tight, a neo-grotesk, set tightly. On screen the thematic map is drawn in the same black and white; the .svg and .png files you download keep the colours they have always had, so they match the companion's.
 
-Motion is small and has a job: the cover's rules draw across and its two bars grow once, a red rule under the steps shows how far down the page you are, and steps and sections settle into place as they appear. All of it is off when your system asks for reduced motion.
+Motion is small and has a job: the highlighter runs across the cover's quote once, and across each sentence as you code it; a red rule under the steps shows how far down the page you are, and steps and sections settle into place as they appear. All of it is off when your system asks for reduced motion.
 
 ## Worked example: the sample study
 
@@ -132,7 +132,7 @@ Everything goes into `out/`, which Git ignores. `export` writes the findings (.d
 node --test tests/                                             # the model, in Node.js (222 tests)
 python3 -m unittest discover -s companion/tests -t companion    # the companion (268 tests)
 python3 -m unittest tests.test_parity                           # the app and the companion agree (8 tests)
-python3 -m unittest tests.test_ui                               # the page in headless Chromium (6 tests, needs Playwright)
+python3 -m unittest tests.test_ui                               # the page in headless Chromium (8 tests, needs Playwright)
 ```
 
 To change the sample, edit `tools/make_sample.py` (seeded, so it always writes the same files), run it, then `python3 tools/embed_sample.py` to put the new sample into the app.

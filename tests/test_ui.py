@@ -68,6 +68,36 @@ class AppTest(unittest.TestCase):
         self.assertEqual(page.locator('.mchip:not(.sug)').count(), before)
         page.close()
 
+    def test_a_step_comes_into_view_from_the_cover(self):
+        page = self.open(reduced_motion='reduce')
+        page.click('#tab-themes')
+        self.assertIn('comes up most: 7 of 8 people', page.inner_text('#v-themes h2'))
+        self.assertLess(page.evaluate("document.querySelector('#v-themes h2').getBoundingClientRect().top"), 300)
+        page.evaluate('window.scrollTo(0, 0)')
+        page.click('.score-row[data-id="' + page.evaluate('ITW_UI.S.p.transcripts[2].id') + '"]')
+        self.assertEqual(page.inner_text('.reader-head h3'), 'P03')
+        page.close()
+
+    def test_typing_a_code_name_beside_the_selected_sentence(self):
+        page = self.open()
+        page.click('#tab-code')
+        before = page.evaluate('ITW_UI.S.p.segments.length')
+        page.click('#reader .sen[data-s="5"]')
+        self.assertTrue(page.is_visible('#pen'))
+        page.keyboard.type('worr')
+        self.assertEqual(page.locator('#pen .pen-code.at').inner_text(), 'Worries about jobs')
+        page.keyboard.press('Enter')
+        self.assertEqual(page.evaluate('ITW_UI.S.p.segments.length'), before + 1)
+        # Back in the transcript, the arrow moves on and the number key codes the next sentence.
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'reader')
+        page.keyboard.press('ArrowDown')
+        page.keyboard.press('1')
+        self.assertEqual(page.evaluate('ITW_UI.S.p.segments.length'), before + 2)
+        page.keyboard.press('Escape')
+        self.assertFalse(page.is_visible('#pen'))
+        self.assertEqual(page.errors, [])
+        page.close()
+
     def test_search_and_code_the_hits(self):
         page = self.open()
         page.click('#tab-code')
