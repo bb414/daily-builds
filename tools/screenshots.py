@@ -33,6 +33,7 @@ def main():
         b = p.chromium.launch()
         page = page_for(b, 1280, 800)
         shot(page, '01-winmail-opened.png')
+        page.click('#tab-read')  # brings the view up under the tabs
         page.fill('#q', 'agenda')
         page.wait_for_timeout(300)
         page.locator('#mlist .mrow').nth(2).click()
@@ -49,7 +50,7 @@ def main():
         with page.expect_download() as dl:
             page.get_by_role('button', name=re.compile('Make the zip')).click()
         page.wait_for_timeout(500)
-        page.locator('#view-keep .keep-side').screenshot(path=os.path.join(DOCS, '05-kept.png'))
+        page.locator('#done-box .done').screenshot(path=os.path.join(DOCS, '05-kept.png'))
         folder = tempfile.mkdtemp()
         with zipfile.ZipFile(dl.value.path()) as z:
             z.extractall(folder)
@@ -64,7 +65,8 @@ def main():
         page.click('#tab-in')
         page.get_by_role('button', name='Add the awkward samples').click()
         page.wait_for_selector('.why-not.bad')
-        page.wait_for_timeout(300)
+        page.evaluate('window.scrollTo(0, 0)')  # so the tabs that stay in reach sit in their own place
+        page.wait_for_timeout(5000)  # and the last toast has gone
         shot(page, '07-awkward-files.png', full_page=True)
         phone = page_for(b, 390, 844)
         shot(phone, '08-phone.png')

@@ -12,20 +12,26 @@
 </head>
 <body>
 <div class="glue" aria-hidden="true"><svg viewBox="0 0 1200 14" preserveAspectRatio="none"><path d="M0 0H1200V7C1150 8 1120 6 1080 8S1010 12 990 9 930 6 880 8 790 7 760 9 700 13 668 9 600 7 560 8 480 10 440 8 380 6 330 8 260 12 230 8 160 6 120 8 60 10 0 7Z"/></svg></div>
-<header class="mast">
-  <div class="mast-id">
-    <h1 class="mark">Carbon copy</h1>
-    <p class="mast-line">Opens the email files your mail program won&rsquo;t, gets the attachments out, and keeps copies you can open for good. It all happens on this device: nothing you open here is uploaded anywhere.</p>
-  </div>
-  <div class="slot" id="slot">
-    <div class="slot-plate">
-      <div class="slot-mouth" aria-hidden="true"><span></span></div>
-      <p class="slot-say"><span class="slot-lead">Post your own mail files through here</span>
-        <label class="btn btn-pink" for="pick">Choose files</label>
-        <label class="btn btn-folder" for="pick-folder">or a whole folder</label></p>
-      <input type="file" id="pick" multiple class="vh" aria-label="Choose mail files to open">
-      <input type="file" id="pick-folder" webkitdirectory multiple class="vh" aria-label="Choose a folder of mail files to open">
-      <p class="slot-small">winmail.dat, Outlook .msg, .eml, .emlx, a whole .mbox mailbox, or a zip of them such as a Google Takeout download. Or drop them anywhere on this page.</p>
+<header class="hero" id="hero">
+  <div class="hero-in">
+    <div class="hero-say">
+      <h1 class="mark">Carbon copy</h1>
+      <p class="headline">This winmail.dat had three real files inside.</p>
+      <p class="mast-line">Opens the email files your mail program won&rsquo;t, and gets the attachments out. Nothing you open here is uploaded anywhere.</p>
+      <div class="post">
+        <label class="btn btn-big" for="pick">Choose your mail files</label>
+        <label class="btn btn-folder" for="pick-folder">or a whole folder</label>
+        <input type="file" id="pick" multiple class="vh" aria-label="Choose mail files to open">
+        <input type="file" id="pick-folder" webkitdirectory multiple class="vh" aria-label="Choose a folder of mail files to open">
+      </div>
+      <p class="slot-small">winmail.dat, .msg, .eml, .emlx, a whole .mbox mailbox, or a zip of them. Or drop them anywhere on this page.</p>
+    </div>
+    <div class="slot" id="slot">
+      <div class="panel-mould" aria-hidden="true"></div>
+      <div class="came" id="came" hidden></div>
+      <div class="plate" aria-hidden="true"><i class="screw"></i><i class="screw"></i><div class="mouth"></div></div>
+      <div class="flap" aria-hidden="true"></div>
+      <ul class="outs" id="outs" aria-label="The files that were inside winmail.dat"></ul>
     </div>
   </div>
 </header>
@@ -47,6 +53,7 @@
           <input type="search" id="q" placeholder="Search sender, subject, text or file name" autocomplete="off">
         </div>
         <div class="chips" id="chips" role="group" aria-label="Show"></div>
+        <div class="folder-pick" id="folder-pick" hidden><label for="folder-sel">Folder</label><select id="folder-sel"></select></div>
         <p class="rail-count" id="rail-count" aria-live="polite"></p>
         <ol class="mlist" id="mlist"></ol>
       </div>

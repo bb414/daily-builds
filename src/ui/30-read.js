@@ -28,10 +28,16 @@ function renderChips() {
   }
   if (counts.kept) box.append(chip('kept', 'Kept', counts.kept));
   if (counts.deleted) box.append(chip('deleted', 'Deleted', counts.deleted));
-  // Spam and trash always get a chip of their own, quieter, after the rest.
+  // Folders go in one list, spam and trash after the rest.
   const usual = Object.keys(labels).filter(l => !CC.isLeftOut(l)), junk = Object.keys(labels).filter(l => CC.isLeftOut(l));
-  usual.sort((a, b) => labels[b] - labels[a]).slice(0, 7).forEach(l => box.append(chip('label:' + l, l, labels[l])));
-  junk.sort().forEach(l => { const c = chip('label:' + l, l, labels[l]); c.classList.add('chip-junk'); box.append(c); });
+  usual.sort((a, b) => labels[b] - labels[a]);
+  junk.sort();
+  const sel = $('#folder-sel');
+  sel.textContent = '';
+  sel.append(h('option', { value: '', text: 'Any folder' }));
+  usual.concat(junk).forEach(l => sel.append(h('option', { value: 'label:' + l, text: l + ' (' + labels[l].toLocaleString('en-GB') + ')' })));
+  sel.value = S.chip.startsWith('label:') ? S.chip : '';
+  $('#folder-pick').hidden = !usual.length && !junk.length;
   if (S.onlyFile !== null && S.files[S.onlyFile]) {
     box.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': 'true', title: 'Show messages from every file',
       onclick: () => { S.onlyFile = null; renderChips(); renderList(); } }, 'Only ' + S.files[S.onlyFile].file.name.split('/').pop() + ' \u00D7'));
@@ -88,6 +94,39 @@ function renderList() {
   $('#rail-toggle').textContent = plural(list.length, 'message') + (list.length > 1 ? ': choose another' : '');
 }
 
+// The opening scene: the sample winmail.dat above the letterbox and the files
+// that were inside it below, each showing its own first lines.
+function peekLines(att) {
+  const text = CC.latin1(att.data, 0, Math.min(att.data.length, 20000));
+  if (/\.csv$/i.test(att.name)) return parseCsvRows(text, 5).slice(1).map(r => r[0] + ': ' + r[1]);
+  const lines = [];
+  text.replace(/\(((?:\\.|[^\\()])*)\) Tj/g, (all, t) => { lines.push(t.replace(/\\(.)/g, '$1')); return all; });
+  return lines.slice(1);  // the first line only repeats the file's name
+}
+
+function renderScene() {
+  document.body.classList.toggle('own', !S.sampleMode);
+  const came = $('#came'), outs = $('#outs');
+  came.textContent = '';
+  outs.textContent = '';
+  const m = S.sampleMode ? S.msgs.find(x => x._file === 0 && x.attachments.some(a => a.fromTnef)) : null;
+  came.hidden = !m;
+  if (!m) return;
+  const raw = JSON.parse($('#samples').textContent)[0];
+  const bytes = b64ToBytes(raw.data);
+  const junk = CC.latin1(bytes, 0, 900).replace(/[^\x21-\x7e\u00a1-\u00ff]+/g, ' ');
+  came.append(h('p', { class: 'came-name' }, h('b', { text: raw.name }), ' ' + CC.humanSize(bytes.length)),
+    h('p', { class: 'came-say', text: 'All that Gmail would show you' }),
+    h('p', { class: 'came-junk', 'aria-hidden': 'true', text: junk }));
+  CC.visibleAttachments(m).forEach((a, i) => {
+    const b = h('button', { type: 'button', class: 'out', style: '--i:' + i, onclick: () => lookInside(a, b) },
+      h('span', { class: 'out-name', text: a.name }),
+      h('span', { class: 'out-peek', 'aria-hidden': 'true' }, peekLines(a).map(t => h('span', { text: t }))),
+      h('span', { class: 'out-look' }, h('span', { text: 'Look inside' }), h('span', { class: 'mono', text: typeWord(a) + ' ' + CC.humanSize(a.size) })));
+    outs.append(h('li', null, b));
+  });
+}
+
 function selectMsg(i, focusSheet) {
   S.sel = i;
   S.nested = [];
@@ -101,9 +140,15 @@ function selectMsg(i, focusSheet) {
     rail.classList.remove('open');
     $('#rail-toggle').setAttribute('aria-expanded', 'false');
     $('#sheet-wrap').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
-  }
+  } else sheetIntoView();
   renderList();
   if (focusSheet) $('#sheet').focus();
+}
+
+// A newly opened message starts at its top, not wherever the last one was scrolled to.
+function sheetIntoView() {
+  const wrap = $('#sheet-wrap');
+  if (wrap.getBoundingClientRect().top < 0) wrap.scrollIntoView({ behavior: 'auto', block: 'start' });
 }
 
 function addrLine(list) {
@@ -144,7 +189,7 @@ function renderSheet(arrive) {
     wrap.classList.remove('has-copies');
     crumb.hidden = true;
     sheet.append(h('div', { class: 'empty-sheet' }, h('h2', { text: S.files.length ? 'Nothing to read in these files' : 'Nothing open yet' }),
-      h('p', { text: S.files.length ? 'None of the files you posted held a message that could be read. What came in says why for each one.' : 'Post a mail file through the slot above, or drop one anywhere on the page.' }),
+      h('p', { text: S.files.length ? 'None of the files you posted held a message that could be read. What came in says why for each one.' : 'Choose a mail file at the top of the page, or drop one anywhere on the page.' }),
       S.files.length ? h('button', { type: 'button', class: 'btn', onclick: () => showView('in'), text: 'See what came in' }) : null));
     return;
   }
@@ -187,7 +232,7 @@ function renderSheet(arrive) {
     const first = S.msgs[thread[0]], last = S.msgs[thread[thread.length - 1]];
     top.append(h('p', { class: 'convo-bar' }, h('span', { text: 'Part of a conversation of ' + thread.length + ' messages' +
       (first.dateMs !== null && last.dateMs !== null ? (fmtDate(first, true) === fmtDate(last, true) ? ', all on ' + fmtDate(first, true) : ', ' + fmtDate(first, true) + ' to ' + fmtDate(last, true)) : '') + '.' }),
-      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = S.msgs[S.sel]._thread; renderSheet(true); renderEncl(true); }, text: 'Read the whole conversation' })));
+      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = S.msgs[S.sel]._thread; renderSheet(true); renderEncl(true); sheetIntoView(); }, text: 'Read the whole conversation' })));
   }
   sheet.append(top);
   const allow = S.remote.has(m._key || m.messageId);
@@ -266,7 +311,7 @@ function attSlip(att, m, i, opts) {
   const kind = kindOf(att);
   const li = h('li', { class: 'slip' + (opts.arrive ? ' arrive' : ''), style: opts.arrive ? '--i:' + i : null });
   li.append(h('div', { class: 'slip-name', text: att.name }),
-    h('div', { class: 'slip-meta', text: typeWord(att) + ' \u00B7 ' + CC.humanSize(att.size) + (att.fromTnef ? ' \u00B7 was inside winmail.dat' : '') }));
+    h('div', { class: 'slip-meta', text: typeWord(att) + ' \u00B7 ' + CC.humanSize(att.size) + (att.fromTnef && opts.from ? ' \u00B7 was inside winmail.dat' : '') }));
   if (opts.from) li.append(h('div', { class: 'slip-from', text: opts.from }));
   if (att.data && kind === 'Pictures' && att.size < 6 * 1024 * 1024 && /^image\/(png|jpe?g|gif|webp)/.test(att.type)) {
     const url = URL.createObjectURL(new Blob([att.data], { type: att.type }));
@@ -288,6 +333,7 @@ function renderEncl(arrive) {
   const m = shown(() => {});
   if (!m) return;
   const vis = CC.visibleAttachments(m);
+  box.classList.toggle('has-tnef', vis.some(a => a.fromTnef));
   const head = h('h2', { class: 'encl-head' }, 'Enclosures ');
   const count = h('span', { class: 'count', text: String(vis.length) });
   head.append(count);
@@ -403,6 +449,7 @@ async function lookInside(att, origin) {
   }
   lookReturn = origin || document.activeElement;
   look.hidden = false;
+  $$('body > *').forEach(el => { if (el !== look && el.id !== 'toast') el.inert = true; });
   const box = $('#look-box');
   if (origin && !reduced()) {
     const r = origin.getBoundingClientRect(), b = box.getBoundingClientRect();
@@ -419,6 +466,7 @@ function closeLook() {
   const look = $('#look');
   if (look.hidden) return;
   look.hidden = true;
+  $$('body > *').forEach(el => { el.inert = false; });
   look.classList.remove('opening');
   if (look._url) setTimeout(() => URL.revokeObjectURL(look._url), 1000);
   $('#look-body').textContent = '';
@@ -441,7 +489,7 @@ async function renderConversation(arrive) {
   const head = h('div', { class: 'sheet-top convo-head' },
     h('h2', { class: 'convo-title' }, 'Conversation: ' + subject, ' ', h('span', { class: 'n', text: '(' + list.length + ' messages)' })),
     h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = null; renderSheet(true); renderEncl(false); }, text: 'Back to the single message' }),
+      h('button', { type: 'button', class: 'btn btn-line', onclick: () => { S.convo = null; renderSheet(true); renderEncl(false); sheetIntoView(); }, text: 'Back to the single message' }),
       h('button', { type: 'button', class: 'btn btn-line', onclick: () => printRecord(list.map(i => S.msgs[i]), { conversation: true, title: 'Conversation: ' + subject }), text: 'Print the conversation' }),
       h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => saveRecordPage(list.map(i => S.msgs[i]), { conversation: true, title: 'Conversation: ' + subject }), text: 'Save it as a page' }),
       h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { list.forEach(i => S.keep.add(S.msgs[i]._key)); saveKeep(); renderChips(); renderList(); updateCounts(); toast('Marked all ' + list.length + ' messages to keep.'); }, text: 'Keep all ' + list.length })),

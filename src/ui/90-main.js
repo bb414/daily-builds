@@ -16,6 +16,7 @@ function updateCounts() {
 }
 
 function renderAll() {
+  renderScene();
   updateCounts();
   renderChips();
   renderList();
@@ -42,18 +43,24 @@ function showView(name) {
   observeShifts();
 }
 
+// Choosing a view brings its top up under the tabs, which stay in reach while you scroll.
+function toViewTop() {
+  const top = Math.round($('#main').getBoundingClientRect().top + window.scrollY - $('.tabs').offsetHeight);
+  if (Math.abs(window.scrollY - top) > 2) window.scrollTo({ top, behavior: reduced() ? 'auto' : 'smooth' });
+}
+
 function wireTabs() {
   const names = Object.keys(VIEWS);
   names.forEach((v, k) => {
     const tab = $('#' + VIEWS[v]);
-    tab.addEventListener('click', () => showView(v));
+    tab.addEventListener('click', () => { showView(v); toViewTop(); });
     tab.addEventListener('keydown', e => {
       let to = null;
       if (e.key === 'ArrowRight') to = names[(k + 1) % names.length];
       if (e.key === 'ArrowLeft') to = names[(k + names.length - 1) % names.length];
       if (e.key === 'Home') to = names[0];
       if (e.key === 'End') to = names[names.length - 1];
-      if (to) { e.preventDefault(); showView(to); $('#' + VIEWS[to]).focus(); }
+      if (to) { e.preventDefault(); showView(to); toViewTop(); $('#' + VIEWS[to]).focus({ preventScroll: true }); }
     });
   });
 }
@@ -64,6 +71,7 @@ function wireKeys() {
     clearTimeout(qTimer);
     qTimer = setTimeout(() => { S.query = e.target.value; S.listLimit = 150; renderList(); }, 120);
   });
+  $('#folder-sel').addEventListener('change', e => { S.chip = e.target.value || 'all'; S.listLimit = 150; renderChips(); renderList(); });
   $('#mlist').addEventListener('keydown', e => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const rows = $$('#mlist .mrow');
@@ -79,6 +87,18 @@ function wireKeys() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') closeLook();
     if (e.key === '/' && current === 'read' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); $('#q').focus(); }
+  });
+  // Turning a phone or resizing across the breakpoint refolds the choices; a "Kept" slip stays where it is.
+  let wasPhone = onPhone(), turnTimer = null;
+  window.matchMedia('(max-width: 860px)').addEventListener('change', () => {
+    clearTimeout(turnTimer);
+    turnTimer = setTimeout(() => {
+      if (onPhone() === wasPhone) return;
+      wasPhone = onPhone();
+      const done = $('#done-box .done');
+      if (current === 'keep') { renderKeepView(); if (done && $('#done-box')) $('#done-box').append(done); }
+      if (current === 'encl') renderEnclView();
+    }, 150);
   });
   $('#look-close').addEventListener('click', closeLook);
   $('#look-save').addEventListener('click', () => { if ($('#look')._att) saveAtt($('#look')._att); });

@@ -24,7 +24,7 @@ function renderInView() {
   const view = $('#view-in');
   view.textContent = '';
   if (!S.files.length) {
-    view.append(h('p', { class: 'lede', text: 'Nothing has come in yet. Post some mail through the slot above.' }));
+    view.append(h('p', { class: 'lede', text: 'Nothing has come in yet. Choose some mail files at the top of the page.' }));
     return;
   }
   const totalDistinct = S.uniq.length, totalAll = S.msgs.length;
@@ -40,7 +40,7 @@ function renderInView() {
   S.files.forEach((rec, fid) => {
     const f = rec.file;
     const [state, stateText] = fileState(f);
-    const nameCell = h('td', null, h('div', { class: 'fname' }, h('span', { class: 'state-dot ' + state, 'aria-hidden': 'true' }), f.name.split('/').pop()),
+    const nameCell = h('td', null, h('div', { class: 'fname' }, h('span', { class: 'state-dot ' + state, role: 'img', 'aria-label': stateText, text: state === 'ok' ? '\u2713' : state === 'part' ? '!' : '\u00D7' }), f.name.split('/').pop()),
       f.name.indexOf('/') >= 0 ? h('div', { class: 'help', style: 'margin:0', text: 'inside ' + f.name.split('/').slice(0, -1).join('/') }) : null);
     if (f.error) nameCell.append(h('p', { class: 'why-not bad', text: f.error.text }));
     if (f.check) {
@@ -68,7 +68,7 @@ function renderInView() {
   if (S.sampleMode && !haveAwk) {
     box.append(h('h2', { class: 'section-title', text: 'See it cope with awkward files' }),
       h('p', { text: 'Nine more invented files show what happens with the mail people actually have lying around:' }),
-      h('ul', null, Object.keys(AWKWARD_HINTS).map(k => h('li', null, h('span', { class: 'mono', text: k }), ', ' + AWKWARD_HINTS[k]))),
+      h('ul', { class: 'awkward-list' }, Object.keys(AWKWARD_HINTS).map(k => h('li', null, h('span', { class: 'mono', text: k }), ', ' + AWKWARD_HINTS[k]))),
       h('button', { type: 'button', class: 'btn', onclick: async () => { await loadSamples(true); showView('in'); }, text: 'Add the awkward samples' }));
   } else if (!S.sampleMode) {
     box.append(h('h2', { class: 'section-title', text: 'Your files only' }),

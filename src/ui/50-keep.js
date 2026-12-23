@@ -65,19 +65,24 @@ function keepSummary(msgs) {
   return { root, text, lines, plan, estimate, folders };
 }
 
+const keepOpen = { which: false, what: false };
 function renderKeepView() {
   const view = $('#view-keep');
   view.textContent = '';
-  const colA = h('div', { class: 'keep-col rise' }), colB = h('div', { class: 'keep-col rise', style: '--i:1' }), side = h('aside', { class: 'keep-side side-box rise', style: '--i:2' });
-  view.append(colA, colB, side);
+  // On a phone the two sets of choices fold away under the keepsake; the usual ones are already made.
+  const phone = onPhone();
+  const col = (id, i, title) => h('details', { class: 'keep-col side-fold rise', style: '--i:' + i, open: !phone || keepOpen[id] ? true : null, ontoggle: e => { if (phone) keepOpen[id] = e.currentTarget.open; } },
+    h('summary', null, h('h2', { class: 'section-title', text: title })));
+  const colA = col('which', 0, 'Which messages'), colB = col('what', 1, 'What goes in the zip'), side = h('aside', { class: 'keep-side side-box rise', style: '--i:2' });
+  view.append(side, colA, colB);
   if (!S.uniq.length) {
-    colA.append(h('p', { class: 'lede', text: 'Nothing open yet, so nothing to keep. Post some mail through the slot above.' }));
+    side.remove(); colB.remove(); colA.open = true; colA.textContent = '';
+    colA.append(h('p', { class: 'lede', text: 'Nothing open yet, so nothing to keep. Choose some mail files at the top of the page.' }));
     return;
   }
   const keptCount = S.uniq.filter(i => S.keep.has(S.msgs[i]._key)).length;
   const shownCount = filtered().length;
   const deletedCount = S.uniq.filter(i => S.msgs[i].flags.deleted).length;
-  colA.append(h('h2', { class: 'section-title', text: 'Which messages' }));
   const which = [['all', 'Everything', S.uniq.length - (S.outputs.deleted ? 0 : deletedCount)],
     ['kept', 'Only the ones marked \u201CKeep a copy\u201D', keptCount],
     ['threads', 'The whole conversations of the marked ones', (() => { const w = new Set(S.uniq.filter(i => S.keep.has(S.msgs[i]._key)).map(i => S.msgs[i]._thread)); return S.uniq.filter(i => w.has(S.msgs[i]._thread)).length; })()],
@@ -121,7 +126,6 @@ function renderKeepView() {
       ', as spam and deleted mail usually are; a message you marked to keep is kept wherever it is. ' : '') + 'A message filed in several folders is kept once.' }));
   }
 
-  colB.append(h('h2', { class: 'section-title', text: 'What goes in the zip' }));
   OUTPUTS.forEach(([id, label, hint]) => {
     const cb = h('input', { type: 'checkbox' });
     cb.checked = !!S.outputs[id];
@@ -152,14 +156,14 @@ function renderKeepView() {
   btn.addEventListener('click', () => makeKeepsake(msgs, sum, btn));
   side.append(btn, h('p', { class: 'help', text: 'About ' + CC.humanSize(Math.round(sum.estimate)) + '. Made here on this device.' }));
   side.append(h('div', { id: 'done-box' }));
-  side.append(h('div', { class: 'row' },
+  side.append(h('details', { class: 'fold' }, h('summary', { text: 'Print a record instead' }), h('div', { class: 'row' },
     h('button', { type: 'button', class: 'btn btn-line', disabled: msgs.length ? null : true, onclick: () => printRecord(msgs), text: 'Print a record' }),
-    h('button', { type: 'button', class: 'btn btn-quiet', disabled: msgs.length ? null : true, onclick: () => saveRecordPage(msgs), text: 'Save the record as a page' })));
-  side.append(h('p', { class: 'help', text: 'The record lists each message with its sender, date, text and a fingerprint (SHA-256) of every attachment, so you can show later that a copy is unchanged.' }));
-  side.append(h('div', { class: 'row' },
+    h('button', { type: 'button', class: 'btn btn-quiet', disabled: msgs.length ? null : true, onclick: () => saveRecordPage(msgs), text: 'Save the record as a page' })),
+    h('p', { class: 'help', text: 'The record lists each message with its sender, date, text and a fingerprint (SHA-256) of every attachment, so you can show later that a copy is unchanged.' })));
+  side.append(h('details', { class: 'fold' }, h('summary', { text: 'Carry on another day' }), h('div', { class: 'row' },
     h('button', { type: 'button', class: 'btn btn-quiet', onclick: saveKeepList, text: 'Save the keep list' }),
-    h('label', { class: 'btn btn-quiet', for: 'pick', text: 'Open a keep list' })));
-  side.append(h('p', { class: 'help', text: 'The keep list remembers which messages you marked and your notes, so you can finish another day with the same files.' }));
+    h('label', { class: 'btn btn-quiet', for: 'pick', text: 'Open a keep list' })),
+    h('p', { class: 'help', text: 'The keep list remembers which messages you marked and your notes, so you can finish another day with the same files.' })));
 }
 
 function readmeText(msgs, sum, archives) {

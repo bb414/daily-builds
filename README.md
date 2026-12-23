@@ -2,7 +2,7 @@
 
 **Opens the email files your mail program won't (winmail.dat, Outlook .msg, whole Gmail and Thunderbird mailboxes), gets the attachments out and keeps copies you can open for good, on your own device.**
 
-![Carbon copy opened on the sample winmail.dat: the letting agent's message on a white memo sheet, and the three files that were hidden inside it on yellow slips beside it, the count circled in pen](docs/01-winmail-opened.png)
+![Carbon copy's first screen: the headline "This winmail.dat had three real files inside", and a letterbox in a pink door with the unreadable winmail.dat above it and the inventory, the deposit certificate and the meter readings hanging out of it on yellow slips](docs/01-winmail-opened.png)
 
 ## Who it is for, and the job it does
 
@@ -19,7 +19,7 @@ It all happens in your browser on your own device. Nothing you open is uploaded 
 
 ## Using it on your own files
 
-Open `app/index.html` in any modern browser (double-click it; it works offline), then post your files through the slot at the top or drop them anywhere on the page. Several files at once are fine, and so is a whole folder (drag it in, or use "or a whole folder" by the slot); files in it that are not mail are left alone.
+Open `app/index.html` in any modern browser (double-click it; it works offline), then press **Choose your mail files** or drop them anywhere on the page. Several files at once are fine, and so is a whole folder (drag it in, or use "or a whole folder" beside the button); files in it that are not mail are left alone.
 
 **What it reads**
 
@@ -99,24 +99,24 @@ The browser tests use Playwright for Python and are skipped if it is not install
 
 ![The conversation view: the committee's weekly agenda thread as a stack of white sheets, oldest first, each showing only what its sender added, with the quoted text folded under it](docs/02-conversation.png)
 
-![The Enclosures view: every file sent with the mail on yellow slips grouped into documents, spreadsheets, invitations and messages, with the choice of folder layout and a preview of the zip beside them](docs/03-enclosures.png)
+![The Enclosures view: every file sent with the mail listed on yellow sheets, one each for documents, spreadsheets, invitations and messages, with the choice of folder layout and a preview of the zip beside them](docs/03-enclosures.png)
 
-![The Keep view: which messages to keep, the folders with spam and trash unticked, what goes in the zip, and a list of what the keepsake will hold](docs/04-keep.png)
+![The Keep view: a list of what the keepsake will hold with the button to make it, then which messages to keep, the folders with spam and trash unticked, and what goes in the zip](docs/04-keep.png)
 
 ![After making the keepsake: a white panel with a violet KEPT stamp saying how many messages and attachments were saved and how to open them](docs/05-kept.png)
 
 ![The one-file Mail archive.html from a keepsake, opened in a browser: a searchable list of kept messages on the left and the chosen message on the right](docs/06-archive.png)
 
-![What came in, with the awkward samples added: each file with a coloured dot, what it turned out to be, how many messages it held and, in plain English, what could not be read and why](docs/07-awkward-files.png)
+![What came in, with the awkward samples added: each file with a tick or a cross, what it turned out to be, how many messages it held and, in plain English, what could not be read and why](docs/07-awkward-files.png)
 
-![The app at phone width: the masthead and letter slot, the views as tabs, a button to choose another message, and the winmail.dat message on its sheet](docs/08-phone.png)
+![The app at phone width: the headline, the button to choose your mail files, and the three files from winmail.dat coming through the letterbox as one perforated strip](docs/08-phone.png)
 
 ## Which language does what
 
 | Part | Language | Lines | What it does |
 |------|----------|------:|--------------|
 | `src/model/` | JavaScript | about 2,930 | Every format reader (MIME, mbox, emlx, zip, compound files, .msg, TNEF, compressed RTF and RTF to text or HTML), the HTML sanitiser, conversations, folders, every export, the zip writer and SHA-256. Runs in the browser and in Node.js. |
-| `src/ui/`, `src/style.css`, `src/shell.html` | JavaScript, CSS, HTML | about 2,450 | The interface: the four views, reading huge mailboxes from disk, saving, printing and checking keepsakes. |
+| `src/ui/`, `src/style.css`, `src/shell.html` | JavaScript, CSS, HTML | about 2,670 | The interface: the four views, reading huge mailboxes from disk, saving, printing and checking keepsakes. |
 | `carboncopy/` | Python | about 6,250 | The same model ported line for line (the tests prove the two agree), plus the command-line tool: folders and zips of any size streamed with flat memory, a growing archive folder, splitting by folder, extracting by rule, conversation records, verifying and watching a folder. |
 | `tests/` | JavaScript and Python | about 4,400 | 128 Node tests of the model; 128 Python tests of the companion, the agreement between the two versions on every sample and dozens of crafted files, and the app driven in headless Chromium. |
 | `samples/` | Python | about 1,200 | Builds the invented sample mail, including real .msg compound files, TNEF and compressed RTF, written from Microsoft's published specifications. |

@@ -141,6 +141,7 @@ async function addFiles(items, opts) {
     else if (skipped) toast('Nothing in that folder looked like mail: ' + plural(skipped, 'file was', 'files were') + ' left alone.');
   }
   if (firstNew !== null && !opts.sample && !checks.length) showView('read');
+  if (own) window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 function applyKeepList(bytes) {

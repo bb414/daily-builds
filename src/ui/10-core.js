@@ -65,6 +65,8 @@ function progress(fraction, text) {
   $('#progress-text').textContent = text;
 }
 
+const onPhone = () => !!window.matchMedia && window.matchMedia('(max-width: 860px)').matches;
+
 const pause = () => new Promise(r => setTimeout(r, 0));
 
 const LONG_DATE = { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' };

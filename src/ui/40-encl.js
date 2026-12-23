@@ -64,6 +64,20 @@ function schemeExample(e, s) {
   return p ? p.path : SCHEME_TEXT[s][1];
 }
 
+// One line of the ledger: tick it, press its name to look inside, or save it.
+function attRow(e, cb, from) {
+  const att = e.att;
+  const real = () => realAttachment(att, e.msg);
+  const reads = att.nested || att.hasNested, looks = !reads && canLook(att);
+  const open = async ev => { const t = ev.currentTarget; const a = await real(); if (!a) return; if (reads) { if (a.nested) openNested(a.nested, e.msg); } else lookInside(a, t); };
+  return h('li', { class: 'lrow' }, h('label', { class: 'slip-pick' }, cb),
+    h('div', { class: 'lrow-what' },
+      reads || looks ? h('button', { type: 'button', class: 'lrow-name', title: reads ? 'Read this message' : 'Look inside', onclick: open, text: att.name }) : h('span', { class: 'lrow-name', text: att.name }),
+      h('span', { class: 'lrow-from', text: from + (att.fromTnef ? ', was inside winmail.dat' : '') + (e.times > 1 ? ', sent ' + e.times + ' times' : '') })),
+    h('span', { class: 'lrow-size mono', text: typeWord(att) + ' ' + CC.humanSize(att.size) }),
+    h('button', { type: 'button', class: 'btn btn-line', 'aria-label': 'Save ' + att.name, onclick: async () => { const a = await real(); if (a) saveAtt(a); }, text: 'Save' }));
+}
+
 function enclPlan(entries) {
   const msgs = Array.from(new Set(entries.map(e => e.msg)));
   const wanted = new Set(entries.map(e => e.sha));
@@ -78,7 +92,7 @@ function renderEnclView() {
   const side = h('aside', { class: 'side-box encl-side', 'aria-label': 'Saving the files' });
   view.append(main, side);
   if (!all.length) {
-    main.append(h('p', { class: 'lede', text: S.msgs.length ? 'None of these messages came with files.' : 'Nothing open yet. Post some mail through the slot above.' }));
+    main.append(h('p', { class: 'lede', text: S.msgs.length ? 'None of these messages came with files.' : 'Nothing open yet. Choose some mail files at the top of the page.' }));
     return;
   }
   const sentTwice = all.filter(e => e.times > 1).length;
@@ -110,46 +124,43 @@ function renderEnclView() {
     gridBox.textContent = '';
     const vis = enclVisible(all);
     const bar = h('p', { class: 'row', style: 'margin:0 0 10px' },
-      h('span', { class: 'help', style: 'margin:0', text: vis.length === all.length ? 'Untick any you do not want.' : 'Showing ' + vis.length + ' of ' + all.length + '.' }),
+      h('span', { class: 'help', style: 'margin:0', text: vis.length === all.length ? 'Press a name to look inside. Untick any you do not want.' : 'Showing ' + vis.length + ' of ' + all.length + '.' }),
       h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { vis.forEach(e => S.enclOff.delete(e.sha)); drawGrid(); drawSide(); }, text: 'Tick all shown' }),
       h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { vis.forEach(e => S.enclOff.add(e.sha)); drawGrid(); drawSide(); }, text: 'Untick all shown' }));
     gridBox.append(bar);
-    const ul = h('ul', { class: 'encl-grid' });
-    let n = 0;
     for (const kind of KIND_ORDER) {
       const group = vis.filter(e => e.kind === kind);
       if (!group.length) continue;
-      ul.append(h('li', { class: 'group-title' }, kind, h('span', { class: 'n', text: String(group.length) })));
+      gridBox.append(h('h3', { class: 'group-title' }, kind, ' ', h('span', { class: 'n', text: String(group.length) })));
+      const ul = h('ul', { class: 'ledger' });
       group.sort((a, b) => (b.msg.dateMs || 0) - (a.msg.dateMs || 0));
       for (const e of group) {
         const from = (e.msg.from ? (e.msg.from.name || e.msg.from.address) : 'unknown') + ', ' + fmtDate(e.msg, true);
-        const slip = attSlip(e.att, e.msg, n, { from });
-        if (e.times > 1) { slip.classList.add('is-dup'); slip.setAttribute('data-dup', 'sent ' + e.times + '\u00D7'); }
         const cb = h('input', { type: 'checkbox', 'aria-label': 'Include ' + e.att.name });
         cb.checked = !S.enclOff.has(e.sha);
         cb.addEventListener('change', () => { if (cb.checked) S.enclOff.delete(e.sha); else S.enclOff.add(e.sha); drawSide(); });
-        slip.prepend(h('label', { class: 'slip-pick' }, cb));
-        ul.append(slip);
-        n++;
+        ul.append(attRow(e, cb, from));
       }
+      gridBox.append(ul);
     }
-    if (!vis.length) ul.append(h('li', { class: 'group-title', text: 'No files match.' }));
-    gridBox.append(ul);
+    if (!vis.length) gridBox.append(h('p', { class: 'group-title', text: 'No files match. Try fewer letters, or press All.' }));
   }
 
+  let treeOpen = !onPhone(), howOpen = !onPhone();
   function drawSide() {
     side.textContent = '';
     const chosen = enclSelection(all);
-    side.append(h('h2', { class: 'section-title', text: 'Save them in folders' }));
     const radios = h('div', { role: 'radiogroup', 'aria-label': 'How to arrange the files' });
     CC.SCHEMES.forEach(s => {
       const input = h('input', { type: 'radio', name: 'scheme', value: s, checked: S.scheme === s ? true : null });
       input.addEventListener('change', () => { S.scheme = s; store.set('scheme', s); drawSide(); });
-      radios.append(h('label', { class: 'choice' }, input, h('b', { text: SCHEME_TEXT[s][0] }), h('span', { class: 'mono', style: 'font-size:12px', text: schemeExample(chosen[0] || all[0], s) })));
+      radios.append(h('label', { class: 'choice' }, input, h('b', { text: SCHEME_TEXT[s][0] }), h('span', { class: 'mono', text: schemeExample(chosen[0] || all[0], s) })));
     });
-    side.append(radios);
+    side.append(h('details', { class: 'side-fold', open: howOpen ? true : null, ontoggle: e => { howOpen = e.currentTarget.open; } },
+      h('summary', null, h('h2', { class: 'section-title', text: 'Save them in folders' })), radios));
     const plan = enclPlan(chosen);
-    side.append(h('pre', { class: 'tree', 'aria-label': 'What the zip will hold', text: treeText('Attachments', plan.map(p => p.path), 12) }));
+    side.append(h('details', { class: 'tree-fold', open: treeOpen ? true : null, ontoggle: e => { treeOpen = e.currentTarget.open; } }, h('summary', { text: 'What the zip will hold' }),
+      h('pre', { class: 'tree', 'aria-label': 'What the zip will hold', text: treeText('Attachments', plan.map(p => p.path), 12) })));
     const size = plan.reduce((n, p) => n + p.att.size, 0);
     const withList = h('input', { type: 'checkbox', id: 'encl-csv' });
     withList.checked = true;
