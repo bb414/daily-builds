@@ -165,6 +165,95 @@ class AppTest(unittest.TestCase):
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390, view)
         page.close()
 
+    def test_a_step_always_opens_at_its_top(self):
+        page = self.open(390, 844)
+        page.emulate_media(reduced_motion='reduce')
+        page.reload()
+        page.click('.step[data-go="year"]')
+        page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+        page.click('.step[data-go="hours"]')
+        page.wait_for_timeout(100)
+        self.assertGreaterEqual(page.evaluate("document.querySelector('#h-hours').getBoundingClientRect().top"), 0)
+        page.close()
+
+    def test_hours_on_a_phone_show_the_problem_and_fold_the_rest(self):
+        page = self.open(390, 844)
+        page.click('.step[data-go="hours"]')
+        text = page.inner_text('#hours')
+        for bit in ['£40.25', '£105.85', '£342.00', '33.5 h', '62.8 h']:
+            self.assertIn(bit, text)
+        self.assertLess(page.evaluate("document.querySelector('#hours').offsetHeight"), 3800)
+        page.click('#hours .phone-fold summary >> text=Hours in each pay period')
+        self.assertTrue(page.locator('#hours .phone-fold .hours-table').is_visible())
+        page.click('#hours [data-act="show-all"]')
+        self.assertTrue(page.locator('#hours .phone-fold .hours-table').is_visible(), 'still open after the page is drawn again')
+        page.close()
+
+    def test_removing_a_job_can_be_undone(self):
+        page = self.open()
+        rows = page.locator('tr[data-slip]').count()
+        page.click('[data-act="toggle-job"]')
+        page.click('[data-act="remove-job"]')
+        self.assertLess(page.locator('tr[data-slip]').count(), rows)
+        page.click('#toast .link-btn')
+        self.assertEqual(page.locator('tr[data-slip]').count(), rows)
+        page.close()
+
+    def test_a_new_check_does_not_overwrite_the_last_one(self):
+        ctx = self.browser.new_context()
+        page = ctx.new_page()
+        page.goto(APP)
+        page.set_input_files('#file-input', os.path.join(ROOT, 'samples', 'messy', 'northgate-payslips-by-hand.csv'))
+        page.locator('#who').get_by_text('14 payslips').wait_for()
+        page.reload()
+        page.set_input_files('#file-input', os.path.join(ROOT, 'samples', 'payslips', 'fernside-2026-04.txt'))
+        page.locator('#who').get_by_text('1 payslip').wait_for()
+        page.click('[data-act="reopen"]')
+        self.assertIn('14 payslips', page.inner_text('#who'))
+        page.click('[data-act="reopen"]')
+        self.assertIn('1 payslip', page.inner_text('#who'))
+        self.assertNotIn('14 payslips', page.inner_text('#who'))
+        ctx.close()
+
+    def test_text_that_could_not_be_read_stays_in_the_box(self):
+        page = self.open()
+        page.click('.step[data-go="hours"]')
+        page.fill('#rota-text', 'Sat 5 Dec 9am-5pm, 30 min break\nsome time on Sunday')
+        page.click('[data-act="add-rota"]')
+        self.assertEqual(page.input_value('#rota-text'), 'some time on Sunday')
+        page.close()
+
+    def test_text_that_is_not_a_payslip_is_not_counted_as_one(self):
+        page = self.open()
+        page.click('[data-act="toggle-paste"]')
+        page.fill('#paste-text', 'nothing useful here at all')
+        page.click('[data-act="read-paste"]')
+        self.assertIn('No pay date or amounts were found', page.inner_text('#import-report'))
+        self.assertEqual(page.locator('tr[data-slip]').count(), 0)
+        self.assertEqual(page.input_value('#paste-text'), 'nothing useful here at all')
+        page.close()
+
+    def test_payslips_fit_the_width_of_a_small_phone_and_a_tablet(self):
+        for width in (320, 768):
+            page = self.open(width)
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+            page.close()
+
+    def test_tab_and_a_typed_date_keep_your_place(self):
+        page = self.open()
+        page.click('[data-act="toggle-person"]')
+        page.fill('#p-name', 'Sam')
+        page.keyboard.press('Tab')
+        page.wait_for_timeout(100)
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'p-dob')
+        page.keyboard.type('03042006', delay=20)
+        typed = page.input_value('#p-dob')
+        self.assertTrue(typed.startswith('2006-'), typed)
+        page.keyboard.press('Tab')
+        page.wait_for_timeout(100)
+        self.assertEqual(page.input_value('#p-dob'), typed)
+        page.close()
+
     def test_complete_without_scripts(self):
         ctx = self.browser.new_context(java_script_enabled=False)
         page = ctx.new_page()

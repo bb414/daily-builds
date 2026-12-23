@@ -149,6 +149,7 @@
       '<p class="hint" id="drop-hint">Reads .txt payslip text, .csv and .tsv tables in any column order, .ics calendars and saved checks. Files are read here and never uploaded.</p></div>';
     out += '<div class="import-report" id="import-report" aria-live="polite">' + V.importReport(M, state) + '</div>';
     out += '</div>';
+    if (state.ui.earlier) out += '<p class="earlier-check"><b>Your last check is still here:</b> ' + plural(state.ui.earlier.payslips.length, 'payslip') + '. <button type="button" class="link-btn" data-act="reopen">Go back to it</button></p>';
     out += V.pastePanel(M, state) + V.typePanel(M, state);
     out += '<h3 class="small-h">Your jobs and you</h3><div class="setup-row">' + V.jobsPanel(M, state) + V.personPanel(M, state) + '</div>';
     out += V.ledger(M, state) + V.templates(M, state);
@@ -172,7 +173,7 @@
     var slips = reps.reduce(function (t, r) { return t + (r.kind === 'payslip-text' || r.kind === 'payslips' || r.kind === 'project' ? (r.added || 0) : 0); }, 0);
     var shifts = reps.reduce(function (t, r) { return t + (r.kind === 'shifts' || r.kind === 'calendar' || r.kind === 'rota' ? (r.added || 0) : 0); }, 0);
     var sum = '<p class="read-sum">' + (state.sample ? 'Sample: ' : 'Read ') + plural(reps.length, 'file') + ': <b>' + plural(slips, 'payslip') + '</b>' + (shifts ? ' and <b>' + plural(shifts, 'shift') + '</b>' : '') + '.</p>' +
-      (total ? '<p class="small muted">' + plural(total, 'row') + ' could not be used; the reasons are below. Everything else was read.</p>' : '<p class="small muted">Every row was read.</p>');
+      (total ? '<p class="small muted">' + plural(total, 'row') + ' could not be used; the reasons are below.' + (slips + shifts ? ' Everything else was read.' : '') + '</p>' : '<p class="small muted">Every row was read.</p>');
     if (reps.length <= 3) return '<h3 class="small-h">What was read</h3>' + sum + '<ul class="reads">' + rows + '</ul>';
     var withProbs = reps.filter(function (r) { return (r.problems || []).length || (r.warnings || []).length; }).length;
     return '<h3 class="small-h">What was read</h3>' + sum + '<details class="reads-more"' + (withProbs && !state.sample ? ' open' : '') + '><summary>Each file (' + reps.length + ')</summary><ul class="reads">' + rows + '</ul></details>';
@@ -197,7 +198,7 @@
   V.pastePanel = function (M, state) {
     if (!state.ui.open.paste) return '';
     return '<div class="card panel-open" id="paste-panel"><h3>Paste a payslip, a table or rota lines</h3><p class="small muted">Open your payslip PDF, select all, copy and paste here. Tables copied from a spreadsheet and lines like <span class="mono">Fri 20 Nov 18:00-00:30 (30 min break)</span> work too.</p>' +
-      '<label class="f" for="paste-text">Text</label><textarea id="paste-text" spellcheck="false"></textarea>' +
+      '<label class="f" for="paste-text">Text</label><textarea id="paste-text" spellcheck="false">' + esc(state.ui.unread || '') + '</textarea>' +
       '<div class="row-fields"><div class="field"><label class="f" for="paste-job">Which job is it from?</label><select id="paste-job">' + jobOptions(M, state, '', [['', 'Work it out from the text'], ['new', 'A new job']]) + '</select></div>' +
       '<div class="field actions-end"><button type="button" class="btn btn-ink" data-act="read-paste">Read it</button> <button type="button" class="link-btn" data-act="toggle-paste">Close</button></div></div></div>';
   };
@@ -305,7 +306,7 @@
         '<div class="field"><label class="f" for="p-dob">Date of birth</label><input type="date" id="p-dob" data-personfield="dob" value="' + esc(p.dob || '') + '"><p class="hint">Sets your minimum wage band and NI letter checks. Kept only in this page and your saved file.</p></div>' +
         '<div class="field"><label class="f" for="p-region">Where you live</label><select id="p-region" data-personfield="region">' + opts([['rUK', 'England or Northern Ireland'], ['S', 'Scotland'], ['C', 'Wales']], p.region || 'rUK') + '</select></div>' +
         '<div class="field"><label class="f" for="p-plan">Student loan</label><select id="p-plan" data-personfield="loanPlan">' + opts(PLAN_OPTS, p.loanPlan || 'none') + '</select></div>' +
-        '<div class="field full"><label class="check"><input type="checkbox" data-personfield="studying"' + (p.studying ? ' checked' : '') + '> I am still studying (student loan repayments are not due yet)</label></div>' +
+        '<div class="field full"><label class="check"><input type="checkbox" id="p-studying" data-personfield="studying"' + (p.studying ? ' checked' : '') + '> I am still studying (student loan repayments are not due yet)</label></div>' +
         '<div class="field"><label class="f" for="p-other">Other taxable income this year (£)</label><input type="text" inputmode="decimal" id="p-other" data-personfield="otherIncome" value="' + (p.otherIncome ? (p.otherIncome / 100).toFixed(2) : '') + '"><p class="hint">Not from these jobs: for example a taxable bursary or self-employed profit.</p></div>' +
         '</div>';
     }
@@ -413,6 +414,12 @@
   /* ---------------------------------------------------------------- */
   /* 3. Hours                                                         */
   /* ---------------------------------------------------------------- */
+  /* On a phone, detail that backs up the answer folds away under a line saying what it holds. */
+  function phoneFold(state, key, summary, body) {
+    if (!state.ui.phone) return body;
+    return '<details class="advanced phone-fold" data-fold="' + esc(key) + '"' + (state.ui.open[key] ? ' open' : '') + '><summary>' + summary + '</summary>' + body + '</details>';
+  }
+
   V.hours = function (M, state) {
     var p = state.project, an = state.an;
     var u = unpaid(state);
@@ -427,14 +434,17 @@
       var rows = h.rows.filter(function (r) { return r.paid != null || r.worked != null; });
       if (!rows.length) return;
       out += '<section class="hours-job"><div class="hj-head"><h3>' + esc(job.name) + '</h3><p class="small muted">' + plural(h.shifts.length, 'shift') + ' loaded' + (h.notYetPaid.length ? ', ' + plural(h.notYetPaid.length, 'shift') + ' after the last payslip (not paid yet)' : '') + '</p></div>';
-      out += V.hoursChart(M, state, job, rows);
+      var flagged = function (x) { return x.verdict === 'differs' || x.verdict === 'missing' || x.verdict === 'ask'; };
+      var problem = rows.some(flagged), before = out;
+      out = V.hoursChart(M, state, job, rows);
       out += '<div class="table-wrap"><table class="hours-table"><thead><tr><th scope="col">Dates worked</th><th scope="col" class="opt">Paid on</th><th scope="col" class="num opt">Shifts</th><th scope="col" class="num">Worked</th><th scope="col" class="num">Paid</th><th scope="col" class="num opt">Per hour</th><th scope="col">Result</th></tr></thead><tbody>';
       var noShifts = rows.filter(function (r) { return r.worked == null; });
       var showAll = state.ui.open['noshift:' + job.id] || noShifts.length === rows.length;
-      var hall = state.ui.open['hall:' + job.id], HLATEST = 6, shown = 0;
+      var hall = state.ui.open['hall:' + job.id], HLATEST = state.ui.phone ? (problem ? 0 : 3) : 6, shown = 0, tucked = 0;
       rows.slice().reverse().forEach(function (r) {
         if (r.worked == null && !showAll) return;
-        var older = ++shown > HLATEST && !hall && r.verdict !== 'differs' && r.verdict !== 'missing' && r.verdict !== 'ask';
+        var older = ++shown > HLATEST && !hall && !flagged(r);
+        if (older) tucked++;
         if (older && shown > 26) return;
         var key = 'hrs:' + r.slipId;
         var open = state.ui.open[key] || (r.verdict === 'differs' && state.ui.open[key] !== false);
@@ -447,8 +457,10 @@
         }
       });
       out += '</tbody></table></div>';
-      if (shown > HLATEST) out += '<p class="small"><button type="button" class="link-btn" data-act="show-all" data-key="hall:' + esc(job.id) + '">' + (hall ? 'Show the latest only' : 'Show all ' + shown + ' pay periods') + '</button></p>';
+      if (hall ? shown > HLATEST : tucked) out += '<p class="small"><button type="button" class="link-btn" data-act="show-all" data-key="hall:' + esc(job.id) + '">' + (hall ? (state.ui.phone && problem ? 'Show only the ones to look at' : 'Show the latest only') : 'Show all ' + shown + ' pay periods') + '</button></p>';
       if (noShifts.length && noShifts.length < rows.length) out += '<p class="small"><button type="button" class="link-btn" data-act="toggle-noshift" data-job="' + esc(job.id) + '" aria-expanded="' + (showAll ? 'true' : 'false') + '">' + (showAll ? 'Hide' : 'Show') + ' the ' + plural(noShifts.length, 'payslip') + ' with no shifts loaded</button></p>';
+      /* a job with nothing to look at is one line on a phone */
+      out = before + (problem ? out : phoneFold(state, 'periods:' + job.id, 'Hours in each pay period (' + rows.length + ')', out));
       var lg = h.holiday.ledger;
       var lyOpts = [['01-01', '1 January'], ['04-01', '1 April'], ['04-06', '6 April'], ['09-01', '1 September']];
       if (job.started && !lyOpts.some(function (o) { return o[0] === job.started.slice(5); })) lyOpts.push([job.started.slice(5), M.niceDate(job.started, { year: false }) + ' (your first payslip loaded)']);
@@ -463,9 +475,10 @@
       out += '</section>';
     });
     out += V.nextPanel(M, state);
-    out += '<div class="add-shifts card"><h3>Add shifts</h3><p class="small muted">Paste rota lines, one shift a line, for example <span class="mono">Sat 21 Nov 6pm-1am, 30 min break</span>.</p>' +
-      '<label class="f" for="rota-text">Rota lines</label><textarea id="rota-text" spellcheck="false" style="min-height:96px"></textarea>' +
-      '<div class="row-fields"><div class="field"><label class="f" for="rota-job">Job</label><select id="rota-job">' + jobOptions(M, state, p.jobs[0] && p.jobs[0].id) + '</select></div><div class="field actions-end"><button type="button" class="btn btn-ink" data-act="add-rota">Add shifts</button></div></div></div>';
+    var add = '<p class="small muted">Paste rota lines, one shift a line, for example <span class="mono">Sat 21 Nov 6pm-1am, 30 min break</span>.</p>' +
+      '<label class="f" for="rota-text">Rota lines</label><textarea id="rota-text" spellcheck="false" style="min-height:96px">' + esc(state.ui.unreadRota || '') + '</textarea>' +
+      '<div class="row-fields"><div class="field"><label class="f" for="rota-job">Job</label><select id="rota-job">' + jobOptions(M, state, p.jobs[0] && p.jobs[0].id) + '</select></div><div class="field actions-end"><button type="button" class="btn btn-ink" data-act="add-rota">Add shifts</button></div></div>';
+    out += '<div class="add-shifts card">' + (state.ui.phone && p.shifts.length ? phoneFold(state, 'addshifts', 'Add shifts', add) : '<h3>Add shifts</h3>' + add) + '</div>';
     return out;
   };
 
@@ -476,10 +489,10 @@
     var out = '<div class="next"><h3>Your next payslips</h3><p class="small muted">Worked out from the shifts after your last payslip and your current tax code, so you know what to expect.</p><div class="next-grid">';
     list.forEach(function (n) {
       out += '<article class="next-slip card"><header><h4>' + esc(n.name) + '</h4><p class="small muted">Paid about ' + esc(M.niceDate(n.payDate, { day: true })) + ', for ' + esc(M.niceDate(n.start, { year: false }) + ' to ' + M.niceDate(n.end, { year: false })) + '</p></header>' +
-        '<p class="next-net"><span class="num dbl">' + M.money(n.net) + '</span> take-home</p>' +
+        '<p class="next-net"><span class="num dbl">' + M.money(n.net) + '</span> take-home</p>' + phoneFold(state, 'next:' + n.name, 'How it is made up',
         '<dl class="next-lines"><div><dt>Gross</dt><dd class="num">' + M.money(n.gross) + '</dd></div><div><dt>Tax (' + esc(n.code) + ')</dt><dd class="num">' + M.money(n.tax) + '</dd></div><div><dt>NI</dt><dd class="num">' + M.money(n.ni) + '</dd></div>' +
         (n.sl ? '<div><dt>Student loan</dt><dd class="num">' + M.money(n.sl) + '</dd></div>' : '') + (n.pension ? '<div><dt>Pension</dt><dd class="num">' + M.money(n.pension) + '</dd></div>' : '') + '</dl>' +
-        n.notes.map(function (t) { return '<p class="tiny muted">' + esc(t) + '</p>'; }).join('') + '</article>';
+        n.notes.map(function (t) { return '<p class="tiny muted">' + esc(t) + '</p>'; }).join('')) + '</article>';
     });
     return out + '</div></div>';
   };
@@ -489,7 +502,7 @@
     var max = 0;
     rows.forEach(function (r) { max = Math.max(max, r.worked || 0, r.paid || 0); });
     if (!max) return '';
-    var show = rows.slice(-12);
+    var show = rows.slice(state.ui.phone ? -8 : -12);
     var out = '<figure class="hchart" aria-label="Hours worked and paid for each pay period"><figcaption class="small muted"><span class="key k-worked"></span> worked <span class="key k-paid"></span> paid <span class="key k-gap"></span> not paid</figcaption><ol>';
     show.forEach(function (r) {
       var w = r.worked == null ? null : r.worked, pd = r.paid == null ? 0 : r.paid;

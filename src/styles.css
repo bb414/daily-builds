@@ -280,7 +280,8 @@ textarea:focus { border-style: solid; padding-bottom: 0; background-color: var(-
 .drop-title { font-size: 23px; line-height: 30px; font-weight: 700; letter-spacing: -.03em; color: var(--ink); margin: 0 0 16px; }
 .drop-or { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 0 0 16px; }
 .drop .hint { color: var(--ink-2); margin: 0; font-size: 15px; line-height: 23px; }
-.import-report { min-height: 60px; }
+.import-report { min-height: 60px; scroll-margin-top: 90px; }
+.ledgers > *, .ledgers { min-width: 0; }
 .reads { list-style: none; margin: 0; padding: 0; }
 .reads > li { position: relative; padding: 4px 0 6px 3ch; }
 .reads > li::before { content: ">" / ""; position: absolute; left: 0; color: var(--form); font-weight: 700; }
@@ -393,6 +394,8 @@ tr.working li { margin: 3px 0; }
 .hol-sub { font-size: 15px; margin: 0 0 8px; }
 .hol-big .num { font-size: 36px; line-height: 36px; font-weight: 700; margin-right: 4px; }
 .hol-year { max-width: 360px; margin: 12px 0 0; }
+.phone-fold > .hchart, .phone-fold > .table-wrap { margin-top: 10px; }
+.earlier-check { margin: 18px 0 0; }
 .add-shifts { margin-top: 8px; }
 .next { margin: 0 0 44px; }
 .next h3 { margin-bottom: 4px; }
@@ -499,6 +502,9 @@ input.mini { width: 112px; min-height: 40px; text-align: right; padding: 6px 4px
   .finding { grid-template-columns: 1fr; gap: 4px; }
 }
 @media (max-width: 760px) {
+  .toast { left: 16px; right: 16px; width: auto; max-width: none; transform: translate(0, calc(100% + 40px)); }
+  .toast.show { transform: none; }
+  .toast > span { flex: 1; }
   :root { --strip: 16px; --pitch: 24px; --hole-r: 4px; --gutter: 14px; }
   .mast .who { display: none; }
   .mast .wrap { gap: 10px; min-height: 58px; padding: 4px 14px 8px; }

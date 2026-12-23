@@ -4,7 +4,7 @@
   'use strict';
   var M = window.PaidRight, V = window.PaidRightView;
   var doc = document;
-  var STORE_KEY = 'paid-right:last-check';
+  var STORE_KEY = 'paid-right:last-check', EARLIER_KEY = 'paid-right:earlier-check';
   var state;
   var motionOK = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
@@ -14,11 +14,20 @@
 
   /* Browser storage is a convenience only: it can be missing inside a frame or
      in a private window, so every use is wrapped. */
-  function storeGet() { try { return window.localStorage ? window.localStorage.getItem(STORE_KEY) : null; } catch (e) { return null; } }
-  function storeSet(v) { try { if (window.localStorage) window.localStorage.setItem(STORE_KEY, v); return true; } catch (e) { return false; } }
+  function storeGet(key) { try { return window.localStorage ? window.localStorage.getItem(key || STORE_KEY) : null; } catch (e) { return null; } }
+  function storeSet(v, key) { try { if (window.localStorage) window.localStorage.setItem(key || STORE_KEY, v); return true; } catch (e) { return false; } }
+
+  /* The check this browser kept. Starting a new one never overwrites it: it moves to a second place. */
+  function kept(key) { var t = storeGet(key); if (!t) return null; var lp = M.loadProject(t); return !lp.error && lp.project.payslips.length ? lp.project : null; }
+  function sampleAgain() {
+    state = V.sampleState(M, samples());
+    state.ui.phone = phone.matches;
+    state.ui.earlier = kept(STORE_KEY) || kept(EARLIER_KEY);
+  }
+  var phone = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false };
 
   function init() {
-    state = V.sampleState(M, samples());
+    sampleAgain();
     bind();
     /* The page arrives with the sample already drawn (so it reads without scripts);
        draw it again from live state so every control refers to live records. */
@@ -26,18 +35,34 @@
     render(['payslips']);
     setView('payslips', { scroll: false, focus: false });
     startMotion();
-    var saved = storeGet();
-    if (saved) {
-      var lp = M.loadProject(saved);
-      if (!lp.error && lp.project.payslips.length) toast('Your last check (' + V.plural(lp.project.payslips.length, 'payslip') + ') is saved in this browser.', { label: 'Reopen it', act: function () { useProject(lp.project, [{ name: 'Saved in this browser', kind: 'project', added: lp.project.payslips.length, problems: [] }]); } });
-    }
+    if (state.ui.earlier) toast('Your last check (' + V.plural(state.ui.earlier.payslips.length, 'payslip') + ') is saved in this browser.', { label: 'Reopen it', act: reopen });
+  }
+  function reopen() {
+    var p = state.ui.earlier; if (!p) return;
+    /* if a different check of your own is open, the two change places */
+    var swap = !state.sample && state.project.payslips.length ? state.project : null;
+    if (swap) storeSet(M.saveProject(swap), EARLIER_KEY);
+    useProject(p, [{ name: 'Saved in this browser', kind: 'project', added: p.payslips.length, problems: [] }]);
+    state.ui.earlier = swap;
+    render(['payslips']);
   }
 
   /* ---------------- rendering ---------------- */
   function recompute() { state.an = M.analyse(state.project); }
   var VIEWS = ['payslips', 'check', 'hours', 'year', 'takeaway'];
   /* Only the views asked for (or the one on screen) are drawn; the rest are drawn when shown. */
+  /* Drawing the page again half way through a mouse press, a Tab or a date being typed would take the
+     thing in use away, so the drawing waits until that is over. */
+  var pressing = null, tabbing = false, typedIn = null, hold = false, waiting = false;
+  function release() { hold = false; if (waiting) render(); }
+  function holdFor(el) {
+    var typing = typedIn === el && /^(date|time)$/.test(el.type);
+    hold = !!(pressing || tabbing || typing);
+    if (tabbing && !typing) setTimeout(release, 0);
+  }
   function render(which) {
+    if (hold) { waiting = true; return; }
+    if (waiting) { waiting = false; which = null; }
     var want = which || [state.ui.view || 'payslips'];
     state.ui.dirty = state.ui.dirty || {};
     if (!which) VIEWS.forEach(function (v) { if (want.indexOf(v) < 0) state.ui.dirty[v] = true; });
@@ -81,8 +106,8 @@
     }
     var sec = doc.getElementById(v);
     if (o.scroll !== false) {
-      var rack = $('.rack');
-      var top = rack.getBoundingClientRect().top + window.pageYOffset;
+      /* measured from the first sheet's end, because the steps themselves stick to the window once you scroll */
+      var top = $('.hero').getBoundingClientRect().bottom + window.pageYOffset;
       window.scrollTo({ top: top, behavior: motionOK ? 'smooth' : 'auto' });
     }
     if (o.focus !== false) { var h = $('h2', sec); if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { /* ignore */ } } }
@@ -105,6 +130,8 @@
   }
   function startOwn() {
     if (state.sample) {
+      var last = storeGet();
+      if (last && state.ui.earlier) storeSet(last, EARLIER_KEY);
       state.project = M.emptyProject();
       state.project.settings.asOf = today();
       state.sample = false;
@@ -121,6 +148,15 @@
     state.ui.slipId = V.defaultSlip(M, p, state.an);
     state.ui.yearKey = state.an.currentYear;
     render(); autosave();
+  }
+  /* Text with no pay date and no amounts is not a payslip, whatever it was taken for: leave it out and say so. */
+  function importOne(file, opts) {
+    var p = state.project, was = { jobs: p.jobs.slice(), payslips: p.payslips.slice(), shifts: p.shifts.slice() };
+    var rep = M.importFile(p, file, opts);
+    var empty = rep.kind === 'payslip-text' && rep.added && rep.slips.every(function (s) { return !s.payDate && !s.items.length && M.slipGross(s) == null && s.totals.net == null; });
+    if (!empty) return rep;
+    Object.assign(p, was);
+    return { name: file.name, kind: 'unknown', added: 0, problems: [{ row: 0, reason: 'No pay date or amounts were found in this text.' }] };
   }
   function handleFiles(list, opts) {
     var files = Array.prototype.slice.call(list || []);
@@ -142,13 +178,14 @@
         if (f.text) state.ui.files[f.name] = f.text;
         if (f.error || !f.text.trim()) { reports.push({ name: f.name, kind: 'unknown', added: 0, problems: [{ row: 0, reason: f.error || 'The file is empty.' }] }); return; }
         if (/\.(pdf|xlsx|xls|docx|png|jpe?g|heic)$/i.test(f.name)) { reports.push({ name: f.name, kind: 'unknown', added: 0, problems: [{ row: 0, reason: /pdf$/i.test(f.name) ? 'PDFs cannot be read here. Open the payslip, select all the text, copy it and use Paste text (or save it as a .txt file). The Python companion can read simple PDF payslips directly.' : /xlsx?$/i.test(f.name) ? 'Save the spreadsheet as CSV (File, Save as, CSV) and drop that instead.' : 'This kind of file cannot be read. Use payslip text, a CSV or an .ics calendar.' }] }); return; }
-        reports.push(M.importFile(state.project, { name: f.name, text: f.text }, Object.assign({ asOf: state.project.settings.asOf }, opts || {})));
+        reports.push(importOne({ name: f.name, text: f.text }, Object.assign({ asOf: state.project.settings.asOf }, opts || {})));
       });
       state.ui.lastImport = reports;
       recompute();
       if (!state.ui.slipId || !state.project.payslips.some(function (s) { return s.id === state.ui.slipId; })) state.ui.slipId = V.defaultSlip(M, state.project, state.an);
       state.ui.yearKey = state.an.currentYear;
       render(); autosave();
+      showReport();
       arriveRows();
       var added = reports.reduce(function (t, r) { return t + (r.added || 0); }, 0);
       var probs = reports.reduce(function (t, r) { return t + (r.problems || []).length; }, 0);
@@ -228,9 +265,19 @@
     doc.addEventListener('change', onChange);
     doc.addEventListener('keydown', function (e) {
       var t = e.target;
+      if (e.key === 'Tab') { tabbing = true; setTimeout(function () { tabbing = false; }, 0); }
+      else if (e.key === 'Enter') { if (hold) release(); }
+      else if (/^(date|time)$/.test(t.type)) typedIn = t;
       if ((e.key === 'Enter' || e.key === ' ') && t.matches && t.matches('tr[data-slip]')) { e.preventDefault(); openSlip(t.getAttribute('data-slip')); }
       if ((e.key === 'Enter' || e.key === ' ') && t.id === 'drop') { e.preventDefault(); $('#file-input').click(); }
     });
+    doc.addEventListener('pointerdown', function (e) { pressing = e.target; }, true);
+    ['pointerup', 'pointercancel'].forEach(function (n) {
+      doc.addEventListener(n, function (e) { pressing = null; if (hold && !(e.target.closest && e.target.closest('select'))) setTimeout(release, 60); }, true);
+    });
+    doc.addEventListener('focusout', function () { typedIn = null; if (hold && !pressing) setTimeout(release, 0); });
+    doc.addEventListener('toggle', function (e) { var k = e.target.getAttribute && e.target.getAttribute('data-fold'); if (k) state.ui.open[k] = e.target.open; }, true);
+    if (phone.addEventListener) phone.addEventListener('change', function () { state.ui.phone = phone.matches; render(); });
     $('#file-input').addEventListener('change', function (e) { handleFiles(e.target.files); e.target.value = ''; });
     $('#project-input').addEventListener('change', function (e) { handleFiles(e.target.files); e.target.value = ''; });
     var depth = 0;
@@ -244,8 +291,8 @@
       handleFiles(e.dataTransfer.files);
     });
     /* workings folded away on screen are printed */
-    window.addEventListener('beforeprint', function () { $all('.hol-more:not([open])').forEach(function (d) { d.open = true; d.setAttribute('data-shut', ''); }); });
-    window.addEventListener('afterprint', function () { $all('.hol-more[data-shut]').forEach(function (d) { d.open = false; d.removeAttribute('data-shut'); }); });
+    window.addEventListener('beforeprint', function () { $all('.hol-more:not([open]), .phone-fold:not([open])').forEach(function (d) { d.open = true; d.setAttribute('data-shut', ''); }); });
+    window.addEventListener('afterprint', function () { $all('.hol-more[data-shut], .phone-fold[data-shut]').forEach(function (d) { d.open = false; d.removeAttribute('data-shut'); }); });
     window.addEventListener('afterprint', function () { doc.documentElement.classList.remove('printing', 'print-messages'); setView(state.ui.view, { scroll: false, focus: false }); });
   }
   function hasFiles(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; }
@@ -253,6 +300,7 @@
   function toggle(key, which) { state.ui.open[key] = !state.ui.open[key]; render(which); }
 
   function onClick(e) {
+    if (e.target.closest('[data-act], [data-go], tr[data-slip]') && !e.target.closest('select, input')) { hold = false; if (waiting) setTimeout(release, 0); }
     var go = e.target.closest('[data-go]');
     if (go) {
       e.preventDefault();
@@ -274,7 +322,8 @@
       case 'toggle-type': state.ui.open.type = !state.ui.open.type; render(['payslips']); if (state.ui.open.type) { var td = $('#t-date'); if (td) { openFrom(el, $('#type-panel')); td.focus(); } } break;
       case 'read-paste': readPaste(); break;
       case 'add-typed': addTyped(); break;
-      case 'load-sample': state = V.sampleState(M, samples()); render(); setView('payslips', { focus: false }); break;
+      case 'reopen': reopen(); break;
+      case 'load-sample': sampleAgain(); render(); setView('payslips', { focus: false }); break;
       case 'toggle-job': toggle('job:' + el.getAttribute('data-job'), ['payslips']); break;
       case 'toggle-person': toggle('person', ['payslips']); break;
       case 'toggle-noshift': toggle('noshift:' + el.getAttribute('data-job'), ['hours']); break;
@@ -304,6 +353,7 @@
   function num(v) { var p = M.parseMoney(v); return p == null ? null : p; }
   function onChange(e) {
     var el = e.target;
+    holdFor(el);
     var jf = el.getAttribute('data-jobfield');
     if (jf) {
       var form = el.closest('[data-job]'); var job = M.jobById(state.project, form.getAttribute('data-job'));
@@ -346,18 +396,21 @@
 
   function readPaste() {
     var text = ($('#paste-text') || {}).value || '';
-    if (!text.trim()) { toast('Paste the text first.'); return; }
+    if (!text.trim()) { toast('Paste the text first.'); $('#paste-text').focus(); return; }
     var sel = ($('#paste-job') || {}).value || '';
     startOwn();
     var opts = { asOf: state.project.settings.asOf };
     if (sel === 'new') { var j = M.newJob({ name: 'Job ' + (state.project.jobs.length + 1) }); state.project.jobs.push(j); opts.jobId = j.id; }
     else if (sel) opts.jobId = sel;
-    var rep = M.importFile(state.project, { name: 'Pasted text', text: text }, opts);
+    var rep = importOne({ name: 'Pasted text', text: text }, opts);
     state.ui.lastImport = [rep];
-    state.ui.open.paste = false;
+    state.ui.open.paste = !rep.added;
+    state.ui.unread = rep.added ? '' : text;
     recompute();
     if (rep.slips && rep.slips[0]) state.ui.slipId = rep.slips[0].id;
-    render(); autosave(); arriveRows();
+    render(); autosave();
+    if (rep.added) showReport();
+    arriveRows();
     toast(rep.added ? 'Read ' + V.plural(rep.added, rep.kind === 'payslip-text' || rep.kind === 'payslips' ? 'payslip' : 'shift') + ' from the pasted text.' : 'Nothing could be read from the text. The reason is listed under the drop zone.');
   }
   /* Read a table again with the columns or kind the person picked. */
@@ -417,8 +470,13 @@
     if (!text.trim()) { toast('Paste some rota lines first.'); return; }
     var jobId = ($('#rota-job') || {}).value;
     var rep = M.importFile(state.project, { name: 'Pasted rota', text: text }, { kind: 'rota', jobId: jobId, asOf: state.project.settings.asOf || M.latestDate(state.project) });
+    /* lines that could not be read stay in the box to be put right */
+    var shifts = M.parseRotaText(text, { asOf: state.project.settings.asOf }).shifts;
+    var left = text.split(/\r?\n/).filter(function (l, i) { return l.trim() && !shifts.some(function (s) { return s.source === 'Pasted rota line ' + (i + 1); }); });
+    state.ui.unreadRota = left.join('\n');
+    if (left.length) state.ui.open.addshifts = true;
     update();
-    toast(rep.added ? 'Added ' + V.plural(rep.added, 'shift') + (rep.problems.length ? '; ' + V.plural(rep.problems.length, 'line') + ' could not be read: ' + rep.problems[0].reason : '.') : 'No shifts could be read. ' + (rep.problems[0] ? rep.problems[0].reason : ''));
+    toast((rep.added ? 'Added ' + V.plural(rep.added, 'shift') + '.' : 'No shifts added.') + (left.length ? ' ' + V.plural(left.length, 'line') + ' could not be read and ' + (left.length === 1 ? 'is' : 'are') + ' still in the box.' : '') + (rep.problems[0] ? ' ' + rep.problems[0].reason : ''));
   }
   function applyFix(id) {
     var s = findSlip(id); if (!s) return;
@@ -444,18 +502,25 @@
     update();
     toast('Rechecked with your corrections.');
   }
+  function takeOut(change, msg) {
+    var p = state.project, was = { jobs: p.jobs, payslips: p.payslips, shifts: p.shifts }, slip = state.ui.slipId;
+    change(p);
+    state.ui.slipId = null; recompute(); state.ui.slipId = V.defaultSlip(M, p, state.an); render(); autosave();
+    toast(msg, { label: 'Undo', act: function () {
+      if (state.project !== p) return;
+      Object.assign(p, was); recompute(); state.ui.slipId = slip; render(); autosave(); toast('Put back.');
+    } });
+  }
   function removeSlip(id) {
-    state.project.payslips = state.project.payslips.filter(function (s) { return s.id !== id; });
-    state.ui.slipId = null; recompute(); state.ui.slipId = V.defaultSlip(M, state.project, state.an); render(); autosave();
-    toast('Payslip removed.');
+    takeOut(function (p) { p.payslips = p.payslips.filter(function (s) { return s.id !== id; }); }, 'Payslip removed.');
   }
   function removeJob(id) {
     var job = M.jobById(state.project, id); if (!job) return;
-    state.project.jobs = state.project.jobs.filter(function (j) { return j.id !== id; });
-    state.project.payslips = state.project.payslips.filter(function (s) { return s.jobId !== id; });
-    state.project.shifts = state.project.shifts.filter(function (s) { return s.jobId !== id; });
-    state.ui.slipId = null; recompute(); state.ui.slipId = V.defaultSlip(M, state.project, state.an); render(); autosave();
-    toast('Removed ' + job.name + ' and its payslips.');
+    takeOut(function (p) {
+      p.jobs = p.jobs.filter(function (j) { return j.id !== id; });
+      p.payslips = p.payslips.filter(function (s) { return s.jobId !== id; });
+      p.shifts = p.shifts.filter(function (s) { return s.jobId !== id; });
+    }, 'Removed ' + job.name + ' and its payslips.');
   }
   function setDedKind(el) {
     var job = M.jobById(state.project, el.getAttribute('data-job')); if (!job) return;
@@ -493,6 +558,12 @@
     var ox = Math.max(0, Math.min(p.width, b.left + b.width / 2 - p.left)), oy = Math.max(0, b.top + b.height / 2 - p.top);
     panel.style.transformOrigin = ox + 'px ' + oy + 'px';
     panel.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 220, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  }
+  /* The first sheet changes height as files are read, so bring what was read back into view. */
+  function showReport() {
+    var el = $('#import-report'); if (!el || state.ui.view !== 'payslips') return;
+    var b = el.getBoundingClientRect();
+    if (b.top < 80 || b.top > window.innerHeight * .6) el.scrollIntoView({ block: 'start', behavior: motionOK ? 'smooth' : 'auto' });
   }
   function arriveRows() {
     if (!motionOK) return;
