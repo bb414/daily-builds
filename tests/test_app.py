@@ -62,6 +62,7 @@ class AppTest(unittest.TestCase):
         self.assertIn("Kestrel Partners went through only once tough and lenient judges were allowed for", figures)
         self.assertTrue(page.is_visible("#view-results"))
         self.assertIn("tie at the cut", page.inner_text("#results-verdict").lower())
+        self.assertIn("Decided with 1 heat sheet missing", page.inner_text("#results-verdict"))
         for view in ["signups", "draw", "scores", "results", "papers", "how"]:
             page.click("#tab-" + view)
             self.assertTrue(page.is_visible("#view-" + view), view)
@@ -277,6 +278,94 @@ class AppTest(unittest.TestCase):
         self.assertEqual(page.input_value("#ts-judge"), "j-tom-okonjo")
         self.assertEqual(page.input_value("#ts-team"), "t-granite")
         self.assertTrue(page.evaluate("document.activeElement.hasAttribute('data-mark')"))
+        self.assertEqual(errors, [])
+
+    def own_competition(self, width=1280):
+        page, errors, _ = self.open(width=width)
+        page.click("#hero-own")
+        page.set_input_files("#file-teams", os.path.join(DATA, "winter-case-challenge-teams.csv"))
+        page.set_input_files("#file-judges", os.path.join(DATA, "winter-case-challenge-judges.csv"))
+        page.wait_for_timeout(300)
+        return page, errors
+
+    def test_the_wrong_file_then_the_right_one(self):
+        page, errors, _ = self.open()
+        page.click("#hero-own")
+        page.set_input_files("#file-teams", os.path.join(DATA, "winter-case-challenge-judges.csv"))
+        page.wait_for_timeout(200)
+        # what went wrong comes before the column choices that mend it
+        report = page.inner_text("#report-teams")
+        self.assertLess(report.index("Could not find a team name column"), report.index("Choose the team name column\n"))
+        self.assertTrue(page.is_hidden("#next-draw"))
+        page.set_input_files("#file-teams", os.path.join(DATA, "winter-case-challenge-teams.csv"))
+        page.wait_for_timeout(200)
+        self.assertFalse(page.evaluate("document.querySelector('#report-teams details').open"))
+        page.set_input_files("#file-judges", os.path.join(DATA, "winter-case-challenge-judges.csv"))
+        page.click("#next-draw button")
+        self.assertTrue(page.is_visible("#order-of-play"))
+        self.assertEqual(errors, [])
+
+    def test_undoing_a_change_on_the_day_keeps_sheets_brought_in_since(self):
+        page, errors = self.own_competition()
+        page.click("#tab-draw")
+        page.select_option("#day-judge-sel", "j-priya-natarajan")
+        page.click("#day-judge button[type=submit]")
+        page.click("#tab-scores")
+        self.assertNotIn("Missing:", page.inner_text("#score-checks"))
+        page.set_input_files("#file-scores", os.path.join(DATA, "score-sheets", "04-marcus-feld.csv"))
+        page.wait_for_timeout(200)
+        self.assertIn("Missing:", page.inner_text("#score-checks"))
+        page.click("#tab-results")
+        self.assertRegex(page.inner_text("#results-verdict"), r"Not final yet: \d+ score sheets still missing")
+        page.click("#tab-draw")
+        page.click("#day-undo")
+        self.assertIn("Priya Natarajan", page.inner_text("#order-of-play"))
+        page.click("#tab-scores")
+        self.assertIn("04-marcus-feld.csv", page.inner_text("#score-files"))
+        self.assertEqual(errors, [])
+
+    def test_a_new_room_after_a_change_on_the_day_is_explained(self):
+        page, errors = self.own_competition()
+        page.click("#tab-draw")
+        page.select_option("#day-judge-sel", "j-priya-natarajan")
+        page.click("#day-judge button[type=submit]")
+        page.click("#settings-fold summary")
+        page.fill("#f-rooms", "Room A, Room B, Room C, Room D")
+        page.locator("#f-rooms").blur()
+        page.wait_for_timeout(200)
+        self.assertIn("You now list 4 rooms, but this draw uses 3", page.inner_text("#draw-checks"))
+        self.assertEqual(errors, [])
+
+    def test_typed_marks_stay_when_the_judge_is_corrected(self):
+        page, errors, _ = self.open()
+        page.click("#tab-scores")
+        boxes = page.locator("[data-mark]")
+        for box in boxes.all():
+            box.fill("7")
+        page.select_option("#ts-judge", "j-tom-okonjo")
+        self.assertEqual([b.input_value() for b in boxes.all()], ["7"] * boxes.count())
+        # and the team is the one that judge still owes a sheet for
+        self.assertEqual(page.input_value("#ts-team"), "t-granite")
+        self.assertEqual(errors, [])
+
+    def test_the_messy_sample_asks_before_replacing_your_competition(self):
+        page, errors = self.own_competition()
+        asked = []
+        page.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+        page.click("#try-messy")
+        page.wait_for_timeout(200)
+        self.assertEqual(len(asked), 1)
+        self.assertIn("Read 18 teams", page.inner_text("#report-teams"))
+        self.assertEqual(errors, [])
+
+    def test_on_a_phone_changes_on_the_day_start_folded(self):
+        page, errors = self.own_competition(width=390)
+        page.click("#tab-draw")
+        self.assertTrue(page.is_hidden("#day-team"))
+        page.click("#day-of summary")
+        page.click("#day-team button[type=submit]")
+        page.wait_for_timeout(200)
+        self.assertTrue(page.is_visible("#day-undo"))
         self.assertEqual(errors, [])
 
     def test_works_inside_a_frame(self):

@@ -298,6 +298,10 @@ td .chip.chair::after { content: none; }
 .draw-bar .card { border-top: 0; padding-bottom: 22px; }
 .draw-go { padding-top: 22px; max-width: 330px; }
 .draw-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+#day-of details.fold { padding: 0; }
+.next-step { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; border-top: 2px solid var(--pine); border-bottom: 1px solid var(--rule); padding: 18px 0; margin: 8px 0 24px; }
+.next-step p { margin: 0; flex: 1 1 320px; max-width: 60ch; }
+.paper-note { margin: 0 0 4px; }
 #day-of { background: var(--wash); border: 0; border-left: 4px solid var(--pine); border-radius: 0 var(--radius) var(--radius) 0; padding: 22px 28px 24px; margin-bottom: 14px; }
 #order-of-play { border-top: 0; }
 .day-forms { gap: 0 40px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }

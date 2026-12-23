@@ -129,7 +129,26 @@
   // ------------------------------------------------------------------
   // Rendering: the frame
   // ------------------------------------------------------------------
+  // Redrawing keeps the keyboard where it was: on the same control, or the one that took its place.
+  function focusMark() {
+    var a = document.activeElement;
+    if (!a || a === document.body) return function () {};
+    var id = a.id, sig = JSON.stringify(a.dataset), kind = Object.keys(a.dataset)[0];
+    var sel = kind ? '[data-' + kind.replace(/[A-Z]/g, function (c) { return '-' + c.toLowerCase(); }) + ']' : null;
+    var i = sel ? $$(sel).indexOf(a) : -1;
+    return function () {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      var b = id ? document.getElementById(id) : null;
+      if (!b && sel) { var all = $$(sel); b = all.filter(function (x) { return JSON.stringify(x.dataset) === sig; })[0] || all[Math.min(i, all.length - 1)]; }
+      if (b) b.focus({ preventScroll: true });
+    };
+  }
   function renderAll() {
+    var back = focusMark();
+    renderView();
+    back();
+  }
+  function renderView() {
     renderFigures();
     renderToolbar();
     renderNotice();
@@ -195,6 +214,7 @@
   function renderFigures() {
     var o = S.out;
     document.body.classList.toggle('own', !S.isSample);
+    $('#try-messy-scores').hidden = !S.isSample;
     $('#hero-own').hidden = !S.isSample;
     var insts = {};
     var people = 0;
@@ -208,7 +228,7 @@
     var flags = o.heatResults ? o.heatResults.outliers.length : 0;
     var t1 = ticket(o.teams.length, o.teams.length === 1 ? 'team' : 'teams', o.teams.length ? plural(people, 'person', 'people') + ' from ' + plural(Object.keys(insts).length, 'institution') + (dup ? '; ' + plural(dup, 'repeat sign-up') + ' merged' : '') + '.' : 'Drop your sign-up export to begin.', 'signups', false);
     var t2 = ticket(onPanel || live.length, (live.length === 1 || onPanel === 1 ? 'conflict ' : 'conflicts ') + (onPanel ? 'on a panel' : 'kept off panels'), !S.project.draw ? 'Make the draw to place judges.' : onPanel ? plural(onPanel, 'clash', 'clashes') + ' in the draw: fix them before the day.' : 'No judge hears a team they are connected to.', 'draw', onPanel > 0);
-    var t3 = ticket(got, got ? 'of ' + exp + ' score sheets in' : 'score sheets in', got ? (missing ? plural(missing, 'sheet') + ' still to chase' : 'Every sheet is in') + (flags ? ', ' + plural(flags, 'mark') + ' to check.' : '.') : 'Bring in the judges’ sheets after the heats.', 'scores', missing + flags > 0);
+    var t3 = ticket(got, got ? 'of ' + exp + ' score sheets in' : 'score sheets in', got ? (missing ? plural(missing, 'sheet') + ' still to chase' : 'Every sheet is in') + (flags ? ', ' + plural(flags, 'mark') + ' to check.' : '.') : 'Bring in the judges’ sheets after the heats.', 'scores', got > 0 && missing + flags > 0);
     $('#fig-strip').innerHTML = t1 + t2 + t3;
     // the headline: who won, or how far things have got
     var name = o.format.eventName || 'Your competition';
@@ -367,11 +387,15 @@
   function renderSignups() {
     var o = S.out;
     var tLines = o.teams.length ? '<p class="summary-line good">Read ' + plural(o.teams.length, 'team') + ' (' + (o.teamLayout === 'person-per-row' ? 'one row per person' : 'one row per team') + ').</p>' : '';
-    $('#report-teams').innerHTML = tLines + columnsHtml('teams') + issuesHtml(o.issues.teams, 'teams');
+    var lost = o.teamColumns.headers.length && o.teamColumns.columns.team == null;
+    $('#report-teams').innerHTML = tLines + (lost ? issuesHtml(o.issues.teams, 'teams') + columnsHtml('teams') : columnsHtml('teams') + issuesHtml(o.issues.teams, 'teams'));
     var jLines = o.judges.length ? '<p class="summary-line good">Read ' + plural(o.judges.length, 'judge') + ', ' + o.judges.filter(function (j) { return j.chair; }).length + ' able to chair.</p>' : '';
     $('#report-judges').innerHTML = jLines + columnsHtml('judges') + issuesHtml(o.issues.judges, 'judges');
     $('#import-teams').classList.toggle('done', o.teams.length > 0);
     $('#import-judges').classList.toggle('done', o.judges.length > 0);
+    var wrong = o.drawInfo ? o.drawInfo.problems.filter(function (p) { return p.level === 'error'; }).length : 0;
+    $('#next-draw').hidden = !(o.schedule && !S.isSample && !S.project.sources.scores.length);
+    $('#next-draw p').textContent = wrong ? 'Both lists are in and the draw is made, with ' + plural(wrong, 'problem') + ' to look at. Next: set your rooms, date and times.' : 'Both lists are in and the draw is made. Next: check your rooms, date and times.';
     var tb = byId(o.teams), jb = byId(o.judges);
     var live = o.conflicts.filter(function (c) { return !c.dismissed; }).length;
     $('#conflict-count').textContent = o.conflicts.length ? live + ' apply' + (o.conflicts.length > live ? ', ' + (o.conflicts.length - live) + ' dismissed' : '') : '';
@@ -420,7 +444,7 @@
     var missingTeam = which === 'teams' && info.columns.team == null;
     var summary = found.map(function (f) { return labels[f] + ' \u2190 \u201c' + info.headers[info.columns[f]] + '\u201d'; }).join(' \u00b7 ');
     var touched = Object.keys(chosen).some(function (f) { return chosen[f]; });
-    var h = '<details class="cols"' + (missingTeam || S.openCols[which] ? ' open' : '') + ' data-cols="' + which + '"><summary><span class="cols-title">' + (missingTeam ? 'Choose the team name column' : 'Columns read') + (touched ? ' (some chosen by hand)' : '') + '</span>' + (summary ? '<span class="cols-sum">' + esc(summary) + '</span>' : '') + '</summary><div class="cols-grid">';
+    var h = '<details class="cols"' + (missingTeam || S.openCols[which] ? ' open' : '') + (missingTeam ? ' data-lost' : '') + ' data-cols="' + which + '"><summary><span class="cols-title">' + (missingTeam ? 'Choose the team name column' : 'Columns read') + (touched ? ' (some chosen by hand)' : '') + '</span>' + (summary ? '<span class="cols-sum">' + esc(summary) + '</span>' : '') + '</summary><div class="cols-grid">';
     h += Object.keys(labels).map(function (f) {
       var auto = info.columns[f] != null && !chosen[f] ? 'automatic: ' + info.headers[info.columns[f]] : 'automatic';
       return '<label>' + esc(labels[f]) + '<select data-col="' + which + '" data-field="' + f + '"><option value="">' + esc(auto) + '</option><option value="(none)"' + (chosen[f] === '(none)' ? ' selected' : '') + '>do not use</option>' +
@@ -431,7 +455,7 @@
   }
   function setSource(which, text, label, keepColumns) {
     S.project.sources[which] = text;
-    if (!keepColumns && (which === 'teams' || which === 'judges')) S.project.sources[which + 'Columns'] = {};
+    if (!keepColumns && (which === 'teams' || which === 'judges')) { S.project.sources[which + 'Columns'] = {}; S.openCols[which] = false; }
     if (which === 'teams' || which === 'judges') {
       // keep conflict overrides only for people who still exist
       S.project.final = { panel: [], finalists: null };
@@ -498,7 +522,12 @@
     if (!S.project.draw || !o.drawInfo) { checks.innerHTML = '<h3>Checks</h3><p>No draw yet.</p>'; return; }
     var finalErr = o.final ? o.final.problems.filter(function (p) { return p.level === 'error'; }) : [];
     var wrong = o.drawInfo.problems.concat(finalErr).filter(function (p) { return p.level === 'error'; }).length;
-    checks.innerHTML = '<h3 class="state ' + (wrong ? 'bad' : 'good') + '">' + (wrong ? plural(wrong, 'problem') + ' to fix' : 'No clashes') + '</h3>' + issuesHtml(o.drawInfo.problems.concat(finalErr.map(function (p) { return { level: p.level, message: 'The final: ' + p.message }; })), 'draw', 8);
+    var probs = o.drawInfo.problems.map(function (p) {
+      return !hasDayChanges() && !f.heats.breaks.length && f.heats.rotate === 'breaks' && f.rooms.length > 1 && /^Each panel stays in one room/.test(p.message) ? { level: p.level, message: p.message, act: ' <button type="button" class="link-btn" data-act="halfway">Add a break half way</button>' } : p;
+    });
+    if (S.project.draw.cells.length !== f.rooms.length && S.project.draw.shapeLocked) probs.push({ level: S.project.draw.cells.length > f.rooms.length ? 'error' : 'warn', message: 'You now list ' + plural(f.rooms.length, 'room') + ', but this draw uses ' + S.project.draw.cells.length + '. It was kept because you have recorded changes on the day. Press Make the draw to use the new rooms; teams may move.' });
+    if (probs.length > o.drawInfo.problems.length && S.project.draw.cells.length > f.rooms.length) wrong += 1;
+    checks.innerHTML = '<h3 class="state ' + (wrong ? 'bad' : 'good') + '">' + (wrong ? plural(wrong, 'problem') + ' to fix' : 'No clashes') + '</h3>' + issuesHtml(probs.concat(finalErr.map(function (p) { return { level: p.level, message: 'The final: ' + p.message }; })), 'draw', 8);
     if (o.drawInfo.stale || !o.schedule) { $('#order-of-play').innerHTML = ''; return; }
     // the order of play
     var sched = o.schedule, tm = sched.timing;
@@ -584,7 +613,8 @@
     var jb = byId(o.judges);
     var keepT = $('#day-team-sel') ? $('#day-team-sel').value : '', keepJ = $('#day-judge-sel') ? $('#day-judge-sel').value : '';
     var keepWhat = $('#day-judge-what') ? $('#day-judge-what').value : 'absent', keepTime = $('#day-judge-time') ? $('#day-judge-time').value : '15:00';
-    var h = '<h3>On the day <span class="h-sub">a team withdraws, a judge is late or absent</span></h3>';
+    var open = S.dayOpen != null ? S.dayOpen : window.innerWidth >= 700 || hasDayChanges();
+    var h = '<details class="fold day-fold"' + (open ? ' open' : '') + '><summary><h3>On the day <span class="h-sub">a team withdraws, a judge is late or absent</span></h3></summary>';
     h += '<p class="muted">Record it and the draw is mended at once. Nobody else moves, empty seats go to free judges with no conflict, and you get the messages to send.</p>';
     h += '<div class="grid-2 day-forms"><form id="day-team" class="day-form"><label>A team has withdrawn <select id="day-team-sel">' + o.teams.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === keepT ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></label><button type="submit" class="btn">Withdraw this team</button></form>';
     h += '<form id="day-judge" class="day-form"><div class="judge-row"><label>A judge <select id="day-judge-sel">' + o.judges.map(function (j) { return '<option value="' + esc(j.id) + '"' + (j.id === keepJ ? ' selected' : '') + '>' + esc(j.name) + '</option>'; }).join('') + '</select></label>' +
@@ -611,7 +641,7 @@
     if (rep && rep.done) {
       h += '<p class="summary-line good">' + esc(rep.done) + (S.undo && !(rep.tell && rep.tell.length) ? ' <button type="button" class="link-btn" id="day-undo">Undo</button>' : '') + '</p>';
     }
-    el.innerHTML = h;
+    el.innerHTML = h + '</details>';
   }
   function tellForWithdrawal(before, teamId) {
     var o = S.out, sched = o.schedule, tell = [];
@@ -638,13 +668,17 @@
     var roomsOf = {};
     for (var s = 0; s < ctx.nSessions; s++) for (var r = 0; r < nR; r++) st.panels[r][s].forEach(function (j) { if (j >= 0) { roomsOf[j] = roomsOf[j] || []; if (roomsOf[j].indexOf(r) < 0) roomsOf[j].push(r); } });
     var movers = Object.keys(roomsOf).filter(function (j) { return roomsOf[j].length > 1; });
+    if (!movers.length) {
+      el.innerHTML = '<h3>How the rooms are linked</h3><p class="muted">No judge changes room, so each room can only be compared with itself.' + (nR > 1 ? ' With a break, panels can swap rooms and a tough panel is not mistaken for a weak room.' : '') + '</p>';
+      return;
+    }
     var w = Math.max(300, cardWidth(el));
     var narrow = w < 520;
     var hgt = narrow ? 210 : 190;
     var cx = function (r) { return 50 + (w - 100) * (nR === 1 ? 0.5 : r / (nR - 1)); };
     var cy = narrow ? 150 : 130;
     var rad = narrow ? 30 : 36;
-    var svg = '<svg viewBox="0 0 ' + w + ' ' + hgt + '" role="img" aria-label="' + esc('How the rooms are linked: ' + (movers.length ? movers.length + ' judges sit in more than one room' : 'no judge sits in more than one room')) + '">';
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + hgt + '" role="img" aria-label="' + esc('How the rooms are linked: ' + movers.length + ' judges sit in more than one room') + '">';
     var arcs = {};
     movers.forEach(function (j, i) {
       var rs = roomsOf[j];
@@ -668,7 +702,7 @@
     svg += '</svg>';
     var names = movers.map(function (j) { return ctx.judges[+j].name + ' (' + roomsOf[j].map(function (r) { return f.rooms[r]; }).join(' then ') + ')'; });
     el.innerHTML = '<h3>How the rooms are linked</h3><p class="muted">Each arc is a judge who hears teams in two rooms. Through them, every judge&rsquo;s marks can be compared with every other&rsquo;s, so a tough panel is not mistaken for a weak room.</p><div class="chart">' + svg + '</div>' +
-      '<p class="small">' + (movers.length ? esc(listText(names)) + '.' : 'No judge changes room, so each room can only be compared with itself.') + '</p>';
+      '<p class="small">' + esc(listText(names)) + '.' + '</p>';
   }
   function renderFinalCard() {
     var o = S.out, el = $('#final-card'), f = o.format;
@@ -708,21 +742,35 @@
     var keepJ = ts.value, keepT = tt.value;
     ts.innerHTML = o.judges.map(function (j) { return '<option value="' + esc(j.id) + '">' + esc(j.name) + '</option>'; }).join('');
     if (keepJ && jb[keepJ]) ts.value = keepJ;
-    var mine = o.schedule && o.schedule.byJudge[ts.value] ? [].concat.apply([], o.schedule.byJudge[ts.value].map(function (s) { return s.teams.map(function (x) { return x.teamId; }); })) : [];
+    var typed = {};
+    $$('#ts-marks [data-mark]').forEach(function (el) { typed[el.getAttribute('data-mark')] = el.value; });
+    var inFinal = $('#ts-round').value === 'Final' && o.final;
+    var mine = inFinal ? o.final.order.slice() : o.schedule && o.schedule.byJudge[ts.value] ? [].concat.apply([], o.schedule.byJudge[ts.value].map(function (s) { return s.teams.map(function (x) { return x.teamId; }); })) : [];
     var teamOrder = mine.concat(o.teams.map(function (t) { return t.id; }).filter(function (id) { return mine.indexOf(id) < 0; }));
-    tt.innerHTML = teamOrder.map(function (id) { return '<option value="' + esc(id) + '">' + esc(tb[id].name) + (mine.indexOf(id) >= 0 ? ' (on their panel)' : '') + '</option>'; }).join('');
+    var opts = function (ids) { return ids.map(function (id) { return '<option value="' + esc(id) + '">' + esc(tb[id].name) + '</option>'; }).join(''); };
+    var others = teamOrder.slice(mine.length);
+    tt.innerHTML = mine.length ? '<optgroup label="' + (inFinal ? 'In the final' : 'On their panel') + '">' + opts(mine) + '</optgroup>' + (others.length ? '<optgroup label="Other teams">' + opts(others) + '</optgroup>' : '') : opts(others);
     if (keepT && tb[keepT]) tt.value = keepT;
     $('#ts-marks').innerHTML = f.rubric.map(function (c) { return '<label>' + esc(c.name) + ' <span class="muted">0 to ' + c.max + '</span><input inputmode="decimal"  type="number" min="0" max="' + c.max + '" step="0.5" data-mark="' + esc(c.id) + '"></label>'; }).join('');
+    $$('#ts-marks [data-mark]').forEach(function (el) { el.value = typed[el.getAttribute('data-mark')] || ''; });
     // checks
     var checks = [];
     var res = o.heatResults;
-    (o.missing || []).forEach(function (m) { checks.push({ level: 'warn', message: 'Missing: ' + jb[m.judgeId].name + '’s sheet for ' + tb[m.teamId].name + ' (' + m.info.room + ', ' + clock(m.info.start) + '). Chase it, or the team is scored on its other judges only.', act: ' <button type="button" class="link-btn" data-typesheet="' + esc(m.judgeId + '|' + m.teamId) + '">Type it in</button>' }); });
+    // one line for each judge who owes sheets, so a whole panel's worth does not bury the rest
+    var owing = {}, owers = [];
+    if (S.project.sources.scores.length) (o.missing || []).forEach(function (m) { if (!owing[m.judgeId]) { owing[m.judgeId] = []; owers.push(m.judgeId); } owing[m.judgeId].push(m); });
+    owers.forEach(function (id) {
+      var ms = owing[id], m = ms[0];
+      var act = function (label) { return ' <button type="button" class="link-btn" data-typesheet="' + esc(m.judgeId + '|' + m.teamId) + '">' + label + '</button>'; };
+      if (ms.length === 1) checks.push({ level: 'warn', message: 'Missing: ' + jb[id].name + '’s sheet for ' + tb[m.teamId].name + ' (' + m.info.room + ', ' + clock(m.info.start) + '). Chase it, or the team is scored on its other judges only.', act: act('Type it in') });
+      else checks.push({ level: 'warn', message: 'Missing: ' + ms.length + ' of ' + jb[id].name + '’s sheets, for ' + listText(ms.map(function (x) { return tb[x.teamId].name; })) + '. Chase them, or these teams are scored on their other judges only.', act: act('Type them in') });
+    });
     (o.finalMissing || []).forEach(function (m) { if (o.finalScored && o.finalScored.length) checks.push({ level: 'warn', message: 'Missing from the final: ' + jb[m.judgeId].name + '’s sheet for ' + tb[m.teamId].name + '.' }); });
     if (res) res.outliers.forEach(function (x) { checks.push({ level: 'error', message: 'Check this sheet: ' + jb[x.judgeId].name + ' gave ' + tb[x.teamId].name + ' ' + fmt1(x.pct) + '%, about ' + fmt1(Math.abs(x.resid)) + ' points ' + (x.resid < 0 ? 'below' : 'above') + ' what the team’s other judges and this judge’s usual marking suggest (' + fmt1(x.expected) + '%). Usually a typing slip' + (x.line ? ' (row ' + x.line + ')' : '') + '.' }); });
     checks = checks.concat(o.issues.scores);
     var want = expectedCount(), used = res ? res.n : 0;
     var hdr = res && res.n ? '<div class="tally" aria-hidden="true"><span style="width:' + (want ? Math.min(100, used / want * 100) : 100).toFixed(1) + '%"></span></div><p class="summary-line">' + res.n + ' heat sheets used out of ' + want + ' expected' + (o.finalScored && o.finalScored.length ? '; ' + o.finalScored.length + ' final sheets' : '') + '. Typical disagreement between judges: about ' + fmt1(res.sigma) + ' points.</p>' : '';
-    $('#score-checks').innerHTML = (used ? '<h3 class="big-line">' + used + ' of ' + want + ' sheets in <span class="h-sub">' + (checks.length ? plural(checks.filter(function (c) { return c.level !== 'info'; }).length, 'thing') + ' to look at' : 'nothing to chase') + '</span></h3>' : '<h3>No score sheets yet</h3>') + hdr + (checks.length ? issuesHtml(checks, 'scorechecks', 5) : '<p class="muted">' + (used ? 'Nothing to chase.' : 'Drop in the judges’ files below, or type paper sheets in. What is missing or looks wrong is listed here.') + '</p>');
+    $('#score-checks').innerHTML = (used ? '<h3 class="big-line">' + used + ' of ' + want + ' sheets in <span class="h-sub">' + (checks.length ? plural(checks.filter(function (c) { return c.level !== 'info'; }).length, 'thing') + ' to look at' : 'nothing to chase') + '</span></h3>' : '<h3>No score sheets yet</h3>') + hdr + (checks.length ? issuesHtml(checks, 'scorechecks', 5) : '<p class="muted">' + (used ? 'Nothing to chase.' : (want ? plural(want, 'sheet') + ' to come from the heats. ' : '') + 'Drop in the judges’ files below, or type paper sheets in. What is missing or looks wrong is then listed here.') + '</p>');
     renderBoard();
     renderTendencies();
   }
@@ -750,7 +798,7 @@
     if (o.heatResults) o.heatResults.outliers.forEach(function (x) { flag[x.judgeId + '|' + x.teamId] = true; });
     var teams = o.schedule.rows.filter(function (r) { return r.teamId; }).map(function (r) { return r.teamId; });
     var tb = byId(o.teams);
-    var h = '<h3>Who has scored whom <span class="h-sub">heats, each sheet as a percentage</span></h3><div class="table-wrap"><table class="board"><thead><tr><th></th>' + teams.map(function (t) { return '<th class="rot" scope="col"><span>' + esc(tb[t].name) + '</span></th>'; }).join('') + '</tr></thead><tbody>';
+    var h = '<h3>Who has scored whom <span class="h-sub">heats, each sheet as a percentage</span></h3>' + (teams.length > 6 ? '<p class="help phone-only">Swipe sideways to see all ' + teams.length + ' teams.</p>' : '') + '<div class="table-wrap"><table class="board"><thead><tr><th></th>' + teams.map(function (t) { return '<th class="rot" scope="col"><span>' + esc(tb[t].name) + '</span></th>'; }).join('') + '</tr></thead><tbody>';
     o.judges.forEach(function (j) {
       if (!teams.some(function (t) { return exp[j.id + '|' + t] || got[j.id + '|' + t]; })) return;
       h += '<tr><td class="rowname">' + esc(j.name) + '</td>' + teams.map(function (t) {
@@ -860,9 +908,11 @@
       parts.push('<p><strong>How sure:</strong> if the same judges marked again, with their usual tendencies and the disagreement seen today, ' +
         (solid.length ? esc(listText(solid.map(teamName))) + ' would go through in at least 9 runs out of 10, but ' : '') +
         esc(teamName(lastIn)) + ' only ' + pct(ch.through[lastIn], ch.runs) + ' of the time, and ' + esc(bestOut.name) + ' ' + pct(ch.through[bestOut.teamId], ch.runs) + '. ' +
-        (ch.through[lastIn] / ch.runs < 0.6 ? 'Treat that place as open.' : 'The result is fairly settled.') + '</p>');
+        (d.closeCalls.length || ch.through[lastIn] / ch.runs < 0.6 ? 'Treat that place as open.' : 'The result is fairly settled.') + '</p>');
     }
     var stamp = d.closeCalls.length ? (d.closeCalls[0].tied ? 'Tie at the cut' : 'Too close to call') : (lastIn && ch.through[lastIn] / ch.runs < 0.6 ? 'Not settled' : 'Clear cut');
+    var due = o.missing ? o.missing.length : 0;
+    if (due) parts.splice(1, 0, '<p class="provisional">' + (o.finalResults && o.finalResults.n ? 'Decided with ' + plural(due, 'heat sheet') + ' missing.' : '<strong>Not final yet:</strong> ' + plural(due, 'score sheet') + ' still missing.') + ' <button type="button" class="link-btn" data-go="scores">See which</button></p>');
     var lead = parts.shift().replace(/^<p>/, '<p class="through-names">');
     $('#results-verdict').innerHTML = '<div class="verdict' + (d.closeCalls.length ? '' : ' calm') + '"><p class="big-stamp">' + stamp + '</p>' + lead + parts.join('') + '</div>';
     // standings
@@ -1059,6 +1109,7 @@
     var ssPrev = have ? '<p class="summary-line">' + plural(sheetCount, 'printed sheet') + ' for the heats (one per judge per session)' + (o.final ? ' and ' + plural(o.final.panel.length, 'sheet') + ' for the final' : '') + ', each with ' + plural(f.rubric.length, 'criterion', 'criteria') + ' and space for comments.</p>' : '';
     var crPrev = o.conflicts.length ? '<table class="mini"><tbody>' + o.conflicts.slice(0, 3).map(function (c) { return '<tr><td>' + esc(jbP[c.judgeId].name) + '</td><td>' + esc(tbP[c.teamId].name) + '</td><td class="muted">' + esc(c.dismissed ? 'dismissed' : c.sources[0]) + '</td></tr>'; }).join('') + (o.conflicts.length > 3 ? '<tr><td colspan="3" class="muted">and ' + (o.conflicts.length - 3) + ' more</td></tr>' : '') + '</tbody></table>' : '';
     group('Before the day');
+    if (have && !f.date) cards.push('<p class="summary-line paper-note">Calendar files need the competition date. <button type="button" class="link-btn" data-act="setdate">Set the date</button></p>');
     card('Order of play', 'Every heat and the final by time and room, with panels. For the organisers&rsquo; desk and the noticeboard.', oopPrev,
       '<button type="button" class="btn btn-small" data-dl="oop"' + dis + '>CSV</button><button type="button" class="btn btn-small" data-print="oop"' + dis + '>Print</button><button type="button" class="btn btn-small" data-dl="ics-all"' + (have && f.date ? '' : ' disabled') + '>Calendar (.ics)</button><button type="button" class="btn btn-small btn-ghost" data-print="doors"' + dis + '>Door signs</button>');
     card('Team itineraries', 'When and where each team presents, ready to paste into an email, or as a calendar file. ' + (f.showPanelToTeams ? 'Panels are shown.' : 'Panels are not shown to teams.'),
@@ -1176,7 +1227,7 @@
   function newProject() {
     var p = FH.emptyProject();
     p.format.eventName = 'Case competition';
-    S.project = p; S.isSample = false; S.selTeam = null; S.pick = null;
+    S.project = p; S.isSample = false; S.selTeam = null; S.pick = null; S.undo = null; S.lastRepair = null; S.dayOpen = null;
     store.del(STORE_KEY);
     recompute();
     persist();
@@ -1194,7 +1245,9 @@
     readFile(file, function (text, err) {
       if (err) { toast(err); return; }
       try {
-        S.project = FH.loadProject(text);
+        var opened = FH.loadProject(text);
+        if (hasOwnWork() && !window.confirm('Open ' + file.name + '? It replaces the competition you have here. Save your project first if you want to keep it.')) return;
+        S.project = opened; S.undo = null; S.lastRepair = null; S.dayOpen = null;
         S.isSample = false; S.selTeam = null; S.pick = null;
         recompute(); persist();
         show(S.out.heatResults && S.out.heatResults.n ? 'results' : 'signups', true);
@@ -1224,6 +1277,13 @@
     var box = $('[data-mark]');
     $('#type-sheet').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
     if (box) box.focus({ preventScroll: true });
+  }
+  // The next team this judge still owes a heat sheet for, in the order they hear them.
+  function nextTeamToType() {
+    if ($('#ts-round').value !== 'Heats') return false;
+    var owed = (S.out.missing || []).filter(function (m) { return m.judgeId === $('#ts-judge').value; }).sort(function (a, b) { return a.info.start - b.info.start; })[0];
+    if (owed) $('#ts-team').value = owed.teamId;
+    return !!owed;
   }
   function num(v, d) { var n = parseFloat(v); return isNaN(n) ? d : n; }
   function bind() {
@@ -1262,7 +1322,9 @@
         var a = t.getAttribute('data-act');
         if (a === 'own') startOwn();
         if (a === 'messy') tryMessy();
+        if (a === 'halfway') { addBreak(); toast('Break added half way: panels now change rooms at it'); }
         if (a === 'save') saveProjectFile();
+        if (a === 'setdate') { show('draw', true); $('#settings-fold').open = true; $('#f-date').scrollIntoView({ block: 'center' }); $('#f-date').focus({ preventScroll: true }); }
         if (a === 'open') $('#open-project').click();
         return;
       }
@@ -1281,7 +1343,7 @@
       if (t.hasAttribute('data-rmbreak')) { S.project.format.heats.breaks.splice(+t.getAttribute('data-rmbreak'), 1); renderBreaks(); changed(); return; }
       if (t.hasAttribute('data-rmitem')) { S.project.format.items.splice(+t.getAttribute('data-rmitem'), 1); renderItems(); changed(); return; }
       if (t.hasAttribute('data-rmcrit')) { S.project.format.rubric.splice(+t.getAttribute('data-rmcrit'), 1); fillRubric(); changed(); return; }
-      if (t.hasAttribute('data-rmscore')) { S.project.sources.scores.splice(+t.getAttribute('data-rmscore'), 1); changed(); return; }
+      if (t.hasAttribute('data-rmscore')) { var rf = S.out.scoreFiles[+t.getAttribute('data-rmscore')]; if (!S.isSample && rf && rf.count && !window.confirm('Remove ' + rf.name + ' and its ' + plural(rf.count, 'sheet') + '?')) return; S.project.sources.scores.splice(+t.getAttribute('data-rmscore'), 1); changed(); return; }
       if (t.hasAttribute('data-mode')) { S.mode = t.getAttribute('data-mode'); S.pick = null; renderDraw(); return; }
       if (t.hasAttribute('data-method')) { S.project.format.method = t.getAttribute('data-method'); changed(); return; }
       if (t.id === 'toggle-panels') { S.editPanels = !S.editPanels; renderDraw(); return; }
@@ -1300,7 +1362,7 @@
     $('#open-project-btn').addEventListener('click', function () { $('#open-project').click(); });
     $('#save-project').addEventListener('click', saveProjectFile);
     $('#new-project').addEventListener('click', function () {
-      if (!S.isSample && S.out.teams.length && !window.confirm('Start afresh? Save your project first if you want to keep it.')) return;
+      if (hasOwnWork() && !window.confirm('Start afresh? Save your project first if you want to keep it.')) return;
       newProject(); show('signups', true); toast('Started a new competition');
     });
     $('#open-project').addEventListener('change', function () { if (this.files[0]) openProjectFile(this.files[0]); this.value = ''; });
@@ -1339,7 +1401,7 @@
     });
     $('#view-signups').addEventListener('toggle', function (e) {
       var d = e.target;
-      if (d.hasAttribute && d.hasAttribute('data-cols')) S.openCols[d.getAttribute('data-cols')] = d.open;
+      if (d.hasAttribute && d.hasAttribute('data-cols') && !d.hasAttribute('data-lost')) S.openCols[d.getAttribute('data-cols')] = d.open;
     }, true);
     // conflicts
     $('#f-same-inst').addEventListener('change', function () { S.project.format.sameInstitutionConflict = this.checked; changed(); });
@@ -1372,12 +1434,7 @@
     });
     $('#f-final-enabled').addEventListener('change', function () { S.project.format.final.enabled = this.checked; $('#final-fields').hidden = !this.checked; changed(); });
     $('#f-exclude').addEventListener('change', function () { S.project.format.excludeConflicted = this.checked; changed(); });
-    $('#add-break').addEventListener('click', function () {
-      var f = S.project.format;
-      var slots = S.out.schedule ? S.out.schedule.timing.slots.length : 4;
-      f.heats.breaks.push({ afterSlot: Math.max(1, Math.floor(slots / 2)), minutes: 15, label: 'Break' });
-      renderBreaks(); changed();
-    });
+    $('#add-break').addEventListener('click', addBreak);
     $('#add-item').addEventListener('click', function () { S.project.format.items.push({ time: 540, label: 'Registration' }); renderItems(); changed(); });
     $('#draw-settings').addEventListener('change', function (e) {
       var t = e.target, f = S.project.format;
@@ -1447,6 +1504,7 @@
     });
     $('#day-of').addEventListener('click', function (e) {
       var t = e.target;
+      if (t.closest('summary')) S.dayOpen = !$('.day-fold').open;
       if (t.hasAttribute('data-restore')) {
         var tid = t.getAttribute('data-restore');
         snapshot();
@@ -1463,8 +1521,9 @@
         changed({ autoDraw: false });
       }
       if (t.id === 'day-undo' && S.undo) {
-        S.project = S.undo; S.undo = null; S.lastRepair = null;
-        changed({ autoDraw: false }); toast('Undone');
+        // only the draw and the day's changes go back: score sheets brought in since are kept
+        S.project.draw = S.undo.draw; S.project.dayOf = S.undo.dayOf; S.undo = null; S.lastRepair = null;
+        changed({ autoDraw: false }); toast('Undone: the draw is as it was before that change');
       }
       if (t.hasAttribute('data-copytell') && S.lastRepair) {
         var w = t.getAttribute('data-copytell');
@@ -1472,7 +1531,8 @@
       }
     });
     // scores
-    $('#ts-judge').addEventListener('change', function () { renderScores(); });
+    $('#ts-judge').addEventListener('change', function () { renderScores(); nextTeamToType(); });
+    $('#ts-round').addEventListener('change', function () { renderScores(); if (this.value === 'Final' && S.out.final) $('#ts-team').selectedIndex = 0; else nextTeamToType(); });
     $('#type-sheet').addEventListener('submit', function (e) { e.preventDefault(); addTypedSheet(); });
     $('#f-rubric-template').addEventListener('change', function () {
       var k = this.value;
@@ -1523,6 +1583,11 @@
     var rt;
     window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { renderBoardPicture(); if (S.view === 'draw' && S.out.drawInfo && S.out.schedule) renderLinkage(); if (S.view === 'scores') renderTendencies(); }, 150); });
     window.addEventListener('afterprint', function () { $('#print-area').innerHTML = ''; });
+  }
+  function addBreak() {
+    var f = S.project.format, slots = S.out.schedule ? S.out.schedule.timing.slots.length : 4;
+    f.heats.breaks.push({ afterSlot: Math.max(1, Math.floor(slots / 2)), minutes: 15, label: 'Break' });
+    renderBreaks(); changed();
   }
   function mend(what) {
     var r = FH.repairDraw(S.project);
@@ -1604,8 +1669,9 @@
     $$('[data-mark]').forEach(function (el) { el.value = ''; });
     $('#ts-comment').value = '';
     changed();
-    toast('Added ' + judgeName(jid) + '’s sheet for ' + teamName(tid));
-    $('#ts-team').focus({ preventScroll: true });
+    var more = nextTeamToType();
+    toast('Added ' + judgeName(jid) + '’s sheet for ' + teamName(tid) + (more ? '. Next: ' + teamName($('#ts-team').value) : ''));
+    (more ? $('[data-mark]') : $('#ts-team')).focus({ preventScroll: true });
   }
   function takeFiles(which, files) {
     if (!files.length) return;
@@ -1637,7 +1703,9 @@
     var z = $('#drop-teams');
     if (z) z.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
   }
+  function hasOwnWork() { return !S.isSample && !!(S.project.sources.teams || S.project.sources.judges || S.project.sources.scores.length); }
   function tryMessy() {
+    if (hasOwnWork() && !window.confirm('Open the messy sample instead? It replaces the competition you have here. Save your project first if you want to keep it.')) return;
     newProject();
     S.project.format.eventName = 'Messy export test';
     S.project.sources.teams = MESSY_TEAMS;
