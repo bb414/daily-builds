@@ -1735,7 +1735,9 @@ footer { margin-top: 14px; padding: 18px 0 30px; border-top: 3px solid var(--ink
   // The conveyor changes height above whatever is being edited, so keep that where it was.
   function hold(fn) {
     var el = document.activeElement;
-    if (!el || el === document.body || !el.isConnected) { el = document.querySelector('.desk'); if (el.getBoundingClientRect().top > window.innerHeight / 2) { fn(); return; } }
+    if (!el || el === document.body || !el.isConnected) {
+      if (window.scrollY < 1) { fn(); return; }  // a visitor at the top stays at the top
+      el = document.querySelector('.desk'); if (el.getBoundingClientRect().top > window.innerHeight / 2) { fn(); return; } }
     var before = el.getBoundingClientRect().top;
     fn();
     var shift = el.getBoundingClientRect().top - before;

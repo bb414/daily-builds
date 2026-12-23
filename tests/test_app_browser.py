@@ -50,6 +50,12 @@ class BrowserApp(unittest.TestCase):
         self.assertEqual(self.requests, [])
         page.close()
 
+    def test_opens_at_the_top(self):
+        for width in (1280, 390):
+            page = self.open(width)
+            page.wait_for_timeout(800)
+            self.assertEqual(page.evaluate("window.scrollY"), 0, width)
+
     def test_switching_preset_and_moving_a_slider_updates_results(self):
         page = self.open()
         page.select_option("#preset", "loans")
