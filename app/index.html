@@ -321,12 +321,15 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
 .preview { background: #0f100f; border: 2px solid var(--slate-3); border-radius: 3px; padding: 10px 12px; font: 500 13px/1.45 var(--mono); max-height: 200px; overflow: auto; white-space: pre-wrap; color: var(--chalk); margin: 8px 0 12px; }
 .saved { border-left: 5px solid var(--tape); padding: 8px 0 8px 14px; margin: 12px 0; font-size: 16px; }
 .saved b { color: var(--tape); }
+.notread { border-left: 5px solid #e9b9b0; padding: 0 0 2px 14px; margin: 0 0 18px; }
+.notread h4 { margin-top: 0; }
+.panel:focus { outline: none; }
 
 .dropping::after {
   content: 'Let go to open these files'; position: fixed; inset: 12px; border: 4px dashed var(--ink); background: rgba(238, 242, 58, 0.92); color: var(--ink);
   display: flex; align-items: center; justify-content: center; font: 900 46px/1 var(--display); text-transform: uppercase; z-index: 50; pointer-events: none;
 }
-.busy { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); pointer-events: none; background: var(--ink); color: var(--chalk); padding: 12px 18px; border-radius: 3px; box-shadow: var(--drop); z-index: 40; font-size: 16px; max-width: calc(100vw - 32px); }
+.busy { position: fixed; left: 16px; right: 16px; bottom: 18px; margin: 0 auto; width: fit-content; max-width: 620px; pointer-events: none; background: var(--ink); color: var(--chalk); padding: 12px 18px; border-radius: 3px; border-left: 5px solid var(--tape); box-shadow: var(--drop); z-index: 40; font-size: 16px; }
 .busy[hidden] { display: none; }
 
 .notes { padding-top: 4px; padding-bottom: 56px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 30px; font-size: 16px; color: var(--sea-text); align-items: start; }
@@ -345,7 +348,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   .desk { grid-template-columns: 1fr; }
   .viewer-col { position: static; }
   .panel { order: -1; }
-  .bay[data-mode="sync"] .panel { order: 1; }
+  .bay[data-mode="sync"]:not([data-own]) .panel { order: 1; }
   .set { height: 760px; }
   .route { padding-top: 0; }
   .route h2 { font-size: 34px; }
@@ -3717,11 +3720,11 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   }
   function undo() {
     var f = file(); if (!f || !f.history.length) return;
-    var h = f.history.pop(); f.cues = h.cues; f.sync = h.sync; f.version = (f.version || 0) + 1;
+    var h = f.history.pop(); f.cues = h.cues; f.sync = h.sync; f.savedAs = null; f.version = (f.version || 0) + 1;
     say('Undone: ' + h.label + '.');
     renderAll();
   }
-  function say(msg) { busy(msg); clearTimeout(say.t); say.t = setTimeout(function () { busy(''); }, 2600); }
+  function say(msg) { busy(msg); clearTimeout(say.t); say.t = setTimeout(function () { busy(''); }, Math.max(2600, msg.length * 55)); }
 
   // ---------------------------------------------------------- reading files
   function addDoc(doc, bytes) {
@@ -3758,6 +3761,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       if (state.media && state.media.kind === 'sample') clearMedia();
       state.active = 0;
     }
+    state.rejected = [];
     busy('Reading ' + plural(arr.length, 'file') + '\u2026');
     return arr.reduce(function (p, fl) {
       return p.then(function () {
@@ -3802,15 +3806,18 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
         } else state.mode = 'read';
         fitView();
       } else if (media.length && file()) {
-        state.files.forEach(function (f) { if (!f.sync || f.sync.source === 'project') autoSync(f); });
+        state.files.forEach(function (f) { if (!f.sync || f.sync.source === 'project' || otherSound(f)) autoSync(f); });
         state.mode = 'sync';
         fitView();
       }
-      if (state.rejected.length && !subs.length && !media.length) state.mode = 'read';
+      var onlyBad = state.rejected.length && !subs.length && !media.length && !gotScript;
+      if (onlyBad) { state.mode = 'read'; say(state.rejected.length === 1 ? 'Could not open ' + state.rejected[0].name + ': see why under Read.' : plural(state.rejected.length, 'file') + ' could not be opened: see why under Read.'); }
       if (gotScript && subs.length) say(gotScript + ' has no times, so it is under From a script, ready to time.');
       if (gotScript && !subs.length) { state.mode = 'script'; say(gotScript + ' has no times, so it is ready below as a script to time to the talking.'); }
+      // the screen starts on the first line, not on an empty moment before it
+      if ((subs.length || media.length) && file() && file().cues.length) seek(file().cues[0].start + 40);
       renderAll();
-      if (subs.length || media.length || gotScript) document.getElementById('bay').scrollIntoView({ behavior: REDUCE ? 'auto' : 'smooth', block: 'start' });
+      if (subs.length || media.length || gotScript || onlyBad) document.getElementById('bay').scrollIntoView({ behavior: REDUCE ? 'auto' : 'smooth', block: 'start' });
     }).catch(function (e) { busy(''); state.rejected.push({ name: 'Something went wrong', why: String(e && e.message || e) }); state.mode = 'read'; renderAll(); });
   }
 
@@ -4000,13 +4007,15 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     f.sync = Object.assign({}, f.syncOne, { source: 'parts', parts: pc.parts, a: pc.a, partsFrom: f.syncOne.source,
       agreementAfter: state.media && state.media.activity && f.syncOne.source !== 'reference' ? Math.round(M.agreement(state.media.activity.frames, f.cues, 1, 0) * 1000) / 1000 : f.syncOne.agreementAfter !== undefined ? Math.round((f.syncOne.agreementAfter + pc.gain) * 1000) / 1000 : undefined });
   }
+  // found from a film or sound that has since been swapped for another
+  function otherSound(f) { var s = f.sync; return !!(s && (s.source === 'sound' || s.partsFrom === 'sound') && state.media && s.sourceName !== state.media.name); }
   function autoSync(f) {
     if (!state.media || !state.media.activity) return;
     var res = M.findSync(f.cues, state.media.activity);
     if (!res.ok) return;
     if (res.confidence === 'low') {
       // the timing stays as it is, but no longer as the project had it checked
-      if (f.sync && f.sync.source === 'project') f.sync = null;
+      if (f.sync && (f.sync.source === 'project' || otherSound(f))) f.sync = null;
       f.weakMatch = Object.assign({ source: 'sound', sourceName: state.media.name }, res); return;
     }
     var before = M.cloneCues(f.cues);
@@ -4135,20 +4144,34 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       if (b.getAttribute('data-mode') === 'check') b.innerHTML = 'Check' + (probs ? '<small>' + probs + '</small>' : '');
     });
     $('panel').setAttribute('aria-labelledby', 'tab-' + state.mode);
-    $('bay').setAttribute('data-mode', state.mode);
+    $('bay').setAttribute('data-mode', state.mode); $('bay').toggleAttribute('data-own', !state.sample);
   }
 
   function renderAll() {
     renderReels(); renderModes(); renderPanel(); drawTimeline(); updateOverlay(true); heroUpdate(); stripBuild();
   }
 
-  function renderPanel(enter) {
+  // Drawing the panel again must not throw a keyboard user back to the top of the page.
+  function holdFocus() {
+    var el = document.activeElement, p = $('panel'); if (!el || !p.contains(el)) return function () {};
+    var sel = el.id ? '#' + el.id : '', from = el.selectionStart, to = el.selectionEnd;
+    if (!sel && el.tagName === 'SUMMARY') { var d = el.parentNode.getAttribute('data-tool'); if (d) sel = '[data-tool="' + d + '"] > summary'; }
+    ['data-act', 'data-cue', 'data-filter', 'data-fix', 'data-seek'].forEach(function (a) { if (!sel && el.hasAttribute(a)) sel = '[' + a + '="' + el.getAttribute(a) + '"]'; });
+    if (!sel && el.name) sel = '[name="' + el.name + '"][value="' + el.value + '"]';
+    return function () {
+      var again = sel && p.querySelector(sel); if (again && again.disabled) again = null;
+      if (again) { again.focus({ preventScroll: true }); if (typeof from === 'number') try { again.setSelectionRange(from, to); } catch (e) { /* not a text box */ } }
+      else { p.tabIndex = -1; p.focus({ preventScroll: true }); }
+    };
+  }
+  function renderPanel(enter) { var back = holdFocus(); drawPanel(enter); back(); }
+  function drawPanel(enter) {
     var p = $('panel'), f = file();
     if (state.mode === 'script') { p.innerHTML = '<div class="' + (enter && !REDUCE ? 'enter' : '') + '">' + scriptHTML() + '</div>'; return; }
     if (!f) {
       p.innerHTML = state.media
         ? '<h3>Film ready</h3><p class="result-line"><b>' + esc(state.media.name) + '</b>' + (state.media.activity ? ': ' + M.fmtTime(state.media.activity.durationMs, 'clock') + ' long, with voices in ' + Math.round(state.media.activity.speechShare * 100) + '% of it.' : '.') + '</p>' + (state.media.note ? '<p class="warn">' + esc(state.media.note) + '</p>' : '') + '<p>Now drop the subtitle file that goes with it, and it will be lined up straight away.</p>' + rejectedHTML()
-        : '<h3>Nothing open</h3><p>Drop subtitle files anywhere on the page, or use the button at the top.</p>' + rejectedHTML();
+        : '<h3>Nothing open</h3><p>Drop subtitle files anywhere on the page, or use the button at the top.</p>' + rejectedHTML() + reopenHTML();
       return;
     }
     var html = { read: readHTML, sync: syncHTML, check: checkHTML, edit: editHTML, save: saveHTML }[state.mode](f);
@@ -4160,14 +4183,15 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
 
   function rejectedHTML() {
     if (!state.rejected.length) return '';
-    return '<h4>Not read</h4><ul class="diff">' + state.rejected.map(function (r) { return '<li><b>' + esc(r.name) + '</b><br><span class="muted">' + esc(r.why) + '</span></li>'; }).join('') + '</ul>';
+    return '<div class="notread"><h4>Could not open</h4><ul class="diff">' + state.rejected.map(function (r) { return '<li><b>' + esc(r.name) + '</b><br><span class="muted">' + esc(r.why) + '</span></li>'; }).join('') + '</ul></div>';
   }
+  function reopenHTML() { return state.closed ? '<div class="row"><button class="linkish" type="button" data-act="reopen">Bring back ' + esc(state.closed.name) + '</button></div>' : ''; }
 
   // ---------------------------------------------------------- Read
   function readHTML(f) {
     var e = f.encoding, last = f.cues.length ? f.cues[f.cues.length - 1].end : 0;
     var conf = { certain: '', likely: ' (very likely)', guess: ' (a best guess: check the letters below)' }[e.confidence] || '';
-    var h = '<h3>' + esc(f.name) + '</h3>';
+    var h = rejectedHTML() + '<h3>' + esc(f.name) + '</h3>';
     h += '<p class="result-line">Read as <b>' + esc(f.formatName) + '</b>: ' + plural(f.cues.length, 'line') + ' running from ' + M.fmtTime(f.cues[0].start, 'clock') + ' to ' + M.fmtTime(last, 'clock') + (f.lang && f.lang.name ? ', in ' + (f.lang.sure ? '' : 'what looks like ') + esc(f.lang.name) : '') + '.</p>';
     h += '<p>Letters read as <b>' + esc(e.label) + '</b>' + conf + ', because ' + esc(e.reason) + '.</p>';
     h += '<div class="row"><label class="field">Read the letters as<select class="select" id="encPick">' + encOptions(f.forced.encoding || 'auto', true) + '</select></label>';
@@ -4179,8 +4203,8 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     if (f.warnings.length) h += '<h4>What was odd about it</h4><ul class="diff">' + f.warnings.map(function (w) { return '<li>' + (w.count > 1 ? '<b>' + w.count + '</b> ' : '') + esc(w.count > 1 ? w.text : w.text.replace(/^subtitles had/, 'a subtitle had').replace(/^lines /, 'a line ').replace(/^rows /, 'a row ')) + '</li>'; }).join('') + '</ul>';
     else h += '<p class="muted">Nothing odd about the file itself.</p>';
     h += mediaHTML();
-    h += rejectedHTML();
-    return h;
+    if (!f.fromSample) h += '<div class="row"><button class="linkish" type="button" data-act="close">Close this file</button></div>';
+    return h + reopenHTML();
   }
   function encOptions(sel, auto) {
     var opts = auto ? '<option value="auto"' + (sel === 'auto' ? ' selected' : '') + '>Work it out (recommended)</option>' : '';
@@ -4200,8 +4224,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var res = M.readSubtitleBytes(f.bytes, f.name, { encoding: f.forced.encoding, fps: f.forced.fps });
     if (!res.ok) { say(res.why); return; }
     f.version = (f.version || 0) + 1;
-    f.cues = res.cues; f.original = M.cloneCues(res.cues); f.encoding = res.encoding; f.warnings = res.warnings; f.meta = res.meta; f.lang = res.lang; f.history = []; f.sync = null;
-    say('Read again. Any changes to this file were reset.');
+    f.cues = res.cues; f.original = M.cloneCues(res.cues); f.encoding = res.encoding; f.warnings = res.warnings; f.meta = res.meta; f.lang = res.lang; f.history = []; f.sync = null; f.weakMatch = null;
+    // its timing went with the old reading, so it is found again straight away
+    autoSync(f);
+    say('Read again from the start' + (f.sync ? ', and lined up with the sound again' : '') + '. Any changes to this file were reset.');
     renderAll();
   }
 
@@ -4241,7 +4267,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     }
     h += '<div class="row">';
     if (s) h += '<button class="btn go" type="button" data-goto="save">Save this file</button>';
-    if (state.media && state.media.activity) h += '<button class="btn' + (s ? ' dark' : ' go') + '" type="button" data-act="sync-sound">' + (s ? 'Listen again' : 'Find the timing from the sound') + '</button>';
+    if (state.media && state.media.activity) h += '<button class="btn' + (s ? ' dark' : ' go') + '" type="button" data-act="sync-sound">' + (s ? 'Find it again' : 'Find the timing from the sound') + '</button>';
     if (f.history.length) h += '<button class="linkish" type="button" data-act="undo">Undo ' + esc(f.history[f.history.length - 1].label) + '</button>';
     h += '</div>';
     if (state.media && state.media.note) h += '<p class="warn">' + esc(state.media.note) + '</p>';
@@ -4462,7 +4488,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   function bindEdit(f) {
     var cur = $('editList') && $('editList').querySelector('[aria-current="true"]');
     if (cur) cur.scrollIntoView({ block: 'nearest' });
-    var commit = function () {
+    var commit = function (soon) {
       var i = state.selected, c = f.cues[i]; if (!c) return;
       // a time is only changed when its box was changed
       var sEl = $('edStart'), eEl = $('edEnd');
@@ -4481,11 +4507,18 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       c.start = s; c.end = e; c.text = t.split('\n').map(function (l) { return l.trim(); }).filter(Boolean).join('\n');
       f.cues.sort(function (a, b) { return a.start - b.start; });
       state.selected = f.cues.indexOf(c);
-      renderAll();
+      // leaving a box by pressing something else: let that press land before the list is drawn again
+      if (soon && state.selected === i) drawSoon(); else renderAll();
     };
-    ['edStart', 'edEnd', 'edText'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('change', commit); });
+    ['edStart', 'edEnd', 'edText'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('change', function () { commit(true); }); });
     state.editCommit = commit;
   }
+  var pressing = false, waiting = false;
+  function drawSoon() { waiting = true; if (!pressing) setTimeout(drawWaiting, 0); }
+  function drawWaiting() { if (waiting && !pressing) { waiting = false; renderAll(); } }
+  window.addEventListener('mousedown', function () { pressing = true; }, true);
+  window.addEventListener('mouseup', function () { setTimeout(function () { pressing = false; drawWaiting(); }, 0); }, true);
+  window.addEventListener('dragend', function () { pressing = false; drawWaiting(); }, true);
   function onEditAction(act, f) {
     var i = state.selected, c = f.cues[i], t = nowMs();
     if (act === 'replace') {
@@ -4569,11 +4602,11 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var hasSpeakers = f.cues.some(function (c) { return c.speaker; });
     if (hasSpeakers) h += '<label class="check"><input type="checkbox" id="outSpk"' + (speakersOn(f, fmt) ? ' checked' : '') + '><span>Write speaker names into the words<small>\u201cName: words\u201d, for players that ignore speaker tags</small></span></label>';
     if (fmt === 'txt') h += '<label class="check"><input type="checkbox" id="outStamps"' + (state.out.stamps ? ' checked' : '') + '><span>Start each paragraph with its time</span></label>';
-    h += '<label class="field" style="display:flex;margin-top:8px">File name<input class="input" id="outName" value="' + esc(suggestName(f, fmt)) + '" autocomplete="off" spellcheck="false"></label>';
+    h += '<label class="field" style="display:flex;margin-top:8px">File name<input class="input" id="outName" value="' + esc(nameFor(f, fmt)) + '" autocomplete="off" spellcheck="false"></label>';
     h += '<p class="note">' + (state.media && state.media.kind === 'video' ? 'Named to match the film, so VLC, Plex, Jellyfin and most televisions load it on their own when both sit in the same folder.' : 'Give it the film\u2019s name, ending .' + (langCode(f) || 'en') + '.' + M.OUTPUTS[fmt].ext + ', and keep it beside the film: VLC, Plex, Jellyfin and most televisions then load it on their own.') + '</p>';
     h += '<div id="encWarn"></div>';
     h += '<div class="row"><button class="btn go" type="button" data-act="save">Save the file</button><button class="btn" type="button" data-act="copy">Copy the text</button>' + (state.files.length > 1 ? '<button class="btn" type="button" data-act="zip">All ' + state.files.length + ' files as a zip</button>' : '') + '</div>';
-    h += '<div id="savedMsg">' + (state.lastSaved ? savedHTML(state.lastSaved) : '') + '</div>';
+    h += '<div id="savedMsg">' + (state.lastSaved && state.lastSaved.key === savedKey(f) ? savedHTML(state.lastSaved) : '') + '</div>';
     h += '<h4>How the file starts</h4><div class="preview" id="outPreview" aria-label="The start of the saved file"></div><div class="tools">';
     h += dualHTML(f);
     h += '<details class="tool" data-tool="project"' + (state.openTools.project ? ' open' : '') + '><summary>Keep working later <span>a project file with every change</span></summary><div class="body"><p class="note">A project file holds every open file with your changes and settings. Drop it on this page to carry on.</p><div class="row"><button class="btn small" type="button" data-act="project">Save a project file</button></div></div></details></div>';
@@ -4614,8 +4647,16 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     else { text = M.writeSubtitles(M.dualCues(d.prep.a, d.prep.b, d.paired, { layout: lay === 'top' ? 'top' : 'stack', second: lay === 'stack-yellow' ? 'yellow' : 'italic' }), 'srt', {}); name = base + '.' + codes + '.srt'; }
     download(name, M.encodeText(text, 'utf-8'), type);
     state.lastSaved = { name: name, detail: d.paired.both + ' lines in both languages', next: fmt === 'html' ? 'Open it in a browser and print it, or keep it beside the film.' : (fmt === 'csv' ? 'Open it in a spreadsheet.' : 'Keep it next to the film and choose it as the subtitle track in VLC or your player.') };
-    $('savedMsg').innerHTML = savedHTML(state.lastSaved); clap();
+    state.lastSaved.key = savedKey(f); $('savedMsg').innerHTML = savedHTML(state.lastSaved); clap();
   }
+  // a name typed by hand is kept when the format or the view changes; only its ending follows the format
+  function nameFor(f, fmt) {
+    if (!f.nameMine) return suggestName(f, fmt);
+    var ends = Object.keys(M.OUTPUTS).map(function (k) { return M.OUTPUTS[k].ext; }).join('|');
+    return f.nameMine.replace(new RegExp('\\.(' + ends + ')$', 'i'), '') + '.' + M.OUTPUTS[fmt].ext;
+  }
+  // "Saved" is only said while the file is still as it was saved
+  function savedKey(f) { return f.id + ':' + (f.version || 0); }
   function suggestName(f, fmt) {
     var vid = state.media && state.media.kind === 'video' ? state.media.name : '';
     return M.outputName(f.name, fmt, { lang: langCode(f), videoName: vid, tag: f.nameTag || '' });
@@ -4668,14 +4709,14 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       var lines = o.format === 'txt' ? 'transcript' : plural(f.cues.filter(function (c) { return M.plain(c.text).trim(); }).length, 'line');
       state.lastSaved = { name: name, detail: lines + ', ' + (o.encoding === 'utf-8' ? 'UTF-8' : M.ENCODING_LABELS[o.encoding]), next: o.format === 'txt' || o.format === 'csv' ? 'It is in your downloads folder.' : 'It is in your downloads folder: move it next to the film with the same name, or upload it where the video lives.' };
       f.savedAs = name; renderReels();
-      $('savedMsg').innerHTML = savedHTML(state.lastSaved); clap();
+      state.lastSaved.key = savedKey(f); $('savedMsg').innerHTML = savedHTML(state.lastSaved); clap();
     } else if (act === 'copy') {
       var t = buildText(f, o);
       copyText(t).then(function (ok) { say(ok ? 'Copied. Paste it wherever it is needed.' : 'Copying was blocked here; the text is in the preview to select by hand.'); });
     } else if (act === 'zip') {
       var used = {};
       var files = state.files.map(function (g) {
-        var fmt = o.format, n = suggestName(g, fmt);
+        var fmt = o.format, n = nameFor(g, fmt);
         while (used[n]) n = n.replace(/(\.[^.]+)$/, '-2$1');
         used[n] = true;
         return { name: n, data: M.encodeText(buildText(g, Object.assign({}, o, { name: '', speakers: speakersOn(g, o.format) })), o.encoding) };
@@ -4684,12 +4725,12 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       download(zname, M.makeZip(files), 'application/zip');
       state.lastSaved = { name: zname, detail: plural(files.length, 'file') + ' as ' + M.OUTPUTS[o.format].label, next: 'Unzip it and keep each file next to its film.' };
       state.files.forEach(function (g, k) { g.savedAs = files[k].name; }); renderReels();
-      $('savedMsg').innerHTML = savedHTML(state.lastSaved); clap();
+      state.lastSaved.key = savedKey(f); $('savedMsg').innerHTML = savedHTML(state.lastSaved); clap();
     } else if (act === 'project') {
       var pj = M.projectFile({ files: state.files, settings: { preset: state.preset, out: { format: o.format, encoding: o.encoding, crlf: o.crlf } }, saved: new Date().toISOString().slice(0, 10) });
       download('on-cue-project.json', M.encodeUtf8(pj), 'application/json');
       state.lastSaved = { name: 'on-cue-project.json', detail: plural(state.files.length, 'file'), next: 'Drop it on this page later to carry on where you left off.' };
-      $('savedMsg').innerHTML = savedHTML(state.lastSaved);
+      state.lastSaved.key = savedKey(f); $('savedMsg').innerHTML = savedHTML(state.lastSaved);
     }
   }
   function copyText(t) {
@@ -4951,7 +4992,8 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setMode(order[(i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length]); document.getElementById('tab-' + state.mode).focus(); }
     });
     $('panel').addEventListener('click', function (e) {
-      var f = file();
+      var f = file(), ob = e.target.closest('[data-act="reopen"]');
+      if (ob && state.closed) { state.files.push(state.closed); state.active = state.files.length - 1; state.closed = null; fitView(); renderAll(); return; }
       if (state.mode === 'script') { var sb = e.target.closest('[data-act="time-script"]'); if (sb) timeTheScript(); return; }
       if (!f) return;
       var cueBtn = e.target.closest('[data-cue]');
@@ -4964,6 +5006,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       if (go) { setMode(go.getAttribute('data-goto')); $('tab-' + state.mode).focus({ preventScroll: true }); $('modes').scrollIntoView({ behavior: REDUCE ? 'auto' : 'smooth', block: 'nearest' }); return; }
       var b = e.target.closest('[data-act]'); if (!b) return;
       var act = b.getAttribute('data-act');
+      if (act === 'close') { state.files.splice(state.active, 1); state.closed = f; state.active = Math.max(0, state.active - 1); state.selected = -1; say('Closed ' + f.name + '.'); renderAll(); return; }
       if (act === 'unroll') { pushHistory(f, 'turning rolling captions into whole lines'); var was = f.cues.length; f.cues = M.unroll(f.cues, state.preset); f.original = M.cloneCues(f.cues); say(was + ' rolling captions became ' + f.cues.length + ' lines.'); renderAll(); return; }
       if (act === 'apply-fix') { pushHistory(f, 'making ' + plural(f.pendingFix.log.length, 'change')); var before = f.cues; f.cues = f.pendingFix.cues; animateFrom(f, before); state.selected = -1; say(plural(f.pendingFix.log.length, 'change') + ' made.'); renderAll(); return; }
       if (state.mode === 'sync' || act === 'undo' && state.mode === 'sync') return onSyncAction(act, f);
@@ -4991,7 +5034,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     });
     // the ways to sync stay open or closed as you left them
     $('panel').addEventListener('toggle', function (e) { var k = e.target.getAttribute && e.target.getAttribute('data-tool'); if (k) state.openTools[k] = e.target.open; }, true);
-    $('panel').addEventListener('input', function (e) { if (e.target.id === 'scriptText') { scriptDraft = e.target.value; state.scriptMine = true; } if (state.mode === 'save' && e.target.id !== 'outName') updateSavePreview(file()); });
+    $('panel').addEventListener('input', function (e) { if (e.target.id === 'scriptText') { scriptDraft = e.target.value; state.scriptMine = true; } if (e.target.id === 'outName') file().nameMine = e.target.value.trim(); else if (state.mode === 'save') updateSavePreview(file()); });
 
     $('playBtn').addEventListener('click', togglePlay);
     $('backBtn').addEventListener('click', function () { seek(currentTime() - 5000); });

@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import wave
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, 'app', 'index.html')
@@ -236,6 +237,88 @@ class BrowserApp(unittest.TestCase):
         starts = self.state(page, 'f.cues.map(c => c.start)')
         self.assertTrue(all(abs(a - b) <= 250 for a, b in zip(starts, truth)))
         self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_a_file_that_cannot_be_opened_says_so_where_you_are_looking(self):
+        page = self.open(390, 844)
+        bad = os.path.join(SAMPLES, 'awkward', 'not-really-subtitles.srt')
+        page.set_input_files('#fileInput', [bad])
+        page.wait_for_function('() => /Could not open/.test(document.getElementById("busy").textContent)')
+        self.assertTrue(page.evaluate('() => { const r = document.querySelector(".notread").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }'))
+        # the next good file clears the complaint
+        self.drop(page, os.path.join(SAMPLES, 'Low.Tide.2026.en.srt'))
+        self.assertEqual(self.state(page, 's.rejected.length'), 0)
+        self.assertEqual(page.locator('.reel.bad').count(), 0)
+        # a file opened by mistake can be closed, and brought back
+        self.drop(page, os.path.join(SAMPLES, 'Low.Tide.2026.cs.srt'))
+        page.click('#tab-read')
+        page.click('[data-act="close"]')
+        self.assertEqual(self.state(page, 's.files.map(f => f.name).join()'), 'Low.Tide.2026.en.srt')
+        page.click('[data-act="reopen"]')
+        self.assertEqual(self.state(page, 'f.name'), 'Low.Tide.2026.cs.srt')
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_reading_the_letters_again_keeps_the_file_on_cue(self):
+        page = self.open()
+        page.click('.reel[data-i="1"]')
+        page.click('#tab-read')
+        start = self.state(page, 'f.cues[0].start')
+        page.select_option('#encPick', 'windows-1252')
+        page.select_option('#encPick', 'windows-1250')
+        self.assertEqual(self.state(page, 'f.sync && f.sync.source'), 'sound')
+        self.assertEqual(self.state(page, 'f.cues[0].start'), start)
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_the_right_film_after_the_wrong_one_is_heard_afresh(self):
+        # the same sound with 4 seconds of quiet in front, under another name
+        with wave.open(os.path.join(SAMPLES, 'Low.Tide.2026.wav')) as w:
+            params, frames = w.getparams(), w.readframes(w.getnframes())
+        later = os.path.join(self.tmp, 'Low.Tide.long-opening.wav')
+        with wave.open(later, 'wb') as w:
+            w.setparams(params)
+            w.writeframes((bytes([128]) if params.sampwidth == 1 else bytes(params.sampwidth)) * params.nchannels * params.framerate * 4 + frames)
+        page = self.open()
+        self.drop(page, os.path.join(SAMPLES, 'Low.Tide.2026.en.srt'))
+        for film in (os.path.join(SAMPLES, 'Low.Tide.2026.wav'), later):
+            page.set_input_files('#fileInput', [film])
+            page.wait_for_function('(n) => { const s = window.OnCueApp.state; return s.media && s.media.name === n && s.media.activity && s.files[0].sync && s.files[0].sync.sourceName === n; }', arg=os.path.basename(film), timeout=60000)
+        self.assertLess(abs(self.state(page, 'f.cues[0].start') - 9330), 250)
+        self.assertIn('Low.Tide.long-opening.wav', page.inner_text('#panel'))
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_a_press_after_typing_is_not_swallowed(self):
+        page = self.open()
+        page.click('#tab-edit')
+        page.click('.cue[data-cue="0"]')
+        page.fill('#edText', 'We are closed, I said.')
+        page.click('.cue[data-cue="1"]')
+        page.wait_for_function('() => /Line 2 of/.test(document.getElementById("panel").textContent)')
+        self.assertEqual(self.state(page, 's.selected'), 1)
+        self.assertEqual(self.state(page, 'f.cues[0].text'), 'We are closed, I said.')
+        # the keyboard stays where it was when the list is drawn again
+        page.wait_for_function('() => document.activeElement.getAttribute("data-cue") === "1"')
+        page.close()
+
+    def test_a_typed_name_is_kept_and_saved_is_only_said_while_true(self):
+        page = self.open()
+        page.click('#tab-save')
+        page.fill('#outName', 'Evening showing.srt')
+        page.check('input[name="outFmt"][value="vtt"]')
+        self.assertEqual(page.input_value('#outName'), 'Evening showing.vtt')
+        page.click('#tab-check')
+        page.click('#tab-save')
+        self.assertEqual(page.input_value('#outName'), 'Evening showing.vtt')
+        with page.expect_download() as dl:
+            page.click('[data-act="save"]')
+        self.assertEqual(dl.value.suggested_filename, 'Evening showing.vtt')
+        self.assertIn('Saved Evening showing.vtt', page.inner_text('#savedMsg'))
+        page.click('#tab-check')
+        page.click('[data-act="apply-fix"]')
+        page.click('#tab-save')
+        self.assertEqual(page.inner_text('#savedMsg'), '')
         page.close()
 
     def test_captions_from_a_script(self):
