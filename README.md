@@ -109,7 +109,7 @@ python3 -m carried_forward dump statements/ > what-was-read.json
 - **A self-contained HTML check report** of every account, statement, join and row.
 - **The app's work file**: set a bank's columns once on the page map, save your work, then run the companion on that bank's statements every month with `--work my-work.json`; it uses the same columns and your corrections.
 
-**Tests.** `node --test tests/js/*.test.js` runs the browser model's tests (Node.js 18 or later) against the model inside the built `app/index.html`. `python3 -m unittest discover -s tests/py -t .` runs the companion's tests, including an agreement test that reads every sample in both languages and checks they give identical rows, checks and exports.
+**Tests.** `node --test tests/js/*.test.js` runs the browser model's tests (Node.js 18 or later) against the model inside the built `app/index.html`. `python3 -m unittest discover -s tests/py -t .` runs the companion's tests, including an agreement test that reads every sample in both languages and checks they give identical rows, checks and exports. The same command drives the app's sheets in headless Chromium; those tests need Playwright for Python and are skipped without it.
 
 **Rebuilding.** The app is built from `app/src/` with `python3 tools/build_app.py`. The samples are made by `python3 tools/make_samples.py` (seeded, so the same transactions every time; it needs reportlab, Pillow and fonttools, listed in `tools/requirements.txt`, plus qpdf).
 
@@ -134,7 +134,7 @@ python3 -m carried_forward dump statements/ > what-was-read.json
 | The browser app's model: PDF reading, passwords, fonts, the table reader, checks, downloads, joining and every export | JavaScript (`app/src/model/`) | 4,300 lines |
 | The browser app's interface | JavaScript, HTML and CSS (`app/src/ui/`, `template.html`, `style.css`) | 2,200 lines |
 | The companion: the same model, line for line, plus the folder, ledger, watch, split, report, layouts and parallel reading commands | Python, standard library only (`carried_forward/`) | 8,600 lines |
-| Tests | JavaScript (`tests/js/`) and Python (`tests/py/`) | 560 and 3,000 lines |
+| Tests | JavaScript (`tests/js/`) and Python (`tests/py/`) | 650 and 3,700 lines |
 | Sample maker and app builder | Python (`tools/`) | 1,100 lines |
 
 The browser app is the version anyone can use: open it and go. The companion is for the jobs that come round every month or involve a whole folder, and for scripts.

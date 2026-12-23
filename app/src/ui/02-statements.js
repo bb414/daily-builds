@@ -148,7 +148,7 @@ function verdictLine(st) {
   return h('p.verdict' + (bad ? '.bad' : ''), { html: (bad ? MARKS.bad : st.verdict === 'unchecked' || st.verdict === 'incomplete' ? MARKS.none : MARKS.ok) + ' ' }, words);
 }
 
-function stmtBlock(st) {
+function stmtBlock(st, acc) {
   const per = st.period ? (st.period.start ? fmt.long(st.period.start) + ' to ' : 'to ') + fmt.long(st.period.end) : 'period not printed';
   const pages = st.pages.length;
   const what = st.source ? 'bank download (' + st.source.toUpperCase() + ')' : fmt.plural(pages, 'page');
@@ -158,11 +158,9 @@ function stmtBlock(st) {
     h('div.fig', h('b', 'Payments'), String(st.rows.length) + (st.editCount ? ' (' + st.editCount + ' changed by you)' : '')),
     verdictLine(st));
   const tot = st.checks.totals || [];
-  if (tot.length) {
-    block.append(h('p.stmt-totals', tot.map(function (t) {
+  const totals = !tot.length ? null : h('p.stmt-totals', tot.map(function (t) {
       return h('span' + (t.ok ? '' : '.off'), t.label + ' ' + fmt.money(Math.abs(t.printed)) + (t.ok ? ' \u2713' : ' (rows give ' + fmt.money(Math.abs(t.worked)) + ')'));
-    })));
-  }
+    }));
   const notes = st.notes.slice();
   if (st.checks.missing) {
     const m = st.checks.missing;
@@ -170,16 +168,25 @@ function stmtBlock(st) {
   }
   for (const mm of st.checks.mismatches || []) notes.push('Page ' + mm.page + ': ' + mm.text);
   if (st.convention === 'balance') notes.push('The amounts carry no plus or minus, so whether each is in or out was taken from how the balance moved.');
+  // on a phone, totals that all agree fold away with the notes
+  const tuck = totals && notes.length && st.verdict === 'agrees' && !st.checks.missing && tot.every(function (t) { return t.ok; }) && window.matchMedia('(max-width: 760px)').matches;
+  if (totals && !tuck) block.append(totals);
   if (notes.length) {
     // what it decided, folded away when everything agrees
     const list = h('ul.stmt-notes', notes.map(function (n) { return h('li', n); }));
     const calm = st.verdict === 'agrees' && !st.checks.missing;
-    block.append(calm ? h('details.stmt-more', h('summary', 'How it was read (' + fmt.plural(notes.length, 'note') + ')'), list) : list);
+    block.append(calm ? h('details.stmt-more', h('summary', 'How it was read (' + fmt.plural(notes.length, 'note') + ')'), tuck ? totals : null, list) : list);
   }
   if (st.source && (st.unjoined || (S.edits.joins && S.edits.joins[st.id]))) block.append(joinPicker(st));
-  block.append(h('p.stmt-acts', st.source ? null : h('button.linkish', { type: 'button', onclick: function () { showOnMap(st.id, 1); } }, 'Open its page map'), st.source ? null : ' \u00b7 ',
+  block.append(h('p.stmt-acts', st.checks.bad ? [h('button.linkish.go-look', { type: 'button', onclick: function () { lookAtRows(acc.key); } }, st.checks.bad === 1 ? 'Go to that row' : 'Go to those rows'), ' \u00b7 '] : null, st.source ? null : h('button.linkish', { type: 'button', onclick: function () { showOnMap(st.id, 1); } }, 'Open its page map'), st.source ? null : ' \u00b7 ',
     h('button.linkish', { type: 'button', onclick: function () { removeFile(st.id); } }, 'Take it out')));
   return block;
+}
+
+function lookAtRows(key) {
+  Object.assign(S.view, { account: key, filter: 'look', sel: null, adding: null, month: null });
+  renderRows();
+  showSheet('sheet-rows', { focus: true });
 }
 
 /* Lets the person say which account a download belongs to. */
@@ -224,38 +231,38 @@ function renderStatements() {
   const box = clear($('statements'));
   const b = S.book;
   $('in-sub').textContent = fmt.plural(b.statements.length + b.problems.length, 'file');
+  // files that need something from you come first, not at the foot of a long list
+  if (b.problems.length) {
+    const sec = h('div.acct', h('div.acct-head', h('span.who', 'Could not be read'), h('span.what', fmt.plural(b.problems.length, 'file'))));
+    for (const p of b.problems) sec.append(problemBlock(p));
+    box.append(sec);
+  }
   b.accounts.forEach(function (a, ai) {
     const kind = a.kind === 'card' ? 'credit card' : a.kind === 'savings' ? 'savings' : 'current account';
     const sec = h('div.acct', { style: { '--i': ai } },
       h('div.acct-head', h('span.who', a.issuer || 'Account'), h('span.what', [kind, a.label, a.start && a.end ? fmt.long(a.start) + ' to ' + fmt.long(a.end) : ''].filter(Boolean).join(' \u00b7 '))));
     a.statements.forEach(function (st, i) {
       if (i > 0) sec.append(linkBlock(a.chain[i - 1], a.kind));
-      sec.append(stmtBlock(st));
+      sec.append(stmtBlock(st, a));
     });
     if (a.dups) sec.append(h('p.stmt-notes', fmt.plural(a.dups, 'payment') + ' appeared on two statements and ' + (a.dups === 1 ? 'is' : 'are') + ' kept once.'));
     box.append(sec);
   });
-  if (b.problems.length) {
-    const sec = h('div.acct', h('div.acct-head', h('span.who', 'Could not be read'), h('span.what', fmt.plural(b.problems.length, 'file'))));
-    for (const p of b.problems) sec.append(problemBlock(p));
-    box.append(sec);
-  }
   if (!b.accounts.length && !b.problems.length) box.append(h('p', 'Nothing yet. Feed in a statement on the Start sheet.'));
 }
 
 function problemBlock(st) {
   const f = S.files.find(function (x) { return x.st === st || x.key === st.id; });
   const what = h('div');
-  what.append(h('p.why', st.message));
+  what.append(h('p.why' + (st.problem === 'wrong-password' ? '.off' : ''), { role: st.problem === 'wrong-password' ? 'alert' : null }, st.message));
   const help = {
     picture: 'Online banking almost always offers the same statement as a text PDF: download it from there rather than scanning a paper copy. A scanning app that adds a text layer (sometimes called OCR or searchable PDF) also works.',
-    'no-table': 'If it is a statement in an unusual layout, open its page map and set the columns yourself.',
     damaged: 'Try downloading it again.',
     cert: 'Ask the bank for an unlocked copy, or print it to PDF from the program that opens it.'
   }[st.problem];
   if (help) what.append(h('p.why', { style: { color: 'var(--ink-2)', fontSize: '15px' } }, help));
   if ((st.problem === 'password' || st.problem === 'wrong-password') && f) {
-    const input = h('input', { type: 'password', 'aria-label': 'Password for ' + st.fileName, autocomplete: 'off', placeholder: 'Password' });
+    const input = h('input', { type: 'password', id: 'pw-' + f.key, 'aria-label': 'Password for ' + st.fileName, autocomplete: 'off', placeholder: 'Password' });
     const go = function () { if (input.value) retryWithPassword(f, input.value); };
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
     what.append(h('div.pw', input, h('button.btn.ink', { type: 'button', onclick: go }, 'Open it'),
@@ -275,8 +282,8 @@ function renderPanel() {
   if (c.bad) parts.push(c.bad + ' to look at');
   else if (c.statementsToLook) parts.push(fmt.plural(c.statementsToLook, 'statement') + ' to look at');
   else if (c.rows) parts.push(c.ok + c.fixed === c.rows ? 'all agree' : (c.ok + c.fixed) + ' agree');
+  if (b.problems.length) parts.push(b.problems.length + ' unread');
   if (b.gaps.length) parts.push(fmt.plural(b.gaps.length, 'gap'));
   if (b.breaks.length) parts.push(fmt.plural(b.breaks.length, 'break'));
-  if (b.problems.length) parts.push(b.problems.length + ' unread');
   box.append(parts.join(' \u00b7 '));
 }

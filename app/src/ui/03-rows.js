@@ -61,17 +61,17 @@ function drawRows() {
   const look = all.filter(function (r) { return !r.dup && needsLook(r); }).length;
   let changed = all.filter(function (r) { return r.edited; }).length;
   for (const st of acc.statements) for (const r of st.allRows) if (r.deleted) changed++;
-  const filters = [['all', 'Everything'], ['look', 'Needs a look (' + look + ')'], ['changed', 'Changed by you (' + changed + ')']];
+  const filters = [['all', 'Everything'], ['look', 'Needs a look (' + look + ')'], ['changed', 'Changed by you (' + changed + ')']].filter(function (f) { return f[0] !== 'changed' || changed || S.view.filter === 'changed'; });
   tools.append(h('div.seg', { role: 'group', 'aria-label': 'Show' }, filters.map(function (f) {
     return h('button', { type: 'button', id: 'rows-show-' + f[0], 'aria-pressed': String(S.view.filter === f[0]), onclick: function () { S.view.filter = f[0]; renderRows(); } }, f[1]);
   })));
-  let rows = all;
+  const leftOut = [];
+  for (const st of acc.statements) for (const r of st.allRows) if (r.deleted) leftOut.push(Object.assign({}, r, { statement: st.id, fileName: st.fileName }));
+  let rows = withLeftOut(acc, leftOut);
   const months = rowPages(acc);
   const month = months ? S.view.month : 'all';
-  if (month !== 'all') rows = all.filter(function (r) { return (r.date || '').slice(0, 7) === month; });
+  if (month !== 'all') rows = rows.filter(function (r) { return (r.date || '').slice(0, 7) === month; });
   if (S.view.filter === 'look') rows = all.filter(function (r) { return !r.dup && needsLook(r); });
-  const leftOut = [];
-  for (const st of acc.statements) for (const r of st.allRows) if (r.deleted) leftOut.push(Object.assign({ statement: st.id, fileName: st.fileName }, r));
   if (S.view.filter === 'changed') rows = all.filter(function (r) { return r.edited; }).concat(leftOut);
   const live = all.filter(function (r) { return !r.dup; });
   const sumOut = -live.filter(function (r) { return r.value < 0; }).reduce(function (s, r) { return s + r.value; }, 0);
@@ -96,8 +96,8 @@ function drawRows() {
     const cls = 'r-' + (r.check.status === 'mismatch' ? 'mismatch' : 'ok') + (r.dup ? '.r-dup' : '') + (S.view.sel === r.id ? '.sel' : '');
     const desc = h('td.desc', r.desc || '(no details)');
     if (r.deleted) {
-      desc.append(h('small', 'Left out by you. ', h('button.linkish', { type: 'button', onclick: function (e) { e.stopPropagation(); delete S.edits.rows[r.id]; refresh(); } }, 'Put it back')));
-      tb.append(h('tr.r-dup', markCell(r), h('td.d', fmt.date(r.date)), h('td.t', r.type), desc, h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.amt', fmt.money(r.value)), h('td.n.bal', fmt.bal(r.balance, acc.kind))));
+      desc.append(h('small', 'Left out by you. ', h('button.linkish', { type: 'button', onclick: function (e) { e.stopPropagation(); delete S.edits.rows[r.id]; refresh(); backToRow(r.id); } }, 'Put it back')));
+      tb.append(h('tr.r-dup.r-left', { 'data-id': r.id }, h('td.mk'), h('td.d', fmt.date(r.date)), h('td.t', r.type), desc, h('td.n.c-out', r.value < 0 ? fmt.money(-r.value) : ''), h('td.n.c-in', r.value > 0 ? fmt.money(r.value) : ''), h('td.n.amt', fmt.money(r.value)), h('td.n.bal', fmt.bal(r.balance, acc.kind))));
       return;
     }
     if (r.dup) desc.append(h('small', 'Also on ' + r.dupOf + '; saved once.'));
@@ -123,14 +123,14 @@ function drawRows() {
   if (bal.from !== null) tb.prepend(line('Balance brought forward', bal.from));
   if (bal.to !== null) tb.append(line('Balance carried forward', bal.to));
   const paged = month !== 'all';
-  const part = paged ? rows.filter(function (r) { return !r.dup; }) : live;
+  const part = paged ? rows.filter(function (r) { return !r.dup && !r.deleted; }) : live;
   const outHere = paged ? -part.filter(function (r) { return r.value < 0; }).reduce(function (s, r) { return s + r.value; }, 0) : sumOut;
   const inHere = paged ? part.filter(function (r) { return r.value > 0; }).reduce(function (s, r) { return s + r.value; }, 0) : sumIn;
   const table = h('table.listing',
     h('caption.sr', 'Rows for ' + (acc.issuer || 'the account') + '. Select a row to change it.'),
     h('thead', h('tr', h('th', h('span.sr', 'Check')), h('th', 'Date'), h('th', 'Type'), h('th', 'Details'), h('th.n', 'Paid out'), h('th.n', 'Paid in'), h('th.n.amt', 'Amount'), h('th.n', 'Balance'))),
     tb,
-    h('tfoot', h('tr', h('td'), h('td', { colspan: '3' }, fmt.plural(part.length, 'row') + (paged ? ' in ' + monthName(month) : '')), h('td.n.c-out', fmt.money(outHere)), h('td.n.c-in', fmt.money(inHere)), h('td.n.amt', fmt.money(inHere - outHere)), h('td'))));
+    S.view.filter !== 'all' ? null : h('tfoot', h('tr', h('td'), h('td', { colspan: '3' }, fmt.plural(part.length, 'row') + (paged ? ' in ' + monthName(month) : '')), h('td.n.c-out', fmt.money(outHere)), h('td.n.c-in', fmt.money(inHere)), h('td.n.amt', fmt.money(inHere - outHere)), h('td'))));
   box.append(h('div.rows-wrap', table));
   if (paged) {
     const k = months.indexOf(month);
@@ -141,6 +141,32 @@ function drawRows() {
   if (rows.length > shown.length) {
     box.append(h('p.more', h('button.btn.quiet', { type: 'button', onclick: function () { S.view.limit += 500; renderRows(); } }, 'Show ' + Math.min(500, rows.length - shown.length) + ' more of ' + rows.length)));
   }
+}
+
+/* A row you left out stays in its place, struck through, so it is easy to put back. */
+function withLeftOut(acc, leftOut) {
+  const rows = acc.rows.slice();
+  for (const r of leftOut) {
+    const every = acc.statements.find(function (st) { return st.id === r.statement; }).allRows;
+    const k = every.findIndex(function (x) { return x.id === r.id; });
+    let at = -1;
+    for (let j = k - 1; j >= 0 && at < 0; j--) at = rows.findIndex(function (x) { return x.id === every[j].id; });
+    if (at < 0) at = rows.findIndex(function (x) { return x.statement === r.statement; }) - 1;
+    rows.splice(at < -1 ? rows.length : at + 1, 0, r);
+  }
+  return rows;
+}
+
+/* After a change the keyboard goes back to the row it was about. */
+function backToRow(id) {
+  const tr = document.querySelector('#rows tr[data-id="' + id + '"]');
+  const to = tr ? tr.querySelector('button') || tr : $('rows-show-' + S.view.filter);
+  if (to) to.focus({ preventScroll: true });
+}
+
+/* A row given a date in another month takes the page of rows with it. */
+function followMonth(iso) {
+  if (iso && S.view.month && S.view.month !== 'all') S.view.month = iso.slice(0, 7);
 }
 
 function toggleEditor(id) {
@@ -187,13 +213,16 @@ function editor(r, acc) {
       S.edits.rows[r.id] = Object.assign(S.edits.rows[r.id] || {}, e);
     }
     S.view.sel = null;
+    followMonth(date.value);
     refresh();
+    backToRow(r.id);
   };
   const remove = function () {
     if (r.added) S.edits.added = S.edits.added.filter(function (x) { return x.id !== r.id; });
     else S.edits.rows[r.id] = Object.assign(S.edits.rows[r.id] || {}, { deleted: true });
     S.view.sel = null;
     refresh();
+    backToRow(r.id);
   };
   // a new row is only kept once it is saved
   const addNear = function (where) {
@@ -214,6 +243,7 @@ function editor(r, acc) {
     delete S.edits.rows[r.id];
     S.view.sel = null;
     refresh();
+    backToRow(r.id);
   };
   [date, desc, amount, dir].forEach(function (x) {
     x.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { toggleEditor(r.id); } });
@@ -222,7 +252,7 @@ function editor(r, acc) {
   return h('div.editor', { onclick: function (e) { e.stopPropagation(); } },
     h('p.where', where, ' ', r.page && !r.added ? h('button.linkish', { type: 'button', onclick: function () { showOnMap(r.statement, r.page); } }, 'See it on the page map') : null),
     h('div.fields', h('label', 'Date', date), h('label.wide', 'Details', desc), h('label', 'In or out', dir), h('label', 'Amount', amount)),
-    r.check.status === 'mismatch' ? h('p.hint', r.check.note + ' If the page lost a payment here, add it, with the date and amount from your banking app.') : null,
+    r.check.status === 'mismatch' ? h('p.hint', 'If the page lost a payment here, add it, with the date and amount from your banking app.') : null,
     msg,
     h('div.acts',
       h('button.btn.ink', { type: 'button', onclick: save }, 'Save the change'),
@@ -240,7 +270,7 @@ function newRowEditor(a) {
   const dir = h('select', { 'aria-label': 'Money in or out' }, h('option', { value: 'out' }, 'Paid out'), h('option', { value: 'in' }, 'Paid in'));
   const amount = h('input', { type: 'text', inputmode: 'decimal', value: '', 'aria-label': 'Amount', placeholder: '0.00' });
   const msg = h('p.hint', { role: 'status' });
-  const cancel = function () { S.view.adding = null; renderRows(); };
+  const cancel = function () { S.view.adding = null; renderRows(); backToRow(a.near); };
   const save = function () {
     const p = parseMoneyInput(amount.value);
     if (p === null || !p) { msg.textContent = 'Give the amount, such as 12.50.'; amount.focus(); return; }
@@ -248,7 +278,9 @@ function newRowEditor(a) {
     const id = 'add-' + Date.now().toString(36);
     S.edits.added.push({ id, statement: a.statement, after: a.after, date: date.value, desc: desc.value.trim(), value: dir.value === 'out' ? -p : p });
     S.view.adding = null;
+    followMonth(date.value);
     refresh();
+    backToRow(id);
   };
   [date, desc, amount, dir].forEach(function (x) {
     x.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') cancel(); });

@@ -145,7 +145,7 @@ function drawExport() {
   const saveBtn = h('button.btn.ink.save-big', { type: 'button', disabled: !n, onclick: function () { saveExport(made); } }, made.files.length > 1 ? 'Save the ' + made.files.length + ' files' : 'Save ' + (S.out.preset === 'xlsx' ? 'the workbook' : 'the file'));
   grid.append(h('div.save-row', saveBtn, h('span.save-name', name),
     made.files.length === 1 && made.files[0].text ? h('button.btn', { type: 'button', onclick: function () { copyText(made.files[0].text.replace(/^\ufeff/, ''), this); } }, 'Copy it instead') : null));
-  if (unchecked) grid.append(h('p', { style: { gridColumn: '1 / -1', color: 'var(--red)', margin: '0', fontWeight: '700' } }, fmt.plural(unchecked, 'row') + ' in this file disagree with the bank\u2019s balance. They are marked in the Check column; the Rows sheet shows them.'));
+  if (unchecked) grid.append(h('p', { style: { gridColumn: '1 / -1', color: 'var(--red)', margin: '0', fontWeight: '700' } }, fmt.plural(unchecked, 'row') + (unchecked === 1 ? ' in this file disagrees with the bank\u2019s balance. It is' : ' in this file disagree with the bank\u2019s balance. They are') + ' marked on the Rows sheet' + (S.out.preset === 'plain' || S.out.preset === 'xlsx' ? ' and in the file\u2019s Check column.' : '; put ' + (unchecked === 1 ? 'it' : 'them') + ' right before you import.')));
   if (S.out.saved) grid.append(receipt(S.out.saved));
   grid.append(accFs, perFs, fmtFs);
   grid.append(h('div.extras',
@@ -163,7 +163,8 @@ function saveExport(made) {
   }
   const dates = made.rows.map(function (r) { return r.date; }).filter(Boolean).sort();
   S.out.saved = { names: made.files.map(function (f) { return f.name; }), rows: made.rows.length, from: dates[0], to: dates[dates.length - 1], preset: S.out.preset,
-    bad: made.rows.filter(function (r) { return r.check.status === 'mismatch'; }).length };
+    bad: made.rows.filter(function (r) { return r.check.status === 'mismatch'; }).length,
+    loose: made.rows.filter(function (r) { return ['ok', 'fixed', 'mismatch'].indexOf(r.check.status) < 0; }).length };
   renderExport();
   const r = document.querySelector('.receipt');
   if (r) { r.classList.add('opening'); r.focus({ preventScroll: true }); }
@@ -184,7 +185,8 @@ const NEXT_STEP = {
 function receipt(sv) {
   return h('div.receipt', { tabindex: '-1', role: 'status' },
     h('h3', 'Saved: ' + (sv.names.length === 1 ? sv.names[0] : sv.names.length + ' files, zipped')),
-    h('p', fmt.plural(sv.rows, 'payment') + (sv.from ? ', ' + fmt.long(sv.from) + ' to ' + fmt.long(sv.to) : '') + '. ' + (sv.bad ? sv.bad + ' of them disagree with the bank\u2019s balance and are marked.' : 'Every one was checked against the statement.')),
+    h('p', fmt.plural(sv.rows, 'payment') + (sv.from ? ', ' + fmt.long(sv.from) + ' to ' + fmt.long(sv.to) : '') + '. ' + (sv.bad ? sv.bad + (sv.bad === 1 ? ' of them disagrees with the bank\u2019s balance.' : ' of them disagree with the bank\u2019s balance.') + (sv.loose ? ' ' : '') : sv.loose ? '' : 'Every one was checked against the statement.') +
+      (sv.loose ? sv.loose + ' could not be checked, as the file gave nothing to check ' + (sv.loose === 1 ? 'it' : 'them') + ' against.' : '')),
     h('p', NEXT_STEP[sv.preset] || ''),
     h('p', { style: { color: 'var(--ink-2)', fontSize: '14px' } }, 'If nothing downloaded (some sites block downloads from embedded pages), use Copy it instead, or open this page on its own.'));
 }

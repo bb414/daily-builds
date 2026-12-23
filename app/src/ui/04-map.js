@@ -88,10 +88,12 @@ function drawMap() {
     box.append(h('p.map-note', page.kind === 'picture' ? 'This page is a picture of the statement with no words in it, so there is nothing to place on the map.' : 'No words could be read on this page.'));
     return;
   }
-  const W = page.width, H = page.height;
+  // the empty foot of a short page is trimmed, so the columns to set are not a long scroll away
+  const W = page.width, H = page.height, last = Math.max.apply(null, page.lines.map(function (l) { return l.y; }));
+  const seen = Math.min(H, Math.max(H * 0.3, last + 44));
   let cols = layout && layout.columns ? layout.columns.map(function (c) { return { role: c.role, x0: c.x0 === null ? -Infinity : c.x0, x1: c.x1 === null ? Infinity : c.x1 }; }) : null;
   const rowsHere = book ? book.allRows.filter(function (r) { return r.page === pageN && !r.added && typeof r.y === 'number'; }) : [];
-  const svg = s('svg', { viewBox: '0 0 ' + W.toFixed(1) + ' ' + H.toFixed(1), role: 'img', 'aria-label': 'Page ' + pageN + ' of ' + f.name + ' with the words where the bank printed them' + (cols ? ' and ' + cols.length + ' columns' : '') });
+  const svg = s('svg', { viewBox: '0 0 ' + W.toFixed(1) + ' ' + seen.toFixed(1), role: 'img', 'aria-label': 'Page ' + pageN + ' of ' + f.name + ' with the words where the bank printed them' + (cols ? ' and ' + cols.length + ' columns' : '') });
   const top = layout && layout.header ? layout.header.y - 12 : (rowsHere.length ? rowsHere[0].y - 12 : 40);
   const bottom = rowsHere.length ? rowsHere[rowsHere.length - 1].y + 6 : H - 40;
   if (cols) {

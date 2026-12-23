@@ -166,7 +166,9 @@ function feed(items, opts) {
     S.view.mapFile = null;
     S.out.saved = null;
     S.out.accounts = null;
+    Object.assign(S.out, { period: 'all', from: '', to: '' });
   }
+  S.view.filter = 'all';
   S.view.month = null;
   const progress = $('feed-progress');
   let done = 0, skipped = 0;
@@ -360,16 +362,24 @@ function retryWithPassword(f, pw) {
   f.password = pw;
   readOne(f);
   refresh();
+  const again = $('pw-' + f.key);
+  if (again) again.focus();
+  else $('h-in').focus({ preventScroll: true });
 }
 
 function removeFile(key) {
   S.files = S.files.filter(function (f) { return f.key !== key; });
   refresh();
+  $('h-in').focus({ preventScroll: true });
 }
 
 /* Rebuilds the book from the statements and the person's corrections. */
 function refresh() {
+  const had = S.book ? S.book.accounts.map(function (a) { return a.key; }) : [];
+  S.out.saved = null; // a receipt for the rows as they were would mislead
   S.book = CF.makeBook(S.files.map(function (f) { return f.st; }), S.edits);
+  // an account that has just arrived is saved with the rest unless it is unticked
+  if (S.out.accounts) S.book.accounts.forEach(function (a) { if (had.indexOf(a.key) < 0 && S.out.accounts.indexOf(a.key) < 0) S.out.accounts.push(a.key); });
   if (S.view.account && !S.book.accounts.some(function (a) { return a.key === S.view.account; })) S.view.account = null;
   if (!S.view.account && S.book.accounts.length) S.view.account = S.book.accounts[0].key;
   renderAll();
