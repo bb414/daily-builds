@@ -79,10 +79,11 @@ strong, b { font-weight: 700; }
 .lead { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px; margin-bottom: 20px; }
 .lead h1 { grid-column: 1 / -1; font-size: clamp(50px, 7.15vw, 84px); font-weight: 900; line-height: 0.95; letter-spacing: -0.05em; word-spacing: 0.04em; margin: 0 0 16px -0.04em; text-wrap: balance; }
 .lead p { grid-column: 2 / -1; margin: 0; font-size: 1.125rem; line-height: 1.45; color: var(--ink-2); max-width: 70ch; }
+#answer { display: block; margin-top: 4px; color: var(--ink); }
 .figure { grid-area: figure; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 208px; column-gap: 32px; grid-template-areas: "rule rule" "circles tiles" "words words"; margin-bottom: 64px; }
 .rule-box { grid-area: rule; border-top: var(--rule) solid var(--ink); padding-top: 12px; }
 .rule-box legend { font-weight: 700; font-size: 1.0625rem; margin: 0 0 8px; }
-.rule-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 4px 28px; align-items: center; min-height: 54px; margin-top: 4px; }
+.rule-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 4px 28px; align-items: center; min-height: 58px; margin-top: 6px; }
 .rule-more p { margin: 0; font-size: 0.9375rem; line-height: 1.4; color: var(--ink-2); max-width: 60ch; }
 .rule-more .slider { margin: 0; }
 .rule-more .slider .hint { display: none; }
@@ -117,8 +118,8 @@ strong, b { font-weight: 700; }
 .circles .knob:hover .disc { fill: #ececec; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 14px 0 0; font-size: 0.9375rem; color: var(--ink-2); }
 .key span { display: inline-flex; align-items: center; gap: 8px; }
-.key i { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--ink); }
-.key i.full { background: var(--ink); }
+.key i { width: 24px; height: 24px; flex: none; background: radial-gradient(circle, transparent 4.2px, #fff 4.8px 6.6px, transparent 7.2px) var(--ink); }
+.key i.full { background: radial-gradient(circle, #fff 6.4px, transparent 7px) var(--ink); }
 @media (prefers-reduced-motion: no-preference) {
   .circles .cell { transition: cx 0.18s ease-out, cy 0.18s ease-out, fill 0.18s; }
 }
@@ -132,7 +133,11 @@ main.wrap { padding-top: 20px; padding-bottom: 72px; }
   border-radius: 0; padding: 10px 16px; border: 2px solid var(--ink);
   background: var(--bg); color: var(--ink); min-height: 44px; transition: background 0.12s, color 0.12s;
 }
-.btn:hover { background: var(--ink); color: #fff; }
+@media (hover: hover) { .btn:hover { background: var(--ink); color: #fff; } }
+.btn:active { background: var(--ink); color: #fff; }
+#link-status { overflow-wrap: anywhere; margin: 8px 0 0; scroll-margin: 24px 0 64px; }
+#preset-hint { margin-top: 8px; }
+#preset-hint:empty { margin: 0; }
 .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
 fieldset { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
 legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
@@ -377,7 +382,7 @@ footer .mark .m-lens { fill: var(--red); }
   .brand { padding: 10px 0; font-size: 1.1875rem; }
   .tabs { gap: 0; }
   .tab { padding: 14px 8px 10px; }
-  .lead { margin-bottom: 14px; }
+  .lead { margin-bottom: 20px; }
   .lead h1 { font-size: 3.2rem; margin-bottom: 12px; }
   .lead p { font-size: 1rem; }
   /* the picture first, then the rule that changes it */
@@ -416,7 +421,7 @@ footer .mark .m-lens { fill: var(--red); }
   <section id="panel-model" role="tabpanel" aria-labelledby="tab-model" tabindex="-1">
     <div class="lead">
       <h1>Does checking the AI help?</h1>
-      <p>A person and an AI each answer the same 100 yes or no questions. Where they disagree, a rule decides whose answer to use. The pair only beats both of them if that rule picks well.</p>
+      <p>A person and an AI answer the same 100 yes or no questions. Each dot is one question. When they disagree, a rule picks whose answer to use. <strong id="answer"></strong></p>
     </div>
     <div class="model-grid">
       <div class="figure">
@@ -1035,10 +1040,10 @@ if (typeof module !== 'undefined' && module.exports) {
     { key: 'humanBias', group: 'd', label: 'Person’s overconfidence', min: -2, max: 2, step: 0.1,
       fmt: function (v) { return (v > 0 ? '+' : (v < 0 ? '−' : '')) + Math.abs(v).toFixed(1); },
       hint: function (a) { return biasExample(a.params.humanBias); } },
-    { key: 'threshold', group: 'c', label: 'Confidence bar for following the AI', min: 0.5, max: 0.99, step: 0.01,
+    { key: 'threshold', group: 'c', label: 'How sure the AI must sound', min: 0.5, max: 0.99, step: 0.01,
       fmt: function (v) { return pct(v); },
       hint: function () { return 'Used by "follow the AI when it sounds sure".'; } },
-    { key: 'deferRate', group: 'c', label: 'Fixed deferral rate', min: 0, max: 1, step: 0.05,
+    { key: 'deferRate', group: 'c', label: 'Share handed to the AI', min: 0, max: 1, step: 0.05,
       fmt: function (v) { return pct(v); },
       hint: function () { return 'Used by "defer at a fixed rate": the share of disagreements handed to the AI.'; } }
   ];
@@ -1082,23 +1087,29 @@ if (typeof module !== 'undefined' && module.exports) {
   function settingsHash() {
     return '#model?' + Object.keys(M.DEFAULTS).map(function (k) {
       return k + '=' + Math.round(modelParams[k] * 1000) / 1000;
-    }).join('&');
+    }).join('&') + (mapRule() === 'surer' ? '' : '&rule=' + mapRule());
   }
 
   function writeHash() {
+    // Once anything has changed, "Link copied" is no longer about what is on screen.
+    if (location.hash !== settingsHash()) $('#link-status').textContent = '';
     try { history.replaceState(null, '', settingsHash()); } catch (err) { /* some viewers block this */ }
   }
 
   function readHash() {
     var h = location.hash || '';
-    if (h.indexOf('#model?') !== 0) return;
+    if (h.indexOf('#model?') !== 0) return false;
+    var rule = 'surer';
     var out = Object.assign({}, M.DEFAULTS);
     h.slice(7).split('&').forEach(function (pair) {
       var bits = pair.split('=');
       var v = parseFloat(bits[1]);
       if (Object.prototype.hasOwnProperty.call(M.DEFAULTS, bits[0]) && isFinite(v)) out[bits[0]] = v;
+      if (bits[0] === 'rule' && M.POLICIES.indexOf(bits[1]) >= 0) rule = bits[1];
     });
     modelParams = M.normalise(out);
+    $('input[name="mapRule"][value="' + rule + '"]').checked = true;
+    return true;
   }
 
   function buildSliders() {
@@ -1181,6 +1192,15 @@ if (typeof module !== 'undefined' && module.exports) {
     return parts.join(' ');
   }
 
+  // The title's question, answered in a sentence that uses the same numbers as the tiles.
+  function answerText(a, pair) {
+    var p = a.params;
+    var gain = Math.round(pair.gain * 1000);
+    var start = gain >= 10 ? 'Here, yes: ' : (gain > 0 ? 'Here, only a little: ' : (gain === 0 ? 'Here, it makes no difference: ' : 'Here, no: '));
+    return start + 'together they get ' + pct(pair.team, 1) + ' right. ' + (p.ai === p.human ? 'Each alone gets ' + pct(p.ai) + '.' :
+      'The AI alone gets ' + pct(p.ai) + ', the person alone ' + pct(p.human) + '.');
+  }
+
   function renderModel() {
     var panel = $('#panel-model');
     var a = M.analyse(modelParams);
@@ -1190,7 +1210,7 @@ if (typeof module !== 'undefined' && module.exports) {
     var pair = a.policies[mapRule()];
     var solo = a.params.ai === a.params.human ? 'either alone' : (a.params.ai > a.params.human ? 'the AI alone' : 'the person alone');
     var wins = Math.round(pair.gain * 1000) > 0;
-    var verdict = Math.round(pair.gain * 1000) === 0 ? 'no better than ' + solo : pts(pair.gain) + ' on ' + solo;
+    var verdict = Math.round(pair.gain * 1000) === 0 ? 'no better than ' + solo : (Math.round(Math.abs(pair.gain) * 1000) / 10).toFixed(1) + ' points ' + (wins ? 'better' : 'worse') + ' than ' + solo;
     tiles.appendChild(tile('pair' + (wins ? ' win' : ''), 'Together, by this rule', pct(pair.team, 1), verdict));
     tiles.appendChild(tile('you', 'Person alone', pct(a.params.human, 1)));
     tiles.appendChild(tile('ai', 'AI alone', pct(a.params.ai, 1)));
@@ -1199,7 +1219,8 @@ if (typeof module !== 'undefined' && module.exports) {
     strip.className = 'strip' + (wins ? ' win' : '');
     strip.innerHTML = '';
     strip.appendChild(el('b', {}, 'Together ' + pct(pair.team, 1)));
-    strip.appendChild(el('span', {}, verdict));
+    strip.appendChild(el('span', {}, verdict.replace(/ alone$/, '')));
+    $('#answer').textContent = answerText(a, pair);
     showRule();
     $('#model-insight').textContent = (modelSource ? modelSource + ' ' : '') + insightText(a);
     if (panel.hidden) return;
@@ -1262,7 +1283,7 @@ if (typeof module !== 'undefined' && module.exports) {
       } else {
         line(top - 6, H - 20);
       }
-      var close = i === 1 && Math.abs(sx(refs[1].v) - sx(refs[0].v)) < 110;
+      var close = i === 1 && Math.abs(sx(refs[1].v) - sx(refs[0].v)) < 180;
       var anchor = x > W - 120 ? 'end' : (x < 60 ? 'start' : 'middle');
       svgText(s, x, close ? 26 : 12, r.name + ' ' + pct(r.v, 0), { 'text-anchor': anchor, style: 'font-weight:600' });
     });
@@ -1325,8 +1346,8 @@ if (typeof module !== 'undefined' && module.exports) {
     var p = a.params;
     var data = M.thresholdCurve(p, 98);
     var W = Math.max(280, box.clientWidth || 600);
-    var H = 250;
-    var m = { l: 46, r: 14, t: 12, b: 34 };
+    var H = 272;
+    var m = { l: 46, r: 14, t: 12, b: 56 };
     var vals = data.map(function (d) { return d.team; }).concat([p.human, p.ai, a.ceiling]);
     var lo = Math.min.apply(null, vals);
     var hi = Math.max.apply(null, vals);
@@ -1344,6 +1365,7 @@ if (typeof module !== 'undefined' && module.exports) {
     [0.5, 0.6, 0.7, 0.8, 0.9].forEach(function (t) {
       svgText(s, sx(t), H - m.b + 18, pct(t), { 'text-anchor': 'middle' });
     });
+    svgText(s, m.l + (W - m.l - m.r) / 2, H - 10, 'How sure the AI must sound', { 'text-anchor': 'middle', style: 'font-weight:600' });
     svgEl('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, class: 'axis' }, s);
     [{ v: p.ai, c: 'var(--ai)', d: '6 4' }, { v: p.human, c: 'var(--you)', d: '6 4' }, { v: a.ceiling, c: 'var(--shared)', d: '2 4' }]
       .forEach(function (r) {
@@ -1873,10 +1895,11 @@ if (typeof module !== 'undefined' && module.exports) {
     writeHash();
     var link = location.href.split('#')[0] + settingsHash();
     var status = $('#link-status');
-    var fallback = function () { status.textContent = 'Copy this link: ' + link; };
+    var say = function (text) { status.textContent = text; status.scrollIntoView({ block: 'nearest' }); };
+    var fallback = function () { say('Copy this link: ' + link); };
     try {
       navigator.clipboard.writeText(link).then(function () {
-        status.textContent = 'Link copied. Opening it with this file shows the same settings.';
+        say('Link copied. Opening it with this file shows the same settings.');
       }, fallback);
     } catch (err) {
       fallback();
@@ -1899,6 +1922,13 @@ if (typeof module !== 'undefined' && module.exports) {
   buildSliders();
   readHash();
   selectTab($('#tab-model'), false);
+  // A settings link pasted into a page that is already open.
+  window.addEventListener('hashchange', function () {
+    if (!readHash()) return;
+    clearPreset();
+    glide = true;
+    selectTab($('#tab-model'), false);
+  });
 })();
 </script>
 </body>

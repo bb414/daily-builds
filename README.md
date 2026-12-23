@@ -39,7 +39,7 @@ What you can do in it:
 - **See where pairing pays.** A map of every combination of the two accuracies shows where the chosen rule lets the pair beat both.
 - **Find the biggest lever.** Each assumption is nudged down and up in turn, and the chart ranks what helps most.
 - **Raise the bar.** The last chart shows team accuracy as the confidence bar for following the AI rises; click it to set the bar.
-- **Share a setup.** "Copy link to these settings" puts every setting in the address, so the same file opened with that link shows the same picture.
+- **Share a setup.** "Copy link to these settings" puts every setting and the chosen rule in the address, so the same file opened with that link shows the same picture, also when it is pasted into a page that is already open.
 
 It works on a phone as well as a desktop, every setting can be changed with a keyboard (the sliders do everything dragging does), and every control has a label for screen readers. On a phone the follow-up charts start folded. The look borrows from Swiss poster design: thick black rules, Schibsted Grotesk type, and one colour per side (black for the person, blue for the AI, red for the pair).
 
@@ -129,7 +129,7 @@ The levers chart turns the same model into a "where should we invest?" question.
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -t .    # everything: 40 tests
+python -m unittest discover -s tests -t .    # everything: 46 tests
 node --test tests/app_model.test.js          # just the browser app's model
 ```
 

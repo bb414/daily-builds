@@ -108,6 +108,56 @@ class AppTests(unittest.TestCase):
         self.assertNotIn("#model?", page.url)
         self.assertEqual(problems + self.problems, [])
 
+    def test_link_carries_the_chosen_rule(self):
+        page = self.open()
+        self.assertNotIn("rule=", page.url)
+        page.select_option("#preset", label="Expert reviewer, weaker model")
+        page.check("input[name=mapRule][value=fixed]", force=True)
+        self.assertIn("&rule=fixed", page.url)
+        answer = page.inner_text(".tile.pair")
+        other = self.open(url=page.url)
+        self.assertTrue(other.is_checked("input[name=mapRule][value=fixed]"))
+        self.assertEqual(other.inner_text(".tile.pair"), answer)
+        bad = self.open(url=APP + "#model?human=0.8&rule=nonsense")
+        self.assertTrue(bad.is_checked("input[name=mapRule][value=surer]"))
+        self.assertEqual(self.problems, [])
+
+    def test_link_pasted_into_an_open_page_is_followed(self):
+        page = self.open()
+        page.click("#tab-about")
+        page.evaluate("location.hash = '#model?human=0.8&ai=0.8&overlap=0&aiSignal=2&humanSignal=2'")
+        expect(page.locator(".tile.pair")).to_contain_text("93.5%")
+        self.assertFalse(page.is_hidden("#panel-model"))
+        self.assertEqual(page.input_value("#s-human"), "0.8")
+        self.assertEqual(self.problems, [])
+
+    def test_the_answer_is_said_in_words(self):
+        page = self.open()
+        self.assertEqual(page.inner_text("#answer"),
+                         "Here, yes: together they get 88.9% right. The AI alone gets 85%, the person alone 75%.")
+        page.check("input[name=mapRule][value=fixed]", force=True)
+        self.assertIn("Here, no: together they get 82.0% right.", page.inner_text("#answer"))
+        self.assertIn("3.0 points worse than the AI alone", page.inner_text(".tile.pair"))
+        same = self.open(url=APP + "#model?human=0.7&ai=0.7&overlap=1")
+        self.assertIn("Here, it makes no difference: together they get 70.0% right. Each alone gets 70%.", same.inner_text("#answer"))
+
+    def test_link_message_is_in_sight_and_goes_when_settings_change(self):
+        page = self.open(1280, 800)
+        page.click("#copy-link")
+        expect(page.locator("#link-status")).not_to_be_empty()
+        self.assertTrue(page.evaluate("""() => { const n = document.getElementById('link-status').getBoundingClientRect(),
+            c = document.querySelector('.controls').getBoundingClientRect(); return n.bottom <= Math.min(c.bottom, innerHeight); }"""))
+        page.check("input[name=mapRule][value=optimal]", force=True)
+        expect(page.locator("#link-status")).to_be_empty()
+
+    def test_reference_labels_do_not_run_into_each_other(self):
+        page = self.open(390, 844, APP + "#model?human=0.9&ai=0.78")
+        boxes = page.evaluate("""() => [...document.querySelectorAll('#error-chart text')].filter((t) => /alone \\d/.test(t.textContent))
+            .map((t) => { const r = t.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })""")
+        self.assertEqual(len(boxes), 2)
+        (a, b) = boxes
+        self.assertFalse(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] - 3 and b[1] < a[3] - 3, boxes)
+
     def test_extreme_settings_stay_responsive(self):
         for params in ["human=0.99&ai=0.5&overlap=-1&aiSignal=4&humanSignal=4&aiBias=2&humanBias=-2&threshold=0.99&deferRate=1",
                        "human=0.5&ai=0.5&overlap=1&aiSignal=0&humanSignal=0&aiBias=-2&humanBias=2&threshold=0.5&deferRate=0"]:
