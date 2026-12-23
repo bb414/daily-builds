@@ -109,6 +109,10 @@ select {
 }
 select:hover, .q input:hover { border-color: var(--ink); }
 #preset { font-weight: 700; border-color: transparent; }
+.link { min-height: 44px; padding: 0 2px; border: 0; background: none; color: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; text-decoration-color: var(--tape); cursor: pointer; border-radius: 4px; }
+.link:hover { text-decoration-color: currentColor; } .link:active { transform: translateY(1px); }
+#aside { max-width: 100%; font-size: 16px; color: var(--chalk); overflow-wrap: anywhere; } .link[hidden] { display: none; }
+#tried:empty { display: none; } #tried { margin-top: 10px; padding-left: 12px; border-left: 4px solid var(--tape); }
 
 /* The outcome: one very large luggage tag under the lamp */
 .stage { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 34px; align-items: end; }
@@ -129,6 +133,7 @@ select:hover, .q input:hover { border-color: var(--ink); }
 .tier .badge { display: block; font-family: var(--display); font-weight: 800; line-height: .86; letter-spacing: -.005em; }
 .tier.word .big { white-space: nowrap; }
 .tier.long .badge, .tier.longest .badge { text-wrap: balance; }
+.tier .whole { white-space: nowrap; }
 .tier .big { font-size: clamp(64px, 11.4vw, 152px); }
 .tier.long .big { font-size: clamp(48px, 7vw, 92px); line-height: .9; }
 .tier.longest .big { font-size: clamp(40px, 5.4vw, 70px); line-height: .92; }
@@ -196,6 +201,7 @@ main { display: block; }
 .tabs button:focus-visible { outline: 3px solid var(--lamp); outline-offset: -5px; }
 .tabs button[aria-selected="true"]:focus-visible { outline-color: var(--focus); }
 [role="tabpanel"][hidden] { display: none; }
+@media (min-width: 901px) { .follow [role="tabpanel"] { position: sticky; top: 28px; } }
 [role="tabpanel"]:focus { outline: none; } [role="tabpanel"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 8px; }
 
 /* The questions: folded groups that say what they currently hold */
@@ -300,6 +306,8 @@ figure.plate { margin: 18px 0 12px; }
 .file-btn input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .file-btn:focus-within { outline: 3px solid var(--lamp); outline-offset: 2px; }
 #reg-msg:not(:empty) { margin-top: 16px; padding-left: 14px; border-left: 4px solid var(--tape); max-width: 80ch; }
+#reg-msg ul { margin: 6px 0 0; padding: 0 0 0 20px; } #reg-msg li { padding: 2px 0; } #reg-msg .link { margin-left: 8px; } #reg-msg .link, #tried .link { margin-top: -11px; margin-bottom: -11px; }
+#reg-now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 12px; }
 #register { margin-top: 22px; }
 #register .muted { color: var(--chalk); font-size: 18px; border: 2px dashed var(--desk-line); border-radius: 4px; padding: 20px; max-width: none; }
 .ledger th, .ledger td { border-color: var(--desk-line); }
@@ -337,7 +345,7 @@ td .tag { white-space: nowrap; }
   .vol span { font-size: 17px; }
   .vol .long { display: none; }
 }
-@media (min-width: 1081px) { .vol .short { display: none; } }
+@media (min-width: 1081px) { .vol .short { display: none; } .mast > div:first-child { align-self: start; padding-top: 8px; } }
 @media (max-width: 900px) {
   .file { grid-template-columns: minmax(0, 1fr); padding-top: 0; }
   #questions { border-radius: 6px 6px 0 0; box-shadow: none; padding-bottom: 84px; }
@@ -387,10 +395,16 @@ td .tag { white-space: nowrap; }
   .jump { width: auto; left: 12px; right: 12px; transform: none; justify-content: space-between; padding-right: 14px; } .jump.away { transform: translateY(12px); }
   .jump .facts { display: none; } .jump .badge { font-size: 22px; }
 }
+@media (max-width: 359px) {
+  .kpi { grid-template-columns: minmax(0, 1fr); } .kpi .v { grid-row: auto; order: -1; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media print {
-  .far, .glow, .shelf, .tabs, .jump, #questions, .pick, .tape-string { display: none !important; }
+  .far, .glow, .shelf, .tabs, .jump, #questions, .pick, .tape-string, .try, .ledger .intro, .ledger .actions, #reg-now, #reg-msg, #tried, #register th:last-child, #register td:last-child { display: none !important; }
   html, body, .room, .near, .desk, .sheet { background: #fff !important; color: #000 !important; } .room *, .ledger * { color: #000 !important; }
+  .ledger .chart { --ink: #000; --ink-2: #35505b; --chart-axis: #64808a; --chart-applies: #a81c49; --chart-upcoming: #0b6175; --chart-now: #a81c49; }
+  .chart rect, .chart circle, .key i, .status::before, .tag::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ledger { padding-top: 32px; } #register td .tag { white-space: normal; } tr, li, .kpi { break-inside: avoid; }
   .stage, .file { display: block; } [role="tabpanel"][hidden] { display: block !important; } #results > * + * { margin-top: 24px; }
 }
 </style>
@@ -407,12 +421,13 @@ td .tag { white-space: nowrap; }
     <div class="pick">
       <div class="pick-row"><label for="preset">Start from an example</label><button type="button" id="own">or describe your own</button></div>
       <select id="preset"></select>
+      <button type="button" class="link" id="aside" hidden></button>
     </div>
   </div>
   <div class="wrap">
     <div class="stage">
       <section class="result" aria-labelledby="tier-title">
-        <h2 id="tier-title" class="sr-only">Result</h2>
+        <h2 id="tier-title" class="sr-only" tabindex="-1">Result</h2>
         <div class="verdict" id="verdict">
           <svg class="tape-string" viewBox="0 0 160 172" aria-hidden="true" focusable="false">
             <path d="M-120 4 C -40 -14, 40 34, 84 74 C 112 100, 132 122, 136 150" fill="none" stroke="#a81c49" stroke-width="13" transform="translate(2 4)" opacity=".45"/>
@@ -458,6 +473,7 @@ td .tag { white-space: nowrap; }
       <section id="panel-what-if" role="tabpanel" aria-labelledby="tab-what-if" hidden>
         <h2 id="piv-title" tabindex="-1">What would change the result</h2>
         <p class="small muted" id="piv-sub"></p>
+        <p id="tried" role="status"></p>
         <div id="pivots"></div>
       </section>
       <section id="panel-dates" role="tabpanel" aria-labelledby="tab-dates" hidden>
@@ -477,12 +493,13 @@ td .tag { white-space: nowrap; }
   <section class="wrap ledger" aria-labelledby="reg-title">
     <h2 id="reg-title">Your AI register</h2>
     <p class="intro">Most organisations have many AI systems. Add each one to build a register and a single roadmap of what starts when. The register is kept in this browser only.</p>
+    <p id="reg-now"></p>
     <div class="actions">
       <button type="button" class="btn primary" id="reg-add">Add this system to the register</button>
       <button type="button" class="btn" id="reg-examples">Add all the examples</button>
       <label class="btn file-btn" for="reg-import">Import a CSV or JSON file<input type="file" id="reg-import" accept=".csv,.json,text/csv,application/json"></label>
     </div>
-    <p id="reg-msg" role="status"></p>
+    <div id="reg-msg" role="status"></div>
     <div class="table-wrap" id="register"></div>
     <div class="actions" style="margin-top:18px">
       <button type="button" class="btn" id="reg-csv">Download as CSV</button>
@@ -1285,8 +1302,13 @@ var AiActTriage = (function () {
       q('Check dates as of', el('input', { type: 'date', id: 'a-asof' }), 'Which duties already apply depends on the date.', 'a-asof')
     ]));
 
-    $('preset').addEventListener('change', function () { if (this.value) loadAnswers(PRESETS[this.value]); });
-    $('questions').addEventListener('change', function (e) { if (e.target.id !== 'preset') { $('preset').value = ''; render(); } });
+    $('preset').addEventListener('change', function () { 
+      if (this.value) swapAnswers(PRESETS[this.value], this.value);
+      else if (aside) bringBack();
+      else loadAnswers({});
+    });
+    $('aside').addEventListener('click', function () { bringBack(); $('preset').focus(); });
+    $('questions').addEventListener('change', function (e) { if (e.target.id !== 'a-asof') $('preset').value = ''; render(); });
     $('questions').addEventListener('input', function (e) { if (e.target.id === 'a-name' || e.target.id === 'a-turnover') render(); });
     $('questions').addEventListener('submit', function (e) { e.preventDefault(); });
     $('a-asof').value = todayIso();
@@ -1314,6 +1336,28 @@ var AiActTriage = (function () {
     ['excluded', 'annex3', 'derogation', 'gpai', 'deployerType'].forEach(function (k) { a[k] = $('a-' + k).value; });
     a.prohibited = R.prohibitions.filter(function (p) { return $('ban-' + p.id).checked; }).map(function (p) { return p.id; });
     return a;
+  }
+
+  // Answers typed by hand are never thrown away: if an example or a saved system takes their place, they are put aside.
+  var aside = null;
+  function same(a, b) { return JSON.stringify(M.normalise(a)) === JSON.stringify(M.normalise(b)); }
+  function isExample(a) { return R.examples.some(function (e) { return same(e, a); }); }
+  function isSaved(a) { return register.some(function (r) { return same(r, a); }); }
+  function swapAnswers(next, preset) {
+    var now = readAnswers();
+    if (!same(now, {}) && !isExample(now) && !isSaved(now)) aside = now;
+    $('preset').value = preset || '';
+    loadAnswers(next);
+  }
+  function bringBack() {
+    var back = aside;
+    aside = null;
+    swapAnswers(back);
+  }
+  function renderAside() {
+    if (aside && same(aside, readAnswers())) aside = null;
+    $('aside').hidden = !aside;
+    $('aside').textContent = aside ? 'Bring back ' + (aside.name || 'your own answers') : 'Bring back your own answers';
   }
 
   function ticked(n) { return n ? n + ' ticked' : 'None ticked'; }
@@ -1366,11 +1410,16 @@ var AiActTriage = (function () {
     var asOf = M.validIso($('a-asof').value) ? $('a-asof').value : todayIso();
     var res = lastRes = M.classify(readAnswers(), asOf);
     describeGroups(res.answers);
+    renderAside();
+    $('tried').textContent = '';
+    var regNow = $('reg-now');
+    regNow.textContent = 'This system: ' + (res.answers.name || 'not named yet');
+    regNow.appendChild(el('span', { className: 'tag t-' + res.tier, text: res.tierLabel }));
     renderShelf(res);
     var tier = $('tier'), parts = res.tierLabel.match(/^(.*?)( \(.*\))?$/), big = parts[1];
     tier.innerHTML = '';
     tier.className = 'tier' + (big.length > 26 ? ' longest' : big.length > 15 ? ' long' : big.indexOf(' ') < 0 ? ' word' : '');
-    tier.appendChild(el('span', { className: 'badge' }, [el('span', { className: 'big', text: big }), parts[2] ? el('span', { className: 'sub', text: parts[2] }) : null]));
+    tier.appendChild(el('span', { className: 'badge' }, [el('span', { className: 'big' }, big.split(/(\S+-\S+)/).map(function (w) { return /-/.test(w) ? el('span', { className: 'whole', text: w }) : w; })), parts[2] ? el('span', { className: 'sub', text: parts[2] }) : null]));
     $('verdict').className = 'verdict t-' + res.tier;
     if (shownTier !== null && shownTier !== res.tierLabel) { void $('verdict').offsetWidth; $('verdict').className += ' swing'; }
     shownTier = res.tierLabel;
@@ -1424,6 +1473,13 @@ var AiActTriage = (function () {
     renderPivots(res);
     renderTimeline(res);
     if (register.length) renderRegister();
+    follow();
+  }
+
+  // On a wide screen a short panel stays beside the question being answered. One taller than the window scrolls as usual.
+  function follow() {
+    var open = document.querySelector('[role="tabpanel"]:not([hidden])');
+    $('results').classList.toggle('follow', open.offsetHeight + 120 < window.innerHeight);
   }
 
   function fineNote(p) {
@@ -1458,10 +1514,14 @@ var AiActTriage = (function () {
       list.forEach(function (p) {
         var tryIt = el('button', { type: 'button', className: 'btn try', text: 'Try it', 'aria-label': 'Try it: ' + p.question + ' ' + p.to });
         tryIt.addEventListener('click', function () {
-          var changed = M.normalise(res.answers);
+          var changed = M.normalise(res.answers), was = res.answers, preset = $('preset').value;
           changed[p.field] = p.value;
           $('preset').value = '';
           loadAnswers(changed);
+          var undo = el('button', { type: 'button', className: 'link', text: 'Put it back' });
+          undo.addEventListener('click', function () { $('preset').value = preset; loadAnswers(was); $('piv-title').focus(); });
+          $('tried').textContent = p.question + ' changed from ' + p.from + ' to ' + p.to + '. ';
+          $('tried').appendChild(undo);
           $('piv-title').focus();
         });
         ul.appendChild(el('li', {}, [el('span', {}, [el('strong', { text: p.question }), ': ' + p.from + ' to ' + p.to + '. ' + pivotEffect(p)]), tryIt]));
@@ -1592,14 +1652,24 @@ var AiActTriage = (function () {
     var body = el('tbody');
     results.forEach(function (r, k) {
       var load = el('button', { type: 'button', className: 'btn small', text: 'Open', 'aria-label': 'Open ' + r.answers.name });
-      load.addEventListener('click', function () { $('preset').value = ''; loadAnswers(register[k]); window.scrollTo(0, 0); });
+      load.addEventListener('click', function () { swapAnswers(register[k]); window.scrollTo(0, 0); $('tier-title').focus({ preventScroll: true }); });
       var del = el('button', { type: 'button', className: 'btn small', text: 'Remove', 'aria-label': 'Remove ' + r.answers.name });
       del.addEventListener('click', function () {
-        register.splice(k, 1);
+        var gone = register.splice(k, 1)[0];
         var saved = saveRegister();
         renderRegister();
-        $('reg-msg').textContent = 'Removed ' + r.answers.name + '.' + (saved ? '' : NOT_SAVED);
-        $('reg-add').focus();
+        $('reg-msg').textContent = 'Removed ' + gone.name + '.' + (saved ? '' : NOT_SAVED);
+        var undo = el('button', { type: 'button', className: 'link', text: 'Put it back' });
+        undo.addEventListener('click', function () {
+          // Another tab may have changed the register since: never add a second system with the same name.
+          if (!register.some(function (x) { return x.name === gone.name; })) register.splice(k, 0, gone);
+          var kept = saveRegister();
+          renderRegister();
+          $('reg-msg').textContent = 'Put back ' + gone.name + '.' + (kept ? '' : NOT_SAVED);
+          $('reg-add').focus();
+        });
+        $('reg-msg').appendChild(undo);
+        undo.focus();
       });
       body.appendChild(el('tr', {}, [
         el('td', { text: r.answers.name }),
@@ -1652,7 +1722,7 @@ var AiActTriage = (function () {
 
   $('reg-add').addEventListener('click', function () {
     var r = addToRegister(readAnswers());
-    $('reg-msg').textContent = (r.replaced ? 'Updated that system in the register.' : 'Added to the register.') + (r.saved ? '' : NOT_SAVED);
+    $('reg-msg').textContent = (r.replaced ? 'Updated ' : 'Added ') + r.answers.name + (r.replaced ? ' in the register.' : ' to the register.') + (r.saved ? '' : NOT_SAVED);
   });
   $('reg-examples').addEventListener('click', function () {
     var saved = true;
@@ -1713,18 +1783,23 @@ var AiActTriage = (function () {
       r.notes.forEach(function (n) { notes.push(added.answers.name + ': ' + n); });
     });
     renderRegister();
-    return 'Imported ' + plural(rows.length, 'system', 'systems') + ' from ' + name + '.' +
+    var said = 'Imported ' + plural(rows.length, 'system', 'systems') + ' from ' + name + '.' +
       (replaced ? ' ' + plural(replaced, 'system', 'systems') + ' replaced one already in the register with the same name.' : '') +
       (repeated ? ' ' + plural(repeated, 'row', 'rows') + ' repeated a name used earlier in the file, so the later row was kept.' : '') +
-      (notes.length ? ' Check: ' + notes.slice(0, 5).join('; ') + (notes.length > 5 ? '; and ' + (notes.length - 5) + ' more.' : '.') : '') +
-      (saved ? '' : NOT_SAVED);
+      (saved ? '' : NOT_SAVED) + (notes.length ? ' Check:' : '');
+    return { text: said, notes: notes };
   }
   $('reg-import').addEventListener('change', function () {
     var file = this.files && this.files[0];
     var input = this;
     if (!file) return;
     var reader = new FileReader();
-    reader.onload = function () { $('reg-msg').textContent = importRegister(file.name, String(reader.result)); input.value = ''; };
+    reader.onload = function () {
+      var out = importRegister(file.name, String(reader.result));
+      $('reg-msg').textContent = out.text || out;
+      if (out.notes && out.notes.length) $('reg-msg').appendChild(el('ul', {}, out.notes.slice(0, 5).concat(out.notes.length > 5 ? ['and ' + (out.notes.length - 5) + ' more.'] : []).map(function (n) { return el('li', { text: n }); })));
+      input.value = '';
+    };
     reader.onerror = function () { $('reg-msg').textContent = 'Could not read ' + file.name + '.'; input.value = ''; };
     reader.readAsText(file);
   });
@@ -1739,6 +1814,7 @@ var AiActTriage = (function () {
       $(t.getAttribute('aria-controls')).hidden = !on;
     });
     if (tab.id === 'tab-dates' && lastRes) renderTimeline(lastRes);
+    follow();
     if (focus) tab.focus();
   }
   TABS.forEach(function (t, k) {
@@ -1751,19 +1827,24 @@ var AiActTriage = (function () {
     });
   });
 
-  // Clear an example away and start from the usual answers. Answers that differ from every example are kept.
+  // Clear away an example, or a system already in the register, and start from the usual answers. Anything else is kept.
   $('own').addEventListener('click', function () {
-    var now = JSON.stringify(M.normalise(readAnswers()));
-    if (R.examples.some(function (e) { return JSON.stringify(M.normalise(e)) === now; })) { $('preset').value = ''; loadAnswers({}); }
+    var now = readAnswers();
+    if (isExample(now) || isSaved(now)) swapAnswers({});
     $('group-1').open = true;
     $('a-name').focus();
   });
 
   // A strip at the bottom keeps the outcome in sight once the tag itself has scrolled away.
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(function (entries) {
-      $('jump').classList.toggle('away', entries[0].isIntersecting);
-    }).observe($('verdict'));
+    // It stays out of the register, where it would cover other systems' rows.
+    var inView = {}, ledger = document.querySelector('.ledger');
+    var watch = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { inView[e.target === ledger ? 'ledger' : 'verdict'] = e.isIntersecting; });
+      $('jump').classList.toggle('away', !!(inView.verdict || inView.ledger));
+    }, { rootMargin: '0px 0px -80px 0px' });
+    watch.observe($('verdict'));
+    watch.observe(ledger);
   }
 
   // The shelves at the back of the room move more slowly than the desk. Off when reduced motion is asked for.
@@ -1777,6 +1858,7 @@ var AiActTriage = (function () {
   // Charts are drawn at their real width, so redraw them when that changes.
   var drawnAt = window.innerWidth;
   window.addEventListener('resize', function () {
+    follow();
     if (window.innerWidth === drawnAt) return;
     drawnAt = window.innerWidth;
     if (lastRes) renderTimeline(lastRes);

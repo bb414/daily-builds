@@ -61,11 +61,11 @@ The page is set in a law library at night: one light, a shelf with a volume for 
 | Part | Language | Lines | What it does |
 |---|---|---:|---|
 | `app/index.html`: rules engine (between `MODEL START` and `MODEL END`) | JavaScript | 681 | Normalises answers, classifies, lists duties and dates, pivots, register roadmap, notes on odd input, CSV reading and writing. Includes the 98-line embedded copy of the rules |
-| `app/index.html`: interface | JavaScript, HTML, CSS | 1111 | Questions, results, timeline and roadmap charts (inline SVG), register, downloads and imports, plus the styling, the embedded fonts (licence in `app/FONT-LICENCE.txt`) and the library illustration |
+| `app/index.html`: interface | JavaScript, HTML, CSS | 1193 | Questions, results, timeline and roadmap charts (inline SVG), register, downloads and imports, plus the styling, the embedded fonts (licence in `app/FONT-LICENCE.txt`) and the library illustration |
 | `ai_act_triage/rules.json` | JSON | 709 | The rules as data: dates, bans, Annex III areas, exemptions, 37 duties, fines, UK notes, labels, examples. Copied into the app by `tools/sync_rules.py` |
 | `ai_act_triage/model.py` | Python | 648 | A line-for-line port of the rules engine |
 | `ai_act_triage/register.py`, `__main__.py` | Python | 366 | Register files (CSV and JSON), reports, and the command line |
-| `tests/` | JavaScript, Python | 935 | 25 Node tests, 11 Python tests, 11 parity tests, 14 browser tests |
+| `tests/` | JavaScript, Python | 975 | 25 Node tests, 11 Python tests, 11 parity tests, 16 browser tests |
 | `tools/` | Python | 117 | Rules sync and screenshots |
 
 The rules engine exists twice so that the app works as a single offline file and the Python package can run in scripts. The parity tests run the app's own engine in Node and check that both give identical results: 400 random systems across eight dates, pivots for 90 systems, roadmaps, notes on odd answers read from files, numbers written the way JavaScript writes them (over 400 values), unusual white space, huge numbers and early years, euro formatting, and twelve awkward CSV files (quotes, new lines, a missing closing quote, duplicate and unknown columns, a column called `constructor`, a cell of 200,000 characters). They also check that the two copies of the rules are the same data.
