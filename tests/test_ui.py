@@ -136,10 +136,14 @@ class TestUi(unittest.TestCase):
         self.assertEqual(self.errors, [])
     def test_phone_layout_stays_readable(self):
         page = self.open(390, 844)
+        # The bar of numbers waits until the results board has scrolled away, then stays in view.
+        page.wait_for_function("getComputedStyle(document.querySelector('#mini')).visibility === 'hidden'")
+        page.locator("#d-loggingShift").scroll_into_view_if_needed()
+        page.wait_for_function("getComputedStyle(document.querySelector('#mini')).visibility === 'visible'")
         self.assertTrue(page.is_visible("#mini"))
         self.assertIn("Back-test", page.inner_text("#mini"))
         display = page.evaluate("getComputedStyle(document.querySelector('#audit-table tbody tr')).display")
-        self.assertEqual(display, "block")
+        self.assertEqual(display, "grid")  # a small card, not a table row
         labels = page.evaluate("Array.from(document.querySelectorAll('#audit-table td')).every(td => td.dataset.label)")
         self.assertTrue(labels)
         width = page.evaluate("document.querySelector('#promise-chart svg').viewBox.baseVal.width")
@@ -159,6 +163,29 @@ class TestUi(unittest.TestCase):
         page.click(".jump a[href='#fix-section']")
         self.assertEqual(page.evaluate("document.activeElement.id"), "fix-section")
         self.assertIn("seed=", page.evaluate("location.hash"))
+
+    def test_hurdles_are_the_settings(self):
+        page = self.open()
+        height = "getComputedStyle(document.querySelector('#d-blanks').parentNode).getPropertyValue('--v')"
+        page.click("[data-preset=clean]")
+        self.assertEqual(float(page.evaluate(height)), 0)
+        box = page.locator(".hurdle").first.bounding_box()
+        page.mouse.move(box["x"] + 60, box["y"] + box["height"] - 30)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 60, box["y"] + box["height"] - 72, steps=5)
+        page.mouse.up()
+        self.assertEqual(page.inner_text("#o-blanks"), "40%")
+        self.assertAlmostEqual(float(page.evaluate(height)), 0.5)
+        self.assertEqual(self.errors, [])
+
+    def test_folded_sections_open_from_their_links(self):
+        page = self.open(390, 844)
+        self.assertFalse(page.is_visible("#calib-chart svg"))
+        page.click(".jump a[href='#why-section']")
+        page.wait_for_selector("#calib-chart svg")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "why-section")
+        page.wait_for_timeout(200)
+        self.assertLessEqual(page.evaluate("document.querySelector('#calib-chart svg').viewBox.baseVal.width"), 390)
 
 
 if __name__ == "__main__":

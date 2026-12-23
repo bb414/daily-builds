@@ -1,12 +1,9 @@
 Fonts embedded in index.html
 
-Graduate (regular), by Eduardo Tunni, from the @fontsource/graduate package (version 5.3.0).
-Archivo (regular, semibold and extra bold), by the Archivo Project Authors (Omnibus-Type), from the @fontsource/archivo package (version 5.3.0).
+Archivo (regular and semibold), by the Archivo Project Authors (Omnibus-Type), from the @fontsource/archivo package (version 5.3.0).
+Archivo Italic, set wide and heavy (width 118, weight 860), cut down to the characters used for headings and numbers, from the @fontsource-variable/archivo package (version 5.3.1). The page calls it "Archivo Sprint".
 
-Both fonts are licensed under the SIL Open Font License, Version 1.1. The copyright notices and the licence text follow.
-
-Graduate:
-Copyright (c) 2012, Eduardo Tunni (http://www.tipo.net.ar edu@tipo.net.ar), with Reserved Font Name "Graduate"
+The font is licensed under the SIL Open Font License, Version 1.1. The copyright notice and the licence text follow.
 
 Archivo:
 Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)

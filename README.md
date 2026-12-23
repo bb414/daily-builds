@@ -57,9 +57,9 @@ start app\index.html       # Windows
 
 What you can do in it:
 
-- **Set how the CRM is kept.** Four presets (Spotless, Tidy team, Typical CRM, Quarter-end chaos) and a slider for each habit, plus the number of deals and the world number.
-- **Read the verdict.** How much the back-test flatters the model, the live score, the clean ceiling, the honest back-test and which habit to fix first, in two sentences at the top.
-- **See what a CRM owner can check today.** Six audit checks with traffic lights, each next to what really happened in the synthetic world.
+- **Set how the CRM is kept.** Four presets (Spotless, Tidy team, Typical CRM, Quarter-end chaos) on the boards beside the track, and six hurdles, one for each habit, that rise and fall with its slider. With a mouse you can drag a hurdle itself. Below them are the number of deals and the world number.
+- **Read the result.** The results board next to the title shows the back-test, the live score, the clean ceiling and the gap. The verdict says the same in words, with which habit to fix first, beside a photo finish that puts the three runners on their scores.
+- **See what a CRM owner can check today.** Six audit checks, each marked OK, watch or fix, each next to what really happened in the synthetic world.
 - **Rank the fixes.** Every habit fixed on its own (live score, overpromise removed, win-rate bias after), the mechanism behind each one and how to fix it, then a chart of fixing them in order until the CRM is spotless.
 - **Run the honest back-test.** Four repairs made from the CRM alone, with the before-and-after gap between back-test and live.
 - **Look under the bonnet.** Whether the probabilities are honest (calibration by decile), what the model learned from this CRM against a clean one (odds multipliers), and ten records as entered next to the truth.
@@ -67,9 +67,9 @@ What you can do in it:
 - **Compare two set-ups.** Pin one as A, change anything, and compare.
 - **Save and share.** Settings live in the page's address, so "Copy link" shares an exact set-up; "Save settings" writes a JSON file that the Python version also reads.
 
-On a phone the tables turn into cards, charts redraw at the screen's width, and a bar at the bottom keeps the three headline numbers in view while you move the sliders. The look borrows from an athletics track and a coach's training log: the habits are lanes and hurdles, the headline numbers are race bibs and the results sit on grid-paper log pages.
+The audit, the look inside the model and the ten records stay folded until you want them, with the main finding on each fold. On a phone the tables turn into short cards, charts redraw at the screen's width, and a bar at the bottom keeps the three headline numbers in view once the results board has scrolled away. The page is a morning meeting on a blue track.
 
-<img src="docs/phone-dark.png" alt="The app on a phone with the Quarter-end chaos preset" width="300">
+<img src="docs/phone-dark.png" alt="The first screen on a phone with the Quarter-end chaos preset" width="300">
 
 | Which habit to fix first | The honest back-test |
 |---|---|
@@ -124,9 +124,9 @@ The parity tests run the app's model block in Node.js and check that every numbe
 
 | Part | Language | Roughly | What it does |
 |------|----------|---------|--------------|
-| `app/index.html` | HTML and CSS | 740 lines | Layout, the track and training-log styling, embedded fonts, the phone layout |
+| `app/index.html` | HTML and CSS | 560 lines | Layout, the track and its scenery, embedded fonts, the phone layout |
 | `app/index.html`, model block | JavaScript | 750 lines | The world, the six habits, the model, the audit, the repairs, the fix ranking, robustness |
-| `app/index.html`, interface | JavaScript | 690 lines | Controls, charts drawn as SVG, tables, links, saving and loading, comparison |
+| `app/index.html`, interface | JavaScript | 790 lines | Controls and hurdles, charts drawn as SVG, tables, links, saving and loading, comparison |
 | `fittotrain/model.py` | Python | 800 lines | A line-for-line port of the model block |
 | `fittotrain/` (other modules) | Python | 900 lines | Command line, CSV import and export, audit of real exports, batches, sweeps, text and HTML reports |
 | `tests/` | Python and JavaScript | 950 lines | Unit, parity, command-line, browser and repository checks |
