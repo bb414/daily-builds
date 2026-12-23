@@ -423,6 +423,8 @@ footer{border-top:1px solid var(--frame);background:#000;padding:26px 0 40px;col
 .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,0);background:#000;color:var(--text);padding:12px 18px 12px 16px;border-radius:4px;
   border:1px solid var(--amber);border-left-width:5px;box-shadow:0 16px 30px -12px #000;z-index:30;max-width:min(560px,calc(100vw - 32px));font-weight:700}
 .toast[hidden]{display:none}
+.toast .linkish{margin-left:8px;min-height:32px}
+.bench-in .none{grid-column:1/-1;padding:4px}
 
 /* motion: lamps switch on in steps rather than fading smoothly (only when scripting is on) */
 .js .reveal{opacity:0}
@@ -511,10 +513,27 @@ footer{border-top:1px solid var(--frame);background:#000;padding:26px 0 40px;col
   .sb-acts{flex:1 0 100%} .sb-acts .btn{flex:1}
   .sb-list{display:flex;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scrollbar-width:none}
   .bring{flex:0 0 154px}
+  .toast{left:12px;right:12px;bottom:14px;max-width:none;transform:none}
+  .boarded .toast{bottom:auto;top:74px}
   .sb-row{grid-template-columns:minmax(0,1fr)}
 }
-@media (max-width:360px){
+@media (max-width:380px){
+  /* nothing in the top bar may push the page wider than the narrowest phones */
+  .bar .btn{padding-left:12px;padding-right:12px}
+  .mark{font-size:15px;gap:7px;min-width:0}
   .scores .cell{font-size:24px}
+  .score{min-width:0}
+  .score .lbl{font-size:.8rem}
+  .bench-in .shirt .sn{font-size:12px}
+}
+@media (max-width:340px){
+  .mark svg{display:none}
+  .fixboard .shirt .sn{font-size:12px}
+  .board-main,.fixboard{min-width:0}
+  .hero h1{font-size:46px}
+  .spare .who{display:block}
+  .spare .who strong{padding-left:2px!important}
+  .t .chip{white-space:normal;height:auto}
 }
 
 /* ---------- print: only the chosen sheet ---------- */
@@ -3483,11 +3502,52 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   function byId() { var o = {}; R.squad.players.forEach(function (p) { o[p.id] = p; }); return o; }
   function teamLabel(i) { return state.settings.teams[i] ? state.settings.teams[i].label : 'Team ' + (i + 1); }
   var toastTimer = null;
-  function toast(msg) {
+  function hush() { clearTimeout(toastTimer); $('toast').hidden = true; }
+  function toast(msg, undo) {
     var t = $('toast');
     t.textContent = msg; t.hidden = false;
+    if (undo) {
+      t.insertAdjacentHTML('beforeend', ' <button type="button" class="linkish">Undo</button>');
+      t.lastChild.addEventListener('click', function () { hush(); undo(); });
+    }
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.hidden = true; }, 4200);
+    toastTimer = setTimeout(function () { t.hidden = true; }, undo ? 10000 : 4200);
+  }
+  // Everything as it stands now, to go back to if the next change was a slip.
+  function putBack() {
+    var was = Object.assign({}, state), copy;
+    delete was.matchCache;
+    copy = clone(was);
+    return function () { state = copy; recompute(); };
+  }
+  // The views are redrawn after every change, so the control in use is found again and keeps the focus.
+  function keepFocus(draw) {
+    var a = doc.activeElement, view = a && a.closest && a.closest('.view'), key = '', at = -1;
+    var able = function (v) { return Array.prototype.filter.call(v.querySelectorAll('button,input,select,textarea,summary'), function (x) { return !x.disabled && x.getClientRects().length; }); };
+    if (view) {
+      if (a.id) key = '#' + a.id.replace(/([^\w-])/g, '\\$1');
+      else Array.prototype.some.call(a.attributes, function (x) { if (x.name.slice(0, 5) !== 'data-') return false; key = '[' + x.name + '="' + x.value.replace(/["\\]/g, '\\$&') + '"]'; return true; });
+      at = able(view).indexOf(a);
+    }
+    draw();
+    if (!view || view.hidden || (doc.activeElement && doc.activeElement !== doc.body)) return;
+    var b = (key && view.querySelector(key)) || able(view)[Math.max(0, at)];
+    if (b) b.focus({ preventScroll: true });
+  }
+  // While a text field is being left, the redraw waits for the click or Tab that left it.
+  var leaving = false, pressing = false, due = false;
+  function redraw() {
+    if (leaving) { due = true; setTimeout(flush, pressing ? 700 : 0); return; }
+    due = false;
+    keepFocus(renderAll);
+  }
+  function flush() { if (due) { due = false; keepFocus(renderAll); } }
+  doc.addEventListener('pointerdown', function (ev) { pressing = !!(ev.target.closest && ev.target.closest('button,summary,a,label')); }, true);
+  ['pointerup', 'pointercancel'].forEach(function (n) { doc.addEventListener(n, function () { if (pressing) setTimeout(function () { pressing = false; flush(); }, 0); }, true); });
+  // On a phone, long secondary detail sits behind one line that says what is in it.
+  function tuck(key, label, html) {
+    if (!narrow()) return html;
+    return '<details class="more" data-keep="' + key + '"' + (ui.folds && ui.folds[key] ? ' open' : '') + '><summary>' + esc(label) + '</summary>' + html + '</details>';
   }
   function download(name, text, type) {
     if (/\.csv$/i.test(name) && text.charAt(0) !== '\ufeff') text = '\ufeff' + text;
@@ -3574,7 +3634,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     state.matchCache = matchCache.map;
     R = M.run(state);
     if (ui.sheetTeam >= state.settings.teams.length) ui.sheetTeam = 0;
-    renderAll();
+    redraw();
     persist();
   }
   function leaveSample() {
@@ -3680,6 +3740,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     recompute();
     setNotice('kit', msg);
     toast(msg);
+    return true;
   }
   function uniqueDates(h) { var o = {}; h.forEach(function (e) { o[e.date] = true; }); return Object.keys(o).sort(); }
   function mergeHistory(entries) {
@@ -3717,8 +3778,16 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       // Bringing your own files starts a clean project and puts the sample away, but only when
       // at least one of them can be read.
       var usable = loaded.filter(function (x) { var t = String(x.text || ''); return t.trim() && (t.slice(0, 4000).match(/[\u0000-\u0008\u000e-\u001f\ufffd]/g) || []).length <= 20; });
+      var was = state, said = [], taken = 0;
       if (state.isSample && usable.length) { state = blankState(); ui.firstRender = {}; R = M.run(state); }
-      loaded.forEach(function (x) { takeText(x.text, x.name, null, x.note); });
+      loaded.forEach(function (x) { if (takeText(x.text, x.name, null, x.note)) taken++; said.push(ui.notice); });
+      if (!taken && was !== state) { state = was; R = M.run(state); }   // nothing could be read, so the sample stays
+      if (said.length > 1) {
+        var red = said.filter(function (n) { return n.kind === 'red'; });
+        setNotice(red.length ? 'red' : 'kit', red.concat(said.filter(function (n) { return n.kind !== 'red'; })).map(function (n) { return n.text; }).join(' '));
+        toast((red.length ? red : said).map(function (n) { return n.text; }).join(' '));
+      }
+      if (taken && current === 'replies') seeNotice();
     }
   }
   // Zipped files: an iPhone chat export (a .zip holding _chat.txt) or an Excel workbook (.xlsx).
@@ -3773,7 +3842,15 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return { players: players, added: added };
   }
 
-  function setNotice(kind, text) { ui.notice = { kind: kind, text: text }; renderNotice(); }
+  function setNotice(kind, text) {
+    ui.notice = { kind: kind, text: text };
+    renderNotice();
+    if (kind === 'red') { hush(); if (current !== 'replies') show('replies'); seeNotice(); }
+  }
+  function seeNotice() {
+    var n = $('replies-notice');
+    if (n) window.scrollTo({ top: Math.max(0, n.getBoundingClientRect().top + window.pageYOffset - doc.querySelector('.rail').offsetHeight - 16), behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
   function renderNotice() {
     var n = $('replies-notice');
     if (!n) return;
@@ -3877,6 +3954,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     if (!a) return false;
     if (a.status !== 'in' && a.status !== 'out') return true;
     if (a.by === 'you') return true;
+    // Read as out, but the words offer something ("can only do bench"): worth a second look.
+    if (a.status === 'out' && a.entry && /\b(only|bench|can (do|play|cover))\b/i.test(a.entry.text)) return true;
     var c = a.conds || {};
     return !!(c.late || c.bench || c.team != null || c.notTeam != null || c.lift || c.offers || c.early || (c.injured && a.status !== 'out'));
   }
@@ -3946,6 +4025,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       var chase = M.chaseMessage(players, R.availability, state.fixtures[0] && state.fixtures[0].date ? M.fmtDate(state.fixtures[0].date) : '', '');
       h.push('<div class="msg" id="chase-text">' + esc(chase) + '</div>');
       h.push('<p style="margin-top:12px"><button class="btn btn-go" type="button" data-action="copy-chase">Copy the chase message</button></p>');
+      if (!state.isSample && state.fixtures[0] && state.fixtures[0].date) h.push('<p class="hint">Playing on ' + esc(M.fmtDate(state.fixtures[0].date)) + '? <button class="linkish" type="button" data-action="set-match">Change the date</button></p>');
       h.push('<div class="done" id="chase-done" hidden></div></div>');
     }
     if (attention) {
@@ -3996,7 +4076,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         if (ui.q && p.name.toLowerCase().indexOf(ui.q.toLowerCase()) < 0) return false;
         return true;
       }).sort(function (a, b) { return STATUS_ORDER[av[a.id].status] - STATUS_ORDER[av[b.id].status] || a.row - b.row; });
-      var shown = list.slice(0, ui.rowsShown || 150);
+      var most = ui.rowsShown || (narrow() ? 5 : 150);
+      var shown = list.length <= most + 1 ? list : list.slice(0, most);
       shown.forEach(function (p) {
         var a = av[p.id], e = a.entry;
         var said = '';
@@ -4013,7 +4094,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       });
       if (!list.length) h.push('<tr><td colspan="4" class="muted">Nobody matches.</td></tr>');
       h.push('</tbody></table></div>');
-      if (list.length > shown.length) h.push('<p style="margin-top:10px"><button class="linkish" type="button" data-action="more-rows">Show ' + Math.min(150, list.length - shown.length) + ' more (' + (list.length - shown.length) + ' not shown)</button></p>');
+      if (list.length > shown.length) h.push('<p style="margin-top:10px"><button class="linkish" type="button" data-action="more-rows">Show ' + Math.min(150, list.length - shown.length) + ' more' + (list.length - shown.length > 150 ? ' (' + (list.length - shown.length) + ' not shown)' : '') + '</button></p>');
       h.push('</div>');
     }
     h.push('</div><div>');
@@ -4024,8 +4105,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       '<p class="or"><button class="btn btn-tape" type="button" data-action="pick-files">Choose files</button></p></div>' +
       '<ul class="fileinfo" id="sources">' + sourcesHtml() + '</ul>' +
       '<details class="more"><summary>Paste replies instead</summary><label class="f" for="paste">A chat, a list ("In: Tom, Sam") or a table copied from a spreadsheet</label><textarea id="paste" placeholder="In: Tom, Sam, Jack&#10;Out: Ben (injured)&#10;Maybe: Ali"></textarea><p style="margin-top:10px"><button class="btn btn-go" type="button" data-action="read-paste">Read these replies</button></p></details></div>');
-    h.push('<div class="locker"><h3>Squad list</h3>' + squadHtml() + '</div>');
-    h.push('<div class="locker"><h3>Training register</h3>' + trainingHtml() + '</div>');
+    h.push('<div class="locker"><h3>Squad list</h3>' + (players.length ? tuck('squad', plural(players.length, 'player') + ': look, edit or replace', squadHtml()) : squadHtml()) + '</div>');
+    h.push('<div class="locker"><h3>Training register</h3>' + tuck('training', state.trainingText ? plural(R.register.sessions.length, 'session') + ' read' : 'Optional: count training in selection', trainingHtml()) + '</div>');
     h.push('</div></div>');
     if (ui.editSquad) h.push(editorHtml());
     v.innerHTML = h.join('');
@@ -4217,7 +4298,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var moved = kind === 'pos' && R.selection.teams[ti].starters.some(function (s) { return s.id === val; });   // two starters changing places: nobody goes off
     placePlayer(ti, kind, n, occ, val);
     ui.sel = null;
-    ui.swap = { before: before, on: val, off: occ, offN: off, onN: onN, moved: moved };
+    hush();
+    ui.swap = { at: 'sh-' + ti + '-' + kind + '-' + n, before: before, on: val, off: occ, offN: off, onN: onN, moved: moved };
     recompute();
     var b = doc.getElementById('sh-' + ti + '-' + kind + '-' + n);
     if (b) { b.focus({ preventScroll: true }); keepInSight(b); }
@@ -4278,6 +4360,12 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     el.innerHTML = h;
   }
 
+  // How many teams, from the top, have someone in every starting place (never fewer than one).
+  function canField(sel) {
+    var n = 0;
+    while (n < sel.teams.length && sel.teams[n].starters.every(function (s) { return s.id; })) n++;
+    return Math.max(1, n);
+  }
   function renderPick() {
     var v = $('v-pick');
     // A pressed player who has since moved is let go.
@@ -4289,6 +4377,10 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var h = [];
     h.push('<div class="view-head"><h2>Pick</h2><p class="result">' + sel.teams.map(function (t) { return '<strong>' + esc(t.label) + ':</strong> ' + namedCount(t) + ' named, ' + teamVerdict(t); }).join('. ') + '.</p></div>');
     if (sel.sent) h.push(changesHtml());
+    else if (canField(sel) < sel.teams.length) {
+      var keep = canField(sel), cut = sel.teams.slice(keep), one = cut.length === 1;
+      h.push('<div class="notice sky"><p><strong>Not enough players for ' + sel.teams.length + ' teams.</strong> ' + esc(listText(cut.map(function (t, k) { return (k ? 'the ' : 'The ') + t.label; }))) + (one ? ' has' : ' have') + ' empty places. Without ' + (one ? 'it' : 'them') + ', the ' + esc(sel.teams[keep - 1].label) + ' can have a bigger bench.</p><p style="margin-top:10px"><button class="btn btn-tape btn-small" type="button" data-action="fewer-teams">Pick ' + (keep === 1 ? 'only the ' + esc(sel.teams[0].label) : 'the top ' + keep + ' teams') + '</button></p></div>');
+    }
     if (Object.keys(state.locks).length) h.push('<p class="hint" style="margin-bottom:14px">' + plural(Object.keys(state.locks).length, 'change') + ' made by you are kept when replies change. <button class="linkish" type="button" data-action="clear-locks">Undo my changes</button></p>');
     var changed = {};
     (sel.changes || []).forEach(function (c) { changed[c.team + ':' + c.n] = true; });
@@ -4297,14 +4389,14 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     h.push('<div class="teamgrid">');
     sel.teams.forEach(function (t) {
       var fx = state.fixtures[t.index] || {};
-      h.push('<section class="team' + (t.index === (ui.pickTeam || 0) ? '' : ' aside') + '" aria-label="' + esc(t.label) + '"><div class="teamhead"><h3>' + esc(t.label) + '</h3><span class="fx">' + esc(M.fixtureTitle(t, fx).replace(t.label, '').trim() || 'No fixture set') + (fx.date ? ', ' + esc(M.fmtDate(fx.date)) : '') + '</span></div>');
+      h.push('<section class="team' + (t.index === (ui.pickTeam || 0) ? '' : ' aside') + '" aria-label="' + esc(t.label) + '"><div class="teamhead"><h3>' + esc(t.label) + '</h3><span class="fx">' + esc(M.fixtureTitle(t, fx).replace(t.label, '').trim() || 'No fixture set') + (fx.date ? ', ' + esc(M.fmtDate(fx.date)) : '') + (fx.opponent ? '' : ' <button class="linkish" type="button" data-action="set-match" data-team="' + t.index + '">Set the match</button>') + '</span></div>');
       // Red cards come before the side; anything milder waits under it.
       var reds = t.checks.filter(function (c) { return c.level === 'red'; }), rest = t.checks.filter(function (c) { return c.level !== 'red'; });
       if (reds.length) h.push('<div class="cards">' + reds.map(cardHtml).join('') + '</div>');
       h.push(pitchHtml(t, true, changed));
       var nm0 = namesIn(t);
       h.push('<div class="benchrow" role="group" aria-label="' + esc(t.label) + ' replacements"><div class="unit">Replacements' + (t.benchSize < t.benchAsked ? ' (' + t.bench.length + ' of ' + t.benchAsked + ' asked)' : '') + '</div><div class="bench-in">' +
-        (t.bench.length ? t.bench.map(function (b) { return shirtHtml(t, 'bench', b.n, b.id, { names: nm0, keys: true, changed: changed[t.index + ':' + b.n] }); }).join('') : '<span class="muted small">No replacements named.</span>') + '</div></div>');
+        (t.bench.length ? t.bench.map(function (b) { return shirtHtml(t, 'bench', b.n, b.id, { names: nm0, keys: true, changed: changed[t.index + ':' + b.n] }); }).join('') : '<span class="muted small none">No replacements named.</span>') + '</div></div>');
       if (rest.length) h.push('<div class="cards">' + rest.map(cardHtml).join('') + '</div>');
       h.push('<details class="more whys" data-why="' + t.index + '"' + (ui.why && ui.why[t.index] ? ' open' : '') + '><summary>Why each player was picked</summary>');
       var units = [['F', fmt.unitNames ? fmt.unitNames.F : 'Forwards'], ['B', fmt.unitNames ? fmt.unitNames.B : 'Backs']];
@@ -4423,7 +4515,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       (state.sent ? '' : '<button class="btn btn-quiet btn-big" type="button" data-action="mark-sent">Mark the teams as sent</button>') + '</p>' +
       (state.sent ? '<p class="hint">Teams marked as sent ' + esc(fmtWhen(state.sent.at)) + '. Drop-outs now get the smallest fix and a change message in the Pick view.</p>' : '<p class="hint">Once the teams are out, mark them as sent: later drop-outs then change as little as possible and you get a change message.</p>') +
       '<div class="done" id="team-done" hidden></div></div>');
-    h.push('<div class="group"><h3>Printed sheets</h3><div class="paper" id="paper">' + paperHtml(t, fx, false) + '</div>' +
+    h.push('<div class="group"><h3>Printed sheets</h3>' + tuck('paper', 'Look at the printed sheet', '<div class="paper" id="paper">' + paperHtml(t, fx, false) + '</div>') +
       '<p style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px"><button class="btn btn-tape" type="button" data-action="print-team">Print the team sheet</button><button class="btn btn-quiet" type="button" data-action="print-ref">Print the referee\'s sheet</button><button class="btn btn-quiet" type="button" data-action="print-all">Print every team</button></p></div>');
     h.push('</div><div>');
     h.push('<div class="locker vents"><h3>' + esc(t.label) + ' fixture</h3><div class="formgrid" id="fx-form">' + fixtureForm(ti, fx) + '</div></div>');
@@ -4512,7 +4604,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       var players = R.squad.players.slice().sort(function (a, b) { return (b.fr - a.fr) || a.row - b.row; });
       var who = {};
       A.ahead.rows.forEach(function (r) { var m = M.matchName(r.name, R.squad.players, state.matchFixes); if (m.id) who[m.id] = r; });
-      h.push('<div class="group"><h3>Who said what</h3><div class="filters" role="group" aria-label="Show"><button type="button" class="filter' + (!ui.aheadFr ? ' on' : '') + '" data-ahead-fr="0" aria-pressed="' + !ui.aheadFr + '">Everyone</button><button type="button" class="filter' + (ui.aheadFr ? ' on' : '') + '" data-ahead-fr="1" aria-pressed="' + !!ui.aheadFr + '">Front row only</button></div>' +
+      h.push('<div class="group"><h3>Who said what</h3>' + tuck('ahead', 'Show every player\'s answers', '<div class="filters" role="group" aria-label="Show"><button type="button" class="filter' + (!ui.aheadFr ? ' on' : '') + '" data-ahead-fr="0" aria-pressed="' + !ui.aheadFr + '">Everyone</button><button type="button" class="filter' + (ui.aheadFr ? ' on' : '') + '" data-ahead-fr="1" aria-pressed="' + !!ui.aheadFr + '">Front row only</button></div>' +
         '<div class="tablewrap"><table class="t grid"><thead><tr><th>Player</th>' + A.weeks.map(function (w) { return '<th class="wk">' + esc(narrow() ? w.date.slice(8, 10) + '/' + w.date.slice(5, 7) : M.fmtDate(w.date)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         players.filter(function (p) { return !ui.aheadFr || p.fr; }).slice(0, 200).map(function (p) {
           var row = who[p.id];
@@ -4521,7 +4613,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
             if (p.injured && (p.injuredUntil ? p.injuredUntil > w.date : st !== 'in') && st !== 'out') st = 'out';
             return '<td class="st"><span class="dot ' + st + '">' + (st === 'none' ? '\u00b7' : esc(narrow() ? { in: 'In', out: 'Out', maybe: '?', unclear: '?' }[st] : M.statusWord(st))) + '</span></td>';
           }).join('') + '</tr>';
-        }).join('') + '</tbody></table></div></div>');
+        }).join('') + '</tbody></table></div>') + '</div>');
       if (A.unmatched.length) h.push('<div class="notice sky"><p>Not matched to the squad list: ' + esc(A.unmatched.map(function (u) { return u.name; }).join(', ')) + '. Fix them in the Replies view (the same choices apply), or add them to the squad.</p></div>');
       if (A.ahead.problems.length) h.push('<div class="notice"><p>' + A.ahead.problems.slice(0, 8).map(function (p) { return esc(p.text); }).join('<br>') + '</p></div>');
     }
@@ -4560,10 +4652,10 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         [['missed', 'Most left out'], ['picked', 'Most games'], ['name', 'Name']].map(function (o) { return '<button type="button" class="filter' + (ui.seasonSort === o[0] ? ' on' : '') + '" data-season-sort="' + o[0] + '" aria-pressed="' + (ui.seasonSort === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
         legendHtml() + appearancesChart(st, P) + '</div>');
       h.push('<div class="group"><h3>Squad depth each weekend</h3><p class="hint" style="margin-bottom:8px">Players available (picked or not) and how many were front-row trained, against the ' + needTotal() + ' places your teams need.</p>' + depthChart(players) + '</div></div>');
-      h.push('<div class="group"><h3>Appearances</h3><div class="tablewrap"><table class="t season"><thead><tr><th>Player</th><th class="num">Started</th><th class="num">Bench</th><th class="num">Left out</th><th class="num">Out</th><th class="num">No reply</th>' + (R.training ? '<th class="num">Trained (4 weeks)</th>' : '') + '<th>Last played</th><th>Note</th></tr></thead><tbody>' +
+      h.push('<div class="group"><h3>Appearances</h3>' + tuck('season', 'Show every player\'s count', '<div class="tablewrap"><table class="t season"><thead><tr><th>Player</th><th class="num">Started</th><th class="num">Bench</th><th class="num">Left out</th><th class="num">Out</th><th class="num">No reply</th>' + (R.training ? '<th class="num">Trained (4 weeks)</th>' : '') + '<th>Last played</th><th>Note</th></tr></thead><tbody>' +
         sortedSeason(st, P).slice(0, ui.seasonAll ? 999 : 16).map(function (s) {
           return '<tr><td data-l="Player">' + esc(P[s.id].name) + '</td><td class="num" data-l="Started">' + s.starts + '</td><td class="num" data-l="Bench">' + s.bench + '</td><td class="num" data-l="Left out">' + s.availNotPicked + '</td><td class="num" data-l="Out">' + s.unavailable + '</td><td class="num" data-l="No reply">' + s.noReply + '</td>' + (R.training ? '<td class="num" data-l="Trained">' + (R.training.byId[s.id] ? R.training.byId[s.id].recent + ' of ' + R.training.byId[s.id].recentSessions : '') + '</td>' : '') + '<td data-l="Last played">' + (s.lastPlayed ? esc(M.fmtDate(s.lastPlayed)) : '<span class="muted">not yet</span>') + '</td><td data-l="Note">' + (s.flag ? '<span class="chip maybe">' + esc(s.flag) + '</span>' : '') + '</td></tr>';
-        }).join('') + '</tbody></table></div></div>');
+        }).join('') + '</tbody></table></div>') + '</div>');
     }
     if (ui.historyProblems && ui.historyProblems.length) h.push('<div class="notice"><p>' + ui.historyProblems.map(function (p) { return esc(p.text); }).join('<br>') + '</p></div>');
     h.push('<div class="locker"><h3>Season record</h3><p class="muted">Saved inside your project file. Bring in a CSV with Date, Team, Number, Player and Status columns (the template, or this app\'s own export) to add earlier weekends.</p><p style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn btn-quiet btn-small" type="button" data-action="pick-files">Bring in a season record</button><button class="btn btn-quiet btn-small" type="button" data-action="dl-history"' + (state.history.length ? '' : ' disabled') + '>Download as CSV</button><button class="btn btn-quiet btn-small" type="button" data-action="template-history">Template</button>' + (state.history.length ? '<button class="btn btn-quiet btn-small" type="button" data-action="drop-last-week">Remove the latest weekend</button>' : '') + '</p></div>');
@@ -4709,27 +4801,27 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     if (t.hasAttribute('data-shirt')) { pressShirt(t); return; }
     if (t.hasAttribute('data-bring')) { var q = ui.sel; if (q) makeSwap(q.ti, q.kind, q.n, q.id, t.getAttribute('data-bring')); return; }
     if (t.hasAttribute('data-pick-team')) { ui.pickTeam = +t.getAttribute('data-pick-team'); ui.sel = null; ui.swap = null; renderPick(); var pk = doc.querySelector('[data-pick-team="' + ui.pickTeam + '"]'); if (pk) pk.focus({ preventScroll: true }); return; }
-    if (t.hasAttribute('data-ahead-fr')) { ui.aheadFr = t.getAttribute('data-ahead-fr') === '1'; renderAhead(); return; }
+    if (t.hasAttribute('data-ahead-fr')) { ui.aheadFr = t.getAttribute('data-ahead-fr') === '1'; keepFocus(renderAhead); return; }
     if (t.hasAttribute('data-back-in')) { var bid = t.getAttribute('data-back-in'); delete state.manual[bid]; delete state.reasons[bid]; leaveSample(); recompute(); return; }
     if (t.hasAttribute('data-ed-remove')) {
       var ri = +t.getAttribute('data-ed-remove');
-      var gonePlayer = R.squad.players[ri];
+      var gonePlayer = R.squad.players[ri], back0 = putBack();
       setPlayers(R.squad.players.filter(function (x, k) { return k !== ri; }), (state.squadName || 'squad list').replace(/ \(edited\)$/, '') + ' (edited)');
-      toast('Removed ' + gonePlayer.name + ' from the squad list.');
+      toast('Removed ' + gonePlayer.name + ' from the squad list.', back0);
       return;
     }
     if (t.hasAttribute('data-view')) { show(t.getAttribute('data-view')); return; }
-    if (t.hasAttribute('data-filter')) { ui.filter = t.getAttribute('data-filter'); renderReplies(); return; }
-    if (t.hasAttribute('data-sheet-team')) { ui.sheetTeam = +t.getAttribute('data-sheet-team'); renderSheet(); return; }
-    if (t.hasAttribute('data-season-sort')) { ui.seasonSort = t.getAttribute('data-season-sort'); renderSeason(); return; }
+    if (t.hasAttribute('data-filter')) { ui.filter = t.getAttribute('data-filter'); keepFocus(renderReplies); return; }
+    if (t.hasAttribute('data-sheet-team')) { ui.sheetTeam = +t.getAttribute('data-sheet-team'); keepFocus(renderSheet); return; }
+    if (t.hasAttribute('data-season-sort')) { ui.seasonSort = t.getAttribute('data-season-sort'); keepFocus(renderSeason); return; }
     if (t.hasAttribute('data-remove-source')) {
       var i = +t.getAttribute('data-remove-source');
-      var gone = state.sources.splice(i, 1)[0];
-      leaveSample(); recompute(); toast('Removed ' + gone.label + '.'); return;
+      var back1 = putBack(), gone = state.sources.splice(i, 1)[0];
+      leaveSample(); recompute(); toast('Removed ' + gone.label + '.', back1); return;
     }
     if (t.hasAttribute('data-remove-team')) {
-      state.settings.teams.splice(+t.getAttribute('data-remove-team'), 1);
-      state.locks = {}; ui.settingsOpen = true; leaveSample(); recompute(); return;
+      var back2 = putBack(), goneTeam = state.settings.teams.splice(+t.getAttribute('data-remove-team'), 1)[0];
+      state.locks = {}; ui.settingsOpen = true; leaveSample(); recompute(); toast('Removed the ' + goneTeam.label + '.', back2); return;
     }
     var a = t.getAttribute('data-action');
     actions[a] && actions[a](t);
@@ -4802,10 +4894,10 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       toast('Downloaded season-record.csv (' + (rows.length - 1) + ' rows).');
     },
     'drop-last-week': function () {
-      var ds = uniqueDates(state.history);
+      var ds = uniqueDates(state.history), back = putBack();
       var last = ds[ds.length - 1];
       state.history = state.history.filter(function (h) { return h.date !== last; });
-      leaveSample(); recompute(); toast('Removed ' + M.fmtDate(last) + ' from the season record.');
+      leaveSample(); recompute(); toast('Removed ' + M.fmtDate(last) + ' from the season record.', back);
     },
     'template-squad': function () { download('squad-template.csv', TEMPLATES.squad, 'text/csv;charset=utf-8'); toast('Downloaded squad-template.csv. One row per player; only the name is required.'); },
     'template-history': function () { download('season-record-template.csv', TEMPLATES.history, 'text/csv;charset=utf-8'); toast('Downloaded season-record-template.csv.'); },
@@ -4868,12 +4960,25 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       download(name, M.makeICS(ev, stamp), 'text/calendar;charset=utf-8');
       toast('Downloaded ' + name + ' with ' + plural(ev.length, 'match', 'matches') + '. Share it in the chat so everyone can add the season to their calendar.');
     },
-    'more-rows': function () { ui.rowsShown = (ui.rowsShown || 150) + 150; renderReplies(); },
+    'more-rows': function () { ui.rowsShown = (ui.rowsShown || (narrow() ? 5 : 150)) + 150; keepFocus(renderReplies); },
     'season-all': function () { ui.seasonAll = !ui.seasonAll; renderSeason(); },
     'fr-other': function () { state.settings.frPriority = state.settings.frPriority === 'most' ? 'top' : 'most'; leaveSample(); recompute(); },
     'swap-close': function () { var b0 = ui.sel && doc.getElementById('sh-' + ui.sel.ti + '-' + ui.sel.kind + '-' + ui.sel.n), id0 = b0 && b0.id; ui.sel = null; ui.swap = null; renderPick(); var b1 = id0 && doc.getElementById(id0); if (b1) b1.focus({ preventScroll: true }); },
-    'swap-undo': function () { var w = ui.swap; if (!w) return; state.locks = w.before.locks; state.manual = w.before.manual; state.isSample = w.before.sample; ui.swap = null; recompute(); toast('Put back as it was.'); },
-    'clear-locks': function () { state.locks = {}; leaveSample(); recompute(); toast('Back to the app\'s picks.'); },
+    'swap-undo': function () { var w = ui.swap; if (!w) return; state.locks = w.before.locks; state.manual = w.before.manual; state.isSample = w.before.sample; ui.swap = null; recompute(); toast('Put back as it was.'); var o = doc.getElementById(w.at); if (o) o.focus({ preventScroll: true }); },
+    'clear-locks': function () { var back = putBack(); state.locks = {}; leaveSample(); recompute(); toast('Back to the app\'s picks.', back); },
+    'fewer-teams': function () {
+      var back = putBack(), n = canField(R.selection);
+      state.settings.teams = state.settings.teams.slice(0, n);
+      ui.pickTeam = 0;
+      leaveSample(); recompute();
+      toast((n === 1 ? 'Picking the ' + state.settings.teams[0].label + ' only' : 'Picking the top ' + n + ' teams') + '. Add a team under Selection settings.', back);
+    },
+    'set-match': function (b) {
+      ui.sheetTeam = +(b.getAttribute('data-team') || 0);
+      renderSheet(); show('sheet');
+      var d = doc.querySelector('#v-sheet [data-fx="date"]');
+      if (d) { d.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); d.focus({ preventScroll: true }); }
+    },
     'add-team': function () {
       var n = state.settings.teams.length + 1;
       state.settings.teams.push({ label: n === 3 ? '3rd XV' : n + 'th XV', bench: 5 });
@@ -4902,7 +5007,10 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   }
 
   doc.addEventListener('change', function (ev) {
-    var t = ev.target;
+    leaving = ev.target.type === 'text';
+    try { changed(ev.target); } finally { leaving = false; }
+  });
+  function changed(t) {
     if (t.hasAttribute('data-fix')) {
       var key = t.getAttribute('data-fix'), val = t.value;
       if (!val) return;
@@ -4939,7 +5047,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       else if (field === 'role') p.role = t.value;
       var focusId = t.id;
       setPlayers(ps, (state.squadName || 'squad list').replace(/ \(edited\)$/, '') + ' (edited)');
-      var again = $(focusId); if (again) again.focus();
+      var again = !leaving && $(focusId); if (again) again.focus();
       return;
     }
     if (t.hasAttribute('data-cond')) {
@@ -5018,7 +5126,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       return;
     }
     if (t.id === 'file-any') { readFiles(t.files); t.value = ''; }
-  });
+  }
   doc.addEventListener('input', function (ev) {
     var t = ev.target;
     if (t.id === 'q') {
@@ -5029,7 +5137,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     }
     if (t.id === 'set-fair') $('fair-val').textContent = t.value + '%';
   });
-  doc.addEventListener('toggle', function (ev) { if (ev.target.id === 'settings') ui.settingsOpen = ev.target.open; if (ev.target.id === 'colmap') ui.colmapOpen = ev.target.open; }, true);
+  doc.addEventListener('toggle', function (ev) { if (ev.target.id === 'settings') ui.settingsOpen = ev.target.open; if (ev.target.id === 'colmap') ui.colmapOpen = ev.target.open; var kp = ev.target.getAttribute && ev.target.getAttribute('data-keep'); if (kp) { ui.folds = ui.folds || {}; ui.folds[kp] = ev.target.open; } }, true);
   doc.addEventListener('keydown', function (ev) { if (ev.target && ev.target.id === 'ed-new' && ev.key === 'Enter') { ev.preventDefault(); actions['ed-add'](); } });
 
   function onSlot(sel) {

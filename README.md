@@ -51,7 +51,7 @@ The sample is an invented club, Corvid Park RFC, with 60 players, two teams and 
 
 - **Pick.** The 1st XV is a full, legal 23 with six front-row players and a replacement for the hooker, loosehead and tighthead (World Rugby Law 3.8). Only 10 front-row players are available, so the 2nd XV names 18 rather than 20; the app says why and offers the other legal option (22 and 20). Players who have been available but left out in recent weeks get a better chance of a game in their usual team, so Will Dunmore, Oscar Lund and Elliot Varley start for the 2nd XV. Six available players are not picked, each with a reason.
 
-To change a side, press a player on the pitch and then another to swap them. The substitution board along the foot of the screen says why the player was picked, offers the best people to bring in, and has an Undo. It will not put an untrained player in the front row.
+To change a side, press a player on the pitch and then another to swap them. The substitution board along the foot of the screen says why the player was picked, offers the best people to bring in, and has an Undo. It will not put an untrained player in the front row. If there are not enough players for every team, one press picks only the teams that can be filled, and that can be undone too.
 
 ![The Pick view: both sides on their pitches, the 1st XV fly-half pressed, and the substitution board offering players to bring in](docs/03-pick.png)
 
@@ -117,7 +117,7 @@ Run the tests with `node --test` (JavaScript model, Node 18 or later) and `pytho
 |------|----------|--------------|-----------------|
 | `app/index.html` | HTML, CSS, JavaScript | The whole tool in one offline file: the model (about 2,800 lines between `MODEL START` and `MODEL END`) and the interface (about 2,300 lines), plus the sample and three embedded fonts | 5,100 |
 | `selection_night/` | Python | A faithful port of the model (including helpers that copy JavaScript's text and number behaviour exactly) and a command-line tool with ten commands and HTML reports | 6,500 |
-| `tests/` | JavaScript and Python | 390 model tests in JavaScript; 245 Python tests, including six that drive the app in a browser and parity tests that run the app's own model in Node and compare the outputs byte for byte | 5,700 |
+| `tests/` | JavaScript and Python | 390 model tests in JavaScript; 253 Python tests, including 14 that drive the app in a browser and parity tests that run the app's own model in Node and compare the outputs byte for byte | 5,700 |
 | `tools/` | Python | The seeded sample generator and the screenshot script | 800 |
 
 ## How it works

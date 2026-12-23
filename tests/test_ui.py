@@ -97,12 +97,111 @@ class AppInBrowser(unittest.TestCase):
         page.keyboard.press("Escape")
         self.assertFalse(page.is_visible("#subboard"))
 
+    SQUAD = "Name,Plays,Scrum trained\n" + "".join("%s,%s,%s\n" % x for x in [
+        ("Gethin Prowse", "Loosehead", "Y"), ("Aled Winslow", "Hooker", "Y"), ("Dario Keane", "Tighthead", "Y"), ("Joel Santer", "Lock", ""),
+        ("Piers Nolan", "Lock", ""), ("Sandy Farrow", "Blindside", ""), ("Kit Rowntree", "Openside", ""), ("Louis Garrod", "Number 8", ""),
+        ("Rowan Speight", "Scrum-half", ""), ("Jonty Marsh", "Fly-half", ""), ("Owen Tranmer", "Left wing", ""), ("Will Teasdale", "Inside centre", ""),
+        ("Lachie Bourne", "Outside centre", ""), ("Reuben Slade", "Right wing", ""), ("Harri Quill", "Fullback", ""), ("Hamish Rudd", "Prop", "Y"),
+        ("Fintan Moss", "Hooker", "Y"), ("Ade Corrigan", "Fly-half", "")])
+
+    def own_files(self, page, *more):
+        names = [line.split(",")[0] for line in self.SQUAD.splitlines()[1:]]
+        chat = "[21/12/2026, 18:01:12] Jonty Marsh: Who's available this Saturday? Replies please\n"
+        for i, n in enumerate(names):
+            text = "can only do bench, knee is sore" if n == "Fintan Moss" else "in"
+            chat += "[21/12/2026, 18:%02d:05] %s: %s\n" % (10 + i, n, text)
+        files = [{"name": n, "mimeType": "text/plain", "buffer": t.encode()} for n, t in (("squad.csv", self.SQUAD), ("chat.txt", chat))]
+        page.set_input_files("#file-any", files + list(more))
+        page.wait_for_function("SelectionNightApp.state().sources.length === 1 && !SelectionNightApp.state().isSample")
+
+    PAINT = {"name": "paint.csv", "mimeType": "text/csv", "buffer": b"Colour,Count\nred,3\nblue,4\n"}
+
+    def test_a_file_it_cannot_read_says_so_in_sight_and_keeps_the_sample(self):
+        page = self.page(390, 844)
+        page.click('[data-action="use-own"]')
+        page.set_input_files("#file-any", self.PAINT)
+        page.wait_for_selector("#replies-notice .red")
+        box = page.locator("#replies-notice .red").bounding_box()
+        self.assertTrue(0 <= box["y"] < 500, box)
+        page.click("#tab-pick")
+        self.assertEqual(page.evaluate("SelectionNightApp.result().squad.players.length"), 60)
+        self.assertTrue(page.evaluate("SelectionNightApp.state().isSample"))
+
+    def test_several_files_are_all_reported(self):
+        page = self.page()
+        self.own_files(page, self.PAINT)
+        said = page.inner_text("#replies-notice")
+        for bit in ("No replies found in paint.csv", "18 players from squad.csv", "18 replies from"):
+            self.assertIn(bit, said)
+
+    def test_a_club_with_one_side_can_drop_the_second_and_undo(self):
+        page = self.page()
+        self.own_files(page)
+        page.click("#tab-pick")
+        self.assertIn("Not enough players for 2 teams", page.inner_text("#v-pick"))
+        page.click('[data-action="fewer-teams"]')
+        self.assertEqual(page.locator("#v-pick .team").count(), 1)
+        self.assertGreater(page.locator(".bench-in .shirt").count(), 0)
+        page.click("#toast .linkish")
+        self.assertEqual(page.locator("#v-pick .team").count(), 2)
+        self.assertEqual(page.problems, [])
+
+    def test_an_out_that_offers_something_is_put_up_to_look_at(self):
+        page = self.page()
+        self.own_files(page)
+        self.assertIn("Fintan Moss", page.inner_text("table.squad"))
+
+    def test_a_change_keeps_your_place_and_the_next_press(self):
+        page = self.page()
+        page.click('[data-filter="all"]')
+        self.assertEqual(page.evaluate("document.activeElement.getAttribute('data-filter')"), "all")
+        box = page.locator("select.st").nth(3)
+        box.select_option("out")
+        box.focus()
+        page.keyboard.press("ArrowDown")
+        page.wait_for_timeout(100)
+        self.assertEqual(page.evaluate("document.activeElement.className.split(' ')[0]"), "st")
+        page.click("#tab-pick")
+        page.click("#settings summary")
+        page.fill("#set-club", "Tarn RFC")
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(100)
+        self.assertEqual(page.evaluate("document.activeElement.id"), "set-format")
+        page.fill("#set-club", "Tarn Park RFC")
+        page.click("#tab-sheet")
+        self.assertTrue(page.is_visible("#v-sheet"))
+        page.wait_for_function("document.getElementById('clubname').textContent.indexOf('Tarn Park RFC') === 0")
+
+    def test_removing_replies_can_be_undone(self):
+        page = self.page()
+        page.click("[data-remove-source='0']")
+        self.assertNotIn("46 in", page.inner_text("#v-replies .result"))
+        page.click("#toast .linkish")
+        self.assertIn("46 in", page.inner_text("#v-replies .result"))
+
+    def test_the_replies_page_is_not_endless_on_a_phone(self):
+        page = self.page(390, 844)
+        self.assertLess(page.evaluate("document.documentElement.scrollHeight"), 5000)
+        rows = page.locator("table.squad tbody tr").count()
+        page.click('[data-action="more-rows"]')
+        self.assertGreater(page.locator("table.squad tbody tr").count(), rows)
+
     def test_every_view_fits_a_phone(self):
         page = self.page(390, 844)
         for v in ("replies", "pick", "sheet", "ahead", "season", "how"):
             page.click("#tab-" + v)
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390, v)
         self.assertEqual(page.problems, [])
+
+    def test_the_narrowest_phones_do_not_grow_a_wider_page(self):
+        for width in (320, 360):
+            ctx = self.browser.new_context(viewport={"width": width, "height": 700}, is_mobile=True, has_touch=True, reduced_motion="reduce")
+            self.addCleanup(ctx.close)
+            page = ctx.new_page()
+            page.goto(APP)
+            for v in ("replies", "pick", "sheet", "ahead", "season", "how"):
+                page.tap("#tab-" + v)
+                self.assertEqual(page.evaluate("innerWidth"), width, v)
 
     def test_other_sports_get_the_same_board_without_the_pitch(self):
         page = self.page()
