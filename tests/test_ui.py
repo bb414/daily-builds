@@ -122,6 +122,62 @@ class AppTest(unittest.TestCase):
         self.assertEqual(len(page.query_selector_all("#board .board-table tbody tr")), 2)
         self.assertEqual(page.errors, [])
 
+    def test_a_tab_always_opens_its_view_at_the_top(self):
+        page = self.open(width=390, height=844)
+        page.click("#tab-programmes")
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.click("#tab-departures")
+        page.wait_for_timeout(100)
+        self.assertGreaterEqual(page.evaluate("document.querySelector('#view-departures').getBoundingClientRect().top"), 0)
+
+    def test_a_date_can_be_typed_and_tab_moves_on(self):
+        page = self.open()
+        page.click("#tab-programmes")
+        box = page.locator(".dates-table input[type=date]").first
+        key = box.get_attribute("id")
+        # what a bare date box makes of the same keys, whichever order this browser puts day and month in
+        page.evaluate("() => { const i = document.createElement('input'); i.type = 'date'; i.id = 'bare'; i.value = '2027-01-31'; document.body.append(i); i.focus(); }")
+        page.keyboard.type("03042027", delay=20)
+        bare = page.input_value("#bare")
+        page.evaluate("document.querySelector('#bare').remove()")
+        box.focus()
+        page.keyboard.type("03042027", delay=20)
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(100)
+        self.assertEqual(page.input_value("#" + key), bare)
+        self.assertIn(bare, page.evaluate("FinalCallUI.state.project.programmes.flatMap(p => p.dates.map(d => d.date))"))
+        self.assertNotEqual(page.evaluate("document.activeElement.tagName"), "BODY", "Tab keeps your place")
+
+    def test_a_fold_stays_open_and_tab_moves_to_the_next_field(self):
+        page = self.open()
+        page.click("#tab-programmes")
+        page.click("details.fold summary >> text=Names, country and time zone")
+        page.locator("[id^=pe-inst-]").fill("Another University")
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(100)
+        self.assertTrue(page.is_visible("[id^=pe-country-]"))
+        self.assertTrue(page.evaluate("document.activeElement.id").startswith("pe-country-"))
+
+    def test_a_press_straight_after_typing_is_not_lost(self):
+        page = self.open()
+        page.click("#tab-referees")
+        before = page.locator("[id^=r-name-]").count()
+        page.locator("[id^=r-name-]").first.click()
+        page.keyboard.type("X")
+        page.click("[data-action=add-ref]")
+        page.wait_for_timeout(100)
+        self.assertEqual(page.locator("[id^=r-name-]").count(), before + 1)
+
+    def test_your_own_plan_says_what_its_dates_assume(self):
+        page = self.open()
+        self.import_files(page, [data("messy", "eastreach-saved-as-single-file.mhtml")])
+        self.assertIn("needs no funding", page.inner_text(".next-step"))
+        page.click("[data-action=open-you]")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "pf-name")
+        page.check("#pf-funding")
+        self.assertTrue(page.is_checked("#set-funding") or page.evaluate("FinalCallUI.state.project.profile.needFunding"))
+        self.assertEqual(page.locator(".next-step").count(), 0)
+
     def test_messy_tracker_word_draft_and_exam_calendar(self):
         page = self.open()
         self.import_files(page, [data("messy", "tracker-excel-semicolons.csv"), data("messy", "strathlinn-personal-statement.docx"), data("sample", "exam-timetable.ics"), data("messy", "not-a-page.bin")])

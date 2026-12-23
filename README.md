@@ -112,7 +112,7 @@ The plan file is the same format as the app's, so you can move between them.
 
 ```bash
 node --test tests/*.test.js                          # the model: 121 tests
-python3 -m unittest tests/test_ui.py tests/test_exports.py   # 24 tests: the app in headless Chromium (Playwright) and the exported files
+python3 -m unittest tests/test_ui.py tests/test_exports.py   # 29 tests: the app in headless Chromium (Playwright) and the exported files
 cd companion && python3 -m unittest discover -s tests        # 159 tests: the companion, including agreement with the browser model
 ```
 
