@@ -10,7 +10,7 @@ function plainError(e) {
 function newDoc(name, bytes) {
   return {
     id: 'd' + (++S.seq), name, bytes, size: bytes.length, kind: NU.fileKind(name, bytes), state: 'reading', problem: '',
-    pages: [], finds: [], rows: [], off: new Set(), picks: {}, boxes: [], inventory: [], progress: 0
+    pages: [], finds: [], rows: [], off: new Set(), boxes: [], inventory: [], progress: 0
   };
 }
 
@@ -275,7 +275,7 @@ function computeFinds(d) {
       st.rows.forEach(r => {
         const key = 'row|' + pi + '|' + r.line;
         const ruleHide = !(rules.statementKeep || []).some(k => r.description.toLowerCase().includes(k.toLowerCase())) && (rules.statement === 'all' || (rules.statement === 'spending' && r.direction !== 'in'));
-        const hide = d.picks[key] != null ? d.picks[key] : ruleHide;
+        const hide = ruleHide;
         const row = Object.assign({}, r, { key, page: pi, hide });
         d.rows.push(row);
         if (hide) {

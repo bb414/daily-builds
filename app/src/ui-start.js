@@ -136,7 +136,7 @@ function wireDesk() {
     S.drawing = !S.drawing;
     $('#drawToggle').setAttribute('aria-pressed', String(S.drawing));
     $('#sheet').classList.toggle('drawing', S.drawing);
-    $('#viewerHelp').textContent = S.drawing ? 'Drawing: drag over the page to cover anything. Press Escape or the button again to stop.' : 'Press a highlight to keep it readable. Use Draw a box for anything it did not find.';
+    $('#viewerHelp').textContent = viewerHelp(curDoc());
   });
   $('#prevPage').addEventListener('click', () => { S.page = Math.max(0, S.page - 1); S.sel = null; renderPage(); });
   $('#nextPage').addEventListener('click', () => { const d = curDoc(); S.page = Math.min((d.numPages || 1) - 1, S.page + 1); S.sel = null; renderPage(); });
@@ -159,7 +159,7 @@ function wireDesk() {
     saveRulesLocally();
   });
   document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape' && S.drawing) { S.drawing = false; $('#drawToggle').setAttribute('aria-pressed', 'false'); $('#sheet').classList.remove('drawing'); $('#viewerHelp').textContent = 'Press a highlight to keep it readable. Use Draw a box for anything it did not find.'; }
+    if (ev.key === 'Escape' && S.drawing) { S.drawing = false; $('#drawToggle').setAttribute('aria-pressed', 'false'); $('#sheet').classList.remove('drawing'); renderPage(); }
     if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.sel && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { $('#boxDelete').click(); }
   });
 }

@@ -10,7 +10,9 @@ function recomputeAll() {
   renderAll();
 }
 
-function renderAll() {
+function renderAll() { keepFocus(drawAll); }
+
+function drawAll() {
   renderPurposes();
   renderShelf();
   renderTabs();
@@ -36,7 +38,7 @@ function renderPurposes() {
           S.rules.purpose = p.id;
           S.rules.kinds = NU.kindsForPurpose(p.id);
           S.rules.statement = p.statement;
-          for (const d of S.docs) d.picks = {};
+          forgetKeptRows();
           recomputeAll();
           saveRulesLocally();
         } }),
@@ -148,7 +150,7 @@ function removeDoc(d) {
 
 function selectDoc(i) {
   S.cur = i; S.page = 0; S.sel = null;
-  renderShelf(); renderTabs(); renderPage(); renderStatement(); renderFindList();
+  keepFocus(() => { renderShelf(); renderTabs(); renderPage(); renderStatement(); renderFindList(); });
 }
 
 /* --- The desk --- */
@@ -160,6 +162,14 @@ function renderTabs() {
     const c = docCounts(d);
     tabs.append(h('button', { type: 'button', role: 'tab', class: 'doc-tab', 'aria-selected': String(i === S.cur), title: d.name, onclick: () => selectDoc(i) }, d.name, h('span', { class: 'n', 'aria-label': c.total + ' to take out' }, String(c.total))));
   });
+}
+
+function viewerHelp(d) {
+  const zoom = window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? ' Pinch to zoom in.' : '';
+  if (S.drawing) return 'Drag over anything that should go. Press Draw a box again when you have finished.' + zoom;
+  if (d.kind !== 'pdf') return 'Press Draw a box, then drag over anything to take out: account numbers, names, faces.' + zoom;
+  const p = d.pages[S.page];
+  return (p && !p.text.text.trim() ? 'No words on this page to search (it is a picture), so draw boxes over anything that should go.' : 'Press a highlight to keep it readable, and press it again to take it out after all. Use Draw a box for anything it did not find.') + zoom;
 }
 
 let renderToken = 0;
@@ -208,7 +218,7 @@ async function renderPage() {
     S.view = page.getViewport({ scale });
     svg.setAttribute('viewBox', '0 0 ' + S.view.width + ' ' + S.view.height);
     sheet.style.width = Math.round(S.view.width) + 'px';
-    help.textContent = (p && !p.text.text.trim() ? 'No words on this page to search (it is a picture). ' : '') + 'Press a highlight to keep it readable. Use Draw a box for anything it did not find.';
+    help.textContent = viewerHelp(d);
   } else {
     const scale = Math.min(1, avail / d.w, 900 / d.h);
     canvas.width = Math.round(d.w * scale * dpr); canvas.height = Math.round(d.h * scale * dpr);
@@ -217,7 +227,7 @@ async function renderPage() {
     S.view = null;
     svg.setAttribute('viewBox', '0 0 ' + d.w + ' ' + d.h);
     sheet.style.width = Math.round(d.w * scale) + 'px';
-    help.textContent = 'Drag over anything to take out: account numbers, names, faces, anything in the picture.';
+    help.textContent = viewerHelp(d);
   }
   drawMarks();
 }
@@ -337,21 +347,27 @@ function renderReadView(d) {
   }
 }
 
+// Payment lines you chose to keep go back to the rule when the rule changes.
+function forgetKeptRows() {
+  for (const d of S.docs) for (const k of [...d.off]) if (k.startsWith('row|')) d.off.delete(k);
+}
+
 function toggleFind(d, key) {
   if (d.off.has(key)) d.off.delete(key); else d.off.add(key);
-  if (key.startsWith('row|')) { d.picks[key] = false; computeFinds(d); }
   S.sealed = null;
   afterMarksChanged();
 }
 
 function afterMarksChanged() {
   // Keep keyboard focus where it was, even though the list is redrawn.
-  const focusId = document.activeElement && document.activeElement.id;
+  keepFocus(redrawMarks);
+}
+
+function redrawMarks() {
   drawMarks();
   const d = curDoc();
   if (d && (d.kind === 'docx' || d.kind === 'xlsx')) renderReadView(d);
   renderTabs(); renderFindList(); renderShelfMeta(); renderSealSummary(); renderStatus(); renderStatement();
-  if (focusId) { const el = document.getElementById(focusId); if (el && el !== document.activeElement) el.focus({ preventScroll: true }); }
 }
 
 function renderShelfMeta() {
@@ -375,7 +391,7 @@ function renderWords() {
 function renderStatement() {
   const box = $('#statementBox');
   const cd = curDoc();
-  const rows = cd && cd.rows && cd.rows.length ? S.docs.flatMap(d => d.rows || []) : [];
+  const rows = cd && cd.rows && cd.rows.length ? S.docs.flatMap(d => (d.rows || []).map(r => Object.assign({}, r, { hide: r.hide && !d.off.has(r.key) }))) : [];
   box.hidden = !rows.length;
   if (!rows.length) return;
   const out = rows.filter(r => r.direction !== 'in').length, inn = rows.filter(r => r.direction === 'in').length;
@@ -384,7 +400,7 @@ function renderStatement() {
   const row = $('#statementRule');
   row.textContent = '';
   for (const [v, label] of [['none', 'Hide none'], ['spending', 'Hide spending'], ['all', 'Hide all']]) {
-    row.append(h('button', { type: 'button', role: 'radio', class: 'seg', 'aria-checked': String(S.rules.statement === v), onclick: () => { S.rules.statement = v; for (const d of S.docs) d.picks = {}; recomputeAll(); saveRulesLocally(); } }, label));
+    row.append(h('button', { type: 'button', role: 'radio', class: 'seg', 'aria-checked': String(S.rules.statement === v), onclick: () => { S.rules.statement = v; forgetKeptRows(); recomputeAll(); saveRulesLocally(); } }, label));
   }
 }
 
@@ -413,7 +429,7 @@ function renderFindList() {
   if (!d || d.state !== 'ready') return;
   const boxes = allBoxes(d);
   if (!d.finds.length && !boxes.length) {
-    box.append(h('p', { class: 'fempty' }, d.kind === 'pdf' ? 'Nothing found to take out for this purpose. Add words above, or draw a box over anything.' : (d.kind === 'docx' || d.kind === 'xlsx' ? 'Nothing found to take out for this purpose. Add words above to take out anything else.' : 'Drag over the picture to cover anything you want gone.')));
+    box.append(h('p', { class: 'fempty' }, d.kind === 'pdf' ? 'Nothing found to take out for this purpose. Add words above, or draw a box over anything.' : (d.kind === 'docx' || d.kind === 'xlsx' ? 'Nothing found to take out for this purpose. Add words above to take out anything else.' : 'Nothing marked yet. A picture cannot be searched for words: press Draw a box, then drag over anything you want gone.')));
     return;
   }
   const groups = new Map();
@@ -422,7 +438,7 @@ function renderFindList() {
   for (const k of kinds) {
     const items = groups.get(k);
     const on = items.filter(f => !d.off.has(f.key)).length;
-    const gcheck = h('input', { type: 'checkbox', class: 'gcheck', 'aria-label': 'Take out every ' + kindShort(k).toLowerCase(), onclick: ev => ev.stopPropagation(), onchange: ev => {
+    const gcheck = h('input', { type: 'checkbox', class: 'gcheck', id: 'g-' + d.id + '-' + k, 'aria-label': 'Take out every ' + kindShort(k).toLowerCase(), onclick: ev => ev.stopPropagation(), onchange: ev => {
       for (const f of items) { if (ev.target.checked) d.off.delete(f.key); else d.off.add(f.key); }
       S.sealed = null; afterMarksChanged();
     } });
@@ -561,12 +577,14 @@ function renderSealSummary() {
   btn.disabled = !t.ready.length || S.busy;
   btn.textContent = S.busy ? 'Sealing...' : (t.ready.length ? 'Seal ' + plural(t.ready.length, 'file') : 'Seal the files');
   $('#sealSum').textContent = t.ready.length && !t.marks && !t.extras ? 'Nothing to take out yet. Sealing still makes clean copies, but there is nothing to remove.' : t.ready.length ? plural(t.marks, 'thing') + ' to take out and ' + plural(t.extras, 'hidden extra') + ' to remove. ' + (t.pagesRebuilt ? plural(t.pagesRebuilt, 'PDF page') + ' will be rebuilt; the rest are kept exactly.' : '') : 'Put in a file first.';
+  const bare = t.ready.filter(d => !docCounts(d).total).map(d => d.name);
+  if (t.marks && bare.length) $('#sealSum').append(h('strong', { class: 'bare' }, 'Nothing is marked in ' + bare.join(bare.length > 2 ? ', ' : ' and ') + ', so everything ' + (bare.length === 1 ? 'it says or shows' : 'they say or show') + ' stays readable.'));
   if (!S.sealed) { const r = $('#results'); if (r.dataset.state === 'done') { r.textContent = ''; r.dataset.state = ''; r.append(h('p', { class: 'hint' }, 'You changed something since sealing. Seal again to get files that match.')); } }
   const row = $('#dpiRow');
   if (!row.children.length || row.dataset.dpi !== String(S.rules.quality.dpi)) {
     row.textContent = '';
     for (const [v, label] of [[150, 'Screen'], [200, 'Standard'], [300, 'Print']]) {
-      row.append(h('button', { type: 'button', role: 'radio', class: 'seg', 'aria-checked': String(S.rules.quality.dpi === v), onclick: () => { S.rules.quality.dpi = v; S.sealed = null; renderSealSummary(); saveRulesLocally(); } }, label));
+      row.append(h('button', { type: 'button', role: 'radio', class: 'seg', 'aria-checked': String(S.rules.quality.dpi === v), onclick: () => { S.rules.quality.dpi = v; S.sealed = null; keepFocus(renderSealSummary); saveRulesLocally(); } }, label));
     }
     row.dataset.dpi = String(S.rules.quality.dpi);
   }
@@ -583,7 +601,7 @@ function renderStatus() {
   set('sending', S.docs.length ? plural(S.docs.length, 'file') : 'no files yet');
   set('saying', t.ready.length ? plural(t.marks, 'thing') + ' to take out' : '');
   set('hiding', t.ready.length ? plural(t.extras, 'extra') + (t.risky ? ', ' + t.risky + ' risky' : '') : '', t.risky > 0);
-  set('sealing', S.sealed ? (S.sealed.left ? S.sealed.left + ' still readable' : 'sealed, nothing left') : 'not sealed yet', S.sealed && S.sealed.left);
+  set('sealing', S.sealed ? (S.sealed.left ? S.sealed.left + ' still readable' : (S.sealed.kept ? 'sealed, extras kept' : 'sealed, nothing left')) : 'not sealed yet', S.sealed && S.sealed.left);
   const leaks = S.checks.reduce((s, c) => s + (c.leaks || 0), 0);
   set('checking', S.checks.length ? plural(S.checks.length, 'file') + ', ' + (leaks ? plural(leaks, 'leak') : 'clean') : '', leaks > 0);
 }

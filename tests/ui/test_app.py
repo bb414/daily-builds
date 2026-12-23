@@ -248,6 +248,83 @@ class App(unittest.TestCase):
                 await browser.close()
         run(go())
 
+    def test_the_result_counts_the_same_things_as_the_summary(self):
+        async def go():
+            async with async_playwright() as p:
+                browser, page = await open_app(p)
+                await wait_for_samples(page)
+                await page.wait_for_function("document.querySelector('.doc-tab:last-child .n').textContent !== '0'")
+                planned = int((await page.inner_text('#sealSum')).split()[0])
+                await page.click('#sealBtn')
+                await page.wait_for_selector('.done-line', timeout=120000)
+                done = await page.inner_text('.done-line')
+                self.assertIn('%d things taken out' % planned, done)
+                # The letter's email address is also behind a link: said, not counted twice.
+                self.assertIn('1 link address behind the words', await page.inner_text('.done-next'))
+                self.assertEqual(page.problems, [])
+                await browser.close()
+        run(go())
+
+    def test_a_payment_line_kept_by_mistake_can_be_taken_out_again(self):
+        async def go():
+            async with async_playwright() as p:
+                browser, page = await open_app(p)
+                await wait_for_samples(page)
+                await page.wait_for_timeout(500)
+                before = await page.inner_text('#sealSum')
+                row = page.locator('#markLayer rect[data-key^="row|"]').first
+                key = await row.get_attribute('data-key')
+                same = page.locator('#markLayer rect[data-key="%s"]' % key).first
+                await row.scroll_into_view_if_needed()
+                b = await row.bounding_box()
+                x, y = b['x'] + b['width'] / 2, b['y'] + b['height'] / 2
+                await page.mouse.click(x, y)
+                self.assertIn('off', (await same.get_attribute('class')).split(), 'kept, and still shown')
+                self.assertNotEqual(await page.inner_text('#sealSum'), before)
+                await page.mouse.click(x, y)
+                self.assertNotIn('off', (await same.get_attribute('class')).split())
+                self.assertEqual(await page.inner_text('#sealSum'), before)
+                await browser.close()
+        run(go())
+
+    def test_a_finger_draws_a_box_on_a_phone(self):
+        async def go():
+            async with async_playwright() as p:
+                browser = await p.chromium.launch()
+                ctx = await browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, reduced_motion='reduce')
+                page = await ctx.new_page()
+                await page.goto(APP)
+                await wait_for_samples(page)
+                await page.tap('#drawToggle')
+                await page.evaluate("document.querySelector('#sheetWrap').scrollIntoView()")
+                await page.wait_for_timeout(300)
+                b = await page.locator('#markLayer').bounding_box()
+                cdp = await ctx.new_cdp_session(page)
+                at = lambda k: [{'x': b['x'] + 40 + 30 * k, 'y': b['y'] + 60 + 25 * k}]
+                await cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': at(0)})
+                for k in range(1, 6):
+                    await cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': at(k)})
+                await cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+                await page.wait_for_timeout(300)
+                self.assertEqual(await page.locator('.m.drawn').count(), 1, 'the drag draws, it does not scroll the page')
+                await browser.close()
+        run(go())
+
+    def test_a_picture_with_no_boxes_is_not_stamped_as_clean(self):
+        async def go():
+            async with async_playwright() as p:
+                browser, page = await open_app(p)
+                await wait_for_samples(page)
+                await page.set_input_files('#addInput', [os.path.join(SAMPLES, 'payslip-march.pdf'), os.path.join(SAMPLES, 'banking-app-screenshot.png')])
+                await page.wait_for_function("document.querySelectorAll('.doc-tab').length === 2 && !document.querySelector('#sealBtn').disabled", timeout=60000)
+                await page.wait_for_timeout(500)
+                self.assertIn('Nothing is marked in banking-app-screenshot.png', await page.inner_text('#sealSum'))
+                await page.click('#sealBtn')
+                await page.wait_for_selector('.done-line', timeout=120000)
+                self.assertEqual(await page.locator('.stamp').all_inner_texts(), ['NOTHING UNDERNEATH', 'NOTHING MARKED'])
+                await browser.close()
+        run(go())
+
     def test_checking_someone_elses_word_file(self):
         async def go():
             async with async_playwright() as p:

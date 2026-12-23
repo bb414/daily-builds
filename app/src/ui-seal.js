@@ -288,7 +288,7 @@ async function sealAll() {
     S.busy = false;
   }
   const left = results.reduce((s, r) => s + (r.proof ? r.proof.left.length : 0), 0);
-  S.sealed = { results, left };
+  S.sealed = { results, left, kept: results.some(r => r.leftovers && r.leftovers.length) };
   showResults(results);
   renderSealSummary();
   renderStatus();
@@ -307,20 +307,25 @@ function showResults(results) {
   box.textContent = '';
   box.dataset.state = 'done';
   const ok = results.filter(r => !r.error);
-  const removedTotal = ok.reduce((s, r) => s + (r.log || []).length, 0);
+  // The record also lists link addresses cleared from behind the words, and
+  // pages that had to be left out. Neither is one of the things you marked.
+  const isLink = l => l.where === 'link address';
+  const removedTotal = ok.reduce((s, r) => s + (r.log || []).filter(l => !isLink(l) && l.kind !== 'page').length, 0);
+  const linksTotal = ok.reduce((s, r) => s + (r.log || []).filter(isLink).length, 0);
+  const kept = ok.filter(r => r.leftovers && r.leftovers.length).length;
   const left = ok.reduce((s, r) => s + (r.proof ? r.proof.left.length : 0), 0);
   const checked = ok.reduce((s, r) => s + (r.proof ? r.proof.checked : 0), 0);
-  box.append(h('p', { class: 'done-line' }, left ? left + ' detail' + (left === 1 ? ' is' : 's are') + ' still readable. Look below before sending.' : plural(ok.length, 'sealed copy', 'sealed copies') + ' ready. ' + plural(removedTotal, 'thing') + ' taken out, nothing left underneath.'));
+  box.append(h('p', { class: 'done-line' }, left ? left + ' detail' + (left === 1 ? ' is' : 's are') + ' still readable. Look below before sending.' : plural(ok.length, 'sealed copy', 'sealed copies') + ' ready. ' + plural(removedTotal, 'thing') + ' taken out, ' + (kept ? plural(kept, 'file') + ' still carrying extras you kept.' : 'nothing left underneath.')));
   box.append(h('p', { class: 'done-next' }, left
-    ? 'Each copy was read back and searched for all ' + plural(checked, 'removed detail') + '. Where something was found again, it is named below: add it under "Words to take out" (or draw a box over it) and seal again before sending.'
-    : 'Each copy was read back the way anyone who receives it could read it, and searched for all ' + plural(checked, 'removed detail') + '. Send these copies and keep your originals somewhere safe.'));
+    ? 'Each copy was read back and searched for the ' + plural(checked, 'different detail') + ' that came out. Where something was found again, it is named below: add it under "Words to take out" (or draw a box over it) and seal again before sending.'
+    : 'Each copy was read back the way anyone who receives it could read it, and searched for the ' + plural(checked, 'different detail') + ' that came out. ' + (linksTotal ? plural(linksTotal, 'link address', 'link addresses') + ' behind the words held the same details, so ' + (linksTotal === 1 ? 'it was' : 'they were') + ' cleared too. ' : '') + 'Send these copies and keep your originals somewhere safe.'));
   for (const r of results) {
     const d = r.doc;
     if (r.error) { box.append(h('div', { class: 'res' }, h('div'), h('div', null, h('h3', null, d.name), h('p', { class: 'res-left' }, 'This one could not be sealed: ' + r.error)))); continue; }
     const pic = h('div', { class: 'res-pic' });
     if (r.previewCanvas) pic.append(r.previewCanvas);
     else if (r.preview) pic.append(h('img', { src: r.preview, alt: 'The sealed picture' }));
-    else pic.append(h('span', { class: 'doc-ico' }, d.kind === 'docx' ? 'W' : 'X'));
+    else pic.append(h('span', { class: 'doc-ico', 'aria-hidden': 'true' }, d.kind === 'docx' ? 'W' : 'X'));
     const facts = [];
     facts.push(fmtBytes(d.size) + ' before, ' + fmtBytes(r.bytes.length) + ' now');
     if (d.kind === 'pdf') facts.push(r.rebuilt ? plural(r.rebuilt, 'page') + ' rebuilt, ' + (r.pages - r.rebuilt) + ' kept exactly' : 'every page kept exactly');
@@ -343,8 +348,9 @@ function showResults(results) {
       if (bits.length) facts.push(sentence(bits.join(', ')));
     }
     const leftHere = r.proof ? r.proof.left : [];
-    const stamp = h('span', { class: 'stamp thump' + (leftHere.length ? ' bad' : '') }, leftHere.length ? 'STILL READABLE' : 'NOTHING UNDERNEATH');
-    const proofText = r.proof && r.proof.checked ? (leftHere.length ? 'Found again: ' + leftHere.map(x => '"' + x.text + '"' + (x.pages && x.pages.length ? ' on page ' + x.pages.join(', ') : '')).join('; ') : 'Searched for ' + plural(r.proof.checked, 'removed detail') + ': none found.') : (d.kind === 'pdf' || d.kind === 'docx' || d.kind === 'xlsx' ? 'Nothing was marked to take out, so there was nothing to search for.' : 'A picture has no words to search; the boxes are painted into it.');
+    const bare = !(r.log || []).length, extrasKept = !!(r.leftovers && r.leftovers.length);
+    const stamp = h('span', { class: 'stamp thump' + (leftHere.length ? ' bad' : (extrasKept || bare ? ' plain' : '')) }, leftHere.length ? 'STILL READABLE' : (extrasKept ? 'EXTRAS KEPT' : (bare ? 'NOTHING MARKED' : 'NOTHING UNDERNEATH')));
+    const proofText = r.proof && r.proof.checked ? (leftHere.length ? 'Found again: ' + leftHere.map(x => '"' + x.text + '"' + (x.pages && x.pages.length ? ' on page ' + x.pages.join(', ') : '')).join('; ') : 'Searched for ' + plural(r.proof.checked, 'different detail') + ': none found.') : (bare ? 'Nothing was marked in this one, so everything it says or shows is still readable.' : (d.kind === 'pdf' || d.kind === 'docx' || d.kind === 'xlsx' ? 'What you boxed held no words to search for; the boxes are painted into the page.' : 'A picture has no words to search; the boxes are painted into it.'));
     const actions = h('div', { class: 'actions' },
       h('button', { type: 'button', class: leftHere.length ? 'dl ghost' : 'dl', onclick: () => { download(r.bytes, r.name, mimeFor(d)); toast('Saved ' + r.name + (leftHere.length ? ', with details still readable' : '')); } }, (leftHere.length ? 'Save anyway: ' : 'Save ') + r.name));
     box.append(h('div', { class: 'res' }, pic, h('div', null,
@@ -369,6 +375,7 @@ function showResults(results) {
       h('p', { class: 'hint' }, 'It says what kind of thing was taken out, never the details themselves. Change it as you like.'),
       ta,
       h('button', { type: 'button', class: 'small-btn', onclick: () => copyText(ta.value) }, 'Copy the note')));
+    ta.style.height = ta.scrollHeight + 4 + 'px';
   }
   if (!REDUCED()) $$('.stamp.thump', box).forEach((s, i) => { s.style.animationDelay = i * 70 + 'ms'; });
 }

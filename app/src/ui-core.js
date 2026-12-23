@@ -99,6 +99,23 @@ const S = {
   busy: false
 };
 
+// Redraw something without losing your place when you work by keyboard: the
+// same control, or the one that took its position, gets the focus back.
+const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex="0"]';
+function keepFocus(redraw) {
+  const el = document.activeElement;
+  const host = el && el !== document.body ? el.closest('[id]') : null;
+  const id = host && host.id, at = host && host !== el ? $$(FOCUSABLE, host).indexOf(el) : -1;
+  const out = redraw();
+  if (id && !el.isConnected) {
+    const again = document.getElementById(id);
+    const all = again && at >= 0 ? $$(FOCUSABLE, again) : [];
+    const to = at < 0 ? again : (all[Math.min(at, all.length - 1)] || (id === 'wordChips' ? $('#wordInput') : null));
+    if (to) to.focus({ preventScroll: true });
+  }
+  return out;
+}
+
 function curDoc() { return S.docs[S.cur] || null; }
 
 function findOpts(page) {
