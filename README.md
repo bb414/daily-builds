@@ -57,14 +57,14 @@ start app\index.html       # Windows
 
 What you can do in it:
 
-- **Set how the CRM is kept.** Four presets (Spotless, Tidy team, Typical CRM, Quarter-end chaos) on the boards beside the track, and six hurdles, one for each habit, that rise and fall with its slider. With a mouse you can drag a hurdle itself. Below them are the number of deals and the world number.
+- **Set how the CRM is kept.** Four presets (Spotless, Tidy team, Typical CRM, Quarter-end chaos) on the boards beside the track, and six hurdles, one for each habit, that rise and fall with its slider. With a mouse you can drag a hurdle itself. A preset that replaces hurdles you set by hand can be undone. Below them are the number of deals and the world number.
 - **Read the result.** The results board next to the title shows the back-test, the live score, the clean ceiling and the gap. The verdict says the same in words, with which habit to fix first, beside a photo finish that puts the three runners on their scores.
 - **See what a CRM owner can check today.** Six audit checks, each marked OK, watch or fix, each next to what really happened in the synthetic world.
 - **Rank the fixes.** Every habit fixed on its own (live score, overpromise removed, win-rate bias after), the mechanism behind each one and how to fix it, then a chart of fixing them in order until the CRM is spotless.
 - **Run the honest back-test.** Four repairs made from the CRM alone, with the before-and-after gap between back-test and live.
 - **Look under the bonnet.** Whether the probabilities are honest (calibration by decile), what the model learned from this CRM against a clean one (odds multipliers), and ten records as entered next to the truth.
 - **Check how sure it is.** Run the same settings on 12 more worlds.
-- **Compare two set-ups.** Pin one as A, change anything, and compare.
+- **Compare two set-ups.** Pin one as A, change anything, and compare. The table says when the two are different worlds, so part of the difference is luck.
 - **Save and share.** Settings live in the page's address, so "Copy link" shares an exact set-up; "Save settings" writes a JSON file that the Python version also reads.
 
 The audit, the look inside the model and the ten records stay folded until you want them, with the main finding on each fold. On a phone the tables turn into short cards, charts redraw at the screen's width, and a bar at the bottom keeps the three headline numbers in view once the results board has scrolled away. The page is a morning meeting on a blue track.

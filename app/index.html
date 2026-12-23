@@ -94,6 +94,8 @@ h1 { font-size: clamp(84px, 10.4vw, 136px); line-height: 0.84; letter-spacing: -
 .presets .btn[aria-pressed="true"] { background: var(--sun); color: var(--ink); }
 .presets .btn:focus-visible { outline-offset: -5px; }
 .presets .btn[aria-pressed="true"]:focus-visible { outline-color: var(--ink); }
+.call { padding-top: 14px; font-size: 15px; font-weight: 600; }
+.call button, .call a { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--sun); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .lanes { background:
   linear-gradient(rgba(255, 255, 255, 0.85) 0 0) 0 52px / 100% 1.5px no-repeat,
   linear-gradient(rgba(255, 255, 255, 0.88) 0 0) 0 76px / 100% 2px no-repeat,
@@ -138,7 +140,7 @@ input[type="number"] { font: 600 16px/1.2 var(--body); width: 112px; min-height:
 .btn:active { transform: translateY(1px); }
 .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); min-height: 50px; padding: 8px 24px; font-size: 16px; }
 .btn.primary:hover { background: var(--track); border-color: var(--track); }
-.btn:disabled { background: #cddcf0; border-color: #cddcf0; color: var(--ink); cursor: progress; }
+.btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover { background: #cddcf0; border-color: #cddcf0; color: var(--ink); cursor: progress; transition: none; }
 .track .btn:not([data-preset]) { color: #fff; border-color: rgba(255, 255, 255, 0.75); padding: 6px 13px; }
 .track .btn:not([data-preset]):hover { background: rgba(255, 255, 255, 0.16); }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -256,6 +258,7 @@ th, td { text-align: left; padding: 13px 14px 13px 0; border-bottom: 1px solid v
 th { font-size: 14px; font-weight: 600; color: var(--muted); vertical-align: bottom; padding-top: 0; border-bottom: 2px solid var(--ink); }
 td.num, th.num { text-align: right; padding-right: 26px; } td.num { white-space: nowrap; }
 caption { text-align: left; color: var(--muted); padding-bottom: 6px; }
+caption a { color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
 .th-sub { font-weight: 400; }
 .habit-cell { width: 34%; }
 .habit { display: grid; grid-template-columns: 34px minmax(0, 1fr); }
@@ -348,7 +351,7 @@ footer p { max-width: 62em; }
   .card:last-child { margin: 0 -14px -4px; padding: 6px 14px 8px; } .card:last-child .sub { display: block; } .card:last-child .num { font-size: 44px; }
   .mini .nums span i { display: none; } .mini .nums { gap: 12px; }
   .bay { padding: 58px 0 58px; }
-  .gap-line { gap: 12px; } .gap-line .to { font-size: 58px; } .gap-line .from { font-size: 30px; } .gap-line .arrow { width: 32px; }
+  .gap-line { gap: 12px; } .gap-line .to { font-size: clamp(44px, 15vw, 58px); } .gap-line .from { font-size: clamp(24px, 7.7vw, 30px); } .gap-line .arrow { width: 32px; }
   #robust-section { padding: 44px 0 40px; } #fix-section { padding-bottom: 48px; }
   .btn.primary { width: 100%; }
   .heat > summary { grid-template-columns: minmax(0, 1fr) 26px; }
@@ -412,6 +415,10 @@ footer p { max-width: 62em; }
     <h2>Pick a CRM</h2>
     <div class="presets" id="presets" role="group" aria-label="Presets"></div>
   </div></div>
+  <div class="wrap" role="status">
+    <p class="call" id="undo-line" hidden>Your own hurdles were replaced. <button type="button" id="undo">Put them back</button></p>
+    <p class="call" id="pin-line" hidden>Set-up A is pinned. Change the hurdles, then <a href="#compare-section">see the comparison</a>.</p>
+  </div>
   <div class="lanes"><div class="wrap" id="defects"></div></div>
   <div class="wrap more">
     <details>
@@ -471,7 +478,7 @@ footer p { max-width: 62em; }
   <div class="wrap">
     <section id="fix-section">
       <h2>Which habit to fix first</h2>
-      <p class="intro">Each row runs the whole pilot again with one habit fixed. Some fixes make the live model better; others mostly stop the pilot overpromising.</p>
+      <p class="intro">Each row runs the whole pilot again with one habit fixed. Some fixes make the live model better; others mostly stop the pilot overpromising. <span id="bias-note"></span></p>
       <div class="table-wrap"><table id="fix-table" class="stack"></table></div>
       <h3 id="path-title">Fixing them in that order</h3>
       <div class="chart" id="path-chart"></div>
@@ -1402,10 +1409,16 @@ var FitToTrain = (function () {
     });
     $('deals').addEventListener('input', function (e) { state.deals = Number(e.target.value); syncControls(); schedule(); });
     $('seed').addEventListener('change', function (e) {
-      var v = Number(e.target.value);
-      state.seed = isFinite(v) ? Math.floor(Math.abs(v)) % 4294967296 : M.DEFAULTS.seed;
+      var typed = e.target.value.trim(), v = Number(typed);
+      if (typed === '' || !isFinite(v)) {
+        syncControls();
+        note('A world number is a whole number, 0 or more. Still on world ' + state.seed + '.', true);
+        return;
+      }
+      state.seed = Math.floor(Math.abs(v)) % 4294967296;
       syncControls();
       schedule();
+      if (state.seed !== v) note('World numbers are whole and not negative, so this is world ' + state.seed + '.');
     });
     $('new-world').addEventListener('click', function () {
       state.seed = (state.seed * 7919 + 104729) % 1000000;
@@ -1414,11 +1427,30 @@ var FitToTrain = (function () {
     });
   }
 
+  // A preset wipes hurdles set by hand, so those are kept and can be put back.
+  var kept = null;
   function applyPreset(k) {
-    var p = M.PRESETS[k];
+    var p = M.PRESETS[k], own = kept;
+    if (!activePreset()) own = Object.assign({}, state);
     M.DEFECTS.forEach(function (d) { state[d.key] = p[d.key]; });
     syncControls();
     schedule();
+    keep(own);
+  }
+
+  function keep(own) {
+    kept = own;
+    $('undo-line').hidden = !own;
+  }
+
+  function undoPreset() {
+    var own = kept;
+    if (!own) return;
+    M.DEFECTS.forEach(function (d) { state[d.key] = own[d.key]; });
+    syncControls();
+    schedule();
+    keep(null);
+    $('d-' + M.DEFECTS[0].key).focus({ preventScroll: true });
   }
 
   function activePreset() {
@@ -1449,6 +1481,7 @@ var FitToTrain = (function () {
   }
 
   function schedule() {
+    note('');
     clearTimeout(timer);
     timer = setTimeout(render, 120);
   }
@@ -1723,14 +1756,15 @@ var FitToTrain = (function () {
       for (var pass = 0; pass < 3; pass++) for (var q = 1; q < at.length; q++) { var need = 19 - (at[q].y - at[q - 1].y); if (need > 0) { at[q - 1].y -= need / 2; at[q].y += need / 2; } }
       at.forEach(function (o) { body += '<text class="val" x="' + (W - rr + 16) + '" y="' + (o.y + 5) + '" style="fill:var(--' + o.e[0] + ')">' + o.e[1] + '</text>'; });
     }
+    var step = pw / Math.max(1, n - 1), fits = Math.min(16, Math.floor((step - 6) / 7));
     path.forEach(function (p, i) {
       var anchor = i === 0 ? 'start' : (narrow && i === n - 1 ? 'end' : 'middle');
       if (narrow) {
-        body += '<text x="' + X(i) + '" y="' + (t + ph + 18) + '" text-anchor="' + anchor + '">' + (i === 0 ? 'Today' : '+' + i) + '</text>';
+        body += '<text x="' + X(i) + '" y="' + (t + ph + 18) + '" text-anchor="' + anchor + '">' + (i === 0 ? (step < 50 ? 'Now' : 'Today') : '+' + i) + '</text>';
         return;
       }
       var words = (i === 0 ? 'Today' : '+' + i + ' ' + p.label).split(' '), lines = [''], k = 0;
-      words.forEach(function (w) { if ((lines[k] + ' ' + w).trim().length > 16 && lines[k]) { k++; lines[k] = ''; } lines[k] = (lines[k] + ' ' + w).trim(); });
+      words.forEach(function (w) { if ((lines[k] + ' ' + w).trim().length > fits && lines[k]) { k++; lines[k] = ''; } lines[k] = (lines[k] + ' ' + w).trim(); });
       lines.slice(0, 3).forEach(function (ln, j) {
         body += '<text x="' + X(i) + '" y="' + (t + ph + 20 + j * 16) + '" text-anchor="' + anchor + '">' + esc(ln) + '</text>';
       });
@@ -1816,14 +1850,15 @@ var FitToTrain = (function () {
 
   function runRobust() {
     var btn = $('run-robust');
-    btn.disabled = true;
+    if (btn.getAttribute('aria-disabled') === 'true') return;
+    btn.setAttribute('aria-disabled', 'true');
     btn.textContent = 'Running 12 worlds…';
     setTimeout(function () {
       var rb = M.robustness(state, 12);
       lastRobust = rb;
       $('robust-out').innerHTML = robustHtml(rb);
       $('robust-out').dataset.key = JSON.stringify(state);
-      btn.disabled = false;
+      btn.removeAttribute('aria-disabled');
       btn.textContent = 'Test on 12 more worlds';
     }, 20);
   }
@@ -1846,6 +1881,7 @@ var FitToTrain = (function () {
   function compareTable(cur) {
     if (!pinned) return '<caption class="pending">Nothing pinned yet.</caption>';
     var A = pinned, B = headline(cur);
+    if (toHash(A.settings) === toHash(B.settings)) return '<caption>A is pinned and nothing has changed since. <a href="#settings">Change the hurdles</a> and the two set-ups appear here side by side.</caption>';
     var rows = [
       ['Pilot back-test', 'backtest', f2, 0], ['Live after go-live', 'live', f2, 1], ['Clean-data ceiling', 'ceiling', f2, 1],
       ['Pilot illusion', 'illusion', signed, -2], ['Back-test after repairs', 'repairedBacktest', f2, 0], ['Live, repaired model', 'repairedLive', f2, 1],
@@ -1853,7 +1889,7 @@ var FitToTrain = (function () {
       ['Win-rate bias live', 'bias', function (x) { return signed(x * 100, 0) + ' pts'; }, -2],
       ['Bookings forecast error live', 'forecastError', function (x) { return signed(x * 100, 0) + '%'; }, -2]
     ];
-    var html = '<caption class="sr-only">Set-up A compared with the current settings (B)</caption><thead><tr><th>Measure</th><th class="num">A (pinned)</th><th class="num">B (now)</th><th class="num">B minus A</th></tr></thead><tbody>';
+    var html = '<caption>' + (A.settings.seed !== B.settings.seed || A.settings.deals !== B.settings.deals ? 'A and B are different worlds, so part of the difference is luck. ' : '') + 'Differences are worked out before rounding.</caption><thead><tr><th>Measure</th><th class="num">A (pinned)</th><th class="num">B (now)</th><th class="num">B minus A</th></tr></thead><tbody>';
     rows.forEach(function (row) {
       var a = A[row[1]], b = B[row[1]], dlt = b - a, cls = '';
       if (Math.abs(dlt) > 0.005) {
@@ -1863,7 +1899,7 @@ var FitToTrain = (function () {
       var dfmt = (row[1] === 'bias' || row[1] === 'forecastError' || row[1] === 'capture') ? signed(dlt * 100, 0) + ' pts' : signed(dlt);
       html += '<tr>' + td('Measure', esc(row[0]), 'lead') + td('A (pinned)', esc(row[2](a)), 'num') + td('B (now)', esc(row[2](b)), 'num') + td('B minus A', esc(dfmt), ('num ' + cls).trim()) + '</tr>';
     });
-    html += '<tr>' + td('Settings', 'Settings', 'lead') + '<td colspan="3" data-label="Settings" class="fixtext wide"><span class="v"><b>A:</b> ' + esc(settingsSummary(A.settings)) + '<br><b>B:</b> ' + esc(settingsSummary(B.settings)) + '</span></td></tr>';
+    html += '<tr>' + '<td colspan="4" data-label="Settings" class="wide"><span class="v"><b>A:</b> ' + esc(settingsSummary(A.settings)) + '<br><b>B:</b> ' + esc(settingsSummary(B.settings)) + '</span></td></tr>';
     return html + '</tbody>';
   }
 
@@ -1893,6 +1929,7 @@ var FitToTrain = (function () {
     HASH_KEYS.forEach(function (k) { state[k] = clean[k]; });
     syncControls();
     schedule();
+    keep(null);
   }
 
   function note(msg, isError) {
@@ -1982,12 +2019,13 @@ var FitToTrain = (function () {
       card('backtest', 'Pilot back-test', f2(r.backtest.auc), 'on a random 25% of closed deals') +
       card('live', 'Live after go-live', f2(r.live.auc), 'on ' + r.live.n.toLocaleString('en-GB') + ' new deals, scored three weeks in') +
       card('ceiling', 'Clean-data ceiling', f2(r.ceiling.auc), 'the same method on a perfectly kept CRM') +
-      card('', 'Pilot illusion', signed(ill), 'back-test minus live');
+      card('', 'Pilot illusion', signed(ill), 'back-test minus live' + (Math.abs(Number(f2(r.backtest.auc)) - Number(f2(r.live.auc)) - Number(ill.toFixed(2))) > 0.001 ? ', before rounding' : ''));
     drawPromise(r);
     $('calib-chart').innerHTML = calibChart(r);
     $('calib-text').innerHTML = 'On live deals the model predicts an average <b>' + pct(r.live.meanPredicted) + '</b> chance of winning; <b>' + pct(r.live.winRate) +
       '</b> actually won. Expected bookings <b>' + money(r.live.forecast) + '</b> against <b>' + money(r.live.actual) + '</b> actual (' + signed(r.live.forecastError * 100, 0) + '%; the clean model: ' + signed(r.ceiling.forecastError * 100, 0) + '%).';
     $('coef-chart').innerHTML = coefChart(r);
+    $('bias-note').textContent = 'Win-rate bias is the predicted win rate minus the real one: ' + signed((r.live.meanPredicted - r.live.winRate) * 100, 0) + ' pts today, and nearer 0 is better.';
     $('repair-steps').innerHTML = repairSteps(r);
     $('repair-chart').innerHTML = repairChart(r);
     $('repair-gap').innerHTML = '<span class="from">' + signed(ill) + '</span><svg class="arrow" viewBox="0 0 46 20" aria-hidden="true" focusable="false"><path d="M0 10h41M32 2l9 8-9 8"/></svg><span class="sr-only">to</span><span class="to">' + signed(r.repaired.backtest.auc - r.repaired.live.auc) + '</span>';
@@ -2032,11 +2070,11 @@ var FitToTrain = (function () {
       var fixLine = '';
       if (rows.length) {
         var best = rows[0], honest = rows.slice().sort(function (a, b) { return (b.illusionDrop - a.illusionDrop) || (a.order - b.order); })[0];
-        var helps = best.gain > 0.005, misleads = honest.illusionDrop > 0.01;
+        var helps = best.gain > 0.005, misleads = ill > 0.03 && honest.illusionDrop > 0.01;
         fixLine = helps ? 'Fix ' + best.label.toLowerCase() + ' first for the biggest live gain (' + signed(best.gain) + ')' :
           'No single fix lifts the live score by more than 0.01 here';
-        if (misleads && helps && honest.key === best.key) fixLine += '; it also removes the most overpromise.';
-        else if (misleads) fixLine += '; ' + honest.label.toLowerCase() + ' cause most of the overpromise (' + signed(honest.illusionDrop) + ' if fixed).';
+        if (misleads && helps && honest.key === best.key) fixLine += '; that also takes the most off the overpromise.';
+        else if (misleads) fixLine += '; ' + honest.label.toLowerCase() + ' add the most to the overpromise (fixing them takes ' + f2(honest.illusionDrop) + ' off it).';
         else fixLine += '.';
       }
       $('verdict-fix').textContent = fixLine;
@@ -2056,6 +2094,7 @@ var FitToTrain = (function () {
   buildControls();
   var fromLink = fromHash(location.hash);
   if (fromLink) Object.assign(state, M.normaliseSettings(Object.assign({}, state, fromLink)));
+  $('undo').addEventListener('click', undoPreset);
   $('copy-link').addEventListener('click', copyLink);
   $('save-file').addEventListener('click', saveFile);
   $('load-file').addEventListener('change', loadFile);
@@ -2064,12 +2103,15 @@ var FitToTrain = (function () {
     if (!lastResult) return;
     pinned = headline(lastResult);
     $('clear-a').hidden = false;
+    $('pin-line').hidden = false;
     $('pin-a').textContent = 'Re-pin current settings as A';
     $('compare-table').innerHTML = compareTable(lastResult);
   });
   $('clear-a').addEventListener('click', function () {
     pinned = null;
+    $('pin-a').focus({ preventScroll: true });
     $('clear-a').hidden = true;
+    $('pin-line').hidden = true;
     $('pin-a').textContent = 'Pin current settings as A';
     $('compare-table').innerHTML = compareTable(lastResult);
   });
@@ -2078,17 +2120,17 @@ var FitToTrain = (function () {
     if (h && toHash(M.normaliseSettings(Object.assign({}, state, h))) !== toHash(state)) applySettings(h);
   });
   // In-page links scroll and move focus without replacing the settings kept in the address.
-  Array.prototype.forEach.call(document.querySelectorAll('a[href^="#"]'), function (a) {
-    a.addEventListener('click', function (e) {
-      var target = document.getElementById(a.getAttribute('href').slice(1));
-      if (!target) return;
-      e.preventDefault();
-      if (target.tagName === 'DETAILS') target.open = true;
-      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
-      var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
-      target.focus({ preventScroll: true });
-    });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a) return;
+    var target = document.getElementById(a.getAttribute('href').slice(1));
+    if (!target) return;
+    e.preventDefault();
+    if (target.tagName === 'DETAILS') target.open = true;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    target.focus({ preventScroll: true });
   });
 
   var lastWidth = window.innerWidth, resizeTimer = null;

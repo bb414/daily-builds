@@ -187,6 +187,67 @@ class TestUi(unittest.TestCase):
         page.wait_for_timeout(200)
         self.assertLessEqual(page.evaluate("document.querySelector('#calib-chart svg').viewBox.baseVal.width"), 390)
 
+    def test_a_preset_pressed_by_mistake_can_be_undone(self):
+        page = self.open()
+        self.assertFalse(page.is_visible("#undo-line"))
+        page.fill("#d-zombies", "0.75")
+        page.click("[data-preset=clean]")
+        self.assertEqual(page.inner_text("#o-zombies"), "0%")
+        page.click("#undo")
+        self.assertEqual(page.inner_text("#o-zombies"), "75%")
+        self.assertFalse(page.is_visible("#undo-line"))
+        self.assertEqual(page.evaluate("document.activeElement.id"), "d-blanks")
+
+    def test_an_empty_world_number_changes_nothing(self):
+        page = self.open()
+        page.fill("#seed", "")
+        page.press("#seed", "Tab")
+        self.assertEqual(page.input_value("#seed"), "2026")
+        self.assertIn("Still on world 2026", page.inner_text("#share-note"))
+        page.fill("#seed", "-5")
+        page.press("#seed", "Tab")
+        self.assertIn("this is world 5", page.inner_text("#share-note"))
+        page.click("[data-preset=clean]")
+        self.assertEqual(page.inner_text("#share-note"), "")
+
+    def test_pinning_says_what_to_do_next(self):
+        page = self.open()
+        page.click("#pin-a")
+        self.assertIn("nothing has changed since", page.inner_text("#compare-table"))
+        page.click("#compare-table a")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "settings")
+        page.click("[data-preset=clean]")
+        page.wait_for_function("document.querySelectorAll('#compare-table tbody tr').length > 8")
+        self.assertNotIn("luck", page.inner_text("#compare-table caption"))
+        page.click("#new-world")
+        page.wait_for_function("document.querySelector('#compare-table caption').textContent.includes('luck')")
+        page.click("#pin-line a")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "compare-section")
+
+    def test_a_fair_back_test_is_not_blamed_on_a_habit(self):
+        page = self.open(hash_="#seed=7&deals=4000&blanks=0&retrofill=0.1&zombies=0.65&recreated=0.35&placeholders=0.65&loggingShift=0.55")
+        page.wait_for_function("document.querySelector('#verdict-fix').textContent !== ''")
+        self.assertIn("fair guide", page.inner_text("#verdict-title"))
+        self.assertNotIn("overpromise", page.inner_text("#verdict-fix"))
+        self.assertIn("before rounding", page.inner_text("#cards"))  # 0.66 - 0.64 is shown as +0.01
+
+    def test_nothing_is_cut_off_on_a_narrow_phone(self):
+        page = self.open(320, 640)
+        self.assertLessEqual(page.evaluate("document.querySelector('.gap-line .to').getBoundingClientRect().right"), 320)
+        page.wait_for_selector("#path-chart svg")
+        for width in (320, 768):
+            page.set_viewport_size({"width": width, "height": 800})
+            page.wait_for_timeout(900)
+            clash = page.evaluate("""() => {
+                const r = Array.from(document.querySelectorAll('#path-chart text')).map(t => [t.textContent, t.getBoundingClientRect()]);
+                const hit = [];
+                r.forEach((a, i) => r.slice(i + 1).forEach(b => {
+                    if (a[1].left < b[1].right && b[1].left < a[1].right && a[1].top + 3 < b[1].bottom && b[1].top + 3 < a[1].bottom) hit.push(a[0] + ' / ' + b[0]);
+                }));
+                return hit;
+            }""")
+            self.assertEqual(clash, [], width)
+
 
 if __name__ == "__main__":
     unittest.main()
