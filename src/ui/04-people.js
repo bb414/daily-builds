@@ -188,7 +188,7 @@ function markHeldRows() {
     wrap.append(svg);
     if (!noted && tr.dataset.held === 'test') {
       noted = true;
-      const note = h('div.pencil-note', { 'aria-hidden': 'true' }, 'nobody is called Test Test');
+      const note = h('div.pencil-note', { 'aria-hidden': 'true' }, 'nobody is called', h('br'), 'Test Test');
       // written across the widest stretch of empty cells in the row
       let best = null, start = null;
       for (const td of Array.from(tr.children).slice(3)) {
@@ -199,11 +199,11 @@ function markHeldRows() {
       }
       const gl = best ? best.left - wr.left + wrap.scrollLeft + 8 : x + 150;
       note.style.left = `${gl}px`;
-      note.style.top = `${y + hgt / 2 - 14}px`;
+      note.style.top = `${y + hgt / 2 - 24}px`;
       const u = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      u.setAttribute('width', '190'); u.setAttribute('height', '8');
+      u.setAttribute('width', '124'); u.setAttribute('height', '8');
       const up = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      up.setAttribute('d', 'M2,5 C40,2 70,7 110,4 S170,3 188,6');
+      up.setAttribute('d', 'M2,5 C26,2 50,7 76,4 S112,3 122,6');
       u.append(up); note.append(u);
       wrap.append(note);
     }

@@ -323,7 +323,7 @@ function pdfTemplateView(tpl) {
   for (const b of (tpl.boxes || []).filter((x) => (x.page || 0) === page)) {
     const key = (/\{\{\s*([^{}|:]+)/.exec(b.text || '') || [])[1];
     const node = h('div.box', { tabindex: '0', role: 'button', 'aria-label': `Text box: ${boxLabel(b)}. Arrow keys move it; Delete removes it.`, class: `box al-${b.align || 'left'}${S.selBox === b.id ? ' selected' : ''}`, style: boxStyle(b, size), 'data-id': b.id },
-      h('span', { html: markersToHtml(boxLabel(b).replace(/«([^»]+)»/g, `${MK.chip}$1${MK.end}`)) }), h('i.grip', { 'aria-hidden': 'true' }));
+      h('span', { style: { fontSize: `min(13px, ${((b.h / size.w) * 72).toFixed(2)}cqw)` }, html: markersToHtml(boxLabel(b).replace(/«([^»]+)»/g, `${MK.chip}$1${MK.end}`)) }), h('i.grip', { 'aria-hidden': 'true' }));
     if (key) node.dataset.key = M.fieldKey(key);
     attachBoxEvents(node, tpl, b, size);
     paper.append(node);

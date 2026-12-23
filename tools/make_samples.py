@@ -300,7 +300,7 @@ def results_letter(path):
     footer = para(run("Fernhill Consulting Society, Students’ Union Building, Fernhill. "
                       "Reply to cases@fernhill.example"), style="Footer")
     body = ""
-    body += para(complex_field([' DATE \\@ "d MMMM yyyy" '], "6 December 2026"), after=360)
+    body += para(complex_field([' DATE \\@ "d MMMM yyyy" '], "7 December 2026"), after=360)
     # «First name» typed with guillemets, split over three runs the way Word saves it
     body += para(run("Dear "), run("«First"), run(" name"), run("»,"))
     body += para(run("Thank you for competing in the Winter Case Cup with "),
@@ -459,7 +459,7 @@ def certificate(path, with_fields=False):
     c.append(f"{ink} RG 0.6 w 110 95 m 300 95 l S")
     text(110, 78, 11, "Ada Lindqvist, President", centre=False)
     c.append(f"{ink} RG 0.6 w {W - 300} 95 m {W - 110} 95 l S")
-    text(W - 300, 78, 11, "Saturday 6 December 2026", centre=False)
+    text(W - 300, 78, 11, "Saturday 5 December 2026", centre=False)
     text(W - 300, 50, 8, "Certificate no.", centre=False)
     # a seal: concentric circles
     for r, wd in ((34, 2), (28, 0.6)):

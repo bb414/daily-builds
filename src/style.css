@@ -62,7 +62,7 @@ input::placeholder { color: #8fa9cd; }
 .wm-chip { white-space: nowrap; font-stretch: 112%; font-weight: 750; font-size: 19px; letter-spacing: -.01em; padding: 3px 10px 4px; border: 1.5px solid var(--line); border-radius: 3px; }
 .masthead-note { margin: 0; color: var(--ink-2); font-stretch: 75%; font-size: 15px; }
 
-.lede { padding: clamp(36px, 7vh, 72px) clamp(18px, 5vw, 72px) 28px; max-width: 1240px; }
+.lede { padding: clamp(26px, 4.5vh, 56px) clamp(18px, 5vw, 72px) 0; max-width: 1240px; }
 .greeting { margin: 0; font-stretch: 125%; font-weight: 820; font-size: clamp(42px, 7.2vw, 96px); line-height: 1; letter-spacing: -.025em; }
 .g-chip { display: inline-block; min-width: 3ch; padding: 0 .16em .06em; margin: 0 .02em; border-radius: .08em; background: var(--paper); color: var(--chip-ink); box-shadow: var(--shadow); white-space: nowrap; }
 .g-chip.named { color: var(--paper-ink); }
@@ -79,7 +79,7 @@ input::placeholder { color: #8fa9cd; }
 .start-note { margin: 12px 0 0; color: var(--ink-2); font-size: 14.5px; max-width: 34em; }
 
 /* ------------------------------------------------ sheets */
-.sheet { position: relative; margin: 56px clamp(10px, 3vw, 40px) 0; padding: 34px clamp(14px, 3.4vw, 40px) 40px clamp(14px, 6vw, 88px); border: 1.5px solid var(--line); background: rgba(24, 63, 115, .35); }
+.sheet { position: relative; margin: 40px clamp(10px, 3vw, 40px) 0; padding: 34px clamp(14px, 3.4vw, 40px) 40px clamp(14px, 6vw, 88px); border: 1.5px solid var(--line); background: rgba(24, 63, 115, .35); }
 .sheet::before { content: ''; position: absolute; inset: 6px; border: 1px solid var(--line-soft); pointer-events: none; }
 .sheet-no { position: absolute; left: clamp(10px, 1.6vw, 24px); top: 30px; width: 46px; height: 46px; border: 1.5px solid var(--line); border-radius: 50%; display: grid; grid-template-rows: 1fr 1fr; place-items: center; font-weight: 700; font-size: 14px; line-height: 1; overflow: hidden; }
 .sheet-no span:first-child { border-bottom: 1.5px solid var(--line); width: 100%; text-align: center; padding-top: 6px; height: 100%; }
@@ -125,7 +125,7 @@ input::placeholder { color: #8fa9cd; }
 .f-val.fallback { background: linear-gradient(transparent 62%, #ffe3a8 62%); }
 .f-cond { color: var(--paper-mute); font-style: italic; }
 
-.page-pdf { line-height: 0; }
+.page-pdf { line-height: 0; container-type: inline-size; }
 .page-pdf canvas { display: block; width: 100%; height: auto; }
 .box { position: absolute; border: 1.5px dashed #2a5d9e; background: rgba(42, 93, 158, .07); cursor: move; touch-action: none; display: flex; align-items: center; color: var(--chip-ink); line-height: 1.1; overflow: visible; }
 .box > span { flex: 1; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 650; font-size: 13px; }
