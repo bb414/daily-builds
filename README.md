@@ -20,7 +20,7 @@ Everything runs in your browser or on your own computer. Nothing you load is sen
 2. **Load your exam timetable** under *Exams and topics*: drop the file your student portal gives you (or the timetable page saved from your browser), choose it, or paste the table straight from the web page. Check the list it read, fix anything by hand (dates, times, rooms) and fill in any date still to be confirmed.
 3. **List your topics**: paste one topic per line under a module heading, with confidence (1 weak to 5 strong) and size (S, M, L or hours) in brackets, or load a CSV. Change any rating with one click.
 4. **Tell it about your time** under *Your time*: your usual window and hours for each weekday, days off and short days, and your calendar file (lectures, shifts, matches) or work rota if you have one.
-5. **Follow the plan** under *Plan*, put the calendar file on your phone or print the wall planner, and **tick sessions off** under *Progress*, saying how each review went (shaky, OK or solid). If a day goes wrong, press **Re-plan from today**. The *Topic tracker* shows where every topic stands.
+5. **Follow the plan** under *Plan*, put the calendar file on your phone or print the wall planner, and **tick sessions off** on the *Today* page at the top (or under *Progress*), saying how each review went (shaky, OK or solid). If a day goes wrong, press **Re-plan from today**. The *Topic tracker* shows where every topic stands.
 6. **Save the plan file** now and then. The app also keeps your plan in this browser between visits.
 
 ### What it reads
@@ -115,13 +115,13 @@ Tests that need Node, Playwright or `icalendar` skip cleanly when they are missi
 
 ## Screenshots
 
-![The first screen: a lilac wall with a printed January planner poster pinned up, exam days circled in red pen, a countdown sticker, an index card of today's sessions and a row of round dot stickers counting down to each exam](docs/01-first-screen.png)
+![The first screen: a lilac wall with window light across it, today's page off the pad with four sessions to tick and the first one marked Start here, and one line counting down the days to each exam](docs/01-first-screen.png)
 
-![The plan as a wall planner: December and January month grids with highlighter chips for each session, exams circled, final-review days labelled, today's sessions on an index card and hours planned each week](docs/02-plan.png)
+![The plan as a wall planner: month grids with a highlighter chip for each session, exams circled in red, final-review days labelled, today's sessions beside them and the hours planned each week](docs/02-plan.png)
 
 ![The week timetable: seven columns by the clock, with revision sessions as highlighter blocks between grey lectures, cafe shifts and rugby, inside the pale blue revision window](docs/03-week.png)
 
-![Progress: today's sessions with tick boxes and shaky, OK or solid buttons for reviews, the re-plan card, and an on-track card for each exam with hours done, still planned and missed](docs/04-progress.png)
+![Progress: today's sessions with tick boxes and shaky, OK or solid buttons for reviews, the re-plan button, and a bar for each exam with hours done, still planned and missed](docs/04-progress.png)
 
 ![After re-planning: three exams on track, one tight and Business Analytics marked not enough time](docs/05-after-replan.png)
 
@@ -131,7 +131,7 @@ Tests that need Node, Playwright or `icalendar` skip cleanly when they are missi
 
 ![Your time: a normal week with windows and hours, the days that are different, and the busy times read from a calendar file](docs/08-your-time.png)
 
-![The rules: index cards explaining how the plan is made, with the current settings](docs/09-rules.png)
+![The rules: how the plan is made, in thirteen short notes, with the current settings](docs/09-rules.png)
 
 ![The app at phone width](docs/10-phone.png)
 

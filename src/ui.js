@@ -12,8 +12,17 @@
   var state = {
     project: null, plan: null, status: null, summary: null, today: 0, view: 'plan', selected: null, planMode: 'calendar', topicFilter: { code: '', state: '' },
     weekStart: null, alarm: 0, pending: null,
-    isSample: true, imports: { exams: null, topics: null, calendar: null, availability: null }, restored: false
+    isSample: true, imports: { exams: null, topics: null, calendar: null, availability: null }, restored: false,
+    folds: {}, just: null, fromSample: false, listAll: false
   };
+
+  // Secondary detail starts open where there is room and folded on a phone; what you open or close stays that way.
+  var wide = window.matchMedia ? window.matchMedia('(min-width: 761px)') : { matches: true };
+  function foldOpen(id, always) {
+    var o = state.folds[id];
+    return (o === undefined ? (always === undefined ? wide.matches : always) : o) ? ' open' : '';
+  }
+  function foldTag(id, cls, always) { return '<details class="fold ' + (cls || '') + '" data-fold="' + esc(id) + '"' + foldOpen(id, always) + '>'; }
 
   // ------------------------------------------------------------------
   // Small helpers
@@ -124,12 +133,14 @@
     var r = M.readProject(SAMPLES.project, realToday());
     state.project = r.project;
     state.isSample = true;
+    state.fromSample = true;
     state.imports = { exams: null, topics: null, calendar: null, availability: null };
     state.selected = null;
     recompute();
   }
 
   function setOwn(project) {
+    state.fromSample = false;
     state.project = project;
     state.isSample = false;
     state.selected = null;
@@ -195,6 +206,7 @@
   }
 
   function addSource(kind, name, res) {
+    state.fromSample = false;
     var p = state.project;
     p.sources = p.sources.filter(function (s) { return !(s.kind === kind && s.name === name); });
     if (kind === 'exams' || kind === 'availability') p.sources = p.sources.filter(function (s) { return s.kind !== kind; });
@@ -359,63 +371,6 @@
     return k < 0 ? 5 : k % 6;
   }
 
-  var HL = ['#ffe74a', '#ff86bd', '#82e297', '#72d0f3', '#ffad55', '#bba2ff'];
-
-  function renderHero() {
-    var plan = state.plan, today = state.today;
-    var focus = null;
-    plan.exams.forEach(function (e) { if (focus === null && e.day >= today) focus = e.day; });
-    if (focus === null) focus = plan.exams.length ? plan.exams[0].day : today;
-    var ymd = M.ymdFromDay(focus);
-    $('#hero-month').textContent = M.MONTHS[ymd[1] - 1] + ' ' + ymd[0];
-    var first = M.dayFromYmd(ymd[0], ymd[1], 1), dim = M.daysInMonth(ymd[0], ymd[1]);
-    var lead = M.weekday(first);
-    var rows = Math.ceil((lead + dim) / 7);
-    var x0 = 66, y0 = 96, cw = 52.5, ch = Math.min(46, 262 / rows);
-    var byDay = {};
-    plan.sessions.forEach(function (s) { (byDay[s.day] = byDay[s.day] || []).push(s); });
-    var examOn = {};
-    plan.exams.forEach(function (e) { (examOn[e.day] = examOn[e.day] || []).push(e); });
-    var parts = [];
-    ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(function (w, i) {
-      parts.push('<text x="' + (x0 + i * cw + cw / 2) + '" y="' + (y0 - 2) + '" text-anchor="middle" font-size="10" fill="#12708f" font-weight="700">' + w + '</text>');
-    });
-    for (var d = 0; d < dim; d++) {
-      var day = first + d, idx = lead + d;
-      var cx = x0 + (idx % 7) * cw, cy = y0 + 6 + Math.floor(idx / 7) * ch;
-      parts.push('<rect x="' + cx + '" y="' + cy + '" width="' + (cw - 3) + '" height="' + (ch - 3) + '" fill="none" stroke="#c6e4ee" stroke-width="1"/>');
-      var codes = [];
-      (byDay[day] || []).forEach(function (s) { if (codes.indexOf(s.code) < 0) codes.push(s.code); });
-      codes.slice(0, 3).forEach(function (c, k) {
-        parts.push('<rect x="' + (cx + 4) + '" y="' + (cy + 15 + k * 7) + '" width="' + (cw - 12) + '" height="5.5" rx="2.5" fill="' + HL[examColour(c)] + '" transform="skewX(-12)" style="transform-box:fill-box"/>');
-      });
-      parts.push('<text x="' + (cx + 4) + '" y="' + (cy + 11) + '" font-size="9.5" fill="' + (day === today ? '#1d2141' : '#5b6b80') + '"' + (day === today ? ' font-weight="700"' : '') + '>' + (d + 1) + '</text>');
-      if (examOn[day]) {
-        var e = examOn[day][0];
-        parts.push('<ellipse cx="' + (cx + cw / 2 - 1) + '" cy="' + (cy + ch / 2) + '" rx="' + (cw / 2 - 1) + '" ry="' + (ch / 2 - 2) + '" fill="#fff" fill-opacity=".85" stroke="#d2352b" stroke-width="2.2" transform="rotate(-6 ' + (cx + cw / 2) + ' ' + (cy + ch / 2) + ')"/>');
-        parts.push('<text x="' + (cx + cw / 2 - 1) + '" y="' + (cy + ch / 2 + 4) + '" text-anchor="middle" font-family="Shantell Sans, cursive" font-weight="800" font-size="11" fill="#d2352b">' + esc(e.code.replace(/[0-9]+/, '')) + '</text>');
-      }
-      if (day === today) parts.push('<rect x="' + (cx - 1) + '" y="' + (cy - 1) + '" width="' + (cw - 1) + '" height="' + (ch - 1) + '" fill="none" stroke="#1d2141" stroke-width="2.5" rx="2"/>');
-    }
-    $('#hero-grid').innerHTML = parts.join('');
-    var next = state.summary.next;
-    $('#hero-count').textContent = next ? String(next.daysLeft) : '?';
-    $('#hero-count-label').textContent = next ? (next.daysLeft === 1 ? 'DAY' : 'DAYS') + ' · ' + next.code : 'ADD YOUR EXAMS';
-    $('#hero-card-code').textContent = 'TODAY · ' + M.fmtShort(today).toUpperCase();
-    var lines = state.status.todaySessions.slice(0, 4).map(function (s, i) {
-      var done = isDone(s.id);
-      var title = (s.kind === 'paper' ? s.code + ' past paper' : s.title);
-      if (title.length > 21) title = title.slice(0, 20) + '…';
-      return '<text x="10" y="' + (38 + i * 18) + '"' + (done ? ' text-decoration="line-through" fill="#6b6f84"' : '') + '>' + (done ? '✓ ' : '') + esc(title) + '</text>';
-    });
-    if (!lines.length) lines = ['<text x="10" y="38">Nothing planned</text>'];
-    $('#hero-card-lines').innerHTML = lines.join('');
-    var years = {};
-    plan.exams.forEach(function (e) { years[M.ymdFromDay(e.day)[0]] = true; });
-    var ys = Object.keys(years).sort();
-    $('#kicker-year').textContent = ys.length ? 'Exams ' + ys.join('/') : 'Your exams';
-  }
-
   function isDone(id) {
     var d = state.project.done;
     for (var i = 0; i < d.length; i++) if (d[i].id === id) return true;
@@ -426,40 +381,75 @@
     return { ok: 'On track', tight: 'Tight', behind: 'Behind', short: 'Not enough time', sat: 'Done', today: 'Exam today' }[v] || v;
   }
 
+  // The words beside today's page: what this is, or whose plan it is once it is yours.
+  function renderSay() {
+    $('#hero-say').innerHTML = state.fromSample
+      ? '<p class="lede">Load your exams, your topics and the hours you have. Get a plan that says what to revise each day.</p>' +
+        '<div class="hero-actions"><button type="button" class="btn btn-marker" data-action="start-own">Use your own timetable</button><button type="button" class="btn btn-ghost" data-action="open-project">Open a saved plan</button></div>'
+      : '<p class="lede">' + esc(state.project.name || 'Your revision plan') + '</p>' +
+        '<div class="hero-actions"><button type="button" class="btn" data-action="save-project">Save plan file</button><button type="button" class="btn btn-ghost" data-action="open-project">Open a saved plan</button>' +
+        '<button type="button" class="btn btn-ghost" data-action="start-own">Start a blank plan</button></div>';
+  }
+
+  var PEN = '<svg class="pen" viewBox="0 0 250 70" aria-hidden="true"><defs><filter id="penfall" x="-10%" y="-60%" width="130%" height="280%"><feGaussianBlur stdDeviation="5"/></filter></defs><g transform="translate(14 42) rotate(-9)">' +
+    '<rect x="14" y="10" width="196" height="26" rx="9" fill="#211a45" opacity=".42" filter="url(#penfall)"/><path d="M22 4 L4 9 V17 L22 24 Z" fill="#35305c"/><path d="M4 9 L-6 12 V15 L4 17 Z" fill="#ffd400"/>' +
+    '<rect x="20" y="-1" width="58" height="30" rx="6" fill="#e6bd00"/><rect x="70" y="0" width="140" height="28" rx="8" fill="#ffe74a"/><rect x="70" y="3" width="136" height="7" rx="3.5" fill="#fff" opacity=".55"/><rect x="70" y="20" width="138" height="8" rx="4" fill="#dcb400" opacity=".55"/></g></svg>';
+
+  // Today's page: the answer to "what do I do today", ready to tick.
+  function renderToday() {
+    var st = state.status, sm = state.summary, plan = state.plan, today = state.today, list = st.todaySessions;
+    var h = ['<div class="today-head"><h2>Today</h2><span class="today-date">' + esc(M.fmtLong(today)) + '</span></div>'];
+    if (!plan.exams.length) {
+      h.push('<p class="today-sum">Your sessions for each day appear here. Three things to load:</p><ol class="steps">' +
+        '<li><b>Your exam timetable.</b> A file from your student portal, or paste it.</li><li><b>Your topics</b>, and how confident you are in each.</li><li><b>Your time</b>: a normal week, days off, your calendar.</li></ol>' +
+        '<div class="today-foot"><button type="button" class="btn btn-small btn-marker" data-go="exams">Start with your exams</button></div>');
+      $('#today').innerHTML = h.join('');
+      return;
+    }
+    var sat = plan.exams.filter(function (e) { return e.day === today; });
+    var left = list.filter(function (s) { return !isDone(s.id); });
+    h.push('<p class="today-sum">' + (list.length ? (left.length ? '<b>' + esc(plural(list.length, 'session') + ', ' + M.fmtDur(sm.todayMin)) + '</b>' : '<b>All done.</b> ' + esc(M.fmtDur(sm.todayMin)) + ' of revision finished.')
+      : (sat.length ? '' : 'Nothing planned today.')) + '</p>');
+    sat.forEach(function (e) { h.push('<p><span class="exam-mark">Exam</span> <b>' + esc(e.code + ' ' + e.name) + '</b> at ' + M.fmtTime(e.start) + (e.room ? ', ' + esc(e.room) : '') + '. Good luck.</p>'); });
+    if (list.length) {
+      // A long day keeps to the page: what is left comes first, and the plan has the rest.
+      var show = list.length > 6 ? left.concat(list.filter(function (s) { return isDone(s.id); })).slice(0, 6).sort(function (a, b) { return a.start - b.start; }) : list;
+      h.push('<ul class="today-list">' + show.map(function (s) {
+        var done = isDone(s.id), next = left.length && s.id === left[0].id;
+        return '<li class="ts m' + plan.byExam[s.exam].colour + (done ? ' is-done' : '') + (next ? ' is-next' : '') + (state.just === s.id ? ' just' : '') + '"><label><input type="checkbox" class="tick" data-id="' + esc(s.id) + '"' + (done ? ' checked' : '') + ' aria-label="Done: ' + esc(M.sessionTitle(s)) + '">' +
+          '<span class="ts-time">' + M.fmtTime(s.start) + '</span><span class="ts-main">' + (next ? '<span class="ts-now">' + (left.length === list.length ? 'Start here' : 'Next') + '</span><br>' : '') + '<span class="ts-name swipe">' + esc(s.kind === 'paper' ? 'Past paper' : s.title) + '</span>' +
+          '<span class="ts-sub"><b>' + esc(s.code) + '</b> ' + M.fmtDur(s.min) + '. ' + esc(s.detail) + '</span></span></label>' + (done && s.kind === 'review' ? rateHtml(s, done) : '') + '</li>';
+      }).join('') + '</ul>');
+      if (show.length < list.length) h.push('<p class="small"><button type="button" class="btn-link" data-go="progress">See all ' + list.length + ' sessions</button></p>');
+    } else {
+      var ahead = plan.sessions.filter(function (s) { return s.day > today; })[0];
+      if (ahead) h.push('<p>Next: <b>' + esc(M.sessionTitle(ahead)) + '</b>, ' + esc(M.fmtDay(ahead.day)) + ' at ' + M.fmtTime(ahead.start) + '.</p>');
+    }
+    var missed = st.missed.length;
+    h.push('<div class="today-foot"><p><b>' + esc(verdictLabel(st.verdict)) + '</b>' + (missed ? ': ' + plural(missed, 'earlier session') + ' not ticked off' : list.length ? ': ' + M.fmtDur(sm.todayDone) + ' done today' : '') + '</p>' +
+      '<button type="button" class="btn-link" data-go="progress">' + (missed ? 'Catch up' : 'See your progress') + '</button></div>' + PEN);
+    $('#today').innerHTML = h.join('');
+  }
+
   function renderStickers() {
-    var st = state.status, html = [];
-    st.exams.forEach(function (r, i) {
-      var tilt = [-4, 3, -2, 4, -3, 2][i % 6];
-      if (r.verdict === 'sat') {
-        html.push('<div class="sticker sat m' + r.colour + '" style="--tilt:' + tilt + 'deg"><div><span class="n">done</span><span class="c">' + esc(r.code) + '</span><span class="dt">' + esc(M.fmtShort(r.day)) + '</span></div></div>');
-        return;
-      }
-      var n = r.daysLeft;
-      html.push('<div class="sticker m' + r.colour + '" style="--tilt:' + tilt + 'deg" title="' + esc(r.code + ' ' + r.name + ', ' + M.fmtDay(r.day) + ' at ' + M.fmtTime(r.start)) + '"><div>' +
-        '<span class="n">' + (n === 0 ? 'today' : n) + '</span><span class="u">' + (n === 0 ? 'exam' : n === 1 ? 'day to' : 'days to') + '</span>' +
-        '<span class="c">' + esc(r.code) + '</span><span class="dt">' + esc(M.fmtShort(r.day)) + '</span></div></div>');
-    });
-    var sm = state.summary;
-    var todayLine = sm.todayCount ? sm.todayCount + (sm.todayCount === 1 ? ' session, ' : ' sessions, ') + M.fmtDur(sm.todayMin) : 'Nothing planned';
-    html.push('<div class="card today-card taped pinned plain" style="--tape:repeating-linear-gradient(45deg,#ff9fcb 0 6px,#ffd0e5 6px 12px)"><div class="card-head"><h3>' + esc(M.fmtLong(state.today)) + '</h3>' +
-      (state.plan.exams.length ? '<span class="verdict ' + st.verdict + '">' + verdictLabel(st.verdict) + '</span>' : '') + '</div><div class="card-body">' +
-      '<div class="big-fig">' + esc(todayLine) + '</div><div class="small muted">' + (sm.todayCount ? M.fmtDur(sm.todayDone) + ' ticked off so far. ' : '') +
-      '<button type="button" class="btn-link" data-go="progress">See today and tick off</button></div></div></div>');
-    if (!st.exams.length) html.unshift('<div class="sticky" style="max-width:420px">No exams yet. Load your exam timetable under <b>Exams and topics</b> and the countdown appears here.</div>');
-    $('#stickers').innerHTML = html.join('');
+    var st = state.status, seen = false;
+    $('#stickers').innerHTML = st.exams.map(function (r) {
+      var n = r.daysLeft, sat = r.verdict === 'sat', id = '';
+      if (!sat && !seen) { seen = true; id = ' id="hero-count"'; }
+      return '<div class="sticker m' + r.colour + (sat ? ' sat' : '') + '" title="' + esc(r.code + ' ' + r.name + ', ' + M.fmtDay(r.day) + ' at ' + M.fmtTime(r.start)) + '"><span class="n"' + id + '>' + (sat ? 'sat' : n === 0 ? 'today' : n) + '</span>' +
+        '<span class="c">' + (sat || n === 0 ? '' : n === 1 ? 'day to ' : 'days to ') + '<b>' + esc(r.code) + '</b></span><span class="dt">' + esc(M.fmtShort(r.day)) + '</span></div>';
+    }).join('');
   }
 
   var lastBanner = null;
   function renderBanner() {
     var b = $('#banner'), p = state.project, html = '';
-    if (state.isSample) {
-      html = '<div class="note-strip"><span>You are looking at an <b>invented</b> final-year student\'s plan: five January exams, 40 topics, lectures, cafe shifts and rugby, planned from ' +
-        esc(M.fmtShort(p.planFrom)) + ' and ticked off for ten days (one day missed), as if today were <b>' + esc(M.fmtDay(state.today)) + '</b>.</span>' +
-        '<span class="btn-row"><button type="button" class="btn btn-small btn-marker" data-action="start-own">Use your own timetable</button>' +
-        '<button type="button" class="btn btn-small" data-action="try-messy">Try a messy pasted timetable</button></span></div>';
+    if (state.fromSample) {
+      html = '<div class="note-strip"><span>This is an <b>invented</b> student\'s plan, as if today were <b>' + esc(M.fmtDay(state.today)) + '</b>. Tick things, change things, see what happens.</span>' +
+        '<button type="button" class="btn-link" data-action="try-messy">Try a messy pasted timetable</button></div>';
     } else if (state.restored) {
       html = '<div class="note-strip"><span>Welcome back: this is your plan as you left it in this browser. Save the plan file now and then to keep it safe.</span>' +
-        '<span class="btn-row"><button type="button" class="btn btn-small" data-action="save-project">Save plan file</button><button type="button" class="btn btn-small" data-action="show-sample">Show the sample instead</button></span></div>';
+        '<span class="btn-row"><button type="button" class="btn-link" data-action="show-sample">Show the sample instead</button></span></div>';
     }
     if (html !== lastBanner) { b.innerHTML = html; lastBanner = html; }
   }
@@ -502,17 +492,17 @@
         (checks.length ? '<span class="small">' + checks.length + (checks.length === 1 ? ' thing' : ' things') + ' to look at before you rely on the plan:</span>' + notesHtml(checks) : '<span class="small">Nothing looks wrong with your exams, topics or hours.</span>') + '</div>');
     }
     h.push('<div class="cols">');
-    h.push('<div class="card taped plain"><div class="card-head"><h3>Your exam timetable</h3><span class="tag">CSV, web page, pasted or .ics</span></div><div class="card-body">' +
+    h.push('<div class="card"><div class="card-head"><h3>Your exam timetable</h3><span class="tag">CSV, web page, pasted or .ics</span></div><div class="card-body">' +
       '<div class="drop" data-drop="exams"><p class="drop-title">Drop the file here, or paste the table</p>' +
-      '<p class="formats">A student-portal export (CSV or TSV), the timetable page saved from your browser (.html), a table copied from a web page or PDF, loose lines such as "ECO3112 Behavioural Economics 13/01/2027 14:00 2h", or your personal exam calendar (.ics). UK, US and ISO dates, "TBC" dates, rooms and repeated headers are all fine.</p>' +
+      '' + foldTag('fmt-exams', '', false) + '<summary>What it can read</summary><p class="formats">A student-portal export (CSV or TSV), the timetable page saved from your browser (.html), a table copied from a web page or PDF, loose lines such as "ECO3112 Behavioural Economics 13/01/2027 14:00 2h", or your personal exam calendar (.ics). UK, US and ISO dates, "TBC" dates, rooms and repeated headers are all fine.</p></details>' +
       '<label for="exam-text" class="visually-hidden">Paste your exam timetable</label><textarea id="exam-text" placeholder="Module code, Title, Date, Start time, Duration, Room"></textarea>' +
       '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn btn-small btn-marker" data-action="read-exams">Read the timetable</button>' +
       '<span class="btn btn-small file-btn">Choose a file<input type="file" id="exam-file" accept=".csv,.tsv,.txt,.ics,.html,.htm,text/csv,text/calendar,text/plain,text/html" aria-label="Choose an exam timetable file"></span>' +
       '<button type="button" class="btn-link" data-action="template-exams">CSV template</button><button type="button" class="btn-link" data-action="try-messy">Try a messy paste</button></div>' +
       importReport(state.imports.exams, 'exam') + '</div></div></div>');
-    h.push('<div class="card taped plain" style="--tape:repeating-linear-gradient(90deg,#ffe36b 0 8px,#fff3a6 8px 14px)"><div class="card-head"><h3>Your topics</h3><span class="tag">List or CSV</span></div><div class="card-body">' +
+    h.push('<div class="card"><div class="card-head"><h3>Your topics</h3><span class="tag">List or CSV</span></div><div class="card-body">' +
       '<div class="drop" data-drop="topics"><p class="drop-title">Paste a list, or drop a CSV</p>' +
-      '<p class="formats">One topic per line under a module heading, with confidence and size in brackets: "Prospect theory (2, L)". Sizes are S, M, L or hours ("3h"). Or a CSV with Module, Topic, Confidence and Size columns.</p>' +
+      '' + foldTag('fmt-topics', '', false) + '<summary>What it can read</summary><p class="formats">One topic per line under a module heading, with confidence and size in brackets: "Prospect theory (2, L)". Sizes are S, M, L or hours ("3h"). Or a CSV with Module, Topic, Confidence and Size columns.</p></details>' +
       '<label for="topic-text" class="visually-hidden">Paste your topics</label><textarea id="topic-text" placeholder="ECO3112 Behavioural Economics&#10;- Prospect theory (2, L)&#10;- Mental accounting (3, M)"></textarea>' +
       '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn btn-small btn-marker" data-action="read-topics">Add these topics</button>' +
       '<button type="button" class="btn btn-small" data-action="replace-topics">Replace all topics</button>' +
@@ -522,7 +512,7 @@
     h.push('</div>');
 
     // The exams, editable.
-    h.push('<h3 style="margin-top:30px">Exams <span class="muted small" style="font-family:var(--body);font-weight:400">' + p.exams.length + ' listed</span></h3>');
+    h.push('<h3 class="sec">Exams <span class="muted small" style="font-family:var(--body);font-weight:400;margin-left:6px">' + p.exams.length + ' listed</span></h3>');
     if (!p.exams.length) {
       h.push('<p class="sticky" style="max-width:520px">No exams yet. Paste or load your timetable above, or add one by hand below.</p>');
     } else {
@@ -551,7 +541,7 @@
     var codes = [];
     p.exams.forEach(function (e) { if (codes.indexOf(e.code) < 0) codes.push(e.code); });
     p.topics.forEach(function (t) { if (codes.indexOf(t.code) < 0) codes.push(t.code); });
-    h.push('<h3 style="margin-top:34px">Topics <span class="muted small" style="font-family:var(--body);font-weight:400">' + p.topics.length + ' in ' + codes.length + ' modules</span></h3>');
+    h.push('<h3 class="sec">Topics <span class="muted small" style="font-family:var(--body);font-weight:400;margin-left:6px">' + p.topics.length + ' in ' + codes.length + ' modules</span></h3>');
     h.push('<p class="small muted" style="max-width:60em">First learning time = size × a confidence factor (1: 150%, 2: 125%, 3: 100%, 4: 75%, 5: 50%), in ' + p.settings.learnMin + '-minute sessions. "Quick" gives a topic one short look and one review instead; "Drop" leaves it out.</p>');
     h.push('<div class="module-cards">');
     var s = p.settings;
@@ -565,8 +555,7 @@
       var mine = p.exams.filter(function (e) { return e.code === code; });
       var when = ex ? (ex.day === null ? 'Exam date to be confirmed' : 'Exam ' + esc(M.fmtDay(ex.day)) + ' at ' + M.fmtTime(ex.start)) : '<span class="tag red">no exam for this module</span>';
       if (mine.length > 1) when = mine.length + ' exams: ' + mine.map(function (e) { return e.day === null ? 'date to be confirmed' : esc(M.fmtShort(e.day)); }).join(', ');
-      h.push('<div class="card mod taped m' + examColour(code) + '"><div class="card-head"><div><h3>' + esc(code) + ' ' + esc(sharedTitle(mine)) + '</h3><div class="small muted">' + when + '</div></div>' +
-        '<div class="hours" title="First learning, before reviews">' + plural(list.length, 'topic') + '<br>' + hoursText(mins) + ' to learn</div></div><div class="card-body">');
+      h.push(foldTag('topics-' + code, 'card mod m' + examColour(code), wide.matches || !list.length) + '<summary><h3>' + esc(code) + ' ' + esc(sharedTitle(mine)) + '</h3><span class="aside small muted">' + when + '<br>' + plural(list.length, 'topic') + ', ' + hoursText(mins) + ' to learn</span></summary><div class="card-body">');
       if (!list.length) h.push('<p class="small muted">No topics yet for this module.</p>');
       list.forEach(function (x) {
         var t = x[0], i = x[1];
@@ -584,7 +573,7 @@
           '<span class="tdel"><button type="button" class="btn-x" data-action="del-topic" data-i="' + i + '" aria-label="Remove ' + esc(t.name) + '">×</button></span></div>');
       });
       h.push('<form class="add-topic" data-form="add-topic" data-code="' + esc(code) + '"><label class="visually-hidden" for="nt-' + esc(code) + '">New topic for ' + esc(code) + '</label><input type="text" id="nt-' + esc(code) + '" placeholder="Add a topic, e.g. Elasticity (2, M)"><button type="submit" class="btn btn-small">Add</button></form>');
-      h.push('</div></div>');
+      h.push('</div></details>');
     });
     h.push('</div>');
     if (p.topics.length) h.push('<p style="margin-top:18px"><button type="button" class="btn-link" data-action="clear-topics">Remove all topics</button></p>');
@@ -601,7 +590,7 @@
     h.push('<div class="view-head"><div><h2>Your time</h2><p class="intro">Tell the planner when you can revise: a normal week, the days that are different, and your calendar of lectures, shifts and matches. Sessions are only placed in free time inside your window, up to your hours for the day.</p></div></div>');
     h.push('<div class="cols">');
     // Weekly template
-    var wk = ['<div class="card taped plain" style="--tape:repeating-linear-gradient(45deg,#9ee8b0 0 6px,#d6f7df 6px 12px)"><div class="card-head"><h3>A normal week</h3><span class="tag">window and hours</span></div><div class="card-body">'];
+    var wk = ['<div class="card"><div class="card-head"><h3>A normal week</h3><span class="tag">window and hours</span></div><div class="card-body">'];
     var typical = typicalBusy();
     p.week.forEach(function (w, i) {
       var bar = '<span class="window-bar" aria-hidden="true"><span style="left:' + (w.from / 14.4) + '%;width:' + ((w.to - w.from) / 14.4) + '%"></span>' +
@@ -610,14 +599,14 @@
       wk.push('<div class="week-row"><span class="wd">' + M.WD3[i] + '</span>' +
         '<input type="time" value="' + M.fmtTime(Math.min(w.from, 1439)) + '" data-week="' + i + '" data-field="from" aria-label="' + M.WEEKDAYS[i] + ': earliest start">' +
         '<input type="time" value="' + M.fmtTime(Math.min(w.to, 1439)) + '" data-week="' + i + '" data-field="to" aria-label="' + M.WEEKDAYS[i] + ': latest finish">' +
-        '<input type="number" min="0" max="16" step="0.5" value="' + M.tenths(w.minutes).replace(/\.0$/, '') + '" data-week="' + i + '" data-field="hours" aria-label="' + M.WEEKDAYS[i] + ': hours of revision">' + bar + '</div>');
+        '<span class="unit"><input type="number" min="0" max="16" step="0.5" value="' + M.tenths(w.minutes).replace(/\.0$/, '') + '" data-week="' + i + '" data-field="hours" aria-label="' + M.WEEKDAYS[i] + ': hours of revision"><em>h</em></span>' + bar + '</div>');
     });
     var weekMin = 0;
     p.week.forEach(function (w) { weekMin += w.minutes; });
     wk.push('<p class="small muted" style="margin-top:8px">Up to <b class="mono">' + hoursText(weekMin) + '</b> a week. The bar shows the window from midnight to midnight; grey stripes are a typical week of your calendar.</p></div></div>');
     h.push(wk.join(''));
     // Overrides
-    var ov = ['<div class="card taped plain" style="--tape:repeating-linear-gradient(90deg,#ff9fcb 0 8px,#ffd6e8 8px 14px)"><div class="card-head"><h3>Days that are different</h3><span class="tag">' + p.overrides.length + ' set</span></div><div class="card-body">'];
+    var ov = ['<div class="card"><div class="card-head"><h3>Days that are different</h3><span class="tag">' + p.overrides.length + ' set</span></div><div class="card-body">'];
     ov.push('<form class="field-row" data-form="add-override"><div class="field"><label for="ov-from">From</label><input type="date" id="ov-from" required></div><div class="field"><label for="ov-to">To (optional)</label><input type="date" id="ov-to"></div>' +
       '<div class="field"><label for="ov-hours">Hours</label><input type="number" id="ov-hours" value="0" min="0" max="16" step="0.5" style="width:80px"></div><div class="field" style="flex:1"><label for="ov-label">Why</label><input type="text" id="ov-label" placeholder="Travelling home"></div>' +
       '<button type="submit" class="btn btn-small">Add</button></form><p class="hint">0 hours blocks the day. Missed a day or ill? Block it and the plan moves round it.</p>');
@@ -635,8 +624,8 @@
 
     // Calendar import and availability file
     h.push('<div class="cols" style="margin-top:30px">');
-    var cal = ['<div class="card taped plain"><div class="card-head"><h3>Busy times from your calendar or rota</h3><span class="tag">.ics or CSV</span></div><div class="card-body">' +
-      '<div class="drop" data-drop="calendar"><p class="drop-title">Drop a calendar file or a shift rota</p><p class="formats">Your university timetable feed, or an export from your phone or computer calendar (.ics): weekly repeats, skipped dates, moved and cancelled events are followed, and all-day entries are listed but not counted as busy. Or a rota as CSV with a date, a start and a finish (or hours) on each row; shifts past midnight carry on into the next day. Load as many as you have.</p>' +
+    var cal = ['<div class="card"><div class="card-head"><h3>Busy times from your calendar or rota</h3><span class="tag">.ics or CSV</span></div><div class="card-body">' +
+      '<div class="drop" data-drop="calendar"><p class="drop-title">Drop a calendar file or a shift rota</p>' + foldTag('fmt-calendar', '', false) + '<summary>What it can read</summary><p class="formats">Your university timetable feed, or an export from your phone or computer calendar (.ics): weekly repeats, skipped dates, moved and cancelled events are followed, and all-day entries are listed but not counted as busy. Or a rota as CSV with a date, a start and a finish (or hours) on each row; shifts past midnight carry on into the next day. Load as many as you have.</p></details>' +
       '<div class="btn-row"><span class="btn btn-small btn-marker file-btn">Choose a calendar or rota<input type="file" id="cal-file" accept=".ics,.csv,.tsv,.txt,text/calendar,text/csv" aria-label="Choose a calendar or rota file"></span>' +
       (p.busy.length ? '<button type="button" class="btn-link" data-action="clear-busy">Remove all busy times</button>' : '') + '</div>' + importReport(state.imports.calendar, 'busy time') + '</div>'];
     var summ = M.busySummary(p.busy.filter(function (b) { return b.day >= horizonFrom; }));
@@ -657,15 +646,15 @@
     }
     cal.push('</div></div>');
     h.push(cal.join(''));
-    h.push('<div class="card taped plain" style="--tape:repeating-linear-gradient(45deg,#bba2ff 0 6px,#e3d8ff 6px 12px)"><div class="card-head"><h3>Your week as a file</h3><span class="tag">CSV</span></div><div class="card-body">' +
-      '<div class="drop" data-drop="availability"><p class="drop-title">Load or save your availability</p><p class="formats">Rows of Day, From, To, Hours, Note. A day is Mon to Sun ("weekdays" and "weekends" work too) or a date or range such as "24/12/2026 - 26/12/2026". Hours of 0 or "off" block the day.</p>' +
+    h.push('<div class="card"><div class="card-head"><h3>Your week as a file</h3><span class="tag">CSV</span></div><div class="card-body">' +
+      '<div class="drop" data-drop="availability"><p class="drop-title">Load or save your availability</p>' + foldTag('fmt-week', '', false) + '<summary>What it can read</summary><p class="formats">Rows of Day, From, To, Hours, Note. A day is Mon to Sun ("weekdays" and "weekends" work too) or a date or range such as "24/12/2026 - 26/12/2026". Hours of 0 or "off" block the day.</p></details>' +
       '<div class="btn-row"><span class="btn btn-small file-btn">Choose a file<input type="file" id="avail-file" accept=".csv,.tsv,.txt,text/csv" aria-label="Choose an availability file"></span>' +
       '<button type="button" class="btn btn-small" data-action="save-availability">Save my week as CSV</button></div>' + notesHtml(state.imports.availability && state.imports.availability.messages) + '</div></div></div>');
     h.push('</div>');
 
     // Settings
     var preset = PRESETS.filter(function (x) { return x[1] === s.learnMin && x[2] === s.reviewMin && x[3] === s.breakMin; })[0];
-    h.push('<div class="card plain" style="margin-top:30px"><div class="card-head"><h3>How sessions are sized and paced</h3><button type="button" class="btn-link" data-action="reset-settings">Back to the defaults</button></div><div class="card-body"><div class="settings-grid">' +
+    h.push('' + foldTag('settings', 'card sec') + '<summary><h3>How sessions are sized and paced</h3></summary><div class="card-body"><div class="settings-grid">' +
       '<div class="field"><label for="set-preset">Session style</label><select id="set-preset">' + PRESETS.map(function (x) { return '<option value="' + x[0] + '"' + (preset && preset[0] === x[0] ? ' selected' : '') + '>' + esc(x[4]) + '</option>'; }).join('') +
       (preset ? '' : '<option value="" selected>Your own lengths</option>') + '</select><span class="hint">Sets the three lengths below in one go.</span></div>' +
       setting('learnMin', 'Learning session (minutes)', s.learnMin, 15, 180, 5, 'New material, in one sitting.') +
@@ -678,7 +667,7 @@
       '<div class="field"><label for="set-examDay">On an exam day</label><select id="set-examDay" data-setting="examDay"><option value="after"' + (s.examDay === 'after' ? ' selected' : '') + '>Revise after the exam, half the hours</option><option value="off"' + (s.examDay === 'off' ? ' selected' : '') + '>No revision</option><option value="normal"' + (s.examDay === 'normal' ? ' selected' : '') + '>Normal hours around the exam</option></select><span class="hint">What else happens on the day of an exam.</span></div>' +
       '<div class="field"><label for="set-pace">With time to spare</label><select id="set-pace" data-setting="pace"><option value="spread"' + (s.pace === 'spread' ? ' selected' : '') + '>Spread new topics out at a steady pace</option><option value="early"' + (s.pace === 'early' ? ' selected' : '') + '>Learn everything as early as possible</option></select><span class="hint">Steady keeps days lighter and leaves reviews for the last weeks.</span></div>' +
       '<div class="field"><label for="set-planFrom">Plan starts on</label><input type="date" id="set-planFrom" value="' + M.isoDay(p.planFrom) + '" data-setting="planFrom"' + (p.done.length ? ' disabled' : '') + '><span class="hint">' + (p.done.length ? 'Fixed once you have ticked sessions off; use Re-plan instead.' : 'Usually today.') + '</span></div>' +
-      '</div></div></div>');
+      '</div><p class="alone" style="margin-top:18px"><button type="button" class="btn-link" data-action="reset-settings">Back to the defaults</button></p></div></details>');
     $('#view-time').innerHTML = h.join('');
   }
 
@@ -726,12 +715,16 @@
   }
 
   function legendHtml() {
-    var h = ['<div class="legend">'];
-    state.plan.exams.forEach(function (e) {
-      h.push('<span class="sw m' + e.colour + '"><b></b><span class="k">' + esc(e.code) + '</span> ' + esc(e.name) + '</span>');
-    });
-    h.push('<span class="sw muted">Solid: learn · pale: review · striped: past paper · outlined: final review · <span style="color:var(--red);font-weight:700">circled</span>: exam</span></div>');
-    return h.join('');
+    return '<div class="legend">' + state.plan.exams.map(function (e) {
+      return '<span class="sw m' + e.colour + '"><b>' + esc(e.code) + '</b>' + esc(e.name) + '</span>';
+    }).join('') + '<span class="key">Solid is learning, pale is a review, striped is a past paper, outlined is a final review. ' + (state.planMode === 'calendar' ? '\u2713 is ticked off, and a red ring is an exam.' : 'A red box is an exam.') + '</span></div>';
+  }
+
+  // Everything you can carry away from the plan, in one place.
+  function takeHtml() {
+    return '<div class="card take plan-tools no-print"><div class="card-head"><h3>Take it with you</h3></div><div class="card-body"><div class="btn-row"><button type="button" class="btn btn-small" data-action="ics-all">Calendar file (.ics)</button>' +
+      '<label class="alarm-pick"><span>Reminders</span><select id="alarm" aria-label="Reminder before each session in the calendar file"><option value="0"' + (state.alarm === 0 ? ' selected' : '') + '>none</option><option value="10"' + (state.alarm === 10 ? ' selected' : '') + '>10 min before</option><option value="30"' + (state.alarm === 30 ? ' selected' : '') + '>30 min before</option></select></label></div>' +
+      '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn btn-small" data-action="print">' + (state.planMode === 'week' ? 'Print this week' : 'Print wall planner') + '</button><button type="button" class="btn btn-small" data-action="markdown">Checklist (.md)</button><button type="button" class="btn btn-small" data-action="csv">Sessions (CSV)</button></div></div></div>';
   }
 
   function renderPlan() {
@@ -739,38 +732,35 @@
     var h = [];
     h.push('<div class="print-head"><h2>' + esc(p.name) + '</h2><span>Revision wall planner · made ' + esc(M.fmtDay(p.planFrom)) + ' · Exam season</span></div>');
     h.push('<div class="view-head"><div><h2>Your plan</h2><p class="intro">' + (plan.sessions.length ?
-      plural(plan.sessions.length, 'session') + ' on ' + plural(sm.studyDays, 'day') + ' from ' + esc(M.fmtShort(plan.from)) + ' to ' + esc(M.fmtShort(plan.last)) + ': <b class="mono">' + hoursText(sm.learnMin) + '</b> learning, <b class="mono">' + hoursText(sm.reviewMin) + '</b> spaced reviews, <b class="mono">' + hoursText(sm.paperMin) + '</b> past papers and <b class="mono">' + hoursText(sm.finalMin) + '</b> final reviews. Click a day to see its sessions.'
+      plural(plan.sessions.length, 'session') + ' on ' + plural(sm.studyDays, 'day') + ', ' + esc(M.fmtShort(plan.from)) + ' to ' + esc(M.fmtShort(plan.last)) + ': ' + hoursText(sm.learnMin) + ' learning, ' + hoursText(sm.reviewMin) + ' reviews, ' + hoursText(sm.paperMin) + ' past papers, ' + hoursText(sm.finalMin) + ' final reviews.'
       : 'No sessions yet. Load your exam timetable and topics under <button type="button" class="btn-link" data-go="exams">Exams and topics</button>.') + '</p></div>' +
-      '<div class="plan-tools no-print"><span class="seg" role="group" aria-label="Show the plan as"><button type="button" data-mode="calendar" aria-pressed="' + (state.planMode === 'calendar') + '">Calendar</button><button type="button" data-mode="week" aria-pressed="' + (state.planMode === 'week') + '">Week</button><button type="button" data-mode="list" aria-pressed="' + (state.planMode === 'list') + '">List</button></span>' +
-      '<button type="button" class="btn btn-small btn-blue" data-action="ics-all">Calendar file (.ics)</button><label class="alarm-pick"><span>Reminders</span><select id="alarm" aria-label="Reminder before each session in the calendar file"><option value="0"' + (state.alarm === 0 ? ' selected' : '') + '>none</option><option value="10"' + (state.alarm === 10 ? ' selected' : '') + '>10 min before</option><option value="30"' + (state.alarm === 30 ? ' selected' : '') + '>30 min before</option></select></label>' +
-      '<button type="button" class="btn btn-small" data-action="csv">Sessions (CSV)</button><button type="button" class="btn btn-small" data-action="markdown">Checklist (.md)</button><button type="button" class="btn btn-small btn-pink" data-action="print">' + (state.planMode === 'week' ? 'Print this week' : 'Print wall planner') + '</button></div></div>');
+      (plan.exams.length ? '<span class="seg no-print" role="group" aria-label="Show the plan as">' + ['calendar', 'week', 'list'].map(function (m) {
+        return '<button type="button" data-mode="' + m + '" aria-pressed="' + (state.planMode === m) + '">' + m.charAt(0).toUpperCase() + m.slice(1) + '</button>';
+      }).join('') + '</span>' : '') + '</div>');
     if (plan.notes.length) h.push(notesHtml(plan.notes.map(function (n) { return { level: n.level, text: n.text }; })));
     if (!plan.exams.length) {
-      h.push('<div class="card taped plain" style="max-width:640px;margin-top:20px"><div class="card-head"><h3>Three steps to a plan</h3></div><div class="card-body"><ol class="steps">' +
+      h.push('<div class="card" style="max-width:640px;margin-top:20px"><div class="card-head"><h3>Three steps to a plan</h3></div><div class="card-body"><ol class="steps">' +
         '<li><b>Your exam timetable.</b> Drop the file from your student portal, or paste the table. <button type="button" class="btn-link" data-go="exams">Exams and topics</button></li>' +
         '<li><b>Your topics</b>, with how confident you feel about each. Same place.</li>' +
         '<li><b>Your time</b>: a normal week, days off, and your calendar or rota. <button type="button" class="btn-link" data-go="time">Your time</button></li></ol>' +
         '<p class="small muted" style="margin-top:12px">The plan appears here as soon as there is an exam with a date. Or <button type="button" class="btn-link" data-action="show-sample">look at the sample again</button>.</p></div></div>');
-      var html = h.join('');
-      var a = html.indexOf('<div class="plan-tools no-print">'), b = html.indexOf('</div></div>', a);
-      if (a >= 0 && b > a) html = html.slice(0, a) + html.slice(b + 6);
-      $('#view-plan').innerHTML = html;
+      $('#view-plan').innerHTML = h.join('');
       return;
     }
     h.push(legendHtml());
     var by = sessionsByDay();
     if (state.planMode === 'list') {
-      h.push(listHtml(by));
+      h.push(listHtml(by) + takeHtml());
       $('#view-plan').innerHTML = h.join('');
       return;
     }
     if (state.planMode === 'week') {
-      h.push(weekHtml());
+      h.push(weekHtml() + takeHtml());
       $('#view-plan').innerHTML = h.join('');
       return;
     }
     if (state.selected === null || state.selected < plan.from || state.selected > plan.last) state.selected = Math.min(Math.max(state.today, plan.from), plan.last);
-    h.push('<div class="cols-side"><div class="months">' + monthsHtml(by) + '</div><div class="stack day-detail no-print">' + dayDetailHtml(state.selected, by) + weekChartHtml() + '</div></div>');
+    h.push('<div class="cols-side"><div class="months">' + monthsHtml(by) + '</div><div class="stack day-detail no-print">' + dayDetailHtml(state.selected, by) + weekChartHtml() + takeHtml() + '</div></div>');
     $('#view-plan').innerHTML = h.join('');
   }
 
@@ -893,29 +883,27 @@
     return 0;
   }
 
+  function rateHtml(s, done) {
+    var r = ratingOf(s.id);
+    return '<span class="rate" role="group" aria-label="How did the review of ' + esc(s.title) + ' go?">' + [1, 2, 3].map(function (k) {
+      return '<button type="button" class="r' + k + '" data-rate="' + k + '" data-id="' + esc(s.id) + '" aria-pressed="' + (done && r === k) + '">' + (k === 1 ? 'Shaky' : k === 2 ? 'OK' : 'Solid') + '</button>';
+    }).join('') + '</span>';
+  }
+
   function sessionRow(s, allowTick) {
-    var plan = state.plan;
     var done = isDone(s.id);
-    var col = plan.byExam[s.exam].colour;
-    var rate = '';
-    if (s.kind === 'review' && allowTick) {
-      var r = ratingOf(s.id);
-      rate = '<span class="rate" role="group" aria-label="How did the review of ' + esc(s.title) + ' go?">' + [1, 2, 3].map(function (k) {
-        return '<button type="button" class="r' + k + '" data-rate="' + k + '" data-id="' + esc(s.id) + '" aria-pressed="' + (done && r === k) + '">' + (k === 1 ? 'Shaky' : k === 2 ? 'OK' : 'Solid') + '</button>';
-      }).join('') + '</span>';
-    }
-    return '<div class="sess m' + col + (done ? ' is-done' : '') + '"><input type="checkbox" class="tick" data-id="' + esc(s.id) + '"' + (done ? ' checked' : '') + (allowTick ? '' : ' disabled') + ' aria-label="Done: ' + esc(M.sessionTitle(s)) + '">' +
-      '<span class="t">' + M.fmtTime(s.start) + '–' + M.fmtTime(s.end) + '</span><span class="what"><span class="kind">' + esc(M.KIND_WORD[s.kind]) + '</span><b>' + esc(s.code) + ' ' + esc(s.title) + '</b>' +
-      '<span class="det">' + esc(s.detail) + '</span>' + rate + '</span></div>';
+    return '<div class="sess m' + state.plan.byExam[s.exam].colour + (done ? ' is-done' : '') + (state.just === s.id ? ' just' : '') + '"><input type="checkbox" class="tick" data-id="' + esc(s.id) + '"' + (done ? ' checked' : '') + (allowTick ? '' : ' disabled') + ' aria-label="Done: ' + esc(M.sessionTitle(s)) + '">' +
+      '<span class="t">' + M.fmtTime(s.start) + '–' + M.fmtTime(s.end) + '</span><span class="what"><b class="swipe">' + esc(s.kind === 'paper' ? 'Past paper' : s.title) + '</b>' +
+      '<span class="det"><b>' + esc(s.code) + '</b> ' + esc(s.detail) + '</span>' + (s.kind === 'review' && allowTick ? rateHtml(s, done) : '') + '</span></div>';
   }
 
   function dayDetailHtml(day, by) {
     var plan = state.plan;
     var info = plan.days[day - plan.from];
     var list = by[day] || [];
-    var h = ['<div class="card pinned plain"><div class="card-head"><h3>' + esc(M.fmtLong(day)) + '</h3>' + (day === state.today ? '<span class="tag hl m0">today</span>' : '') + '</div><div class="card-body">'];
+    var h = ['<div class="card"><div class="card-head"><h3>' + esc(M.fmtLong(day)) + '</h3>' + (day === state.today ? '<span class="tag hl m0">today</span>' : '') + '</div><div class="card-body">'];
     plan.exams.forEach(function (e) {
-      if (e.day === day) h.push('<p><span class="exam-mark">EXAM</span> <b>' + esc(e.code + ' ' + e.name) + '</b> at <span class="mono">' + M.fmtTime(e.start) + '</span>' + (e.room ? ', ' + esc(e.room) : '') + (e.seat ? ', seat ' + esc(e.seat) : '') + '</p>');
+      if (e.day === day) h.push('<p><span class="exam-mark">Exam</span> <b>' + esc(e.code + ' ' + e.name) + '</b> at <span class="mono">' + M.fmtTime(e.start) + '</span>' + (e.room ? ', ' + esc(e.room) : '') + (e.seat ? ', seat ' + esc(e.seat) : '') + '</p>');
     });
     if (info && info.reserved.length) h.push('<p class="small"><b>Kept for ' + esc(info.reserved.map(function (id) { return plan.byExam[id].code; }).join(' and ')) + '</b>: a light final review of every topic, weakest first. Nothing new today.</p>');
     if (!list.length) h.push('<p class="muted">' + (info && info.blocked ? 'No revision: ' + esc(info.label || 'a day off') + '.' : 'Nothing planned.') + '</p>');
@@ -941,29 +929,32 @@
     }
     var max = 1;
     weeks.forEach(function (x) { max = Math.max(max, x.cap, x.tot); });
-    var h = ['<div class="card plain wchart-card"><div class="card-head"><h3>Hours each week</h3><span class="tag">bar: planned · line: available</span></div><div class="card-body"><div class="wchart">'];
+    var h = [foldTag('hours', 'card wchart-card') + '<summary><h3>Hours each week</h3></summary><div class="card-body"><p class="small muted" style="margin-top:0">The bar is what is planned. The black line is all the time you have.</p><div class="wchart">'];
     weeks.forEach(function (x) {
       var segs = plan.exams.map(function (e) { var v = x.parts[e.id] || 0; return v ? '<span class="m' + e.colour + '" style="width:' + (v * 100 / max) + '%" title="' + esc(e.code + ': ' + M.fmtHours(v)) + '"></span>' : ''; }).join('');
       h.push('<div class="wbar"><span class="wl">w/c ' + esc(M.fmtShort(x.w).slice(4)) + '</span><span class="track" role="img" aria-label="' + esc('Week of ' + M.fmtShort(x.w) + ': ' + M.fmtHours(x.tot) + ' planned of ' + M.fmtHours(x.cap) + ' available') + '">' + segs + '<i class="cap" style="left:' + (x.cap * 100 / max) + '%"></i></span><span class="wv">' + M.fmtHours(x.tot) + '</span></div>');
     });
-    h.push('</div></div></div>');
+    h.push('</div></div></details>');
     return h.join('');
   }
 
   function listHtml(by) {
     var plan = state.plan;
     var h = ['<div class="table-wrap"><table class="sess-table"><thead><tr><th scope="col">Done</th><th scope="col">Time</th><th scope="col">Module</th><th scope="col">What</th><th scope="col">Topic</th></tr></thead><tbody>'];
-    for (var d = plan.from; d <= plan.last; d++) {
+    // A week at a time keeps the page short; the whole plan is one press away.
+    var from = state.listAll ? plan.from : Math.min(Math.max(state.today, plan.from), plan.last), to = state.listAll ? plan.last : Math.min(from + 6, plan.last);
+    for (var d = from; d <= to; d++) {
       var list = by[d] || [];
       var exams = plan.exams.filter(function (e) { return e.day === d; });
       if (!list.length && !exams.length) continue;
       h.push('<tr class="dayrow"><td colspan="5">' + esc(M.fmtLong(d)) + (exams.length ? ' · <span style="color:var(--red)">EXAM ' + esc(exams.map(function (e) { return e.code + ' at ' + M.fmtTime(e.start); }).join(', ')) + '</span>' : '') + '</td></tr>');
       list.forEach(function (s) {
         var done = isDone(s.id);
-        h.push('<tr><td><input type="checkbox" class="tick" data-id="' + esc(s.id) + '"' + (done ? ' checked' : '') + ' aria-label="Done: ' + esc(M.sessionTitle(s)) + '"></td><td class="t">' + M.fmtTime(s.start) + '–' + M.fmtTime(s.end) + '</td><td><span class="tag hl m' + plan.byExam[s.exam].colour + '">' + esc(s.code) + '</span></td><td>' + esc(M.KIND_WORD[s.kind]) + '<div class="small muted">' + esc(s.detail) + '</div></td><td>' + esc(s.kind === 'paper' ? '' : s.title) + '</td></tr>');
+        h.push('<tr><td><input type="checkbox" class="tick" data-id="' + esc(s.id) + '"' + (done ? ' checked' : '') + ' aria-label="Done: ' + esc(M.sessionTitle(s)) + '"></td><td class="t">' + M.fmtTime(s.start) + '–' + M.fmtTime(s.end) + '</td><td><span class="tag hl m' + plan.byExam[s.exam].colour + '">' + esc(s.code) + '</span></td><td><span class="lk">' + esc(M.KIND_WORD[s.kind]) + '</span><div class="small muted">' + esc(s.detail) + '</div></td><td>' + esc(s.kind === 'paper' ? '' : s.title) + '</td></tr>');
       });
     }
     h.push('</tbody></table></div>');
+    if (from > plan.from || to < plan.last || state.listAll) h.push('<p style="margin-top:20px"><button type="button" class="btn" data-action="list-all">' + (state.listAll ? 'Show only the week ahead' : 'Show the whole plan, ' + plural(plan.sessions.length, 'session')) + '</button></p>');
     return h.join('');
   }
 
@@ -983,8 +974,8 @@
       $('#view-progress').innerHTML = h.join('');
       return;
     }
-    var t = ['<div class="card taped pinned" style="grid-column:span 2"><div class="card-head"><h3>Today, ' + esc(M.fmtShort(today)) + '</h3>' + (state.summary.todayMin ? '<span class="mono small">' + M.fmtDur(state.summary.todayDone) + ' of ' + M.fmtDur(state.summary.todayMin) + ' done</span>' : '') + '</div><div class="card-body">'];
-    plan.exams.forEach(function (e) { if (e.day === today) t.push('<p><span class="exam-mark">EXAM</span> <b>' + esc(e.code + ' ' + e.name) + '</b> at <span class="mono">' + M.fmtTime(e.start) + '</span>' + (e.room ? ', ' + esc(e.room) : '') + '. Good luck.</p>'); });
+    var t = ['<div class="card" style="grid-column:span 2"><div class="card-head"><h3>Today, ' + esc(M.fmtShort(today)) + '</h3>' + (state.summary.todayMin ? '<span class="mono small">' + M.fmtDur(state.summary.todayDone) + ' of ' + M.fmtDur(state.summary.todayMin) + ' done</span>' : '') + '</div><div class="card-body">'];
+    plan.exams.forEach(function (e) { if (e.day === today) t.push('<p><span class="exam-mark">Exam</span> <b>' + esc(e.code + ' ' + e.name) + '</b> at <span class="mono">' + M.fmtTime(e.start) + '</span>' + (e.room ? ', ' + esc(e.room) : '') + '. Good luck.</p>'); });
     if (!st.todaySessions.length) t.push('<p class="muted">Nothing planned today.' + (today < plan.from ? ' The plan starts on ' + esc(M.fmtShort(plan.from)) + '.' : '') + '</p>');
     st.todaySessions.forEach(function (s) { t.push(sessionRow(s, true)); });
     if (st.todaySessions.length) t.push('<div class="btn-row" style="margin-top:10px"><button type="button" class="btn btn-small" data-action="copy-day" data-day="' + today + '">Copy today as text</button><button type="button" class="btn btn-small" data-action="ics-day" data-day="' + today + '">Today (.ics)</button></div>');
@@ -993,7 +984,7 @@
     // Re-plan
     var missedN = st.missed.length, missedMin = 0;
     st.missed.forEach(function (s) { missedMin += s.min; });
-    h.push('<div class="card taped" style="--tape:repeating-linear-gradient(45deg,#ff9fcb 0 6px,#ffd0e5 6px 12px)"><div class="card-head"><h3>Fell behind?</h3></div><div class="card-body">' +
+    h.push('<div class="card"><div class="card-head"><h3>Fell behind?</h3></div><div class="card-body">' +
       (missedN ? '<p><b class="mono">' + missedN + '</b> ' + (missedN === 1 ? 'session' : 'sessions') + ' (' + hoursText(missedMin) + ') from ' + esc(M.fmtShort(p.planFrom)) + ' to ' + esc(M.fmtShort(today - 1)) + ' are not ticked off.</p>' : '<p>Nothing missed since the plan was made on ' + esc(M.fmtShort(p.planFrom)) + '.</p>') +
       (st.shakyNew ? '<p><b class="mono">' + st.shakyNew + '</b> ' + (st.shakyNew === 1 ? 'review was' : 'reviews were') + ' shaky since then: re-planning brings ' + (st.shakyNew === 1 ? 'that topic' : 'those topics') + ' back the next day.</p>' : '') +
       '<div class="btn-row"><button type="button" class="btn btn-small btn-marker" data-action="replan">Re-plan from today</button></div>' +
@@ -1002,7 +993,7 @@
     h.push('</div>');
 
     // On track?
-    h.push('<h3 style="margin-top:32px">On track for each exam?</h3><p class="small muted" style="max-width:60em">Hours needed are what the rules ask for: first learning, three spaced reviews and a final review per topic, plus ' + p.settings.papers + ' past papers. Done and still planned are set against that.</p>');
+    h.push('<h3 class="sec">On track for each exam?</h3><p class="small muted" style="max-width:60em">Hours needed are what the rules ask for: first learning, three spaced reviews and a final review per topic, plus ' + p.settings.papers + ' past papers. Done and still planned are set against that.</p>');
     if (!st.exams.length) h.push('<p class="sticky" style="max-width:520px">No exams to track yet.</p>');
     h.push('<div class="track-cards">');
     st.exams.forEach(function (r, i) {
@@ -1020,7 +1011,7 @@
           (r.extraDays ? '<li>Or find room for <b class="mono">' + r.extraSessions + '</b> more ' + p.settings.learnMin + '-minute ' + (r.extraSessions === 1 ? 'session' : 'sessions') + ' before new topics stop on ' + esc(M.fmtShort(plan.byExam[r.id].learnBy)) + ': ' + M.fmtDur(p.settings.learnMin + p.settings.breakMin) + ' more on ' + (r.extraSessions === 1 ? 'one' : r.extraSessions) + ' of the ' + r.extraDays + ' free days, under <button type="button" class="btn-link" data-go="time">Your time</button>.</li>' : '') +
           '<li>Or set a topic you can afford to lose to "Drop" under <button type="button" class="btn-link" data-go="exams">Exams and topics</button>.</li></ul></div>';
       }
-      h.push('<div class="card ontrack m' + r.colour + ' mod ' + (i % 2 ? 'tilt-r' : 'tilt-l') + '"><div class="card-head"><div><h3>' + esc(r.code) + ' ' + esc(r.name) + '</h3><div class="when">' + esc(M.fmtDay(r.day)) + ' · ' + (r.verdict === 'sat' ? 'sat' : r.daysLeft === 0 ? 'today' : r.daysLeft + (r.daysLeft === 1 ? ' day' : ' days') + ' to go') + '</div></div><span class="verdict ' + r.verdict + '">' + esc(r.headline) + '</span></div><div class="card-body">' +
+      h.push('<div class="card ontrack m' + r.colour + ' mod"><div class="card-head"><div><h3>' + esc(r.code) + ' ' + esc(r.name) + '</h3><div class="when">' + esc(M.fmtDay(r.day)) + ' · ' + (r.verdict === 'sat' ? 'sat' : r.daysLeft === 0 ? 'today' : r.daysLeft + (r.daysLeft === 1 ? ' day' : ' days') + ' to go') + '</div></div><span class="verdict ' + r.verdict + '">' + esc(r.headline) + '</span></div><div class="card-body">' +
         bar + '<div class="hkey"><span>Needed <b>' + hoursText(r.need) + '</b></span><span>Done <b>' + hoursText(r.done) + '</b></span><span>Still planned <b>' + hoursText(r.ahead) + '</b></span>' + (r.missed ? '<span>Missed <b>' + hoursText(r.missed) + '</b></span>' : '') + (shortMin && r.verdict !== 'sat' && r.verdict !== 'today' ? '<span style="color:var(--red)">Short <b>' + hoursText(shortMin) + '</b></span>' : '') + '</div>' +
         '<ul class="reasons">' + r.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' + fix + '</div></div>');
     });
@@ -1029,7 +1020,7 @@
     // How you keep to the plan, by weekday
     var ad = M.adherence(p, plan, today);
     if (ad.days >= 3) {
-      h.push('<h3 style="margin-top:32px">How you keep to the plan</h3><p class="small muted" style="max-width:60em">From your ticks and missed sessions over ' + plural(ad.days, 'day') + ': you have done <b class="mono">' + ad.pct + '%</b> of the time planned. A plan you can keep beats an ambitious one you cannot.</p><div class="card plain" style="max-width:760px"><div class="card-body"><div class="wchart">');
+      h.push('<h3 class="sec">How you keep to the plan</h3><p class="small muted" style="max-width:60em">From your ticks and missed sessions over ' + plural(ad.days, 'day') + ': you have done <b class="mono">' + ad.pct + '%</b> of the time planned. A plan you can keep beats an ambitious one you cannot.</p><div class="card" style="max-width:760px"><div class="card-body"><div class="wchart">');
       ad.weekdays.forEach(function (w) {
         if (!w.planned) return;
         h.push('<div class="wbar"><span class="wl">' + M.WEEKDAYS[w.weekday] + 's</span><span class="track" role="img" aria-label="' + esc(M.WEEKDAYS[w.weekday] + 's: ' + w.pct + '% of ' + M.fmtHours(w.planned) + ' planned done over ' + w.days + ' days') + '">' +
@@ -1045,7 +1036,7 @@
     }
 
     // The last two weeks
-    h.push('<h3 style="margin-top:32px">The last two weeks</h3><div class="streak">');
+    h.push('<h3 class="sec">The last two weeks</h3><div class="streak">');
     var by = sessionsByDay();
     var doneByDay = {};
     p.done.forEach(function (d) { doneByDay[d.day] = (doneByDay[d.day] || 0) + d.min; });
@@ -1060,7 +1051,7 @@
     }
     h.push('</div><p class="small muted" style="margin-top:8px">Green: everything done · half yellow: some done · red stripes: missed · grey: nothing planned.</p>');
     if (p.missed.length) {
-      h.push('<details style="margin-top:14px"><summary>' + plural(p.missed.length, 'session') + ' filed as missed when you re-planned</summary><ul class="small">' +
+      h.push('<details class="fold" style="margin-top:14px"><summary>' + plural(p.missed.length, 'session') + ' filed as missed when you re-planned</summary><ul class="small">' +
         p.missed.slice(-40).map(function (m) { return '<li>' + esc(M.fmtShort(m.day)) + ': ' + esc(m.title) + '</li>'; }).join('') + '</ul></details>');
     }
     h.push('<div class="btn-row" style="margin-top:22px"><button type="button" class="btn btn-small" data-action="save-project">Save plan file</button><button type="button" class="btn btn-small" data-action="status-csv">On-track table (CSV)</button><button type="button" class="btn btn-small" data-action="ics-ahead">Sessions from today (.ics)</button></div>');
@@ -1100,8 +1091,7 @@
       var ex = null;
       plan.exams.forEach(function (e) { if (e.code === code && ex === null) ex = e; });
       var col = examColour(code);
-      h.push('<div class="card mod taped plain m' + col + '"><div class="card-head"><div><h3>' + esc(code) + ' ' + esc(ex ? ex.name : '') + '</h3><div class="small muted">' +
-        (ex ? 'Exam ' + esc(M.fmtDay(ex.day)) : 'No upcoming exam') + '</div></div></div><div class="card-body"><table class="tt"><thead><tr><th scope="col">Topic</th><th scope="col">Learning</th><th scope="col">Reviews</th><th scope="col">Next</th><th scope="col">State</th></tr></thead><tbody>');
+      h.push(foldTag('track-' + code, 'card mod m' + col, wide.matches || shown === list.length) + '<summary><h3>' + esc(code) + ' ' + esc(ex ? ex.name : '') + '</h3><span class="aside small muted">' + (ex ? 'Exam ' + esc(M.fmtDay(ex.day)) : 'No upcoming exam') + '</span></summary><div class="card-body"><table class="tt"><thead><tr><th scope="col">Topic</th><th scope="col">Learning</th><th scope="col">Reviews</th><th scope="col">Next</th><th scope="col">State</th></tr></thead><tbody>');
       list.forEach(function (r) {
         var blocks = '';
         for (var i = 0; i < r.learnTotal; i++) blocks += '<i class="' + (i < r.learnDone ? 'd' : i < r.learnDone + r.learnAhead ? '' : i < r.learnDone + r.learnAhead + r.learnMissed ? 'x' : 'n') + '"></i>';
@@ -1119,7 +1109,7 @@
           '<td><span class="dots" role="img" aria-label="' + esc(revLabel) + '">' + dots + '</span></td>' +
           '<td class="next">' + next + '</td><td><span class="state s-' + r.state.replace(' ', '-') + '">' + esc(r.state) + '</span></td></tr>');
       });
-      h.push('</tbody></table></div></div>');
+      h.push('</tbody></table></div></details>');
     });
     h.push('</div>');
     if (rows.length && !shown) h.push('<p class="muted">No topics match these filters.</p>');
@@ -1135,23 +1125,23 @@
     var s = state.project.settings;
     var gaps = M.REVIEW_GAPS;
     var cards = [
-      ['m0', 'How long each topic needs', '<p>A topic\'s size is the first learning it needs at middling confidence: S is 2 hours, M is 3, L is 5 (XS 1, XL 7), or the hours you type. Confidence scales it: 1 needs 150%, 2 needs 125%, 3 needs 100%, 4 needs 75% and 5 needs 50%. That is rounded up to whole ' + s.learnMin + '-minute learning sessions. A topic marked Quick gets one ' + s.reviewMin + '-minute look and one review; Drop leaves it out.</p>'],
-      ['m1', 'Weak and heavy topics first', '<p>Within each module, topics are learnt in order of confidence (weakest first), then size (biggest first), then the order you listed them. So the topics most likely to go wrong get the most time and the most reviews.</p>'],
-      ['m2', 'Which module next', '<p>Every module aims to finish its new topics a week before they stop (see the taper), so its last topics still get reviews. The next learning session goes to the module with the least slack: the hours of free time left before that aim, minus the hours of learning it still needs. Early exams come first without starving later ones.</p>' +
+      ['How long each topic needs', '<p>A topic\'s size is the first learning it needs at middling confidence: S is 2 hours, M is 3, L is 5 (XS 1, XL 7), or the hours you type. Confidence scales it: 1 needs 150%, 2 needs 125%, 3 needs 100%, 4 needs 75% and 5 needs 50%. That is rounded up to whole ' + s.learnMin + '-minute learning sessions. A topic marked Quick gets one ' + s.reviewMin + '-minute look and one review; Drop leaves it out.</p>'],
+      ['Weak and heavy topics first', '<p>Within each module, topics are learnt in order of confidence (weakest first), then size (biggest first), then the order you listed them. So the topics most likely to go wrong get the most time and the most reviews.</p>'],
+      ['Which module next', '<p>Every module aims to finish its new topics a week before they stop (see the taper), so its last topics still get reviews. The next learning session goes to the module with the least slack: the hours of free time left before that aim, minus the hours of learning it still needs. Early exams come first without starving later ones.</p>' +
         (s.pace === 'spread' ? '<p>When a module has time to spare, its new topics go at a steady pace that finishes them about two weeks before they stop, so days stay lighter and the last weeks are kept for reviews. (Choose "as early as possible" under Your time to use every free hour instead.)</p>' : '<p>New topics are learnt as early as your free time allows (you chose "as early as possible" under Your time).</p>')],
-      ['m3', 'Mixed, never one module all day', '<p>No module takes more than ' + s.maxShare + '% of a day\'s revision, and two sessions in a row are from different modules, whenever another module has something to do. A topic gets at most one session a day. These only relax when nothing else fits.</p>'],
-      ['m4', 'Spaced reviews at growing gaps', '<p>Once a topic is learnt, it comes back for ' + s.reviewMin + '-minute reviews ' + gaps.join(', ').replace(/, ([0-9]+)$/, ' and $1') + ' days apart, each gap counted from the review before. The first three reviews come before new learning (up to ' + s.reviewShare + '% of a day); later top-ups only fill spare time. A review that slips simply happens the next free day.</p>'],
-      ['m5', 'A taper into each exam', '<p>New topics stop ' + plural(s.taperDays, 'day') + ' before each exam. In the two weeks before it, ' + s.papers + ' timed past papers (as long as the exam, up to ' + M.fmtDur(s.paperMax) + ') are booked as late as possible, at most one a day and never on another exam\'s day.</p>'],
-      ['m0', 'The day before is kept for that exam', '<p>The day before each exam (or the nearest free day up to three days before) is kept for it: one final review of every topic, weakest first, and nothing new. On an exam day you ' + (s.examDay === 'after' ? 'revise only after the exam, for at most half your usual hours' : s.examDay === 'off' ? 'do no revision' : 'revise your normal hours around the exam') + '.</p>'],
-      ['m1', 'Your time comes first', '<p>Sessions only go inside your window for the day, up to your hours, never over a busy time from your calendar (with ' + s.busyGap + ' minutes either side) or within ' + s.examGap + ' minutes of an exam. Each session is followed by a ' + s.breakMin + '-minute break. Blocked days get nothing.</p>'],
-      ['m4', 'Shaky, OK or solid', '<p>When you tick a review off you can say how it went. Once you re-plan, a shaky review starts that topic\'s ladder of gaps again (it comes back the next day), OK moves it one step and solid moves it two. Unrated reviews count as OK.</p>'],
-      ['m2', 'Ticks, misses and re-planning', '<p>Ticking a session never moves the plan. Re-planning keeps every tick, files unticked past sessions as missed and builds the rest again from today with the same rules, counting what is already done (a topic half learnt carries on from where it was). Any change to your exams, topics or time re-plans from today in the same way.</p>'],
-      ['m3', 'On track, tight or short', '<p>Hours needed per exam are first learning, three spaced reviews and a final review per topic, plus the past papers. <b>Not enough time</b> means some first learning does not fit before new topics stop; you are shown which strong topics to switch to a quick look and how much extra time a day would cover it. <b>Tight</b> means a past paper, a final review or two spaced reviews could not fit. <b>Behind</b> means sessions before today were not ticked.</p>'],
-      ['m4', 'Same answer every time', '<p>The plan is deterministic: the same inputs always give the same plan, in this app and in the Python companion (the tests check they agree session by session and byte by byte). Nothing is random and nothing is sent anywhere.</p>'],
-      ['m5', 'What it cannot know', '<p>It does not know how hard a module really is, only what you tell it, and it cannot see past papers or mark schemes. Treat the plan as a well-organised starting point: change a confidence rating after a review that went badly and let it re-plan.</p>']
+      ['Mixed, never one module all day', '<p>No module takes more than ' + s.maxShare + '% of a day\'s revision, and two sessions in a row are from different modules, whenever another module has something to do. A topic gets at most one session a day. These only relax when nothing else fits.</p>'],
+      ['Spaced reviews at growing gaps', '<p>Once a topic is learnt, it comes back for ' + s.reviewMin + '-minute reviews ' + gaps.join(', ').replace(/, ([0-9]+)$/, ' and $1') + ' days apart, each gap counted from the review before. The first three reviews come before new learning (up to ' + s.reviewShare + '% of a day); later top-ups only fill spare time. A review that slips simply happens the next free day.</p>'],
+      ['A taper into each exam', '<p>New topics stop ' + plural(s.taperDays, 'day') + ' before each exam. In the two weeks before it, ' + s.papers + ' timed past papers (as long as the exam, up to ' + M.fmtDur(s.paperMax) + ') are booked as late as possible, at most one a day and never on another exam\'s day.</p>'],
+      ['The day before is kept for that exam', '<p>The day before each exam (or the nearest free day up to three days before) is kept for it: one final review of every topic, weakest first, and nothing new. On an exam day you ' + (s.examDay === 'after' ? 'revise only after the exam, for at most half your usual hours' : s.examDay === 'off' ? 'do no revision' : 'revise your normal hours around the exam') + '.</p>'],
+      ['Your time comes first', '<p>Sessions only go inside your window for the day, up to your hours, never over a busy time from your calendar (with ' + s.busyGap + ' minutes either side) or within ' + s.examGap + ' minutes of an exam. Each session is followed by a ' + s.breakMin + '-minute break. Blocked days get nothing.</p>'],
+      ['Shaky, OK or solid', '<p>When you tick a review off you can say how it went. Once you re-plan, a shaky review starts that topic\'s ladder of gaps again (it comes back the next day), OK moves it one step and solid moves it two. Unrated reviews count as OK.</p>'],
+      ['Ticks, misses and re-planning', '<p>Ticking a session never moves the plan. Re-planning keeps every tick, files unticked past sessions as missed and builds the rest again from today with the same rules, counting what is already done (a topic half learnt carries on from where it was). Any change to your exams, topics or time re-plans from today in the same way.</p>'],
+      ['On track, tight or short', '<p>Hours needed per exam are first learning, three spaced reviews and a final review per topic, plus the past papers. <b>Not enough time</b> means some first learning does not fit before new topics stop; you are shown which strong topics to switch to a quick look and how much extra time a day would cover it. <b>Tight</b> means a past paper, a final review or two spaced reviews could not fit. <b>Behind</b> means sessions before today were not ticked.</p>'],
+      ['Same answer every time', '<p>The plan is deterministic: the same inputs always give the same plan, in this app and in the Python companion (the tests check they agree session by session and byte by byte). Nothing is random and nothing is sent anywhere.</p>'],
+      ['What it cannot know', '<p>It does not know how hard a module really is, only what you tell it, and it cannot see past papers or mark schemes. Treat the plan as a well-organised starting point: change a confidence rating after a review that went badly and let it re-plan.</p>']
     ];
     var h = ['<div class="view-head"><div><h2>The rules</h2><p class="intro">The plan comes from a handful of plain rules applied the same way every time. The numbers below are your current settings (change them under <button type="button" class="btn-link" data-go="time">Your time</button>).</p></div></div><div class="rules">'];
-    cards.forEach(function (c, i) { h.push('<div class="card rule plain ' + c[0] + (i % 3 === 1 ? ' tilt-r' : '') + '"><div class="card-head"><h3>' + esc(c[1]) + '</h3></div><div class="card-body">' + c[2] + '</div></div>'); });
+    cards.forEach(function (c, i) { h.push(foldTag('rule-' + i, 'rule', wide.matches || i === 0) + '<summary>' + esc(c[0]) + '</summary>' + c[1] + '</details>'); });
     h.push('</div>');
     $('#view-rules').innerHTML = h.join('');
   }
@@ -1184,7 +1174,8 @@
   }
 
   function renderPage() {
-    renderHero();
+    renderSay();
+    renderToday();
     renderStickers();
     renderBanner();
     VIEWS.forEach(function (v) {
@@ -1266,15 +1257,23 @@
   function onClick(ev) {
     var t = ev.target.closest('[data-action],[data-view],[data-go],[data-day],[data-conf],[data-mode],[data-rate]');
     if (!t) return;
-    if (t.hasAttribute('data-view') && t.getAttribute('role') === 'tab') { go(t.getAttribute('data-view')); return; }
+    if (t.hasAttribute('data-view') && t.getAttribute('role') === 'tab') {
+      go(t.getAttribute('data-view'));
+      var top = $('.sheet').getBoundingClientRect().top;
+      if (top < 0) window.scrollBy(0, top);
+      return;
+    }
     if (t.hasAttribute('data-go')) { go(t.getAttribute('data-go')); window.scrollTo(0, $('.sheet').getBoundingClientRect().top + window.pageYOffset - 10); return; }
     if (t.hasAttribute('data-mode')) { state.planMode = t.getAttribute('data-mode'); renderPlan(); return; }
     if (t.hasAttribute('data-conf')) { topicField(parseInt(t.getAttribute('data-topic'), 10), 'conf', t.getAttribute('data-conf')); return; }
     if (t.hasAttribute('data-rate')) {
       var rid = t.getAttribute('data-id'), rk = parseInt(t.getAttribute('data-rate'), 10);
       M.rate(state.project, state.plan, rid, state.today, ratingOf(rid) === rk && isDone(rid) ? 0 : rk);
+      var rin = t.closest('#today') ? '#today ' : '#main ';
+      state.just = rk && isDone(rid) ? rid : null;
       ticked();
-      var back = $('[data-rate="' + rk + '"][data-id="' + rid.replace(/"/g, '') + '"]');
+      state.just = null;
+      var back = $(rin + '[data-rate="' + rk + '"][data-id="' + rid.replace(/"/g, '') + '"]');
       if (back) back.focus();
       if (rk === 1) toast('Marked shaky: re-plan and this topic comes back the next day.');
       return;
@@ -1291,7 +1290,11 @@
     if (!a) return;
     var p = state.project, plan = state.plan;
     switch (a) {
-      case 'start-own': startOwn(); break;
+      case 'start-own':
+        // Once the plan is your own, a blank one replaces it: ask for a second press.
+        if (!state.fromSample && (p.exams.length || p.topics.length) && t.getAttribute('data-sure') !== 'yes') { t.setAttribute('data-sure', 'yes'); t.textContent = 'Press again to clear this plan'; }
+        else startOwn();
+        break;
       case 'show-sample': forget(); state.restored = false; loadSample(); state.view = 'plan'; renderAll(); break;
       case 'open-project': $('#file-project').click(); break;
       case 'save-project': download(fileSafe(p.name) + '.json', M.projectFile(p), 'application/json'); toast('Downloading ' + fileSafe(p.name) + '.json: open it here any time to carry on. (If no download appears, this page is in a frame that blocks them; open app/index.html directly.)'); break;
@@ -1328,6 +1331,11 @@
       case 'markdown': download(fileSafe(p.name) + '.md', M.checklistMarkdown(p, plan, state.today, null), 'text/markdown;charset=utf-8'); toast('Checklist saved from today on: paste or open it in your notes app.'); break;
       case 'week-prev': state.weekStart -= 7; renderPlan(); break;
       case 'week-next': state.weekStart += 7; renderPlan(); break;
+      case 'list-all':
+        state.listAll = !state.listAll; renderPlan();
+        var la = $('[data-action=list-all]');
+        if (la) la.focus({ preventScroll: state.listAll });
+        break;
       case 'week-this': state.weekStart = null; renderPlan(); break;
       case 'week-day': state.selected = parseInt(t.getAttribute('data-day'), 10); state.planMode = 'calendar'; renderPlan(); break;
       case 'ics-ahead': download('revision-from-' + slugDate(state.today) + '.ics', M.sessionsIcs(p, plan, { name: p.name, fromDay: state.today, skipDone: true, alarm: state.alarm }), 'text/calendar;charset=utf-8'); break;
@@ -1395,10 +1403,12 @@
     }
     if (t.classList.contains('tick')) {
       M.tick(state.project, state.plan, t.getAttribute('data-id'), state.today, t.checked);
-      var id = t.getAttribute('data-id');
+      var id = t.getAttribute('data-id'), tin = t.closest('#today') ? '#today ' : '#main ';
+      state.just = t.checked ? id : null;
       ticked();
-      var again = $('.tick[data-id="' + id.replace(/"/g, '') + '"]');
-      if (again) again.focus();
+      state.just = null;
+      var again = $(tin + '.tick[data-id="' + id.replace(/"/g, '') + '"]');
+      if (again) again.focus({ preventScroll: true });
       return;
     }
     // Field edits are applied once the focus has moved (after Tab, say), so
@@ -1532,6 +1542,8 @@
     document.addEventListener('change', onChange);
     document.addEventListener('submit', onSubmit);
     document.addEventListener('keydown', onKey);
+    document.addEventListener('toggle', function (ev) { var k = ev.target.getAttribute && ev.target.getAttribute('data-fold'); if (k) state.folds[k] = ev.target.open; }, true);
+    if (wide.addEventListener) wide.addEventListener('change', function () { state.folds = {}; renderAll(); });
     setupDrops();
     renderAll();
   }
