@@ -110,6 +110,67 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.errors, [])
         page.close()
 
+    def test_the_strip_says_what_the_big_figure_means(self):
+        page = self.open()
+        text = " ".join(page.inner_text("#headline .top").split())
+        self.assertIn("more profit, on average", text)
+        self.assertIn("\u00a339.35", text)
+        self.assertIn("than with 30% off with 2 days left, the best of three simple rules", text)
+        page.goto(APP_URL + "#stock=5&days=3&demand=20&price=100")
+        page.reload()
+        text = " ".join(page.inner_text("#headline .top").split())
+        self.assertIn("No extra profit this time", text)
+        self.assertIn("Never cutting the price should do just as well", text)
+        page.close()
+
+    def test_numbers_still_taken_from_the_example_are_shown(self):
+        page = self.open()
+        page.fill("#f-price", "3.75")
+        page.press("#f-price", "Tab")
+        self.assertIn("6 sales a day and \u00a34.80 cost each", page.inner_text("#assumed"))
+        self.assertIn("Expected loss after the cost of the stock: \u00a3", page.inner_text("#lead"))
+        page.close()
+
+    def test_own_numbers_come_back_after_an_example(self):
+        page = self.open()
+        for name, value in (("stock", "24"), ("price", "3.75"), ("unitCost", "1.2")):
+            page.fill("#f-" + name, value)
+            page.press("#f-" + name, "Tab")
+        page.select_option("#rule-pct", "50")
+        mine = page.inner_text("#compare")
+        page.select_option("#preset", "mochi")
+        page.select_option("#preset", "tins")
+        self.assertEqual(page.input_value("#f-stock"), "120")
+        page.select_option("#preset", "")
+        self.assertEqual(page.inner_text("#compare"), mine)
+        page.click("#reset")
+        self.assertEqual(page.input_value("#f-stock"), "60")
+        self.assertEqual(page.inner_text("#reset"), "Bring back my numbers")
+        page.click("#reset")
+        self.assertEqual(page.inner_text("#compare"), mine)
+        self.assertEqual(page.inner_text("#reset"), "Back to the example")
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_a_link_pasted_into_the_open_page_is_followed(self):
+        page = self.open()
+        page.evaluate("location.hash = 'stock=24&days=4&price=3.75&demand=5'")
+        page.wait_for_function("document.getElementById('f-stock').value === '24'", timeout=3000)
+        self.assertIn("\u00a33.75", page.inner_text("#now-price"))
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_downloading_the_card_is_confirmed(self):
+        page = self.open()
+        with page.expect_download():
+            page.click("#card-download")
+        self.assertIn("Saved as shelf-card.csv", page.inner_text("#card-done"))
+        page.check("#f-rises")
+        page.dispatch_event("#f-rises", "change")
+        self.assertEqual(page.inner_text("#card-done"), "")
+        self.assertIn("never puts a price back up", page.inner_text("#card-note"))
+        page.close()
+
     def test_every_control_has_a_label(self):
         page = self.open()
         unlabelled = page.evaluate("""() => Array.from(document.querySelectorAll('input, select, button')).filter(e =>

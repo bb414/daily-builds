@@ -74,8 +74,8 @@ h1 { font-size: 33px; line-height: 1.1; color: var(--lemon); text-shadow: 0 0 22
 @keyframes fall { from { translate: 0 -120px; } }
 
 /* ---------- The order pad ---------- */
-.inputs { align-self: start; margin: 0 0 34px; padding: 22px 24px 18px; background: #1b1250; border-radius: 18px; box-shadow: 0 24px 40px -12px rgba(20, 4, 40, .7), inset 0 0 0 2px rgba(200, 191, 240, .25); }
-.inputs h2 { font-size: 25px; margin-bottom: 14px; }
+.inputs { align-self: start; margin: 0 0 26px; padding: 18px 24px 8px; background: #1b1250; border-radius: 18px; box-shadow: 0 24px 40px -12px rgba(20, 4, 40, .7), inset 0 0 0 2px rgba(200, 191, 240, .25); }
+.inputs h2 { font-size: 25px; margin-bottom: 10px; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
 /* Label, box and hint share rows, so the boxes line up however the labels wrap. */
 .fields .field { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; padding-bottom: 14px; }
@@ -91,12 +91,13 @@ select { -webkit-appearance: none; appearance: none; padding-right: 36px; backgr
 .field .check { display: flex; align-items: center; gap: 12px; min-height: 46px; cursor: pointer; }
 .check input { -webkit-appearance: none; appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--ink); border-radius: 6px; cursor: inherit; }
 .check input:checked { border-color: var(--lemon); background: var(--lemon) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 10.5l4 4 8-9' fill='none' stroke='%232a0a3d' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px no-repeat; }
-.more-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; color: var(--lemon); font-weight: 700; text-underline-offset: 4px; }
+.more-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 0; color: var(--lemon); font-weight: 700; text-underline-offset: 4px; }
 .more-link:hover { color: #fff; }
+.assumed { padding-top: 9px; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.4; }
 
 /* ---------- The sill ---------- */
 .sill { position: relative; z-index: 1; padding: 26px var(--gutter) 30px; background: linear-gradient(#ff7db4 0 4px, #8b1366 4px, #5d0f58); box-shadow: 0 26px 60px 10px rgba(233, 58, 141, .32); }
-.headline { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 0 40px; align-items: end; }
+.headline { display: grid; grid-template-columns: 1.8fr 1fr 1fr; gap: 0 40px; align-items: end; }
 .tile .k { font-weight: 700; font-size: 16px; line-height: 1.3; }
 .tile .v { font-family: var(--display); font-size: 34px; line-height: 1.15; }
 .tile .s { font-size: 15px; color: #f3cfe6; }
@@ -167,6 +168,8 @@ tr.best td:first-child { border-radius: 10px 0 0 10px; } tr.best td:last-child {
 .card-table tbody th { font-size: 16px; }
 .shelf-label .btn { margin-top: 18px; background: var(--plum); color: #fff; }
 .shelf-label .btn:hover { background: #c01560; }
+.done { margin-top: 10px; font-weight: 700; }
+.done:empty { display: none; }
 
 /* The forecast check: a box of fondants */
 .robust { max-width: 860px; margin-top: 12px; border-collapse: separate; border-spacing: 8px; }
@@ -174,7 +177,7 @@ tr.best td:first-child { border-radius: 10px 0 0 10px; } tr.best td:last-child {
 .robust th[scope="row"] { text-align: left; white-space: nowrap; }
 .robust td { padding: 15px 4px 17px; border: 0; border-radius: 14px; text-align: center; font-weight: 700; font-size: 17px; white-space: nowrap; color: var(--plum); box-shadow: inset 0 4px 0 rgba(255, 255, 255, .5), inset 0 -6px 0 rgba(42, 10, 61, .2); }
 .r-good { background: #5fe8bf; } .r-ok { background: #ffe27a; } .r-bad { background: #ff94b8; }
-.robust caption { caption-side: bottom; text-align: left; padding: 8px 8px 0; font-size: 15px; color: var(--muted); }
+.robust caption { caption-side: top; text-align: left; padding: 4px 8px 6px; font-size: 15px; color: var(--muted); }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 22px; border: 0; border-radius: 12px; background: var(--lemon); color: var(--plum); font-weight: 700; font-size: 17px; cursor: pointer; transition: background-color .15s, transform .08s; }
@@ -211,7 +214,8 @@ tr.best td:first-child { border-radius: 10px 0 0 10px; } tr.best td:last-child {
 @media (max-width: 520px) {
   h1 { font-size: 27px; } .fascia { padding-block: 9px 8px; } .fascia p { font-size: 15.5px; line-height: 1.35; }
   .awning { height: 60px; } .window { padding-top: 66px; }
-  .tag { margin-top: 26px; padding: 26px 20px 18px; border-radius: 20px; }
+  .tag { margin-top: 26px; padding: 31px 20px 18px; border-radius: 20px; }
+  .tile.top { grid-template-columns: minmax(0, 1fr); } .tile.top .v { grid-row: auto; order: -1; }
   .tag h2 { font-size: 22px; } .off { font-size: 17px; }
   .lead { margin-top: 18px; font-size: 16.5px; }
   .inputs { padding: 18px 16px 10px; }
@@ -270,7 +274,8 @@ tr.best td:first-child { border-radius: 10px 0 0 10px; } tr.best td:last-child {
           <select id="preset"></select>
         </div>
         <div class="fields" id="fields-main"></div>
-        <a class="more-link" href="#more">Demand, costs and weekly pattern</a>
+        <p class="assumed" id="assumed"></p>
+        <a class="more-link" href="#more">Change demand, costs and weekly pattern</a>
       </section>
     </div>
   </div>
@@ -318,10 +323,11 @@ tr.best td:first-child { border-radius: 10px 0 0 10px; } tr.best td:last-child {
       <section class="shelf-label" aria-labelledby="card-title">
         <p class="sel-flag" aria-hidden="true">Reduced to clear</p>
         <h2 id="card-title">Shelf card</h2>
-        <p>The plan as a rule staff can follow: each morning, count the stock and take the deepest discount whose threshold it reaches. Never move back up the ladder.</p>
+        <p>For staff to follow. Each morning, count the stock and use the biggest discount whose number it reaches: 20+ means 20 or more left. Once a price is cut, never put it back up.</p>
         <div class="table-wrap" id="card"></div>
         <p class="small" id="card-note"></p>
         <button type="button" class="btn" id="card-download">Download the card (CSV)</button>
+        <p class="small done" id="card-done" role="status"></p>
       </section>
     </div>
 
@@ -729,7 +735,7 @@ var MarkdownLadder = (function () {
     var rise = el('input', { type: 'checkbox', id: 'f-rises' });
     more.appendChild(el('div', { className: 'field' }, [el('label', { className: 'check', for: 'f-rises' }, [rise, 'Prices can go back up after a markdown']),
       el('p', { className: 'hint', text: 'Most shops never raise a price once it is cut. The comparison shows what that rule costs either way.' })]));
-    $('preset').addEventListener('change', function () { if (this.value) loadPreset(this.value); });
+    $('preset').addEventListener('change', function () { if (this.value) loadPreset(this.value); else bringBack(); });
     $('rule-pct').addEventListener('change', render);
     $('rule-days').addEventListener('change', render);
     var timer = null;
@@ -739,11 +745,14 @@ var MarkdownLadder = (function () {
         clearTimeout(timer);
         timer = setTimeout(render, e.target.tagName === 'SELECT' ? 0 : 350);
       });
-      box.addEventListener('change', function () { $('preset').value = ''; });
+      box.addEventListener('change', function () { $('preset').value = ''; setOwn(null); });
     });
     var custom = el('option', { value: '', text: 'Your own numbers' });
     $('preset').insertBefore(custom, $('preset').firstChild);
     if (loadFromAddress()) render(); else { $('preset').value = 'truffles'; loadPreset('truffles'); }
+    shown = $('preset').value;
+    // A saved link pasted into this same tab only changes the end of the address.
+    window.addEventListener('hashchange', function () { if (loadFromAddress()) { setOwn(null); shown = ''; render(); } });
     var resizeTimer = null, lastWidth = window.innerWidth;
     window.addEventListener('resize', function () {
       if (window.innerWidth === lastWidth) return;
@@ -753,8 +762,24 @@ var MarkdownLadder = (function () {
     });
   }
 
+  // Opening an example sets your own numbers aside; "Your own numbers" or the button at the foot brings them back.
+  var own = null, shown = '';
+  function setOwn(saved) {
+    own = saved;
+    if (!saved) shown = '';
+    $('reset').textContent = own ? 'Bring back my numbers' : 'Back to the example';
+  }
+  function bringBack() {
+    if (!own) return;
+    loadFromAddress(own);
+    setOwn(null);
+    render();
+  }
+
   function loadPreset(key) {
     var p = M.PRESETS[key];
+    if (inJar && shown === '') setOwn(address);
+    shown = key;
     Object.keys(M.FIELDS).forEach(function (name) { $('f-' + name).value = p[name]; });
     $('f-pattern').value = p.pattern;
     $('f-rises').checked = false;
@@ -806,12 +831,19 @@ var MarkdownLadder = (function () {
     var head = $('headline');
     head.innerHTML = '';
     var disposal = cfg.wasteCost * best.waste;
-    head.appendChild(tile('Better than the best simple rule', money(best.profit - bestBase.result.profit), 'against "' + bestBase.name + '"', true));
+    // The best simple rule, worded to finish the sentence that starts with the big figure.
+    var RULE = { never: 'never cutting the price', lastDay: 'half price on the last day', rule: bestBase.name };
+    var extra = best.profit - bestBase.result.profit, ruleName = RULE[bestBase.key];
+    head.appendChild(extra < 0.005
+      ? tile('No extra profit this time', money(0), ruleName.charAt(0).toUpperCase() + ruleName.slice(1) + ' should do just as well', true)
+      : tile('more profit, on average', money(extra), 'than with ' + ruleName + ', the best of three simple rules', true));
     head.appendChild(tile('Expected takings', money(best.revenue), disposal > 0.005 ? 'less ' + money(disposal) + ' disposal' :
       disposal < -0.005 ? 'plus ' + money(-disposal) + ' from leftovers sold on' : 'no disposal cost'));
     head.appendChild(tile('Expected leftovers', num(best.waste) + ' units', pct(best.sellOut) + ' chance of selling out'));
-    $('lead').textContent = 'Plan: ' + firstMove(sol) + ' Expected profit after the cost of the stock: ' + money(best.profitAfterStock).replace('-', '-\u2060') + '.';
+    $('lead').textContent = 'Plan: ' + firstMove(sol) + (best.profitAfterStock < -0.005 ? ' Expected loss' : ' Expected profit') + ' after the cost of the stock: ' + money(Math.abs(best.profitAfterStock)) + '.';
     $('sr-status').textContent = 'Updated. ' + $('lead').textContent;
+    // The numbers that sit further down still come from the example until someone changes them, so say what they are here.
+    $('assumed').textContent = 'Also using ' + num(cfg.demand, cfg.demand % 1 ? 1 : 0) + ' sales a day and ' + money(cfg.unitCost) + ' cost each.';
     renderPrice(sol);
     renderJar(cfg.stock);
     renderToday(sol);
@@ -872,7 +904,7 @@ var MarkdownLadder = (function () {
     var values = M.LADDER.map(function (d, j) { return sol.Q[0][j][S]; });
     var pick = sol.policy[0][0][S];
     var max = Math.max.apply(null, values), min = Math.min.apply(null, values.concat([0]));
-    $('today-sub').textContent = 'Expected takings from now to the sell-by date, less disposal, for each price you could charge today with ' + S + ' units. Every option assumes you play the remaining days as well as possible.';
+    $('today-sub').textContent = 'Expected takings from now to the sell-by date, less disposal, for each price you could charge today with ' + S + ' units. Every option assumes you price the remaining days as well as possible.';
     var soldToday = M.LADDER.map(function (d, j) {
       var win = M.poissonWindow(M.demandRate(sol.cfg, 0, j), S), total = 0, mass = 0;
       for (var c = win.lo; c <= Math.min(win.hi, S - 1); c++) { total += win.p[c - win.lo] * c; mass += win.p[c - win.lo]; }
@@ -917,7 +949,7 @@ var MarkdownLadder = (function () {
 
   function renderCompare(cmp) {
     var tb = el('table');
-    tb.appendChild(el('thead', {}, [el('tr', {}, ['Plan', 'Profit', 'Sold', 'Left over', 'Sell out'].map(function (h) { return el('th', { scope: 'col', text: h }); }))]));
+    tb.appendChild(el('thead', {}, [el('tr', {}, ['Plan', 'Brings in', 'Sold', 'Left over', 'Sell out'].map(function (h) { return el('th', { scope: 'col', text: h }); }))]));
     var body = el('tbody');
     cmp.rows.forEach(function (r, k) {
       var x = r.result;
@@ -929,7 +961,7 @@ var MarkdownLadder = (function () {
     var box = $('compare');
     box.innerHTML = '';
     box.appendChild(tb);
-    box.appendChild(el('p', { className: 'muted', text: 'Profit here is expected takings less disposal; the cost of the stock is the same for every plan. All figures are exact expectations under the demand model, not simulations.' }));
+    box.appendChild(el('p', { className: 'muted', text: '"Brings in" is expected takings less disposal, before the cost of the stock, which is the same for every plan. "Sell out" is the chance of selling everything. All figures are exact averages from the demand model.' }));
     var cfg = cmp.solution.cfg, flip = {};
     Object.keys(cfg).forEach(function (k) { flip[k] = cfg[k]; });
     flip.monotone = !cfg.monotone;
@@ -1107,12 +1139,15 @@ var MarkdownLadder = (function () {
       }))));
     });
     tb.appendChild(body);
+    $('card-done').textContent = '';
     $('card').innerHTML = '';
     $('card').appendChild(tb);
     var note = 'Units in stock that morning. "-" means that discount is never worth it on that day. ';
     note += Math.abs(card.gap) < 0.005
       ? 'Following the card earns the same as the full plan (' + money(card.profit) + ').'
-      : 'Following the card earns ' + money(card.profit) + ', ' + money(card.gap) + ' less than the full plan: for these numbers the best discount does not always rise with the stock count, so the card simplifies it.';
+      : 'Following the card earns ' + money(card.profit) + ', ' + money(card.gap) + ' less than the full plan' + (sol.cfg.monotone
+        ? ': for these numbers the best discount does not always rise with the stock count, so the card simplifies it.'
+        : ', because the card keeps to simple steps and never puts a price back up.');
     $('card-note').textContent = note;
   }
 
@@ -1127,13 +1162,14 @@ var MarkdownLadder = (function () {
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    $('card-done').textContent = 'Saved as shelf-card.csv. It opens in any spreadsheet, ready to print.';
   });
 
   // ---------- Robustness ----------
   function renderRobust(cfg) {
     var cells = M.robustness(cfg);
     var tb = el('table', { className: 'robust' });
-    tb.appendChild(el('caption', { text: 'Columns: true demand as a share of your forecast. Rows: true price sensitivity as a share of yours. Green: under 1% of the stock\'s full-price value lost; red: over 5%.' }));
+    tb.appendChild(el('caption', { text: 'Across: true demand, as a share of your forecast. Down: true price sensitivity, as a share of yours.' }));
     tb.appendChild(el('thead', {}, [el('tr', {}, [el('th', { scope: 'col', text: '' })].concat(M.ROBUST_DEMAND.map(function (f) {
       return el('th', { scope: 'col', text: Math.round(f * 100) + '%' });
     })))]));
@@ -1154,6 +1190,7 @@ var MarkdownLadder = (function () {
     tb.appendChild(body);
     $('robust').innerHTML = '';
     $('robust').appendChild(tb);
+    $('robust').appendChild(el('p', { className: 'muted small', text: 'Green: under 1% of the stock\'s full-price value lost. Yellow: 1% to 5%. Pink: over 5%.' }));
     var worst = cells.reduce(function (a, b) { return (b.ideal - b.planned) > (a.ideal - a.planned) ? b : a; });
     var beaten = cells.filter(function (c) { return c.planned < c.never - 0.005; });
     var note;
@@ -1168,14 +1205,16 @@ var MarkdownLadder = (function () {
 
   // ---------- Saving in the page address ----------
   var KEYS = Object.keys(M.FIELDS).concat(['pattern', 'rises', 'rulePct', 'ruleDays']);
+  var address = '';
   function saveToAddress(cfg) {
     var parts = Object.keys(M.FIELDS).map(function (k) { return k + '=' + cfg[k]; });
     parts.push('pattern=' + cfg.pattern, 'rises=' + (cfg.monotone ? 0 : 1), 'rulePct=' + $('rule-pct').value, 'ruleDays=' + $('rule-days').value);
-    try { history.replaceState(null, '', '#' + parts.join('&')); } catch (e) { /* some browsers block this on local files */ }
+    address = parts.join('&');
+    try { history.replaceState(null, '', '#' + address); } catch (e) { /* some browsers block this on local files */ }
   }
 
-  function loadFromAddress() {
-    var hash = (location.hash || '').replace(/^#/, '');
+  function loadFromAddress(saved) {
+    var hash = (saved || location.hash || '').replace(/^#/, '');
     if (!hash) return false;
     var vals = {};
     hash.split('&').forEach(function (pair) {
@@ -1208,7 +1247,12 @@ var MarkdownLadder = (function () {
       else fail();
     } catch (e) { fail(); }
   });
-  $('reset').addEventListener('click', function () { $('preset').value = 'truffles'; loadPreset('truffles'); $('share-msg').textContent = ''; });
+  $('reset').addEventListener('click', function () {
+    if (own) { bringBack(); $('share-msg').textContent = 'Your own numbers are back.'; return; }
+    $('preset').value = 'truffles';
+    loadPreset('truffles');
+    $('share-msg').textContent = own ? 'Showing the chocolate truffle box. Your own numbers are kept until you change something.' : 'Showing the chocolate truffle box.';
+  });
 
   function describeMap(sol) {
     var S = sol.cfg.stock, T = sol.cfg.days;

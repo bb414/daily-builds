@@ -33,14 +33,14 @@ start app\index.html       # Windows
 
 What you can do in it:
 
-- **Describe the product.** Start from one of four examples or enter your own: units in stock, days until the sell-by date, price, cost, the cost of throwing one away, demand at full price, price sensitivity, how much appeal it loses each day as it ages, today's weekday and the weekly pattern of trade. Results update as you type, and any value outside the allowed range, whether typed or arriving in a link, is explained rather than silently changed.
+- **Describe the product.** Start from one of four examples or enter your own: units in stock, days until the sell-by date, price, cost, the cost of throwing one away, demand at full price, price sensitivity, how much appeal it loses each day as it ages, today's weekday and the weekly pattern of trade. Results update as you type, and any value outside the allowed range, whether typed or arriving in a link, is explained rather than silently changed. Opening an example keeps your own numbers aside, one press away.
 - **See the best plan.** Expected takings, leftovers and the chance of selling out, and how much the plan beats the best of three simple rules: never discount, half price on the last day, and a rule you choose (for example 30% off with 2 days left). It also shows what the usual "never raise a price after a cut" rule costs.
 - **Understand today's decision.** What each price is worth today, how many units it would sell today, and why the best one wins.
 - **Read the ladder.** A map of the best discount for every day and every stock level.
 - **See what to expect.** Exact probabilities for how much stock is left each morning, which price you are likely to be charging each day, and how much is left at the sell-by date.
 - **Download the shelf card.** The plan as stock thresholds: "on Friday, take 20% off if 31 or more are left". The app scores the card exactly as printed, shows how much profit, if any, it loses against the full plan, and lets you download it as a CSV file.
 - **Test the forecast.** A grid showing how much profit the plan loses when true demand is 60% to 150% of your forecast and price sensitivity is 60% to 140% of yours, against the plan you would make knowing the truth, with the cases where it does worse than never discounting marked.
-- **Keep or share a plan.** The page address always holds the current settings, so a bookmark or a copied link opens exactly the same plan.
+- **Keep or share a plan.** The page address always holds the current settings, so a bookmark or a copied link opens exactly the same plan, even when pasted into a page that is already open.
 
 It is dressed as a sweet shop window lit up at dusk: today's price hangs on a big tag, the jar holds one sweet for every unit in stock, the ladder glows hotter as the cuts get deeper, the forecast check is a box of fondants and the shelf card is a shelf-edge label. It works on a phone, and every control can be used with a keyboard and has a label for screen readers.
 
@@ -79,9 +79,9 @@ Two groups of Python tests need extra tools and are skipped without them: the ag
 
 | Part | Language | Roughly | What it does |
 | --- | --- | --- | --- |
-| `app/index.html` | HTML, CSS, JavaScript | 1,250 lines: 220 CSS, 300 model, 570 interface, 140 markup and illustration | The whole browser app. The model sits between `MODEL START` and `MODEL END` and also runs in Node.js. |
+| `app/index.html` | HTML, CSS, JavaScript | 1,290 lines: 220 CSS, 300 model, 610 interface, 140 markup and illustration | The whole browser app. The model sits between `MODEL START` and `MODEL END` and also runs in Node.js. |
 | `markdown_ladder/` | Python (standard library) | 700 lines | The same model, the command line, the robustness check, range planning and the reports. |
-| `tests/` | JavaScript and Python | 200 JavaScript, 400 Python | Model tests in Node.js, Python tests, agreement tests between the two languages, and browser tests. |
+| `tests/` | JavaScript and Python | 200 JavaScript, 460 Python | Model tests in Node.js, Python tests, agreement tests between the two languages, and browser tests. |
 | `tools/` | Python | 45 lines | Regenerates the screenshots in `docs/`. |
 
 The browser is the right place to explore one product and see why the plan looks the way it does. Python is the right place for a whole range at once, for files that feed a spreadsheet or a till system, and for repeatable reports.
