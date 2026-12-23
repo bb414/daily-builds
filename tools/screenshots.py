@@ -18,7 +18,7 @@ SHOTS = [
     ("03-statements.png", "statements", 1280, 1100, "#statements-body .files", False),
     ("04-calendar.png", "calendar", 1280, 1100, "#calendar-body .payday", False),
     ("05-plan.png", "plan", 1280, 1100, "#plan-body .recheck", False),
-    ("06-phone.png", "regulars", 390, 844, "#regulars-body .reglist", False),
+    ("06-phone.png", "regulars", 390, 844, "#queue", False),
 ]
 
 

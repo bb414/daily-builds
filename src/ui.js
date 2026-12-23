@@ -25,11 +25,12 @@
     filter: 'all', search: '', sort: 'yearly',
     calMonths: 3, hideCancelled: false, showIncome: true,
     runway: { account: null, balance: null, overdraft: 0, everyday: null, extra: [] },
-    mapperFor: null, open: {}, ticked: {}
+    mapperFor: null, open: {}, ticked: {}, skipped: {}, lastPick: null, just: {}
   };
   var A = null; // the latest analysis
   var P = null; // the latest plan
   var uidN = 0;
+  var skipN = 0;
   function uid() { uidN += 1; return 'f' + uidN; }
 
   /* ---------------------------------------------------------------- */
@@ -157,6 +158,12 @@
   }
   var TALLY_ORDER = ['keep', 'review', 'cancel', 'ignore', ''];
   var TALLY_WORDS = { keep: 'keep', review: 'look again', cancel: 'cancel', ignore: 'not a cost', '': 'not decided' };
+  function isPhone() { return window.innerWidth <= 720; }
+  /* Detail that can wait: a ruled heading that opens. Remembers how it was left. */
+  function fold(key, title, note, body, open) {
+    var on = state.open[key] === undefined ? !!open : state.open[key];
+    return '<details class="fold" data-open-key="' + key + '"' + (on ? ' open' : '') + '><summary><span class="fold-t">' + title + '</span>' + (note ? '<span class="fold-n">' + note + '</span>' : '') + '</summary><div class="fold-b">' + body + '</div></details>';
+  }
   function renderMeters() {
     var el = $('#meters');
     if (!hasData()) {
@@ -168,22 +175,19 @@
     var checks = active.filter(function (s) { return s.flags.some(function (f) { return f.tone === 'warn' || f.tone === 'alert'; }); }).length;
     var still = A.since ? A.since.stillCharging.length : 0;
     var next = P.forecast.filter(function (it) { return it.direction === 'out' && it.decision !== 'ignore' && catOf(it.category).cost !== false; })[0];
-    var stopped = r.series.filter(function (s) { return s.status === 'stopped'; }).length;
-    var notCost = r.series.filter(function (s) { return s.status === 'active' && !M.isCost(s); }).length;
-    // One mark per running payment, grouped by decision: a unit chart of where things stand.
+    // Where things stand, counted by decision.
     var groups = {};
     active.forEach(function (s) { var d = decisionOf(s.id); (groups[d] = groups[d] || []).push(s); });
-    var marks = '', said = [];
+    var said = [];
     TALLY_ORDER.forEach(function (d) {
       var n = (groups[d] || []).length;
       if (!n) return;
       said.push(n + ' ' + TALLY_WORDS[d]);
-      for (var i = 0; i < n; i++) marks += shape(d || 'none');
     });
     var html = '';
-    html += '<div class="meter meter-total"><p class="meter-label">Leaves on its own</p><p class="meter-value">' + moneyBig(t.monthly) + '<span class="unit">a month</span></p><p class="meter-note">' + wholeMoney(t.annual) + ' a year, not counting money moved to your own accounts</p></div>';
-    html += '<div class="meter meter-count"><p class="meter-label">Regular payments</p><p class="meter-value">' + active.length + '<span class="unit">running</span></p><div class="tally" role="img" aria-label="' + esc('Your decisions: ' + said.join(', ')) + '">' + marks + '</div><p class="meter-note">' + 'plus ' + notCost + ' not a cost, ' + stopped + ' stopped and ' + plural(r.candidates.length, 'possible yearly one') + '</p></div>';
-    html += '<div class="meter meter-checks' + (still ? ' alert' : '') + '"><p class="meter-label">' + (still ? 'Still charging' : 'Checks to look at') + '</p><p class="meter-value">' + (still || checks) + '<span class="unit">' + (still ? 'after you cancelled' : 'flagged') + '</span></p><p class="meter-note">' + (still ? 'and ' + plural(checks, 'other check') : 'price rises, intro prices ending, double charges and overlaps') + '</p></div>';
+    html += '<div class="meter meter-total"><p class="meter-label">Leaves on its own</p><p class="meter-value"><span class="num">' + wholeMoney(t.annual) + '</span><span class="unit">a year</span></p><p class="meter-note">' + money(t.monthly) + ' a month, not counting money moved to your own accounts</p></div>';
+    html += '<div class="meter meter-count"><p class="meter-label">Regular payments</p><p class="meter-value">' + active.length + '<span class="unit">running</span></p><p class="meter-note">' + esc(said.join(', ')) + '</p></div>';
+    html += '<div class="meter meter-checks' + (still ? ' alert' : '') + '"><p class="meter-label">' + (still ? 'Still charging' : 'Checks to look at') + '</p><p class="meter-value">' + (still || checks) + '<span class="unit">' + (still ? 'after you cancelled' : 'flagged') + '</span></p><p class="meter-note">' + (still ? 'and ' + plural(checks, 'other check') : 'price rises, double charges, overlaps') + '</p></div>';
     html += '<div class="meter meter-next"><p class="meter-label">Next to leave</p><p class="meter-value">' + (next ? moneyBig(next.amount) : '-') + '</p><p class="meter-note">' + (next ? esc(next.name) + ', ' + dayLabel(next.day) : 'Nothing due') + '</p></div>';
     el.innerHTML = html;
   }
@@ -209,7 +213,7 @@
     var last = store.get(KEY_LAST);
     var html = '';
     if (state.isSample) {
-      html = '<div class="banner-inner"><p>You are looking at an invented student\'s statements (five exports in two formats, one of them deliberately messy), reopened a month after their last review. Bring your own to see yours.</p><button type="button" class="btn btn-primary btn-small" data-go="statements">Use your own statement</button>' + (last ? '<button type="button" class="btn btn-small" data-action="reopen-last">Reopen your last review in this browser</button>' : '') + '</div>';
+      html = '<div class="banner-inner"><p>This is an invented student\'s bank, reopened a month after their last review.</p>' + (last ? '<button type="button" class="btn btn-small" data-action="reopen-last">Reopen your last review in this browser</button>' : '') + '</div>';
     } else if (state.saved && !state.files.length) {
       html = '<div class="banner-inner"><p>Reopened your review from ' + M.longDate(state.saved.reviewedOn) + '. Add this month\'s export to see what changed and check that anything you cancelled really stopped.</p><button type="button" class="btn btn-primary btn-small" data-action="choose-files">Add this month\'s export</button></div>';
     }
@@ -245,27 +249,27 @@
       st.warnings.forEach(function (w) { notes.push('<li>' + esc(w) + '</li>'); });
       if (f.encoding) notes.push('<li class="info">This file was not saved as UTF-8, so it was read as Windows-1252 (the older encoding many bank websites still use). Check that names with accents or a \u00a3 sign look right.</li>');
       if (linked) notes.push('<li class="info">' + esc(linked.kind === 'follows' ? linked.share + '% of the payees it pays also appear in ' + linked.other + ', which it follows on from, so it was treated as the same account (' + linked.account + '). If it is a different account, give it its own name above.' : linked.share + '% of its payments also appear in ' + linked.other + ', so it was treated as the same account (' + linked.account + ') and the overlap is counted once.') + '</li>');
-      if (st.ok && !st.skipped.length && !st.warnings.length) notes.push('<li class="good">Every row was read.</li>');
+      
       html += '<article class="panel file-card' + (st.ok ? '' : ' bad') + '" id="file-' + f.uid + '">';
       html += '<div class="file-icon">' + esc(ext) + '</div><div>';
       html += '<div class="file-name">' + esc(f.name) + '</div>';
       html += '<div class="file-meta"><label class="acct">Account <input type="text" id="acct-' + f.uid + '" data-file="' + f.uid + '" data-field="account" value="' + esc(st.account) + '" aria-label="Account name for ' + esc(f.name) + '"></label>';
-      if (st.ok) html += '<span><b>' + st.transactions.length + '</b> ' + (st.transactions.length === 1 ? 'payment' : 'payments') + ' read</span><span><b>' + st.skipped.length + '</b> skipped</span><span>' + esc(M.longDate(st.start)) + ' to ' + esc(M.longDate(st.end)) + '</span>';
+      if (st.ok) html += '<span><b>' + st.transactions.length + '</b> ' + (st.transactions.length === 1 ? 'payment' : 'payments') + ' read</span>' + (st.skipped.length ? '' : '<span class="allread">' + shape('keep') + 'every row used</span>') + '<span>' + esc(M.longDate(st.start)) + ' to ' + esc(M.longDate(st.end)) + '</span>';
       html += '</div>';
-      if (st.layout) html += '<p class="file-layout">Read ' + esc(st.layout.description) + '.</p>';
-      html += '<ul class="notes">' + notes.join('') + '</ul>';
+      if (notes.length) html += '<ul class="notes">' + notes.join('') + '</ul>';
       if (st.skipped.length) {
         html += '<details class="skips"' + (state.open['skips-' + f.uid] ? ' open' : '') + ' data-open-key="skips-' + f.uid + '"><summary>' + plural(st.skipped.length, 'row') + ' not used, and why</summary><div class="table-wrap"><table><thead><tr><th class="num">Line</th><th>Reason</th><th>What the row said</th></tr></thead><tbody>';
         st.skipped.slice(0, 200).forEach(function (k) { html += '<tr><td class="num">' + k.line + '</td><td>' + esc(k.reason) + '</td><td class="raw">' + esc(k.raw) + '</td></tr>'; });
         html += '</tbody></table></div>' + (st.skipped.length > 200 ? '<p class="hint">Showing the first 200.</p>' : '') + '</details>';
       }
+      if (st.layout) html += '<details class="howread"' + (state.open['read-' + f.uid] ? ' open' : '') + ' data-open-key="read-' + f.uid + '"><summary>How it was read</summary><p class="file-layout">Read ' + esc(st.layout.description) + '.</p></details>';
       if (state.mapperFor === f.uid && st.format === 'csv') html += mapperHtml(f, st);
       html += '</div><div class="file-actions">' + (st.format === 'csv' ? '<button type="button" class="btn btn-small" data-action="map" data-file="' + f.uid + '" aria-expanded="' + (state.mapperFor === f.uid) + '">' + (state.mapperFor === f.uid ? 'Close columns' : 'Change columns') + '</button>' : '') + '<button type="button" class="btn btn-small btn-danger" data-action="remove-file" data-file="' + f.uid + '">Remove</button></div>';
       html += '</article>';
     });
     html += '</div>';
-    if (hasData()) html += coverageHtml() + checksHtml();
-    html += '<div class="toolbar no-print" style="margin-top:18px"><button type="button" class="btn btn-small" data-action="load-sample">Load the sample again</button><button type="button" class="btn btn-small btn-danger" data-action="clear-all">Clear everything</button>' + (hasData() ? '<button type="button" class="btn btn-primary btn-small" data-go="regulars">See the regular payments</button>' : '') + '</div>';
+    if (hasData()) html += '<p class="next-step"><button type="button" class="btn btn-primary btn-large" data-go="regulars">See the regular payments</button></p>' + coverageHtml() + checksHtml();
+    html += '<div class="toolbar no-print" style="margin-top:18px"><button type="button" class="btn btn-small" data-action="load-sample">Load the sample again</button><button type="button" class="btn btn-small btn-danger" data-action="clear-all">Clear everything</button></div>';
     el.innerHTML = html;
   }
 
@@ -338,7 +342,8 @@
     var skipped = A.statements.reduce(function (n, st) { return n + st.skipped.length; }, 0);
     if (skipped) items.push(['', plural(skipped, 'row') + ' could not be used. Each file above lists them with the reason; none of them changes the regular payments unless the reason says it is a real payment.']);
     if (A.result.transferCount) items.push(['info', plural(A.result.transferCount / 2, 'transfer') + ' between your own accounts ' + (A.result.transferCount === 2 ? 'was' : 'were') + ' matched up, so moving money around is not counted as spending.']);
-    return '<div class="section-title"><h3>Checks on your data</h3></div><div class="panel"><ul class="notes checklist">' + items.map(function (it) { return '<li class="' + it[0] + '">' + it[1] + '</li>'; }).join('') + '</ul></div>';
+    var look = items.filter(function (it) { return it[0] === ''; }).length;
+    return fold('checks', 'Checks on your data', look ? plural(look, 'thing') + ' to look at' : 'nothing to worry about', '<ul class="notes checklist">' + items.map(function (it) { return '<li class="' + it[0] + '">' + it[1] + '</li>'; }).join('') + '</ul>');
   }
 
   /* ---------------------------------------------------------------- */
@@ -377,7 +382,7 @@
   function renderRegulars() {
     var el = $('#regulars-body');
     if (!hasData()) { el.innerHTML = emptyRegulars(); return; }
-    var r = A.result, t = P.totals;
+    var r = A.result;
     var all = r.series;
     var counts = {
       all: all.length,
@@ -387,17 +392,10 @@
       optional: all.filter(function (s) { return s.status === 'active' && !catOf(s.category).essential && catOf(s.category).cost !== false; }).length,
       stopped: all.filter(function (s) { return s.status === 'stopped'; }).length
     };
-    var html = '';
-    var e = t.essentialMonthly, o = t.optionalMonthly, tot = Math.max(1, e + o);
-    var dec = { keep: 0, cancel: 0, review: 0, none: 0 };
-    all.filter(M.isCost).forEach(function (s) { var d = decisionOf(s.id); if (d === 'ignore') return; dec[d || 'none']++; });
-    html += '<div class="panel summary-panel"><div class="grid-2"><div><span class="label-tag">Committed every month</span><p style="margin:8px 0 0"><span class="amount" style="font-size:38px;font-weight:800;letter-spacing:-.03em">' + money(t.monthly) + '</span> <span class="hint">a month, ' + money(t.annual) + ' a year</span></p>';
-    html += '<div class="split-bar" role="img" aria-label="' + esc('Essentials ' + money(e) + ' a month, optional ' + money(o) + ' a month') + '"><span style="width:' + (e / tot * 100).toFixed(2) + '%;background:var(--essential)"></span><span style="width:' + (o / tot * 100).toFixed(2) + '%;background:var(--optional)"></span></div>';
-    html += '<ul class="legend">' + legendItem('essential', 'Essentials ' + money(e)) + legendItem('optional', 'Optional ' + money(o)) + '</ul></div>';
-    html += '<div><span class="label-tag">Your decisions so far</span><ul class="legend" style="margin-top:12px;display:grid;gap:8px">' + legendItem('keep', 'Keep: ' + dec.keep) + legendItem('cancel', 'Cancel: ' + dec.cancel + ' (' + money(t.cancelMonthly) + ' a month)') + legendItem('review', 'Look again: ' + dec.review) + legendItem('none', 'Not decided: ' + dec.none) + '</ul>' + (Object.keys(state.aliases).length ? '<p class="hint" style="margin-top:10px">Merged payees: ' + Object.keys(state.aliases).map(function (k) { return esc(M.displayName(k)) + ' into ' + esc(M.displayName(state.aliases[k])) + ' <button type="button" class="linkish" data-action="unmerge" data-key="' + esc(k) + '">undo</button>'; }).join('; ') + '</p>' : '') + '</div></div></div>';
-
+    var html = queueHtml();
     var chips = [['all', 'All'], ['check', 'To check'], ['undecided', 'Not decided'], ['essential', 'Essentials'], ['optional', 'Optional'], ['stopped', 'Stopped']];
-    html += '<div class="toolbar" style="margin-top:18px"><div class="chips" role="group" aria-label="Show">' + chips.map(function (c) { return '<button type="button" class="chip" data-filter="' + c[0] + '" aria-pressed="' + (state.filter === c[0]) + '">' + c[1] + '<span class="count">' + counts[c[0]] + '</span></button>'; }).join('') + '</div>';
+    html += '<div class="section-title list-title"><h3>All of them</h3>' + (Object.keys(state.aliases).length ? '<p>Merged payees: ' + Object.keys(state.aliases).map(function (k) { return esc(M.displayName(k)) + ' into ' + esc(M.displayName(state.aliases[k])) + ' <button type="button" class="linkish" data-action="unmerge" data-key="' + esc(k) + '">undo</button>'; }).join('; ') + '</p>' : '<p>The timeline shows every payment this year. Open <b>Why?</b> for the evidence, or to correct a payment.</p>') + '</div>';
+    html += '<div class="toolbar"><div class="chips" role="group" aria-label="Show">' + chips.map(function (c) { return '<button type="button" class="chip" data-filter="' + c[0] + '" aria-pressed="' + (state.filter === c[0]) + '">' + c[1] + '<span class="count">' + counts[c[0]] + '</span></button>'; }).join('') + '</div>';
     html += '<input type="search" class="search" id="reg-search" placeholder="Search by name or category" aria-label="Search regular payments" value="' + esc(state.search) + '">';
     html += '<select class="sort" id="reg-sort" aria-label="Sort by"><option value="yearly"' + (state.sort === 'yearly' ? ' selected' : '') + '>Biggest yearly cost first</option><option value="next"' + (state.sort === 'next' ? ' selected' : '') + '>Next due first</option><option value="name"' + (state.sort === 'name' ? ' selected' : '') + '>Name</option><option value="confidence"' + (state.sort === 'confidence' ? ' selected' : '') + '>Least sure first</option></select></div>';
 
@@ -408,26 +406,55 @@
     html += '</div>';
 
     if (r.candidates.length) {
-      html += '<div class="section-title"><h3>Possible regular payments</h3><p>Not enough payments yet to be sure. Confirm any that do come round.</p></div><div class="candidates">';
+      var cands = '<div class="candidates">';
       r.candidates.forEach(function (c) {
-        html += '<article class="cand"><h4>' + esc(c.name) + '</h4><div class="amount">' + money(c.amount) + '</div><p>' + esc(c.reason) + '</p><div class="row"><button type="button" class="btn btn-small" data-action="confirm" data-id="' + esc(c.id) + '" data-cadence="yearly">It renews yearly</button><button type="button" class="btn btn-small" data-action="confirm" data-id="' + esc(c.id) + '" data-cadence="monthly">It is monthly</button></div></article>';
+        cands += '<article class="cand"><h4>' + esc(c.name) + '</h4><div class="amount">' + money(c.amount) + '</div><p>' + esc(c.reason) + '</p><div class="row"><button type="button" class="btn btn-small" data-action="confirm" data-id="' + esc(c.id) + '" data-cadence="yearly">It renews yearly</button><button type="button" class="btn btn-small" data-action="confirm" data-id="' + esc(c.id) + '" data-cadence="monthly">It is monthly</button></div></article>';
       });
-      html += '</div>';
+      html += fold('cands', 'Possible regular payments', r.candidates.length + ' to confirm: not enough payments yet to be sure', cands + '</div>', !isPhone());
     }
     html += addFormHtml();
     if (r.income.length) {
-      html += '<div class="section-title"><h3>Money coming in regularly</h3><p>Used to work out what is due before payday.</p></div><div class="panel">';
+      var inc = '';
       r.income.forEach(function (s) {
-        html += '<div class="income-row"><div><b>' + esc(s.name) + '</b><div class="hint">' + esc(M.CADENCE_BY_ID[s.cadence].label + ', ' + M.whenText(s) + ', ' + s.count + ' payments') + '</div></div><div class="amount" style="font-weight:700">' + (s.amounts.kind === 'variable' ? 'about ' : '') + money(s.typical) + '<div class="hint" style="text-align:right">' + (s.status === 'active' && s.nextDue !== null ? 'next ' + esc(dayLabel(s.nextDue)) : 'stopped') + '</div></div></div>';
+        inc += '<div class="income-row"><div><b>' + esc(s.name) + '</b><div class="hint">' + esc(M.CADENCE_BY_ID[s.cadence].label + ', ' + M.whenText(s) + ', ' + s.count + ' payments') + '</div></div><div class="amount" style="font-weight:700">' + (s.amounts.kind === 'variable' ? 'about ' : '') + money(s.typical) + '<div class="hint" style="text-align:right">' + (s.status === 'active' && s.nextDue !== null ? 'next ' + esc(dayLabel(s.nextDue)) : 'stopped') + '</div></div></div>';
       });
-      html += '</div>';
+      html += fold('income', 'Money coming in regularly', 'used to work out what is due before payday', inc);
     }
     el.innerHTML = html;
   }
+  /* The queue: the payments with no decision yet, dearest first, one at a time. */
+  var CHOICES = [['keep', 'Keep'], ['cancel', 'Cancel'], ['review', 'Look again'], ['ignore', 'Not a cost']];
+  function undecided() {
+    return A.result.series.filter(function (s) { return s.status === 'active' && !decisionOf(s.id) && catOf(s.category).cost !== false; })
+      .sort(function (a, b) { return (state.skipped[a.id] || 0) - (state.skipped[b.id] || 0) || b.annual - a.annual; });
+  }
+  function queueHtml() {
+    var left = undecided(), s = left[0], t = P.totals;
+    var active = A.result.series.filter(function (x) { return x.status === 'active' && catOf(x.category).cost !== false; });
+    var order = { keep: 0, review: 1, cancel: 2, ignore: 3, '': 4 };
+    var strip = active.slice().sort(function (a, b) { return order[decisionOf(a.id)] - order[decisionOf(b.id)] || (b === s) - (a === s) || b.annual - a.annual; })
+      .map(function (x) { return '<i class="' + (x === s ? 'now' : '') + '">' + shape(decisionOf(x.id) || 'none') + '</i>'; }).join('');
+    var last = state.lastPick ? M.findSeries(A.result, state.lastPick.id) : null;
+    var undo = last ? '<button type="button" class="linkish" data-action="q-undo">Undo ' + esc(last.name) + '</button>' : '';
+    var head = '<div class="q-head"><p class="q-count">' + (s ? '<b>' + left.length + '</b> left to decide' : '<b>All decided</b>') + '</p><div class="q-strip" aria-hidden="true">' + strip + '</div><p class="q-saved">' + (P.actions.length ? 'Cancelling ' + P.actions.length + ' saves <b>' + money(t.cancelAnnual) + ' a year</b>' : 'Nothing to cancel yet') + '</p></div>';
+    if (!s) return '<section class="queue done" id="queue" aria-label="Decide, one at a time">' + head + '<div class="q-body"><div class="q-what"><h2>Every payment has a decision.</h2><p>' + (P.actions.length ? 'The plan has the dates to cancel by, what to do and a message for each.' : 'You are keeping everything. Save the review and check again next month.') + '</p></div></div><div class="q-foot"><button type="button" class="btn btn-primary btn-large" data-go="plan">See your plan</button>' + undo + '</div></section>';
+    return '<section class="queue" id="queue" data-id="' + esc(s.id) + '" aria-label="Decide, one at a time">' + head +
+      '<div class="q-body" id="q-body"><div class="q-what"><h2>' + esc(s.name) + '</h2><p>' + esc(catOf(s.category).label + '. ' + M.suggest(s).text) + '</p></div>' +
+      '<div class="q-cost"><b>' + (s.amounts.kind === 'variable' ? '<small>about</small> ' : '') + money(s.annual) + '</b><span>a year: ' + money(s.typical) + ' ' + esc(PER[s.cadence]) + (s.nextDue !== null ? ', next on ' + esc(dayLabel(s.nextDue)) : '') + '</span></div></div>' +
+      '<div class="q-choices" role="group" aria-label="' + esc('Decision for ' + s.name) + '">' + CHOICES.map(function (o) { return '<button type="button" class="q-btn q-' + o[0] + '" data-action="q-pick" data-value="' + o[0] + '"><span class="q-shape" aria-hidden="true"></span>' + o[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="q-foot">' + (left.length > 1 ? '<button type="button" class="linkish" data-action="q-skip">Skip for now</button>' : '') + undo + '</div></section>';
+  }
+  function redrawQueue(focusSel) {
+    var q = $('#queue');
+    if (q) q.outerHTML = queueHtml();
+    var b = focusSel && ($(focusSel) || $('#queue .btn-primary'));
+    if (b) b.focus({ preventScroll: true });
+    var body = $('#q-body');
+    if (body) body.classList.add('fresh');
+  }
   function addFormHtml() {
     var accs = A.merged.accounts.map(function (a) { return a.account; });
-    var html = '<div class="section-title"><h3>Add one by hand</h3><p>For a regular payment your statements do not show: paid from another account, by someone else for you, or too new to have repeated.</p></div>';
-    html += '<form class="panel add-form" id="add-form" novalidate><div class="add-grid">';
+    var html = '<form class="add-form" id="add-form" novalidate><div class="add-grid">';
     html += '<label class="field"><span>Name</span><input type="text" id="add-name" required placeholder="For example: Railcard"></label>';
     html += '<label class="field"><span>Amount (\u00a3)</span><input type="text" inputmode="decimal" id="add-amount" required placeholder="0.00"></label>';
     html += '<label class="field"><span>How often</span><select id="add-cadence">' + M.CADENCES.map(function (c) { return '<option value="' + c.id + '"' + (c.id === 'monthly' ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select></label>';
@@ -436,7 +463,7 @@
     html += '<label class="field"><span>Category</span><select id="add-category">' + M.CATEGORIES.filter(function (c) { return c.id !== 'income'; }).map(function (c) { return '<option value="' + c.id + '"' + (c.id === 'other' ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select></label>';
     html += '<label class="field"><span>From which account</span><select id="add-account">' + accs.map(function (a) { return '<option>' + esc(a) + '</option>'; }).join('') + '<option value="">Another account (not loaded)</option></select></label>';
     html += '</div><button type="submit" class="btn btn-primary btn-small">Add it</button></form>';
-    return html;
+    return fold('add', 'Add one by hand', 'for a payment your statements do not show', html);
   }
   function emptyRegulars() {
     return '<div class="panel empty-state"><h3>Nothing to show yet</h3><p>Add a bank statement on the Statements step and every regular payment will appear here, marked with the shape of your decision.</p><button type="button" class="btn btn-primary" data-go="statements">Add a statement</button></div>';
@@ -445,7 +472,7 @@
   /* Every payment as a blue circle on a line, an extra (double) charge as a red square, the next one as a yellow triangle. */
   function timelineHtml(s) {
     var r = A.result;
-    if (s.added) return '<p class="timeline-note">Added by hand, so there are no payments to show. Next due ' + esc(dayLabel(s.nextDue)) + '.</p>';
+    if (s.added) return '<p class="timeline-note">Added by hand</p>';
     var start = r.dataStart, end = Math.max(r.asOf + 35, r.dataEnd);
     var span = Math.max(1, end - start);
     var x = function (d) { return (1 + (d - start) / span * 98).toFixed(2) + '%'; };
@@ -466,29 +493,28 @@
     var key = hid(s.id);
     var variable = s.amounts.kind === 'variable';
     var sub = [M.CADENCE_BY_ID[s.cadence].label + ' ' + M.whenText(s)];
-    if (s.method !== 'unknown') sub.push('by ' + s.method);
     if (s.status === 'active' && s.nextDue !== null) sub.push('next ' + dayLabel(s.nextDue));
     else sub.push('last ' + M.longDate(s.last));
-    sub.push(s.confidenceLabel.toLowerCase() + ' (' + s.confidence + ')');
-    var html = '<article class="panel reg" id="reg-' + key + '" data-id="' + esc(s.id) + '" data-decision="' + dec + '" data-status="' + s.status + '">';
-    html += '<div class="reg-main"><div class="mark">' + MARK + '</div><div><div class="reg-name"><h4>' + esc(s.name) + '</h4><span class="cat-tag ' + catClass(s.category) + '">' + esc(cat.label) + '</span>' + (s.added ? '<span class="cat-tag nocost">Added by you</span>' : s.manual ? '<span class="cat-tag nocost">Confirmed by you</span>' : '') + '</div><p class="reg-sub">' + esc(sub.join(' \u00b7 ')) + '</p></div>';
-    html += '<div class="reg-amount"><div class="big">' + (variable ? '<span class="per">about </span>' : '') + money(s.typical) + '</div><div class="per">' + esc(PER[s.cadence]) + (s.cadence !== 'monthly' ? ', ' + money(s.monthly) + ' a month' : '') + '</div><div class="year">' + money(s.annual) + ' a year</div></div>';
+    if (s.added) sub.push('added by you'); else if (s.manual) sub.push('confirmed by you');
+    var html = '<article class="reg' + (state.just[s.id] ? ' just' : '') + '" id="reg-' + key + '" data-id="' + esc(s.id) + '" data-decision="' + dec + '" data-status="' + s.status + '">';
+    html += '<div class="reg-main"><div class="mark">' + MARK + '</div><div class="reg-id"><h4>' + esc(s.name) + '</h4><p class="reg-sub">' + esc(cat.label) + '<br>' + esc(sub.join(' \u00b7 ')) + '</p>';
     var flags = s.flags.slice();
     if (A.since) {
       A.since.stillCharging.forEach(function (c) { if (c.id === s.id) flags.unshift({ tone: 'alert', text: 'Still charging: ' + plural(c.payments.length, 'payment') + ' (' + money(c.total) + ') since you decided to cancel on ' + M.longDate(c.decidedOn) + '.' }); });
     }
     if (flags.length) html += '<ul class="flags">' + flags.map(function (f) { return '<li class="flag ' + f.tone + '">' + esc(f.text) + '</li>'; }).join('') + '</ul>';
-    html += '</div><div class="reg-foot">' + timelineHtml(s);
-    var opts = [['keep', 'Keep'], ['cancel', 'Cancel'], ['review', 'Look again'], ['ignore', 'Not a cost']];
-    html += '<fieldset class="decide"><legend>Decision for ' + esc(s.name) + '</legend>' + opts.map(function (o) { return '<label><input type="radio" name="dec-' + key + '" value="' + o[0] + '" data-decide="' + esc(s.id) + '"' + (dec === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</fieldset>';
-    html += '<details class="reg-more"' + (state.open[s.id] ? ' open' : '') + ' data-open-key="' + esc(s.id) + '"><summary>Why it was picked out, and every payment</summary>' + (state.open[s.id] ? detailHtml(s, key, d) : '') + '</details>';
-    html += '</div></article>';
+    html += '</div>' + timelineHtml(s);
+    html += '<div class="reg-amount"><div class="big">' + (variable ? '<span class="per">about </span>' : '') + money(s.typical) + '</div><div class="per">' + esc(PER[s.cadence]) + '</div><div class="year">' + money(s.annual) + ' a year</div></div>';
+    html += '<fieldset class="decide"><legend>Decision for ' + esc(s.name) + '</legend>' + CHOICES.map(function (o) { return '<label><input type="radio" name="dec-' + key + '" value="' + o[0] + '" data-decide="' + esc(s.id) + '"' + (dec === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</fieldset>';
+    html += '</div><details class="reg-more"' + (state.open[s.id] ? ' open' : '') + ' data-open-key="' + esc(s.id) + '"><summary><span aria-hidden="true">Why?</span><span class="sr-only">Why ' + esc(s.name) + ' was picked out, every payment, and corrections</span></summary>' + (state.open[s.id] ? detailHtml(s, key, d) : '') + '</details>';
+    html += '</article>';
     return html;
   }
 
   function detailHtml(s, key, d) {
     var sug = M.suggest(s);
-    var html = '<div class="reg-detail"><div><h4>Why it counts as regular</h4><ul class="reasons">' + s.reasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>';
+    var how = 'How sure: ' + s.confidenceLabel.toLowerCase() + ', ' + s.confidence + ' out of 100.' + (s.cadence !== 'monthly' ? ' That is ' + money(s.monthly) + ' a month.' : '');
+    var html = '<div class="reg-detail"><div><h4>Why it counts as regular</h4><p>' + esc(how) + '</p><ul class="reasons">' + s.reasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>';
     html += '<div class="suggest"><b>Suggestion:</b> ' + esc(sug.text) + '</div>';
     if (s.added) {
       html += '<p class="hint">It has no payments in your statements, so it is forecast from the date you gave.</p><button type="button" class="btn btn-small btn-danger" data-action="remove-added" data-id="' + esc(s.id) + '">Remove this payment</button></div><div>';
@@ -568,26 +594,30 @@
     var firstMonth = calStart();
     var year = M.monthTotals(M.forecast(r, 400, state.decisions), false).filter(function (b) { return b.y * 12 + b.m - 1 >= firstMonth; }).slice(0, 12);
     var max = Math.max.apply(null, year.map(function (b) { return b.total; }).concat([1]));
-    html += '<div class="section-title"><h3>The next twelve months</h3><p>Committed spending each month if nothing changes, after the cancellations you have marked. Yearly renewals and seasonal bills make some months heavier.</p></div><div class="panel"><div class="bars" role="img" aria-label="' + esc(year.map(function (b) { return M.MONTH_NAMES[b.m - 1] + ' ' + money(b.total); }).join(', ')) + '">';
+    html += '<div class="section-title"><h3>The next twelve months</h3><p>Committed each month, after the cancellations you have marked.</p></div><div class="panel"><div class="bars" role="img" aria-label="' + esc(year.map(function (b) { return M.MONTH_NAMES[b.m - 1] + ' ' + money(b.total); }).join(', ')) + '">';
     year.forEach(function (b) {
       var share = b.total / max, ePart = b.total ? b.essential / b.total : 0;
       html += '<div class="bar" data-label="' + M.MONTH_NAMES[b.m - 1].slice(0, 3) + ' ' + String(b.y).slice(2) + '" style="--share:' + share.toFixed(4) + ';--e:' + ePart.toFixed(4) + '"><div class="val">' + wholeMoney(b.total) + '</div><div class="bar-stack"><span class="seg-e"></span><span class="seg-o"></span></div></div>';
     });
     html += '</div><div class="bar-labels" aria-hidden="true">' + year.map(function (b) { return '<span>' + M.MONTH_NAMES[b.m - 1].slice(0, 3) + '</span>'; }).join('') + '</div><ul class="legend" style="margin-top:12px">' + legendItem('block-blue', 'Essentials') + legendItem('block-yellow', 'Optional') + '</ul></div>';
     // Agenda
-    html += '<div class="section-title"><h3>Every payment, in order</h3><button type="button" class="btn btn-primary btn-small" data-action="ics">Add these to your calendar (.ics)</button></div><div class="panel"><ul class="agenda">';
+    html += '<div class="section-title"><h3>Every payment, in order</h3><button type="button" class="btn btn-primary btn-small" data-action="ics">Add these to your calendar (.ics)</button></div>';
+    var soon = '', later = '', laterN = 0, cutDay = null;
     var run = 0, lastWeek = null;
-    if (!items.length) html += '<li>Nothing is expected in this period.</li>';
+    if (!items.length) soon += '<li>Nothing is expected in this period.</li>';
     items.forEach(function (it) {
       var wk = it.day - ((M.weekday(it.day) + 6) % 7);
-      if (wk !== lastWeek) { html += '<li class="week">Week of ' + esc(M.shortDate(wk)) + '</li>'; lastWeek = wk; }
+      if (cutDay === null) cutDay = wk + (isPhone() ? 7 : 14);
+      var row = '';
+      if (wk !== lastWeek) { row += '<li class="week">Week of ' + esc(M.shortDate(wk)) + '</li>'; lastWeek = wk; }
       var cost = isCostItem(it) && it.decision !== 'cancel';
       if (cost) run += it.amount;
       var s = M.findSeries(r, it.id);
       var variable = s && s.amounts.kind === 'variable';
-      html += '<li class="' + (it.direction === 'in' ? 'in' : '') + (it.decision === 'cancel' ? ' cancel' : '') + '"><span class="when">' + esc(dayLabel(it.day)) + '</span><span class="who">' + esc(it.name) + (it.late ? ' <span class="hint">(due, not in your statement yet)</span>' : '') + (it.decision === 'cancel' ? ' <span class="hint">(you plan to cancel)</span>' : '') + '</span><span class="amt">' + (it.direction === 'in' ? '+' : (variable ? '~' : '')) + money(it.amount) + '</span><span class="run">' + (it.direction === 'out' && cost ? money(run) : '') + '</span></li>';
+      row += '<li class="' + (it.direction === 'in' ? 'in' : '') + (it.decision === 'cancel' ? ' cancel' : '') + '"><span class="when">' + esc(dayLabel(it.day)) + '</span><span class="who">' + esc(it.name) + (it.late ? ' <span class="hint">(due, not in your statement yet)</span>' : '') + (it.decision === 'cancel' ? ' <span class="hint">(you plan to cancel)</span>' : '') + '</span><span class="amt">' + (it.direction === 'in' ? '+' : (variable ? '~' : '')) + money(it.amount) + '</span><span class="run">' + (it.direction === 'out' && cost ? money(run) : '') + '</span></li>';
+      if (it.day < cutDay) soon += row; else { later += row; laterN += 1; }
     });
-    html += '</ul></div>';
+    html += '<div class="panel agenda-panel"><ul class="agenda">' + soon + '</ul></div>' + (laterN ? fold('later', 'After that', plural(laterN, 'more payment'), '<ul class="agenda">' + later + '</ul>') : '');
     el.innerHTML = html;
   }
   /* The balance walk to the next money in. */
@@ -613,18 +643,18 @@
   function runwayHtml() {
     var cfg = runwaySettings();
     if (!cfg.account) return '';
-    var html = '<div class="panel runway" id="runway"><div class="runway-head"><div><span class="label-tag">Will the money last?</span><h3>Your balance, day by day</h3><p class="hint">Regular payments out, regular income in, and your everyday spending taken off each day. Payments you plan to cancel are left out.</p></div></div>';
-    html += '<div class="runway-form"><label class="field"><span>Account</span><select id="rw-account" data-runway="rw-account">' + cfg.accounts.map(function (a) { return '<option' + (a === cfg.account ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select></label>';
-    html += poundsInput('rw-balance', cfg.balance, 'Balance now (\u00a3)', cfg.acc && cfg.acc.closing && state.runway.balance === null ? 'From your export, ' + esc(M.longDate(cfg.acc.closing.day)) : 'Type what your banking app shows');
-    html += poundsInput('rw-overdraft', cfg.overdraft, 'Overdraft limit (\u00a3)', 'Use 0 if you have none');
-    html += poundsInput('rw-everyday', cfg.everyday, 'Everyday spending a day (\u00a3)', cfg.ev ? 'Your last ' + cfg.ev.days + ' days averaged ' + money(cfg.ev.perDay) + ' outside regular payments' : '');
-    html += '</div>';
-    html += '<div class="runway-extra"><p class="hint" style="margin:0 0 4px"><b>One-off money coming in</b> (a loan instalment, a refund, a birthday): it is not regular, so add it here.</p>';
+    var html = '<div class="panel runway" id="runway"><h3>Will the money last?</h3>';
+    var form = '<div class="runway-form"><label class="field"><span>Account</span><select id="rw-account" data-runway="rw-account">' + cfg.accounts.map(function (a) { return '<option' + (a === cfg.account ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select></label>';
+    form += poundsInput('rw-balance', cfg.balance, 'Balance now (\u00a3)', cfg.acc && cfg.acc.closing && state.runway.balance === null ? 'From your export, ' + esc(M.longDate(cfg.acc.closing.day)) : 'Type what your banking app shows');
+    form += poundsInput('rw-overdraft', cfg.overdraft, 'Overdraft limit (\u00a3)', 'Use 0 if you have none');
+    form += poundsInput('rw-everyday', cfg.everyday, 'Everyday spending a day (\u00a3)', cfg.ev ? 'Your last ' + cfg.ev.days + ' days averaged ' + money(cfg.ev.perDay) + ' outside regular payments' : '');
+    form += '</div>';
+    form += '<div class="runway-extra"><h4>One-off money coming in</h4>';
     cfg.extra.forEach(function (x, i) {
-      html += '<div class="extra-row"><span class="mono">' + esc(M.longDate(x.day)) + '</span><span>' + esc(x.name) + '</span><span class="mono">+' + money(x.amount) + '</span><button type="button" class="linkish" data-action="rw-remove" data-index="' + i + '">Remove</button></div>';
+      form += '<div class="extra-row"><span class="mono">' + esc(M.longDate(x.day)) + '</span><span>' + esc(x.name) + '</span><span class="mono">+' + money(x.amount) + '</span><button type="button" class="linkish" data-action="rw-remove" data-index="' + i + '">Remove</button></div>';
     });
-    html += '<div class="extra-add"><label class="field"><span>Date</span><input type="date" id="rw-x-day" value="' + M.iso(A.result.asOf + 14) + '"></label><label class="field"><span>What</span><input type="text" id="rw-x-name" placeholder="Loan instalment"></label><label class="field"><span>Amount (\u00a3)</span><input type="text" inputmode="decimal" id="rw-x-amount" placeholder="0.00"></label><button type="button" class="btn btn-small" data-action="rw-add">Add</button></div></div>';
-    if (cfg.balance === null) return html + '<p class="suggest">Type your balance now to see how it changes before payday. Your export did not include a balance column.</p></div>';
+    form += '<div class="extra-add"><label class="field"><span>Date</span><input type="date" id="rw-x-day" value="' + M.iso(A.result.asOf + 14) + '"></label><label class="field"><span>What</span><input type="text" id="rw-x-name" placeholder="Loan instalment"></label><label class="field"><span>Amount (\u00a3)</span><input type="text" inputmode="decimal" id="rw-x-amount" placeholder="0.00"></label><button type="button" class="btn btn-small" data-action="rw-add">Add</button></div></div>';
+    if (cfg.balance === null) return html + form + '<p class="suggest">Type your balance now to see how it changes before payday. Your export did not include a balance column.</p></div>';
     var rw = M.runway(A.result, state.decisions, { account: cfg.account, balance: cfg.balance, everyday: cfg.everyday, overdraft: cfg.overdraft, days: 60, leaveOutCancelled: true, extraIn: cfg.extra });
     var verdict, tone;
     if (rw.firstBelow !== null) { tone = 'alert'; verdict = 'Goes past your ' + (cfg.overdraft ? money(cfg.overdraft) + ' overdraft' : 'balance') + ' on ' + dayLabel(rw.firstBelow) + ' and is lowest on ' + dayLabel(rw.low.day) + ' at ' + money(rw.low.balance) + '.'; }
@@ -633,7 +663,7 @@
     html += '<div class="runway-verdict ' + tone + '"><p class="verdict">' + esc(nb(verdict)) + '</p>';
     html += '<p>' + (rw.nextIn ? 'Before ' + esc(rw.nextIn.name) + ' arrives on ' + esc(dayLabel(rw.nextIn.day)) + ', ' + plural(rw.countBefore, 'regular payment') + ' take ' + money(rw.outBefore) + '. ' : '') + (rw.safePerDay > 0 ? 'That leaves about <b>' + money(rw.safePerDay) + ' a day</b> to spend until then.' : '<b>Nothing is left over</b> for everyday spending until then without going overdrawn.') + '</p></div>';
     html += runwayChart(rw);
-    return html + '</div>';
+    return html + form + '</div>';
   }
   function runwayChart(rw) {
     var maxPos = 0, maxNeg = 0;
@@ -702,11 +732,11 @@
     var html = '<div class="print-only"><h2>Still paying? Regular payments checklist</h2><p>Review of statements up to ' + esc(M.longDate(r.dataEnd)) + '. Printed ' + esc(M.longDate(TODAY)) + '.</p></div>';
     if (A.since) html += sinceHtml(A.since);
     html += '<div class="savings">';
-    html += '<div class="panel saving"><span class="label-tag">Cancelling saves</span><div class="big">' + money(t.cancelMonthly) + '</div><p>a month, ' + money(t.cancelAnnual) + ' a year, from ' + plural(P.actions.length, 'payment') + ' you marked to cancel.</p></div>';
-    html += '<div class="panel saving"><span class="label-tag">Over the next 12 months</span><div class="big">' + money(t.cancelNext12) + '</div><p>stays in your account if each one is cancelled before its next payment.</p></div>';
-    html += '<div class="panel saving"><span class="label-tag">Still to decide</span><div class="big">' + money(t.undecidedMonthly + t.reviewMonthly) + '</div><p>a month across the payments you have not decided on or want to look at again.</p></div></div>';
+    html += '<div class="panel saving"><h3>Cancelling saves</h3><div class="big">' + money(t.cancelMonthly) + '</div><p>a month, ' + money(t.cancelAnnual) + ' a year, from ' + plural(P.actions.length, 'payment') + ' you marked to cancel.</p></div>';
+    html += '<div class="panel saving"><h3>Over the next 12 months</h3><div class="big">' + money(t.cancelNext12) + '</div><p>stays in your account if each one is cancelled before its next payment.</p></div>';
+    html += '<div class="panel saving"><h3>Still to decide</h3><div class="big">' + money(t.undecidedMonthly + t.reviewMonthly) + '</div><p>a month across the payments you have not decided on or want to look at again.</p></div></div>';
 
-    html += '<div class="section-title"><h3>Cancel, in date order</h3><p>Cancel-by dates leave a few days before the next payment (change the notice on any payment\'s details).</p></div>';
+    html += '<div class="section-title"><h3>Cancel, in date order</h3><p>Each date leaves a few days before the next payment.</p></div>';
     if (!P.actions.length) html += '<div class="panel"><p>Nothing marked to cancel yet. Mark payments with <b>Cancel</b> on the Regulars step and they will appear here with what to do and a message ready to send.</p><button type="button" class="btn btn-small" data-go="regulars">Go to the regular payments</button></div>';
     P.actions.forEach(function (a) {
       var key = hid(a.id);
@@ -718,24 +748,24 @@
       html += '<details class="no-print"' + (state.open['draft-' + a.id] ? ' open' : '') + ' data-open-key="draft-' + esc(a.id) + '"><summary class="linkish">Message to send</summary><label class="sr-only" for="draft-' + key + '">Message to ' + esc(a.name) + '</label><textarea class="draft" id="draft-' + key + '" spellcheck="true">' + esc(a.message) + '</textarea><div class="draft-row"><button type="button" class="btn btn-small" data-action="copy-draft" data-target="draft-' + key + '">Copy the message</button><span class="hint">Fill in your name and account below and it updates.</span></div></details>';
       html += '</div></article>';
     });
-    html += '<div class="panel no-print" style="margin-top:16px"><h3>Your details for the messages</h3><p class="hint">Used only to fill in the drafts above. They are saved with your review file.</p><div class="details-form"><label class="field"><span>Your name</span><input type="text" id="det-name" data-detail="name" value="' + esc(state.details.name) + '" autocomplete="name"></label><label class="field"><span>Account email or customer number</span><input type="text" id="det-account" data-detail="account" value="' + esc(state.details.account) + '" autocomplete="email"></label></div></div>';
+    html += '<div class="no-print">' + fold('details', 'Your details for the messages', 'only used to fill in the drafts', '<div class="details-form"><label class="field"><span>Your name</span><input type="text" id="det-name" data-detail="name" value="' + esc(state.details.name) + '" autocomplete="name"></label><label class="field"><span>Account email or customer number</span><input type="text" id="det-account" data-detail="account" value="' + esc(state.details.account) + '" autocomplete="email"></label></div>') + '</div>';
 
     var reviews = r.series.filter(function (s) { return M.isCost(s) && decisionOf(s.id) === 'review'; });
-    var undecided = r.series.filter(function (s) { return M.isCost(s) && !decisionOf(s.id); });
-    html += '<div class="grid-2" style="margin-top:18px"><div class="panel"><h3>To look at again</h3>' + (reviews.length ? '<ul class="review-list">' + reviews.map(function (s) { return '<li><span><b>' + esc(s.name) + '</b><br><span class="hint">' + esc(M.suggest(s).text) + ((state.decisions[s.id] || {}).note ? ' Note: ' + esc(state.decisions[s.id].note) : '') + '</span></span><span class="amount">' + money(s.monthly) + '/mo</span></li>'; }).join('') + '</ul>' : '<p class="hint">Nothing marked to look at again.</p>') + '</div>';
-    html += '<div class="panel"><h3>Not decided yet</h3>' + (undecided.length ? '<ul class="review-list">' + undecided.map(function (s) { return '<li><span><b>' + esc(s.name) + '</b><br><span class="hint">' + esc(M.suggest(s).text) + '</span></span><span class="amount">' + money(s.monthly) + '/mo</span></li>'; }).join('') + '</ul><button type="button" class="btn btn-small no-print" data-go="regulars" data-filter-go="undecided">Decide on these</button>' : '<p class="hint">Every regular payment has a decision.</p>') + '</div></div>';
+    var open = r.series.filter(function (s) { return M.isCost(s) && !decisionOf(s.id); });
+    html += fold('again', 'To look at again', String(reviews.length), (reviews.length ? '<ul class="review-list">' + reviews.map(function (s) { return '<li><span><b>' + esc(s.name) + '</b><br><span class="hint">' + esc(M.suggest(s).text) + ((state.decisions[s.id] || {}).note ? ' Note: ' + esc(state.decisions[s.id].note) : '') + '</span></span><span class="amount">' + money(s.monthly) + '/mo</span></li>'; }).join('') + '</ul>' : '<p class="hint">Nothing marked to look at again.</p>'));
+    html += fold('notyet', 'Not decided yet', String(open.length), (open.length ? '<ul class="review-list">' + open.map(function (s) { return '<li><span><b>' + esc(s.name) + '</b><br><span class="hint">' + esc(M.suggest(s).text) + '</span></span><span class="amount">' + money(s.monthly) + '/mo</span></li>'; }).join('') + '</ul><button type="button" class="btn btn-small no-print" data-go="regulars" data-filter-go="undecided">Decide on these</button>' : '<p class="hint">Every regular payment has a decision.</p>'));
 
     html += '<div class="section-title no-print"><h3>Take it with you</h3><p>Every file is made here in your browser.</p></div><div class="exports no-print">';
     var exp = [
-      ['Your review file', 'Save everything (payments, decisions, notes) and reopen it next month to check what changed and that cancelled payments stopped.', 'save-review', 'Save the review (.json)'],
-      ['Calendar reminders', 'Every expected payment for the next three months with a reminder the day before, plus a reminder on each cancel-by date.', 'ics', 'Download the calendar (.ics)'],
-      ['The register', 'One row per regular payment: how often, typical amount, yearly cost, next due, checks and your decision. Opens in any spreadsheet.', 'register', 'Download the register (.csv)'],
-      ['Twelve-month budget', 'Committed spending by category for each of the next twelve months, after your cancellations, ready for a budget spreadsheet.', 'budget', 'Download the budget (.csv)'],
-      ['A spreadsheet workbook', 'Everything in one Excel, Numbers or Google Sheets file: the register with live totals, the next twelve months, the calendar, every transaction tagged, and your balance day by day as formulas you can change.', 'xlsx', 'Download the workbook (.xlsx)'],
-      ['A printed checklist', 'This plan as a tidy checklist with tick boxes, for the fridge door or a folder.', 'print', 'Print the checklist'],
-      ['A summary to paste', 'A short plain-text summary of what you pay and what you are cancelling, for notes, a housemate or yourself.', 'copy-summary', 'Copy the summary']
+      ['Your review file', 'Payments, decisions and notes. Reopen it next month to see what changed and that cancelled payments stopped.', 'save-review', 'Save the review (.json)'],
+      ['Calendar reminders', 'Three months of payments with a reminder the day before, and each cancel-by date.', 'ics', 'Download the calendar (.ics)'],
+      ['Spreadsheet workbook', 'The register, twelve months, every transaction and your balance day by day, with live formulas.', 'xlsx', 'Download the workbook (.xlsx)'],
+      ['The register', 'One row per payment: how often, amount, yearly cost, next due and your decision.', 'register', 'Download the register (.csv)'],
+      ['Twelve-month budget', 'Committed spending by category for each month, after your cancellations.', 'budget', 'Download the budget (.csv)'],
+      ['Printed checklist', 'This plan with tick boxes, for the fridge door or a folder.', 'print', 'Print the checklist'],
+      ['Summary to paste', 'What you pay and what you are cancelling, as plain text.', 'copy-summary', 'Copy the summary']
     ];
-    exp.forEach(function (x) { html += '<div class="panel export"><h4>' + x[0] + '</h4><p>' + x[1] + '</p><button type="button" class="btn ' + (x[2] === 'save-review' ? 'btn-primary' : '') + ' btn-small" data-action="' + x[2] + '">' + x[3] + '</button></div>'; });
+    exp.forEach(function (x) { html += '<div class="export"><div><h4>' + x[0] + '</h4><p>' + x[1] + '</p></div><button type="button" class="btn ' + (x[2] === 'save-review' ? 'btn-primary' : '') + ' btn-small" data-action="' + x[2] + '">' + x[3] + '</button></div>'; });
     html += '</div>';
     el.innerHTML = html;
   }
@@ -781,14 +811,14 @@
   function renderHow() {
     var cad = M.CADENCES.map(function (c) { return '<tr><td>' + esc(c.label) + '</td><td>' + (c.months ? 'Same day of the month (or a rule such as the last Friday), within ' + c.tol + ' days late or 3 early' : 'Every ' + c.days + ' days, within ' + c.tol + (c.tol === 1 ? ' day' : ' days')) + '</td><td class="num">' + c.min + '</td></tr>'; }).join('');
     $('#how-body').innerHTML = '<div class="how">' +
-      '<div class="panel"><h3>1. Reading your export</h3><p>The app looks for a header row anywhere in the first 40 lines, matches column names that banks use (Date, Transaction date, Description, Name, Counter party, Amount, Paid out, Paid in, Money out, Debit, Credit and many more), and reads amounts with pound signs, thousands separators, brackets, a trailing minus, DR and CR. Dates can be UK (14/03/2026), ISO (2026-03-14), written out (14 Mar 2026) or timestamps. If every date could be read either way it assumes UK order and says so. OFX downloads (the Money and Quicken format, in either its older SGML form or XML) and QIF files (including Quicken\'s 28/11\'26 dates) are read too. Rows it cannot use are listed with the reason, never silently dropped. Declined, reversed and pending payments are left out because no money left.</p><p>Two files that are the same account exported twice are spotted when at least 80% of one\'s payments also appear in the other, and payments in overlapping months are only counted once. Money that leaves one of your accounts and arrives in another within three days is matched as a transfer, not spending.</p></div>' +
-      '<div class="panel"><h3>2. Finding what is regular</h3><p>Descriptions are cleaned of the parts that change every time (dates, card numbers, references, "CARD PAYMENT TO", payment processors before a star) to give each payee a key. Each payee\'s payments are then tested against eight schedules:</p><div class="table-wrap"><table class="cadence-table"><thead><tr><th>Schedule</th><th>What counts as on time</th><th class="num">Needed</th></tr></thead><tbody>' + cad + '</tbody></table></div><p class="hint" style="margin-top:8px">Direct debits and standing orders need one fewer payment, as do monthly payments whose description names a kind of subscription. One missed payment in four is allowed. A payee with several subscriptions at different prices (an app store bill, say) is split by amount, and runs at different prices that follow on from each other are joined as a price change.</p></div>' +
-      '<div class="panel"><h3>3. The checks</h3><ul><li><b>Price rise:</b> the amount stepped up and stayed up.</li><li><b>Intro price ended:</b> the first one to three payments were less than half the later price.</li><li><b>Charged twice:</b> an extra payment of the same amount within a quarter of the usual gap.</li><li><b>New:</b> first taken recently, after the statement had already been running for a while.</li><li><b>Stopped:</b> at least one expected payment is missing at the end of the statement.</li><li><b>Overlap:</b> two or more active services of the same kind (video, music, cloud storage, gyms and so on).</li><li><b>Still charging:</b> when you reopen a saved review, any payment taken after the date you decided to cancel plus your notice days.</li></ul></div>' +
-      '<div class="panel"><h3>4. Forecasting</h3><p>Each payment is projected forward from its last due date. Monthly payments keep their usual day of the month (the last day where the month is shorter); direct debits and standing orders due on a weekend or an England and Wales bank holiday move to the next working day. Bills that vary use the same month last year when there is a year of history (so winter energy bills look like winter), otherwise the median of the last three. Costs a month are worked out from the yearly total, so a weekly £15.50 is £67.17 a month, not £62.</p></div>' +
-      '<div class="panel"><h3>5. Will the money last?</h3><p>The calendar walks one account\'s balance forward a day at a time from the balance in your export (the last row of the latest day, or an OFX file\'s ledger balance), or one you type. Regular payments go out on their expected days, regular income comes in, and your everyday spending is taken off each day: the average over your last 91 days of everything that is not a regular payment or a transfer between your own accounts. Add one-off money you know is coming, such as a loan instalment, because it is not regular. It shows where the balance first goes below zero or past your overdraft, the lowest point, and what is left to spend each day before the next money in.</p></div>' +
-      '<div class="panel"><h3>6. Correcting it, and taking it away</h3><p>Rename any payment, change how often it comes round, its category or how it is paid, join two payees that are really one company, or add a payment your statements do not show. Every correction is saved in the review file. The workbook (.xlsx) puts the register, the next twelve months, the calendar, every transaction tagged with its regular payment and the balance walk into one spreadsheet, with live formulas for every total.</p></div>' +
-      '<div class="panel"><h3>Your data stays here</h3><p>This page makes no network requests at all. Files you drop are read by your browser, held in memory, and gone when you close the tab unless you save a review file (and, as a convenience, the browser may keep a copy of your last review on this device; you can clear it any time).</p><button type="button" class="btn btn-small btn-danger" data-action="forget-local">Forget the copy kept in this browser</button></div>' +
-      '<div class="panel"><h3>Limits worth knowing</h3><ul><li>It only sees what is in your exports: a yearly renewal paid from an account you did not load will not appear.</li><li>Payments that change payee name completely (after a rebrand, say) look like a stop and a new start; use "Same company as" to join them.</li><li>Irregular but real commitments (termly fees, quarterly bills that drift) may only show as possible regulars.</li><li>Bank holiday rules cover England and Wales. Scottish and Northern Irish holidays differ.</li><li>It is a checking tool, not financial advice; the steps for cancelling are general and the company\'s own terms apply.</li></ul></div>' +
+      '<details class="fold" open><summary><span class="fold-t">1. Reading your export</span></summary><div class="fold-b"><p>The app looks for a header row anywhere in the first 40 lines, matches column names that banks use (Date, Transaction date, Description, Name, Counter party, Amount, Paid out, Paid in, Money out, Debit, Credit and many more), and reads amounts with pound signs, thousands separators, brackets, a trailing minus, DR and CR. Dates can be UK (14/03/2026), ISO (2026-03-14), written out (14 Mar 2026) or timestamps. If every date could be read either way it assumes UK order and says so. OFX downloads (the Money and Quicken format, in either its older SGML form or XML) and QIF files (including Quicken\'s 28/11\'26 dates) are read too. Rows it cannot use are listed with the reason, never silently dropped. Declined, reversed and pending payments are left out because no money left.</p><p>Two files that are the same account exported twice are spotted when at least 80% of one\'s payments also appear in the other, and payments in overlapping months are only counted once. Money that leaves one of your accounts and arrives in another within three days is matched as a transfer, not spending.</p></div></details>' +
+      '<details class="fold"><summary><span class="fold-t">2. Finding what is regular</span></summary><div class="fold-b"><p>Descriptions are cleaned of the parts that change every time (dates, card numbers, references, "CARD PAYMENT TO", payment processors before a star) to give each payee a key. Each payee\'s payments are then tested against eight schedules:</p><div class="table-wrap"><table class="cadence-table"><thead><tr><th>Schedule</th><th>What counts as on time</th><th class="num">Needed</th></tr></thead><tbody>' + cad + '</tbody></table></div><p class="hint" style="margin-top:8px">Direct debits and standing orders need one fewer payment, as do monthly payments whose description names a kind of subscription. One missed payment in four is allowed. A payee with several subscriptions at different prices (an app store bill, say) is split by amount, and runs at different prices that follow on from each other are joined as a price change.</p></div></details>' +
+      '<details class="fold"><summary><span class="fold-t">3. The checks</span></summary><div class="fold-b"><ul><li><b>Price rise:</b> the amount stepped up and stayed up.</li><li><b>Intro price ended:</b> the first one to three payments were less than half the later price.</li><li><b>Charged twice:</b> an extra payment of the same amount within a quarter of the usual gap.</li><li><b>New:</b> first taken recently, after the statement had already been running for a while.</li><li><b>Stopped:</b> at least one expected payment is missing at the end of the statement.</li><li><b>Overlap:</b> two or more active services of the same kind (video, music, cloud storage, gyms and so on).</li><li><b>Still charging:</b> when you reopen a saved review, any payment taken after the date you decided to cancel plus your notice days.</li></ul></div></details>' +
+      '<details class="fold"><summary><span class="fold-t">4. Forecasting</span></summary><div class="fold-b"><p>Each payment is projected forward from its last due date. Monthly payments keep their usual day of the month (the last day where the month is shorter); direct debits and standing orders due on a weekend or an England and Wales bank holiday move to the next working day. Bills that vary use the same month last year when there is a year of history (so winter energy bills look like winter), otherwise the median of the last three. Costs a month are worked out from the yearly total, so a weekly £15.50 is £67.17 a month, not £62.</p></div></details>' +
+      '<details class="fold"><summary><span class="fold-t">5. Will the money last?</span></summary><div class="fold-b"><p>The calendar walks one account\'s balance forward a day at a time from the balance in your export (the last row of the latest day, or an OFX file\'s ledger balance), or one you type. Regular payments go out on their expected days, regular income comes in, and your everyday spending is taken off each day: the average over your last 91 days of everything that is not a regular payment or a transfer between your own accounts. Add one-off money you know is coming, such as a loan instalment, because it is not regular. It shows where the balance first goes below zero or past your overdraft, the lowest point, and what is left to spend each day before the next money in.</p></div></details>' +
+      '<details class="fold"><summary><span class="fold-t">6. Correcting it, and taking it away</span></summary><div class="fold-b"><p>Rename any payment, change how often it comes round, its category or how it is paid, join two payees that are really one company, or add a payment your statements do not show. Every correction is saved in the review file. The workbook (.xlsx) puts the register, the next twelve months, the calendar, every transaction tagged with its regular payment and the balance walk into one spreadsheet, with live formulas for every total.</p></div></details>' +
+      '<details class="fold"><summary><span class="fold-t">Your data stays here</span></summary><div class="fold-b"><p>This page makes no network requests at all. Files you drop are read by your browser, held in memory, and gone when you close the tab unless you save a review file (and, as a convenience, the browser may keep a copy of your last review on this device; you can clear it any time).</p><button type="button" class="btn btn-small btn-danger" data-action="forget-local">Forget the copy kept in this browser</button></div></details>' +
+      '<details class="fold"><summary><span class="fold-t">Limits worth knowing</span></summary><div class="fold-b"><ul><li>It only sees what is in your exports: a yearly renewal paid from an account you did not load will not appear.</li><li>Payments that change payee name completely (after a rebrand, say) look like a stop and a new start; use "Same company as" to join them.</li><li>Irregular but real commitments (termly fees, quarterly bills that drift) may only show as possible regulars.</li><li>Bank holiday rules cover England and Wales. Scottish and Northern Irish holidays differ.</li><li>It is a checking tool, not financial advice; the steps for cancelling are general and the company\'s own terms apply.</li></ul></div></details>' +
       '</div>';
   }
 
@@ -950,7 +980,13 @@
     state.decisions[id] = { decision: value, note: d.note || '', decidedOn: Math.max(TODAY, A.result.asOf - 1), noticeDays: d.noticeDays };
     replan();
     var card = doc.querySelector('.reg[data-id="' + cssEscape(id) + '"]');
-    if (card) { card.setAttribute('data-decision', value); card.classList.add('decided-now'); }
+    state.just[id] = true;
+    if (card) {
+      card.setAttribute('data-decision', value);
+      card.classList.add('decided-now', 'just');
+      $$('[data-decide]', card).forEach(function (i) { i.checked = i.value === value; });
+    }
+    var held = doc.activeElement && doc.activeElement.matches && doc.activeElement.matches('[data-decide]') ? doc.activeElement : null;
     renderMeters(); renderGauge(); renderCalendar(); renderPlan();
     autosave();
     var s = M.findSeries(A.result, id);
@@ -958,6 +994,7 @@
     // Keep the summary panel in step without redrawing the list (so focus stays put).
     var list = $('#regulars-body .reglist');
     if (list) { var keep = list; renderRegulars(); var fresh = $('#regulars-body .reglist'); if (fresh && keep) fresh.parentNode.replaceChild(keep, fresh); }
+    if (held) held.focus({ preventScroll: true });
   }
   function cssEscape(s) { return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); }
 
@@ -976,6 +1013,24 @@
     var fileId = t.getAttribute('data-file');
     var f = fileId ? state.files.filter(function (x) { return x.uid === fileId; })[0] : null;
     switch (action) {
+      case 'q-pick': {
+        var qid = $('#queue').getAttribute('data-id'), val = t.getAttribute('data-value');
+        state.lastPick = { id: qid, before: state.decisions[qid] ? JSON.parse(JSON.stringify(state.decisions[qid])) : null };
+        setDecision(qid, val);
+        redrawQueue('#queue .q-' + val);
+        break;
+      }
+      case 'q-skip': state.skipped[$('#queue').getAttribute('data-id')] = (++skipN); redrawQueue('#queue [data-action="q-skip"]'); break;
+      case 'q-undo': {
+        var lp = state.lastPick;
+        if (!lp) break;
+        if (lp.before) state.decisions[lp.id] = lp.before; else delete state.decisions[lp.id];
+        state.lastPick = null; delete state.just[lp.id];
+        state.skipped[lp.id] = -(++skipN); // straight back to the front of the queue
+        replan(); rerender(); redrawQueue('#queue .q-keep');
+        toast('Undone.');
+        break;
+      }
       case 'choose-files': $('#file-input').click(); break;
       case 'open-review': $('#review-input').click(); break;
       case 'download-template': download('still-paying-template.csv', M.templateCsv(), 'text/csv;charset=utf-8'); break;
@@ -1084,7 +1139,7 @@
       else if (what === 'note') { d.note = t.value; state.decisions[sid] = d; replan(); renderPlan(); autosave(); }
       else if (what === 'notice') { var n = parseInt(t.value, 10); d.noticeDays = isFinite(n) && n >= 0 ? Math.min(90, n) : undefined; state.decisions[sid] = d; replan(); renderPlan(); renderCalendar(); autosave(); }
       else if (what === 'method' || what === 'category' || what === 'cadence') { var o = state.overrides[sid] || {}; o[what] = t.value; state.overrides[sid] = o; refresh(); if (what === 'cadence') toast('Forecast again as ' + M.CADENCE_BY_ID[t.value].label.toLowerCase() + '.'); }
-      else if (what === 'merge' && t.value) { state.aliases[t.getAttribute('data-key')] = t.value; refresh(); toast('Merged. Undo it from the summary at the top of the list.'); }
+      else if (what === 'merge' && t.value) { state.aliases[t.getAttribute('data-key')] = t.value; refresh(); toast('Merged. Undo it from the top of the list.'); }
     }
   }
   function onSubmit(e) {
@@ -1152,6 +1207,17 @@
     window.addEventListener('drop', function (e) { if (!e.target.closest('#dropzone')) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) readFiles(e.dataTransfer.files); } });
   }
 
+  /* The poster's far shapes drift slower than the page; off when less motion is asked for. */
+  function initDrift() {
+    var far = $('#far'), due = false;
+    if (!far || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    window.addEventListener('scroll', function () {
+      if (due || window.scrollY > 700) return;
+      due = true;
+      window.requestAnimationFrame(function () { due = false; far.style.transform = 'translateY(' + (window.scrollY * 0.22).toFixed(1) + 'px)'; });
+    }, { passive: true });
+  }
+
   function init() {
     doc.addEventListener('click', onClick);
     doc.addEventListener('change', onChange);
@@ -1161,6 +1227,7 @@
     $('.steprow').addEventListener('keydown', onKeyTabs);
     $$('.steprow [role=tab]').forEach(function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-view')); }); });
     initDrop();
+    initDrift();
     var prefs = null;
     try { prefs = JSON.parse(store.get(KEY_PREFS) || 'null'); } catch (e) { prefs = null; }
     renderHow();

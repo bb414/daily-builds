@@ -14,29 +14,23 @@
 <a class="skip" href="#main">Skip to the tool</a>
 <header class="masthead">
   <div class="topbar">
-    <p class="brand"><span class="brand-marks" aria-hidden="true"><i class="bm bm-circle"></i><i class="bm bm-square"></i><i class="bm bm-triangle"></i></span><span class="brand-line">Regular payments, from your own bank export</span></p>
+    <p class="brand"><span class="brand-marks" aria-hidden="true"><i class="bm bm-circle"></i><i class="bm bm-square"></i><i class="bm bm-triangle"></i></span></p>
     <ul class="promises" aria-label="How it treats your data">
-      <li><span class="pm pm-circle" aria-hidden="true"></span>Runs on your device</li>
-      <li><span class="pm pm-square" aria-hidden="true"></span>Nothing is uploaded</li>
-      <li><span class="pm pm-triangle" aria-hidden="true"></span>Not financial advice</li>
+      <li>Runs on your device</li>
+      <li>Nothing is uploaded</li>
+      <li>Not financial advice</li>
     </ul>
   </div>
   <div class="sheet">
     <div class="poster">
-      <h1 class="title">Still paying?</h1>
+      <div class="far" id="far" aria-hidden="true"><i class="far-arc"></i><i class="far-bar"></i></div>
       <div class="poster-copy">
-        <p class="lede">Find every subscription, direct debit and standing order still taking money from your bank account, see exactly when each one leaves next, and stop the ones you no longer want before they renew.</p>
+        <h1 class="title">Still <br>paying?</h1>
+        <p class="lede">Give it your bank export. It finds every subscription, direct debit and standing order, so you can keep each one or cancel it before it renews.</p>
         <div class="hero-actions">
           <button type="button" class="btn btn-primary btn-large" data-go="statements">Use your own statement</button>
-          <button type="button" class="btn btn-large" data-action="open-review">Open a saved review</button>
+          <button type="button" class="linkish" data-action="open-review">Open a saved review</button>
         </div>
-        <ul class="shape-key" aria-label="The marks used for your decisions">
-          <li><span class="kmark kmark-keep" aria-hidden="true"></span>Keep</li>
-          <li><span class="kmark kmark-cancel" aria-hidden="true"></span>Cancel</li>
-          <li><span class="kmark kmark-review" aria-hidden="true"></span>Look again</li>
-          <li><span class="kmark kmark-ignore" aria-hidden="true"></span>Not a cost</li>
-          <li><span class="kmark kmark-none" aria-hidden="true"></span>Not decided</li>
-        </ul>
       </div>
       <figure class="dial">
         <p class="dial-tag">What leaves every month</p>
@@ -65,10 +59,9 @@
     <div class="view-head">
       <span class="view-mark vm-triangle" aria-hidden="true"><b>1</b></span>
       <div class="view-titles">
-        <p class="view-kicker">Step 1 of 4</p>
         <h2>Bring in your statements</h2>
       </div>
-      <p class="view-intro">Download a CSV export from your banking app or website (or an OFX or QIF file, if that is what your bank offers; most let you choose a date range: a full year finds yearly renewals too) and drop it here. Add as many accounts or months as you like; overlapping months are only counted once.</p>
+      <p class="view-intro">Download a CSV, OFX or QIF export from your bank and drop it here. A full year finds yearly renewals too. Add as many accounts as you like: overlapping months are counted once.</p>
     </div>
     <div class="intake">
       <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-describedby="drop-help">
@@ -94,14 +87,7 @@
   </section>
 
   <section class="view" id="view-regulars" role="tabpanel" aria-labelledby="tab-regulars" tabindex="-1" hidden>
-    <div class="view-head">
-      <span class="view-mark vm-circle" aria-hidden="true"><b>2</b></span>
-      <div class="view-titles">
-        <p class="view-kicker">Step 2 of 4</p>
-        <h2>Every regular payment</h2>
-      </div>
-      <p class="view-intro">Each row is one payment that comes round on a schedule, marked with the shape of your decision. Open one to see why it was picked out and every payment behind it, then decide: keep it, cancel it, look at it again, or mark it as not a cost (money to your own savings, or something that is not really a regular payment at all).</p>
-    </div>
+    <h2 class="sr-only">Every regular payment</h2>
     <div id="regulars-body"></div>
   </section>
 
@@ -109,10 +95,9 @@
     <div class="view-head">
       <span class="view-mark vm-grid" aria-hidden="true"><b>3</b></span>
       <div class="view-titles">
-        <p class="view-kicker">Step 3 of 4</p>
         <h2>When it all leaves</h2>
       </div>
-      <p class="view-intro">Every expected payment, worked out from each one's pattern. Direct debits and standing orders due on a weekend or bank holiday move to the next working day; card payments are shown on the day they are usually taken.</p>
+      <p class="view-intro">Worked out from each payment's pattern. Direct debits and standing orders due on a weekend or bank holiday move to the next working day.</p>
     </div>
     <div id="calendar-body"></div>
   </section>
@@ -121,10 +106,9 @@
     <div class="view-head">
       <span class="view-mark vm-square" aria-hidden="true"><b>4</b></span>
       <div class="view-titles">
-        <p class="view-kicker">Step 4 of 4</p>
         <h2>Your plan, ready to take away</h2>
       </div>
-      <p class="view-intro">What cancelling saves, exactly what to do and by when, a message ready to send, and files for your calendar and spreadsheet. Save the review and reopen it next month to check that cancelled payments really stopped.</p>
+      <p class="view-intro">What to do and by when, with a message ready to send. Save the review and reopen it next month to check cancelled payments really stopped.</p>
     </div>
     <div id="plan-body"></div>
   </section>
@@ -133,7 +117,6 @@
     <div class="view-head">
       <span class="view-mark vm-half" aria-hidden="true"><b>?</b></span>
       <div class="view-titles">
-        <p class="view-kicker">Behind the shapes</p>
         <h2>How it works, and its limits</h2>
       </div>
     </div>

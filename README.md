@@ -20,7 +20,7 @@ Everything runs in your browser or on your own computer. Nothing you load is sen
 1. **Download an export.** In your banking app or online banking, find the option to export or download transactions, choose CSV (or "spreadsheet") and pick the longest date range you can. A full year finds yearly renewals as well as monthly ones. Download each account or card you use.
 2. **Open the app** (`app/index.html`, see below) and drop the files onto the Statements step, or choose them, or paste a table copied from online banking.
 3. **Check the import.** Each file shows how it was read, which rows were skipped and why, and whether it overlaps another file. If a column was guessed wrongly, choose the columns by hand.
-4. **Decide** on each regular payment: keep, cancel, look again, or not a cost (money to your own savings).
+4. **Decide**, one payment at a time or from the full list: keep, cancel, look again, or not a cost (money to your own savings).
 5. **Take it away** from the Plan step and **save the review**. Next month, open the review file and add the new export.
 
 ### What it reads
@@ -114,15 +114,15 @@ To change the app, edit the files in `src/` and run `python tools/build_app.py`,
 
 ## How it looks
 
-The app is laid out like a 1920s Bauhaus poster turned into a working tool: blocks of primary red, yellow and blue with black rules on white, flat colour and no ornament. The shapes do the work of labels. A circle is a payment that comes round (and a decision to keep it), a square is a stop (cancel), a triangle asks for a second look, and a black bar marks money that is not a cost. The same marks sit on every regular payment, in the tally on the first screen, on each payment's timeline (blue circles for payments, a red square for a double charge, a yellow triangle for the next one) and in the calendar and chart keys. Essentials are blue and optional spending yellow throughout, and each step has its own shape in the step bar and at the head of its page.
+The app is laid out like a 1920s Bauhaus poster turned into a working tool: blocks of primary red, yellow and blue with black rules on white, flat colour, with the dial the one thing lifted off the sheet. The shapes do the work of labels. A circle is a payment that comes round (and a decision to keep it), a square is a stop (cancel), a triangle asks for a second look, and a black bar marks money that is not a cost. The same marks sit on every regular payment, in the row of marks above the payment you are deciding on, on each payment's timeline (blue circles for payments, a red square for a double charge, a yellow triangle for the next one) and in the calendar and chart keys. Essentials are blue and optional spending yellow throughout, and each step has its own shape in the step bar and at the head of its page.
 
 The type is Jost, a geometric sans, bundled as four weights (400, 500, 700 and 800) from the Fontsource package and licensed under the SIL Open Font License 1.1 (the licence is in `src/fonts/OFL.txt`). Raw rows from your files are shown in your system's monospace font. Motion is limited to a few shapes settling into place and a decision mark that turns over when you choose; all of it is switched off when your device asks for reduced motion.
 
 ## Screenshots
 
-![The first screen: a poster of primary-colour blocks with the title set vertically in a red band, one sentence on what the app does with buttons to use your own statement or open a saved review, a black panel with a blue and yellow dial of the £842 a month split into essentials and optional, and four readouts: what leaves each month, twenty regular payments shown as a row of decision shapes, one payment still charging after it was cancelled, and the next payment due](docs/01-first-screen.png)
+![The first screen: a red poster with the title set huge, one sentence on what the app does and a button to use your own statement, a dial of the £842 a month split into essentials and optional, four readouts, and below the steps the first payment waiting for a decision with big Keep, Cancel, Look again and Not a cost blocks](docs/01-first-screen.png)
 
-![The regular payments as a stack of ruled rows: each shows the shape of your decision, the payee, category, schedule, payment method, next due date, how sure the match is, a timeline of every payment and buttons to keep, cancel, look again or mark as not a cost, with one opened to show why it was picked out and every payment behind it](docs/02-regular-payments.png)
+![The regular payments as a ruled list: each row has the shape of your decision, the payee and schedule, any warning, a timeline of every payment, the cost and four decision buttons, with one opened to show why it was picked out and every payment behind it](docs/02-regular-payments.png)
 
 ![The Statements step: each file with how it was read, its account, the rows it skipped and a note that the messy file is the current account exported again](docs/03-statements.png)
 
@@ -130,17 +130,17 @@ The type is Jost, a geometric sans, bundled as four weights (400, 500, 700 and 8
 
 ![The plan: a red warning that the phone cover charged again after it was cancelled, what cancelling saves, and dated cancel-by steps for each payment](docs/05-plan.png)
 
-![The regular payments on a phone, with the step bar of shapes and decision buttons sized for thumbs](docs/06-phone.png)
+![Deciding on a phone: one payment at a time with its yearly cost, four large blocks to choose from, and the full list underneath](docs/06-phone.png)
 
 ## Which language does what
 
 | Part | Language | Lines (roughly) | What it does |
 |---|---|---|---|
 | `src/model.js` | JavaScript | 2,440 | Reading CSV, OFX and QIF exports, finding regular payments, checks, forecasting, the balance runway, the plan, and every file the app hands back, including the workbook. Runs in the browser and in Node.js for the tests. |
-| `src/ui.js`, `src/style.css`, `src/shell.html` | JavaScript, CSS, HTML | 2,010 | The four steps and the "How it works" page, uploads, decisions, corrections, downloads and the Bauhaus poster design. |
+| `src/ui.js`, `src/style.css`, `src/shell.html` | JavaScript, CSS, HTML | 2,130 | The four steps and the "How it works" page, uploads, decisions, corrections, downloads and the Bauhaus poster design. |
 | `app/index.html` | (built) | | The single self-contained app, assembled by `tools/build_app.py` with the fonts and sample statements inside it. |
 | `companion/` | Python | 4,870 | The same model, line for line, plus the jobs a browser is not good at: a whole folder of exports at once, a monthly run that compares with your last review and keeps a price history and a dated workbook, the balance runway as a day-by-day CSV, an HTML report and a budget spreadsheet from the command line. |
-| `tests/` | JavaScript, Python | 1,730 | Model tests, companion tests, tests that prove the two versions agree to the penny, the day and the byte (every exported file, the workbook included), and browser tests of the app. |
+| `tests/` | JavaScript, Python | 1,750 | Model tests, companion tests, tests that prove the two versions agree to the penny, the day and the byte (every exported file, the workbook included), and browser tests of the app. |
 | `tools/` | Python | 570 | Builds the app, makes the sample statements (seeded, so they are the same every time) and takes the screenshots. |
 
 ## How it works

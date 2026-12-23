@@ -162,6 +162,30 @@ class AppTest(unittest.TestCase):
         page2.close()
         page.close()
 
+    def test_the_queue_decides_one_at_a_time_and_can_be_undone(self):
+        page = self.open()
+        self.assertIn("9 left to decide", page.inner_text("#queue"))
+        first = page.inner_text("#queue h2")
+        row = page.locator(".reg", has_text=first).first
+        page.click("#queue .q-cancel")
+        self.assertIn("8 left to decide", page.inner_text("#queue"))
+        self.assertNotEqual(page.inner_text("#queue h2"), first)
+        self.assertTrue(row.locator("input[value=cancel]").is_checked(), "the row below follows")
+        self.assertTrue(page.evaluate("document.activeElement.classList.contains('q-cancel')"), "focus stays on the choices")
+        second = page.inner_text("#queue h2")
+        page.click("[data-action=q-skip]")
+        self.assertNotEqual(page.inner_text("#queue h2"), second)
+        page.click("[data-action=q-undo]")
+        self.assertIn("9 left to decide", page.inner_text("#queue"))
+        self.assertEqual(page.inner_text("#queue h2"), first)
+        self.assertEqual(page.locator(".reg", has_text=first).first.locator("input:checked").count(), 0)
+        for _ in range(9):
+            page.click("#queue .q-keep")
+        self.assertIn("Every payment has a decision", page.inner_text("#queue"))
+        page.click("#queue [data-go=plan]")
+        self.assertTrue(page.is_visible("#view-plan"))
+        page.close()
+
     def test_runway_answers_will_the_money_last(self):
         page = self.open()
         page.click("#tab-calendar")
@@ -183,6 +207,7 @@ class AppTest(unittest.TestCase):
         page.click("#tab-calendar")
         before = bars()
         page.click("#tab-regulars")
+        page.click("details[data-open-key=add] > summary")
         page.fill("#add-name", "Allotment rent")
         page.fill("#add-amount", "45")
         page.select_option("#add-cadence", "yearly")
