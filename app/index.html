@@ -92,6 +92,9 @@ strong { font-weight: 700; }
 .drift-out { min-width: 16.5em; font-size: 1.06rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .under { display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: baseline; margin-top: 8px; }
 .under .legend, .under .caption { margin: 0; }
+.to-results { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; padding: 0; min-height: 44px; }
+.to-results:hover { text-decoration-thickness: 2px; }
+#learn-verdict:focus { outline: none; }
 
 /* On the other views the street folds down to its name and its two shops. */
 .compact .hero-text, .compact .chart, .compact .pavement { display: none; }
@@ -174,6 +177,9 @@ summary { cursor: pointer; font-weight: 700; color: var(--lamp); padding: 11px 0
 .progress { height: 8px; background: var(--field); border-radius: 4px; overflow: hidden; margin-top: 14px; }
 .progress > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--a), var(--b)); transition: width .15s; }
 .notice { border-radius: var(--radius); padding: 12px 16px; margin: 0 0 14px; background: #3d2f1c; color: #ffe7b8; }
+.stale:empty { display: none; }
+.stale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; border-radius: var(--radius); padding: 10px 16px; background: #3d2f1c; color: #ffe7b8; }
+.card > .stale { margin-bottom: 16px; }
 .notice.bad { background: #47212c; color: #ffd3ca; }
 .notice ul { margin: 4px 0 0; padding-left: 18px; }
 
@@ -259,6 +265,8 @@ footer p { position: relative; z-index: 1; }
 @media (max-width: 980px) {
   .hero-grid { grid-template-columns: minmax(0, 1fr); }
   .hero-text { padding-bottom: 14px; }
+  .lamp { width: 50px; height: 138px; margin-left: -25px; }
+  .hero-art::before { width: 240px; margin-left: -120px; height: 127px; }
   .tag { max-width: 60ch; }
   .layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .tabs { position: relative; }
@@ -296,7 +304,10 @@ footer p { position: relative; z-index: 1; }
   .empty { padding: 26px 18px 26px 32%; min-height: 0; font-size: 1.02rem; }
   input[type="range"] { height: 44px; }
   .toolbar h2 { flex-basis: 100%; }
-  #rem-table td:first-child, #pilot-table td:first-child, #data-compare td:first-child, #cf-table td:nth-child(2) { min-width: 138px; }
+  #data-compare th, #data-compare td { padding-right: 8px; }
+  #data-compare th { font-size: .82rem; }
+  #data-compare td:first-child { min-width: 92px; white-space: normal; }
+  #rem-table td:first-child, #pilot-table td:first-child, #cf-table td:nth-child(2) { min-width: 138px; }
   .toolbar .btn { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -329,7 +340,8 @@ footer p { position: relative; z-index: 1; }
         <output id="drift-out" for="drift-at" class="drift-out"></output>
       </div>
       <div class="under"><div class="legend" id="legend-learn"></div>
-      <p class="caption">Average price in each block of 10,000 rounds, <span id="learn-chart-sub"></span> in all. At first both try prices at random.</p></div>
+      <p class="caption">Each point averages 10,000 rounds, <span id="learn-chart-sub"></span> in all.</p>
+      <button class="to-results" type="button" id="to-results">What happened, in words</button></div>
     </div>
   </div>
 </header>
@@ -359,7 +371,7 @@ footer p { position: relative; z-index: 1; }
         <label for="preset">Start from</label>
         <select id="preset">
           <option value="textbook">Textbook duopoly</option>
-          <option value="close">Close substitutes (shoppers switch easily)</option>
+          <option value="close">Close substitutes</option>
           <option value="loyal">Loyal shoppers</option>
           <option value="three">Three sellers</option>
           <option value="impatient">Impatient algorithms</option>
@@ -389,7 +401,7 @@ footer p { position: relative; z-index: 1; }
       <div class="field">
         <label for="memory">What the algorithms remember</label>
         <select id="memory">
-          <option value="full">Yesterday&rsquo;s prices of every seller</option>
+          <option value="full">Everyone&rsquo;s prices yesterday</option>
           <option value="own">Only their own price yesterday</option>
           <option value="none">Nothing</option>
         </select>
@@ -443,7 +455,8 @@ footer p { position: relative; z-index: 1; }
     </form>
 
     <div class="stack" id="learn-results">
-      <div class="card verdict" id="learn-verdict" aria-live="polite"></div>
+      <div class="stale" id="learn-stale" role="status"></div>
+      <div class="card verdict" id="learn-verdict" tabindex="-1" aria-live="polite"></div>
       <div class="kpis" id="learn-kpis"></div>
       <div class="grid2">
         <div class="card">
@@ -485,6 +498,7 @@ footer p { position: relative; z-index: 1; }
       </div>
     </form>
     <div class="stack">
+      <div class="stale" id="threat-stale" role="status"></div>
       <div class="kpis" id="threat-kpis"></div>
       <div class="card">
         <h2>What happens after a one-day price cut</h2>
@@ -526,7 +540,7 @@ footer p { position: relative; z-index: 1; }
         <label for="pilot-runs">Runs with different luck <output id="pilot-runs-out" for="pilot-runs"></output></label>
         <input type="range" id="pilot-runs" min="1" max="12" step="1" value="4">
       </div>
-      <p class="hint" style="margin-top:-4px">Uses the market from the Learn tab (with two sellers).</p>
+      <p class="hint" style="margin-top:-4px">Uses the market from the Learn tab, with two sellers: <b class="which-market">Textbook duopoly</b>.</p>
       <div class="btns">
         <button class="btn primary" id="pilot-run" type="button">Run the pilot</button>
         <button class="btn" id="pilot-stop" type="button" disabled>Stop</button>
@@ -536,6 +550,7 @@ footer p { position: relative; z-index: 1; }
     </form>
     <div class="stack">
       <div id="pilot-empty" class="empty"><p>Choose how seller B prices during the pilot and press <strong>Run the pilot</strong>. Four runs take a few seconds.</p></div>
+      <div class="stale" id="pilot-stale" role="status"></div>
       <div class="kpis" id="pilot-kpis" hidden></div>
       <div class="card" id="pilot-chart-card" hidden>
         <h2>Prices through the pilot and after B adopts <span class="sub">first run</span></h2>
@@ -561,7 +576,7 @@ footer p { position: relative; z-index: 1; }
 
 <!-- 4. REMEDIES -->
 <section id="panel-remedies" role="tabpanel" aria-labelledby="tab-remedies" tabindex="0" hidden>
-  <p class="intro">Which change would bring prices down without banning pricing algorithms? Each option is trained many times in the market from the Learn tab and compared with the baseline.</p>
+  <p class="intro">Which change would bring prices down without banning pricing algorithms? Each option is trained many times in the market from the Learn tab (<b class="which-market">Textbook duopoly</b>) and compared with the baseline.</p>
   <div class="layout">
     <form class="card controls" aria-label="Remedy comparison settings" onsubmit="return false">
       <div class="field">
@@ -582,6 +597,7 @@ footer p { position: relative; z-index: 1; }
     </form>
     <div class="stack">
       <div id="rem-empty" class="empty"><p>Pick the options to compare and press <strong>Run the comparison</strong>. The estimate under the slider says how long it will take.</p></div>
+      <div class="stale" id="rem-stale" role="status"></div>
       <div class="card" id="rem-chart-card" hidden>
         <h2>How far prices end up above competitive</h2>
         <div class="field" style="max-width:320px">
@@ -628,11 +644,12 @@ footer p { position: relative; z-index: 1; }
       </div>
       <div class="progress" aria-hidden="true"><div id="rb-bar"></div></div>
       <p class="status" id="rb-status" role="status" aria-live="polite"></p>
-      <p class="hint">Both start from the market on the Learn tab, with every other setting held at its value there.</p>
+      <p class="hint">Both start from the market on the Learn tab (<b class="which-market">Textbook duopoly</b>), with every other setting held at its value there.</p>
     </form>
     <div class="stack">
       <div id="rb-empty" class="empty"><p>Press <strong>Test each assumption</strong> or <strong>Map the market</strong>. Each takes about ten seconds.</p></div>
       <div class="card" id="rb-tornado-card" hidden>
+        <div class="stale" id="tornado-stale" role="status"></div>
         <h2>Which assumptions matter</h2>
         <div class="field" style="max-width:320px">
           <label for="rb-metric">Measure</label>
@@ -647,6 +664,7 @@ footer p { position: relative; z-index: 1; }
         <p class="caption">Each row moves one assumption to its low value (open circle) and its high value (filled circle), holding the rest at the Learn tab&rsquo;s values (the vertical line). Rows are sorted by how far the result moves.</p>
       </div>
       <div class="card" id="rb-map-card" hidden>
+        <div class="stale" id="map-stale" role="status"></div>
         <h2>Where learned collusion appears</h2>
         <div class="chart" id="chart-map"></div>
         <div class="card-actions"><button class="btn small" type="button" id="map-csv">Download (CSV)</button></div>
@@ -692,6 +710,7 @@ footer p { position: relative; z-index: 1; }
     </form>
     <div class="stack">
       <div id="cf-empty" class="empty"><p>Press <strong>Build the case file</strong>. Each market is trained from scratch with its own setup, so 40 markets take five to ten seconds.</p></div>
+      <div class="stale" id="cf-stale" role="status"></div>
       <div class="grid2" id="cf-top" hidden>
         <div class="card">
           <h2>How well each screen ranks the markets</h2>
@@ -769,6 +788,7 @@ footer p { position: relative; z-index: 1; }
         <div class="card-actions"><button class="btn small" type="button" id="panel-csv">Download (CSV)</button></div>
         <p class="caption">p: how often shifting one seller&rsquo;s prices in time gives a follow rate as high (499 shifts). q: the Benjamini-Hochberg adjustment for screening many markets at once. A market is flagged when q is below 0.10 and rivals cut after a cut more often than on an ordinary day, which keeps the expected share of false flags among flagged markets at about 10% or less.</p>
       </div>
+      <div class="stale" id="data-stale" role="status"></div>
       <div class="kpis" id="data-kpis" hidden></div>
       <div class="card" id="data-chart-card" hidden>
         <h2>Daily prices <span class="sub" id="data-sub"></span></h2>
@@ -2193,6 +2213,62 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
     });
   });
 
+  // ------------------------------------------------------------ keeping results and settings honest with each other
+  function stacked() { return window.matchMedia('(max-width: 980px)').matches; }
+  function goTo(el) {
+    var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches, bar = document.querySelector('.tabs');
+    var top = el.getBoundingClientRect().top + window.pageYOffset, sticks = !stacked() && top > $('street').offsetHeight;
+    window.scrollTo({ top: Math.max(0, top - (sticks ? bar.offsetHeight : 0) - 14), behavior: calm ? 'auto' : 'smooth' });
+  }
+  // When a run ends, the keyboard goes back to the button that started it (it was switched off meanwhile). On a narrow screen
+  // the results are below the settings, so they are brought up if the button is still in view.
+  var pressed = '';
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('button'); if (b) pressed = b.id; }, true);
+  function finished(id, results) {
+    var b = $(id), r = b.getBoundingClientRect();
+    if (!r.height || !pressed) return; // the run made on opening the page moves nothing
+    if (!document.activeElement || document.activeElement === document.body) b.focus({ preventScroll: true });
+    if (results && stacked() && r.bottom > 0 && r.top < window.innerHeight) goTo($(results));
+  }
+  // What each view's results were made from. When the settings no longer match, the view says so above its results.
+  function marketNow() { var c = QC.validateConfig(readControls()).config; c.seed = 0; return c; }
+  var MADE = {}, SETTINGS = {
+    learn: function () { return readControls(); },
+    pilot: function () { var c = marketNow(); c.nFirms = 2; return [QC.pilotConfig(c, $('pilot-rule').value, +$('pilot-after').value, 1), $('pilot-runs').value]; },
+    remedies: function () { return [marketNow(), $('rem-runs').value, remChosen()]; },
+    tornado: function () { return [marketNow(), $('rb-runs').value]; },
+    map: function () { return [marketNow(), $('rb-cell').value]; },
+    screens: function () { return [$('cf-n').value, $('cf-test').value, $('cf-seed').value]; },
+    data: function () { return [$('csv').value, $('cost-a').value, $('cost-b').value, $('tol').value]; }
+  };
+  var NOTICES = [
+    ['learn-stale', ['learn'], function () { return S.summary; }, 'train-btn', 'You have changed the market since this run.', 'Train again'],
+    ['threat-stale', ['learn'], function () { return S.summary; }, 'train-btn', 'You have changed the market on the Learn tab since these sellers were trained.', 'Train again'],
+    ['pilot-stale', ['pilot'], function () { return S.pilot; }, 'pilot-run', 'You have changed the settings since this pilot ran.', 'Run it again'],
+    ['rem-stale', ['remedies'], function () { return S.rem; }, 'rem-run', 'You have changed the settings since this comparison ran.', 'Run it again'],
+    ['tornado-stale', ['tornado'], function () { return S.rb && S.rb.tornado; }, 'rb-tornado', 'You have changed the settings since this ran.', 'Run it again'],
+    ['map-stale', ['map'], function () { return S.rb && S.rb.map; }, 'rb-map', 'You have changed the settings since this ran.', 'Run it again'],
+    ['cf-stale', ['screens'], function () { return S.cases; }, 'cf-run', 'You have changed the settings since this case file was built.', 'Build it again'],
+    ['data-stale', ['data'], function () { return S.data; }, 'data-run', 'You have changed the prices or settings since this was worked out.', 'Analyse again']
+  ];
+  function made(key, settings) { MADE[key] = settings; checkStale(); }
+  function nowFor(key) { return JSON.stringify(SETTINGS[key]()); }
+  function checkStale() {
+    NOTICES.forEach(function (n) {
+      var el = $(n[0]), old = !!n[2]() && MADE[n[1][0]] !== undefined && MADE[n[1][0]] !== nowFor(n[1][0]);
+      if (old && !el.innerHTML) el.innerHTML = '<span>' + n[4] + '</span> <button class="btn small" type="button" data-again="' + n[3] + '">' + n[5] + '</button>';
+      if (!old && el.innerHTML) el.innerHTML = '';
+    });
+    var p = $('preset'), name = p.value === 'custom' ? 'your settings' : p.options[p.selectedIndex].text;
+    Array.prototype.forEach.call(document.querySelectorAll('.which-market'), function (x) { x.textContent = name; });
+  }
+  document.addEventListener('input', checkStale);
+  document.addEventListener('change', checkStale);
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-again]');
+    if (b && !$(b.getAttribute('data-again')).disabled) $(b.getAttribute('data-again')).click();
+  });
+
   // ------------------------------------------------------------ learn: controls
   var BETA_LO = 5e-7, BETA_HI = 1e-4;
   function betaFromSlider(v) { return BETA_LO * Math.pow(BETA_HI / BETA_LO, v / 100); }
@@ -2208,7 +2284,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
 
   ['type0', 'type1', 'type2'].forEach(function (id, i) {
     var sel = $(id);
-    sel.innerHTML = QC.FIRM_TYPES.map(function (t) { return '<option value="' + t + '">Seller ' + SELLERS[i] + ': ' + TYPE_LABEL[t] + '</option>'; }).join('');
+    sel.innerHTML = QC.FIRM_TYPES.map(function (t) { return '<option value="' + t + '">' + SELLERS[i] + ': ' + TYPE_LABEL[t] + '</option>'; }).join('');
   });
 
   function setControls(cfg) {
@@ -2259,8 +2335,8 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
     if (e.target.name === 'nFirms' || e.target.tagName === 'SELECT') updateOutputs();
   });
 
-  function showErrors(box, errors) {
-    box.innerHTML = errors.length ? '<div class="notice warn"><strong>Check these settings:</strong><ul>' +
+  function showErrors(box, errors, heading) {
+    box.innerHTML = errors.length ? '<div class="notice warn"><strong>' + (heading || 'Check these settings:') + '</strong><ul>' +
       errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul></div>' : '';
   }
 
@@ -2272,8 +2348,10 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
     if (S.job) { S.job.cancel(); S.job = null; }
     stopDrift();
     var tr = new QC.Trainer(v.config);
+    MADE.learn = nowFor('learn');
     S.trainer = tr; S.summary = null; S.cycle = null; S.br = null; S.brRunning = null;
     $('train-btn').disabled = true;
+    checkStale();
     // the results below belong to the previous run until this one finishes
     learnPlaceholder('Training…', 'The results appear here when the strategies have settled.', 'training');
     var chunk = animate ? 25000 : 500000, last = 0;
@@ -2295,6 +2373,8 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
         $('train-status').textContent = (tr.converged ? 'Settled after ' : 'Stopped at the limit of ') + rounds(tr.t) + ' rounds.';
         renderLearn();
         setupThreat();
+        checkStale();
+        finished('train-btn', '');
         if (after) after();
       },
       error: function (err) { $('train-btn').disabled = false; S.job = null; showErrors($('learn-errors'), ['Training failed: ' + err.message]); renderThreat(); }
@@ -2305,6 +2385,12 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
     // a number box holding something that is not a number reports an empty value, which would quietly mean seed 1
     if ($('seed').validity.badInput) { showErrors($('learn-errors'), ['seed must be a whole number from 0 to 4294967295']); return; }
     train(readControls(), $('animate').checked);
+    // The prices are drawn on the street at the top of the page, so that is where watching happens.
+    if ($('animate').checked && !$('panel-learn').hidden && S.job) goTo(window.innerHeight >= $('street').offsetHeight ? $('street') : $('chart-learn'));
+  });
+  $('to-results').addEventListener('click', function () {
+    goTo($('learn-verdict'));
+    $('learn-verdict').focus({ preventScroll: true });
   });
 
   function marketLines(mk) {
@@ -2360,8 +2446,9 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
       svg('rect', { x: x, y: 14, width: Math.max(0, plot.boxSize.W - plot.boxSize.r - x), height: plot.boxSize.H - 40, 'class': 'beam' }, g);
       svg('line', { x1: x, x2: x, y1: 14, y2: plot.boxSize.H - 26 }, g);
       var at = { 'text-anchor': left ? 'end' : 'start' }, tx = left ? x - 10 : x + 10;
-      text(g, tx, y, wide ? 'Round ' + rounds(h[k].t) + ': up together, and they stay up' : 'Up together', Object.assign({ 'class': 'moment-t' }, at));
-      text(g, tx, y + 19, wide ? 'Every price is over halfway to the monopoly price from here on.' : 'from round ' + rounds(h[k].t), at);
+      var roomy = wide && (left ? x : plot.boxSize.W - x) > 420; // otherwise the short words, so that none run off the edge
+      text(g, tx, y, roomy ? 'Round ' + rounds(h[k].t) + ': up together, and they stay up' : 'Up together', Object.assign({ 'class': 'moment-t' }, at));
+      text(g, tx, y + 19, roomy ? 'Every price is over halfway to the monopoly price from here on.' : 'from round ' + rounds(h[k].t), at);
     }
     for (i = 0; i < n; i++) drift.dots.push(svg('circle', { r: wide ? 7 : 5.5, style: 'fill:' + SELLER_COL[i], 'class': 'drift-dot' }, plot));
     $('shop-c').toggleAttribute('hidden', n < 3);
@@ -2728,6 +2815,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
     var rule = $('pilot-rule').value, after = +$('pilot-after').value, R = +$('pilot-runs').value;
     var base = QC.validateConfig(readControls()).config, out = [], seed = 1, stage = 0, tr = null, rec = null;
     base.nFirms = 2;
+    var from = nowFor('pilot');
     $('pilot-run').disabled = true; $('pilot-stop').disabled = false;
     S.pilotJob = runJob(function () {
       if (seed > R) return true;
@@ -2754,13 +2842,14 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
         S.pilotJob = null; $('pilot-run').disabled = false; $('pilot-stop').disabled = true; $('pilot-bar').style.width = '100%';
         $('pilot-status').textContent = 'Finished ' + R + (R === 1 ? ' run.' : ' runs.');
         S.pilot = { rule: rule, after: after, runs: out }; renderPilot();
+        made('pilot', from); finished('pilot-run', 'pilot-kpis');
       },
       error: function (e) { S.pilotJob = null; $('pilot-run').disabled = false; $('pilot-stop').disabled = true; $('pilot-status').textContent = 'Stopped: ' + e.message; }
     });
   });
   $('pilot-stop').addEventListener('click', function () {
     if (S.pilotJob) S.pilotJob.cancel();
-    S.pilotJob = null; $('pilot-run').disabled = false; $('pilot-stop').disabled = true; $('pilot-status').textContent = 'Stopped.';
+    S.pilotJob = null; $('pilot-run').disabled = false; $('pilot-stop').disabled = true; $('pilot-status').textContent = 'Stopped.'; finished('pilot-run', '');
   });
 
   function renderPilot() {
@@ -2874,7 +2963,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
     if (ids.indexOf('baseline') < 0) ids.unshift('baseline');
     var base = QC.validateConfig(readControls()).config, queue = [];
     ids.forEach(function (id) { for (var r = 1; r <= runs; r++) queue.push({ id: id, seed: r }); });
-    var results = {}, tr = null, pos = 0;
+    var results = {}, tr = null, pos = 0, from = nowFor('remedies');
     ids.forEach(function (id) { results[id] = []; });
     $('rem-run').disabled = true; $('rem-stop').disabled = false;
     $('rem-status').textContent = 'Training…';
@@ -2892,13 +2981,13 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
         $('rem-bar').style.width = (100 * pos / queue.length) + '%';
         $('rem-status').textContent = 'Run ' + Math.min(pos + 1, queue.length) + ' of ' + queue.length + (pos < queue.length ? ': ' + QC.scenarioById(queue[pos].id).label : '');
       },
-      done: function () { finishRem(results, ids, base, runs); },
+      done: function () { finishRem(results, ids, base, runs); made('remedies', from); finished('rem-run', 'rem-chart-card'); },
       error: function (e) { $('rem-status').textContent = 'Stopped: ' + e.message; S.remJob = null; $('rem-stop').disabled = true; updateRemTime(); }
     });
   });
   $('rem-stop').addEventListener('click', function () {
     if (S.remJob) S.remJob.cancel();
-    S.remJob = null; $('rem-stop').disabled = true; $('rem-status').textContent = 'Stopped.'; updateRemTime();
+    S.remJob = null; $('rem-stop').disabled = true; $('rem-status').textContent = 'Stopped.'; updateRemTime(); finished('rem-run', '');
   });
 
   function finishRem(results, ids, base, runs) {
@@ -2986,8 +3075,8 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
   rbOutputs();
   S.rb = { tornado: null, map: null };
 
-  function rbStart(tasks, onDone) {
-    var base = QC.validateConfig(readControls()).config, pos = 0, tr = null, out = [];
+  function rbStart(tasks, onDone, key) {
+    var base = QC.validateConfig(readControls()).config, pos = 0, tr = null, out = [], from = nowFor(key);
     $('rb-tornado').disabled = true; $('rb-map').disabled = true; $('rb-stop').disabled = false;
     S.rbJob = runJob(function () {
       if (pos >= tasks.length) return true;
@@ -2997,7 +3086,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
       return pos >= tasks.length;
     }, {
       progress: function () { $('rb-bar').style.width = (100 * pos / tasks.length) + '%'; $('rb-status').textContent = 'Run ' + Math.min(pos + 1, tasks.length) + ' of ' + tasks.length; },
-      done: function () { rbIdle(); $('rb-bar').style.width = '100%'; $('rb-status').textContent = 'Finished ' + tasks.length + ' training runs.'; onDone(out); },
+      done: function () { rbIdle(); $('rb-bar').style.width = '100%'; $('rb-status').textContent = 'Finished ' + tasks.length + ' training runs.'; onDone(out); made(key, from); finished('rb-' + key, 'rb-' + key + '-card'); },
       error: function (e) { rbIdle(); $('rb-status').textContent = 'Stopped: ' + e.message; }
     });
   }
@@ -3018,7 +3107,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
           high: agg(out.filter(function (o) { return o.task.param === t && o.task.side === 'high'; })) });
       });
       S.rb.tornado = res; renderRobust();
-    });
+    }, 'tornado');
   });
   $('rb-map').addEventListener('click', function () {
     var R = +$('rb-cell').value, tasks = [];
@@ -3027,7 +3116,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
       var cells = {};
       out.forEach(function (o) { var k = o.task.mu + '|' + o.task.delta; (cells[k] = cells[k] || []).push(o); });
       S.rb.map = { cells: cells, runs: R }; renderRobust();
-    });
+    }, 'map');
   });
   $('rb-metric').addEventListener('change', renderRobust);
 
@@ -3132,7 +3221,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
       $('cf-status').textContent = 'The case file seed must be a whole number from 0 to 4294967295.';
       return;
     }
-    var base = QC.defaultConfig(), cases = [], k = 0, cur = null;
+    var base = QC.defaultConfig(), cases = [], k = 0, cur = null, from = nowFor('screens');
     $('cf-run').disabled = true; $('cf-stop').disabled = false;
     S.cfJob = runJob(function () {
       if (k >= N) return true;
@@ -3148,13 +3237,14 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
         S.cfJob = null; $('cf-run').disabled = false; $('cf-stop').disabled = true; $('cf-bar').style.width = '100%';
         $('cf-status').textContent = 'Built ' + N + ' markets.';
         S.cases = cases; renderScreens(true);
+        made('screens', from); finished('cf-run', 'cf-top');
       },
       error: function (e) { S.cfJob = null; $('cf-run').disabled = false; $('cf-stop').disabled = true; $('cf-status').textContent = 'Stopped: ' + e.message; }
     });
   });
   $('cf-stop').addEventListener('click', function () {
     if (S.cfJob) S.cfJob.cancel();
-    S.cfJob = null; $('cf-run').disabled = false; $('cf-stop').disabled = true; $('cf-status').textContent = 'Stopped.';
+    S.cfJob = null; $('cf-run').disabled = false; $('cf-stop').disabled = true; $('cf-status').textContent = 'Stopped.'; finished('cf-run', '');
   });
   Array.prototype.forEach.call(document.querySelectorAll('input[name="target"]'), function (r) { r.addEventListener('change', function () { renderScreens(false); }); });
   $('th-screen').addEventListener('change', function () { renderScreens(true); });
@@ -3299,7 +3389,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
   $('csv-file').addEventListener('change', function () {
     var input = this, f = input.files && input.files[0];
     if (!f) return;
-    if (f.size > 5e6) { showErrors($('data-errors'), ['That file is over 5 MB. Use a smaller extract (one row per day).']); input.value = ''; return; }
+    if (f.size > 5e6) { showErrors($('data-errors'), ['That file is over 5 MB. Use a smaller extract (one row per day).'], 'Nothing was read:'); input.value = ''; return; }
     var rd = new FileReader();
     // clearing the box lets the same file be chosen again after it has been edited
     rd.onload = function () { $('csv').value = String(rd.result); forgetSample(); input.value = ''; analyseData(); };
@@ -3361,9 +3451,10 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
     if (!rows.length) return { error: 'Paste some prices first.' };
     function numOf(c) { return csvNumber(c, sp.delim); }
     function isNum(c) { return numOf(c) === numOf(c); }
-    var header = null;
+    var header = null, titles = null;
     if (rows[0].cells.some(function (c) { return c !== '' && !isNum(c); })) {
-      header = rows.shift().cells.map(function (c) { return c.toLowerCase().replace(/[\s-]+/g, '_'); });
+      titles = rows.shift().cells;
+      header = titles.map(function (c) { return c.toLowerCase().replace(/[\s-]+/g, '_'); });
     }
     if (!rows.length) return { error: 'Need at least 30 days of prices; found 0.' };
     if (rows.length > 200000) return { error: 'That file has more than 200,000 rows. Use the Python companion for files this large.' };
@@ -3402,7 +3493,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
         g.cost = [ca, cb];
       }
     }
-    if (iday >= 0 && !daysOk) notes.push('The ' + header[iday] + ' column is not all numbers or dates written as 2026-03-01, so the rows were read in file order.');
+    if (iday >= 0 && !daysOk) notes.push('The ' + titles[iday] + ' column is not all numbers or dates written as 2026-03-01, so the rows were read in file order.');
     var markets = [], skipped = [];
     for (var k = 0; k < order.length; k++) {
       var gr = groups[order[k]];
@@ -3420,16 +3511,18 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
     }
     if (!markets.length) return { error: 'Need at least 30 days of prices' + (im >= 0 ? ' in at least one market.' : '; found ' + rows.length + '.') };
     if (markets.length > 500) return { error: 'More than 500 markets. Use the Python companion for files this large.' };
-    return { markets: markets, skipped: skipped, notes: notes, names: header ? [header[ia], header[ib]] : ['column ' + (ia + 1), 'column ' + (ib + 1)] };
+    return { markets: markets, skipped: skipped, notes: notes, names: titles ? [titles[ia], titles[ib]] : ['column ' + (ia + 1), 'column ' + (ib + 1)] };
   }
 
   function analyseData() {
     if (S.dataJob) { S.dataJob.cancel(); S.dataJob = null; }
     $('data-run').disabled = false; $('data-status').textContent = '';
+    MADE.data = nowFor('data');
     var p = parseCsv($('csv').value), errs = [];
     if (p.error) {
-      showErrors($('data-errors'), [p.error]);
-      S.data = null; S.panel = null; renderData(); renderPanel(); // what was shown belonged to the earlier prices
+      showErrors($('data-errors'), [p.error], 'Nothing was screened:');
+      if (stacked()) $('data-errors').scrollIntoView({ block: 'nearest' });
+      S.data = null; S.panel = null; renderData(); renderPanel(); checkStale(); // what was shown belonged to the earlier prices
       return;
     }
     var boxA = $('cost-a'), boxB = $('cost-b'), ca = boxA.value.trim(), cb = boxB.value.trim(), cost = null;
@@ -3441,11 +3534,12 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
     if (cost && p.markets.some(function (m) { return m.cost; })) errs.push('The cost_a and cost_b columns in the data were used instead of the unit cost boxes.');
     if (p.skipped.length) errs.push('Skipped ' + p.skipped.length + ' market' + (p.skipped.length > 1 ? 's' : '') + ' with fewer than 30 days: ' + p.skipped.slice(0, 5).join(', ') + (p.skipped.length > 5 ? '…' : '') + '.');
     errs = errs.concat(p.notes);
-    showErrors($('data-errors'), errs);
+    showErrors($('data-errors'), errs, 'Worth checking:');
     var tol = +$('tol').value;
     if (p.markets.length === 1) {
       S.panel = null; renderPanel();
       selectMarket(p.markets[0], p.markets[0].cost || cost, tol, p.names, null);
+      finished('data-run', 'data-kpis');
       return;
     }
     var rows = [], k = 0;
@@ -3466,6 +3560,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
         S.panel = { rows: rows, names: p.names, tol: tol };
         var first = rows.slice().sort(byQ)[0];
         selectMarket(first.market, first.cost, tol, p.names, first);
+        finished('data-run', 'data-panel-card');
       },
       error: function (e) { S.dataJob = null; $('data-run').disabled = false; showErrors($('data-errors'), ['Screening stopped: ' + e.message]); }
     });
@@ -3483,6 +3578,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
       screened: row ? { q: row.q, flag: row.flag, count: S.panel.rows.length } : null };
     renderData();
     if (row) renderPanel();
+    checkStale();
   }
 
   function renderPanel() {
@@ -3642,6 +3738,7 @@ window.QC_SAMPLES = [{"label":"Market 1 from the dataset","market":1,"cost":[1,1
     }
     if (st.data) { setRange('tol', st.data.tol, errs, 'Smallest cut'); $('tol-out').textContent = pct(+$('tol').value, 1); }
     if (S.cases) renderScreens(false); // the definition of a case may have changed
+    checkStale();
     if (TAB_IDS.indexOf(st.tab) >= 0) showTab($('tab-' + st.tab), false);
     return errs;
   }

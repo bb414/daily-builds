@@ -695,6 +695,70 @@ class AppTest(unittest.TestCase):
             self.assertEqual(page.evaluate("document.getElementById('load-file').value"), '')
         self.assertClean()
 
+    # ---- Found by doing the whole job as a stranger.
+
+    def test_results_from_earlier_settings_say_so(self):
+        page = self.open()
+        self.wait_settled(page)
+        self.assertEqual(page.inner_text('#learn-stale'), '')
+        page.select_option('#preset', 'close')
+        self.assertIn('changed the market', page.inner_text('#learn-stale'))
+        page.click('#tab-threat')
+        self.assertIn('Learn tab', page.inner_text('#threat-stale'))
+        page.click('#tab-pilot')
+        self.assertIn('Close substitutes', page.inner_text('#panel-pilot .which-market'))
+        page.evaluate("document.getElementById('pilot-runs').value = 1; document.getElementById('pilot-runs').dispatchEvent(new Event('input', {bubbles: true}))")
+        page.click('#pilot-run')
+        page.wait_for_function("document.getElementById('pilot-status').textContent.indexOf('Finished') === 0", timeout=60000)
+        self.assertEqual(page.inner_text('#pilot-stale'), '')
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'pilot-run', 'the keyboard is back on the button')
+        page.select_option('#pilot-rule', 'match')
+        self.assertIn('changed the settings', page.inner_text('#pilot-stale'))
+        page.select_option('#pilot-rule', 'nash')
+        self.assertEqual(page.inner_text('#pilot-stale'), '', 'putting the setting back clears the note')
+        page.click('#tab-learn')
+        page.uncheck('#animate')
+        page.click('#learn-stale button')
+        self.wait_settled(page)
+        page.wait_for_function("document.getElementById('learn-stale').textContent === ''")
+        self.assertClean()
+
+    def test_watching_happens_where_the_prices_are_drawn(self):
+        for width in (1280, 390):
+            page = self.open(width=width, height=800)
+            self.wait_settled(page)
+            page.emulate_media(reduced_motion='reduce')
+            page.click('#train-btn')
+            box = page.evaluate("(() => { const r = document.getElementById('chart-learn').getBoundingClientRect(); return [r.top, r.bottom]; })()")
+            self.assertTrue(0 <= box[0] and box[1] <= 800, box)
+            self.wait_settled(page)
+            page.click('#to-results')
+            top = page.evaluate("document.getElementById('learn-verdict').getBoundingClientRect().top")
+            self.assertTrue(0 <= top < 200, top)
+            self.assertClean()
+
+    def test_words_on_the_street_chart_stay_inside_it(self):
+        for width in (320, 390, 768, 1000, 1280):
+            page = self.open(width=width)
+            self.wait_settled(page)
+            page.wait_for_selector('#chart-learn .moment-t')
+            page.evaluate('document.fonts.ready')
+            over = page.evaluate("(() => { const w = document.getElementById('chart-learn').getBoundingClientRect().right; return [...document.querySelectorAll('#chart-learn text')].filter(t => t.getBoundingClientRect().right > w + 1).map(t => t.textContent); })()")
+            self.assertEqual(over, [], width)
+
+    def test_sellers_keep_the_names_in_the_file(self):
+        page = self.open(width=390, height=844)
+        page.click('#tab-data')
+        page.fill('#csv', 'Date,Paws & Co,Barkers\n' + '\n'.join('%02d/06/2026,4.20,%s' % (d % 28 + 1, '3.90' if d % 9 == 4 else '4.20') for d in range(40)))
+        page.click('#data-run')
+        self.assertIn('Paws & Co', page.inner_text('#legend-data'))
+        self.assertIn('Worth checking', page.inner_text('#data-errors'))
+        self.assertLess(page.evaluate("document.getElementById('data-kpis').getBoundingClientRect().top"), 844, 'the results come into view on a phone')
+        page.fill('#csv', 'pet,colour\nrex,brown')
+        page.click('#data-run')
+        self.assertIn('Nothing was screened', page.inner_text('#data-errors'))
+        self.assertClean()
+
 
 if __name__ == '__main__':
     unittest.main()
