@@ -228,6 +228,11 @@ function drawSendGo() {
   also.appendChild(h('button', { class: 'link', type: 'button', text: 'Google Calendar CSV', onclick: function () { saveCSV('google'); } }));
   also.appendChild(h('button', { class: 'link', type: 'button', text: 'Outlook CSV', onclick: function () { saveCSV('outlook'); } }));
   also.appendChild(h('button', { class: 'link', type: 'button', text: 'Print a sheet each', onclick: printSheets }));
+  const rotaSrc = gridSource();
+  if (rotaSrc) {
+    also.appendChild(h('button', { class: 'link', type: 'button', text: 'The corrected rota (.xlsx)', onclick: function () { saveRota(rotaSrc); } }));
+    also.appendChild(h('button', { class: 'link', type: 'button', text: 'Print the rota for the wall', onclick: function () { printRota(rotaSrc); } }));
+  }
   also.appendChild(h('button', { class: 'link', type: 'button', text: 'Copy every message', onclick: function () { copyText(selectedEvents().names.map(function (nm) { return M.output.personMessage(nm, eventsOf(nm), { tz: app.state.settings.tz }); }).join('\n\n'), 'Every message'); } }));
   go.appendChild(also);
 }
@@ -377,5 +382,41 @@ function printSheets() {
     if (shifts.length) sheet.appendChild(h('p', { text: U.plural(shifts.length, 'shift') + ', ' + U.hoursText(shifts.reduce(function (a, e) { return a + M.checks.realMinutes(e, app.state.settings.tz); }, 0)) }));
     p.appendChild(sheet);
   });
+  window.print();
+}
+
+
+// --- the rota back out, with every fix in it --------------------------------------------
+function gridSource() {
+  return app.state.sources.filter(function (x) { const r = app.built.per[x.id]; return x.role !== 'previous' && r && (r.layout === 'grid-people' || r.layout === 'grid-dates'); })[0] || null;
+}
+function rotaOpts(src) {
+  const r = app.built.per[src.id];
+  const evs = app.built.events.filter(function (e) { return e.src && (e.src.sourceId === src.id || e.src.sourceId === 'added') && e.status !== 'CANCELLED'; });
+  const order = [];
+  r.events.forEach(function (e) { if (order.indexOf(e.calendar) < 0) order.push(e.calendar); });
+  evs.forEach(function (e) { if (order.indexOf(e.calendar) < 0) order.push(e.calendar); });
+  return { events: evs, opts: { calendars: order, codes: r.codes, tz: app.state.settings.tz, title: seriesLabel() + ' (checked ' + U.shortDate(realToday(), true) + ')' } };
+}
+function saveRota(src) {
+  const o = rotaOpts(src);
+  const sheet = M.output.rotaSheet(o.events, o.opts);
+  delete sheet.grid;
+  const fname = fileBase() + '-checked-rota.xlsx';
+  download(fname, M.output.toXLSX([sheet]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  toast('Saved ' + fname + ': the rota as checked, with your fixes in it, ready to send round or pin up.');
+}
+function printRota(src) {
+  const o = rotaOpts(src);
+  const g = M.output.rotaRows(o.events, o.opts);
+  const p = $('#print');
+  p.innerHTML = '';
+  const t = h('table', { class: 'rota-print' }, h('thead', null, h('tr', null, g.header.map(function (x) { return h('th', { text: x }); }))));
+  const body = h('tbody');
+  g.rows.forEach(function (r) { body.appendChild(h('tr', null, h('th', { text: r.name }), r.cells.map(function (c) { return h('td', { text: c }); }), h('td', { text: (Math.round(r.minutes / 60 * 10) / 10).toString() }))); });
+  t.appendChild(body);
+  const keys = Object.keys(o.opts.codes || {}).filter(function (k) { const c = o.opts.codes[k]; return c && !c.off && c.start != null; });
+  p.appendChild(h('div', { class: 'psheet wall' }, h('h2', { text: o.opts.title }), t,
+    keys.length ? h('p', { text: keys.map(function (k) { const c = o.opts.codes[k]; return k + ' = ' + (c.label ? c.label + ' ' : '') + U.hm(c.start) + '\u2013' + U.hm(c.end % 1440); }).join('   ') }) : null));
   window.print();
 }

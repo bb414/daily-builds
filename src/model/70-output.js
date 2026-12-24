@@ -294,6 +294,60 @@ function eventsSheet(events, tz) {
   return { name: 'Events', rows: rows, types: ['text', 'date', 'time', 'time', 'text', 'number', 'text', 'text', 'text', 'text', 'text'], widths: [18, 16, 8, 8, 8, 8, 30, 24, 14, 11, 40] };
 }
 
+// --- the rota back out, corrected ---------------------------------------------------------
+// People down the side, days across, one cell each: the code where the times still match
+// it, the times where they do not, the leave word for leave. Built from the checked entries,
+// so fixes and hand changes are in it. opts: { calendars (in order), from, to, codes, tz }
+function rotaRows(events, opts) {
+  opts = opts || {};
+  const tz = opts.tz || 'Europe/London';
+  const live = events.filter(function (e) { return e.status !== 'CANCELLED'; });
+  const days = live.map(function (e) { return e.day; });
+  if (!days.length) return { header: [], rows: [], days: [] };
+  const from = opts.from != null ? opts.from : Math.min.apply(null, days);
+  const to = Math.min(opts.to != null ? opts.to : Math.max.apply(null, days), from + 34);
+  const span = [];
+  for (let d = from; d <= to; d++) span.push(d);
+  const order = opts.calendars || Array.from(new Set(live.map(function (e) { return e.calendar; })));
+  const codes = opts.codes || {};
+  const codeFor = function (e) {
+    if (e.code && codes[e.code] && codes[e.code].start === e.start && codes[e.code].end % 1440 === e.end && (e.endDay > e.day) === (codes[e.code].end >= 1440)) return e.code;
+    return null;
+  };
+  const rows = order.map(function (name) {
+    const mine = live.filter(function (e) { return e.calendar === name; });
+    let mins = 0;
+    const cells = span.map(function (d) {
+      const today = mine.filter(function (e) { return e.day === d; }).sort(function (a, b) { return (a.start || 0) - (b.start || 0); });
+      if (!today.length) return '';
+      return today.map(function (e) {
+        if (e.allDay) return e.title;
+        mins += realMinutes(e, tz);
+        return codeFor(e) || hm(e.start) + '-' + hm(e.end);
+      }).join(', ');
+    });
+    return { name: name, cells: cells, minutes: mins };
+  });
+  const header = ['Name'].concat(span.map(function (d) { return shortDate(d); }), ['Hours']);
+  return { header: header, rows: rows, days: span };
+}
+
+function rotaSheet(events, opts) {
+  const g = rotaRows(events, opts);
+  const out = [];
+  if (opts && opts.title) out.push([opts.title]);
+  const head = g.header;
+  out.push(head);
+  g.rows.forEach(function (r) { out.push([r.name].concat(r.cells, [Math.round(r.minutes / 60 * 100) / 100])); });
+  const keys = Object.keys((opts && opts.codes) || {}).filter(function (k) { const c = opts.codes[k]; return c && !c.off && c.start != null; });
+  if (keys.length) {
+    out.push([]);
+    keys.forEach(function (k) { const c = opts.codes[k]; out.push([k + ' = ' + (c.label ? c.label + ', ' : '') + hm(c.start) + '-' + hm(c.end % 1440)]); });
+  }
+  const types = ['text'].concat(g.days.map(function () { return 'text'; }), ['number']);
+  return { name: 'Rota', rows: out, types: types, widths: [20].concat(g.days.map(function () { return 13; }), [8]), grid: g };
+}
+
 // --- a message each person can be sent -------------------------------------------------
 function firstName(name) {
   const n = clean(name);
@@ -325,4 +379,4 @@ function personMessage(name, events, opts) {
   return lines.join('\n');
 }
 
-M.output = { toICS, foldLine, icsEscape, vtimezone, joinRepeats, uidFor, eventTitle, toCSV, eventRows, toGoogleCSV, toOutlookCSV, toXLSX, eventsSheet, personMessage, firstName, icsUtc };
+M.output = { rotaRows, rotaSheet, toICS, foldLine, icsEscape, vtimezone, joinRepeats, uidFor, eventTitle, toCSV, eventRows, toGoogleCSV, toOutlookCSV, toXLSX, eventsSheet, personMessage, firstName, icsUtc };

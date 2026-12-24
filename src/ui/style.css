@@ -385,6 +385,10 @@ button.chip { width: 100%; text-align: left; background: none; cursor: pointer; 
   .bar, main, .foot, .drop, .toast, .skip { display: none !important; }
   .print { display: block; }
   .print .psheet { page-break-after: always; font-family: var(--body); }
+  .print .wall { page: wall; }
+  @page wall { size: A4 landscape; margin: 12mm; }
+  .print .rota-print th, .print .rota-print td { border: 0.5pt solid #555; text-align: center; font-size: 12pt; padding: 7pt 4pt; }
+  .print .rota-print tbody th { text-align: left; font-weight: 700; }
   .print h2 { font-size: 22pt; margin-bottom: 4pt; }
   .print p { font-size: 11pt; margin-bottom: 10pt; }
   .print table { width: 100%; border-collapse: collapse; font-size: 11.5pt; }
