@@ -1,0 +1,16 @@
+# The Pencilled in Python companion (the pencilled package and
+# "python -m pencilled") needs only the Python standard library:
+# Python 3.9 or later, which brings zoneinfo. Nothing below is needed to use it.
+#
+# Optional, for the tests only. When they are installed, tests/py also checks
+# the .ics files it writes with icalendar and recurring-ical-events and the
+# .xlsx files with openpyxl; when they are not, those checks are skipped.
+#
+#   python3 -m pip install icalendar recurring-ical-events openpyxl
+#
+# icalendar
+# recurring-ical-events
+# openpyxl
+#
+# The parity test (tests/py/test_parity.py) also runs Node.js, if it is
+# installed, to compare the Python package with the JavaScript model.

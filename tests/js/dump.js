@@ -1,0 +1,424 @@
+// Runs the JavaScript model over every sample (and a set of made-up inputs
+// that reach the corners the samples do not) and prints one JSON document:
+// for each case, what was read, the events, the findings, every file the
+// model writes and the hours. tests/py/test_parity.py runs the Python port on
+// the same inputs and compares the two field by field.
+//
+//   node tests/js/dump.js > dump.json
+//
+// Each case lists its inputs as a path under the repository or as base64, so
+// the Python side reads exactly the same bytes.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { loadModel, ROOT } = require('./load-model.js');
+
+const M = loadModel();
+const U = M.util;
+const TODAY = U.dayNum(2026, 12, 24);
+const NOW = Date.UTC(2027, 0, 1, 12, 0, 0);
+
+function fromFile(rel) { return { name: path.basename(rel), path: rel }; }
+function fromText(name, text) { return { name: name, b64: Buffer.from(text, 'utf8').toString('base64') }; }
+function fromBytes(name, bytes) { return { name: name, b64: Buffer.from(bytes).toString('base64') }; }
+function load(inp) {
+  const bytes = inp.path ? fs.readFileSync(path.join(ROOT, inp.path)) : Buffer.from(inp.b64, 'base64');
+  return { name: inp.name, bytes: new Uint8Array(bytes) };
+}
+
+// --- the samples ----------------------------------------------------------------
+function sampleFiles() {
+  const out = [];
+  ['samples', 'samples/awkward'].forEach(function (dir) {
+    fs.readdirSync(path.join(ROOT, dir)).sort().forEach(function (f) {
+      const full = path.join(ROOT, dir, f);
+      if (fs.statSync(full).isFile()) out.push(dir + '/' + f);
+    });
+  });
+  return out;
+}
+
+// --- made-up inputs for the corners -----------------------------------------------
+const CRLF = function (lines) { return lines.join('\r\n') + '\r\n'; };
+
+const ICS_RULES = CRLF([
+  'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Example//Rules//EN', 'X-WR-CALNAME:Rules\\, repeats and zones', 'X-WR-TIMEZONE:Europe/London',
+  'BEGIN:VTIMEZONE', 'TZID:Custom Zone', 'BEGIN:STANDARD', 'DTSTART:19701025T030000', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100',
+  'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'BEGIN:DAYLIGHT', 'DTSTART:19700329T020000', 'TZOFFSETFROM:+0100',
+  'TZOFFSETTO:+0200', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT', 'END:VTIMEZONE',
+  'BEGIN:VEVENT', 'UID:monthly-2tu', 'SUMMARY:Board meeting', 'DTSTART;TZID=America/New_York:20270112T090000',
+  'DTEND;TZID=America/New_York:20270112T103000', 'RRULE:FREQ=MONTHLY;BYDAY=2TU;COUNT=6', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:last-day', 'SUMMARY:Month end figures', 'DTSTART;VALUE=DATE:20270131', 'DTEND;VALUE=DATE:20270201',
+  'RRULE:FREQ=MONTHLY;BYMONTHDAY=-1;UNTIL=20270630', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:alt-days', 'SUMMARY:Physio exercises', 'DTSTART:20270104T073000Z', 'DURATION:PT20M',
+  'RRULE:FREQ=DAILY;INTERVAL=2;UNTIL=20270120T073000Z', 'EXDATE:20270108T073000Z', 'RDATE:20270125T073000Z', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:mwf', 'SUMMARY:Gym', 'DTSTART;TZID=Custom Zone:20270104T180000', 'DTEND;TZID=Custom Zone:20270104T190000',
+  'RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=9', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:weekly-moved', 'SUMMARY:Team stand-up', 'DTSTART;TZID=Europe/London:20270104T093000',
+  'DTEND;TZID=Europe/London:20270104T094500', 'RRULE:FREQ=WEEKLY;UNTIL=20270201T093000Z', 'SEQUENCE:4', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:weekly-moved', 'RECURRENCE-ID;TZID=Europe/London:20270111T093000', 'SUMMARY:Team stand-up (moved)',
+  'DTSTART;TZID=Europe/London:20270112T140000', 'DTEND;TZID=Europe/London:20270112T143000', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:weekly-moved', 'RECURRENCE-ID;TZID=Europe/London:20270118T093000', 'STATUS:CANCELLED',
+  'SUMMARY:Team stand-up', 'DTSTART;TZID=Europe/London:20270118T093000', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:yearly', 'SUMMARY:Insurance renewal', 'DTSTART;VALUE=DATE:20270315', 'RRULE:FREQ=YEARLY;COUNT=3', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:setpos', 'SUMMARY:Last working day', 'DTSTART:20270129T170000', 'DTEND:20270129T173000',
+  'RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=4', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:floating', 'SUMMARY:Floating lunch', 'DTSTART:20270120T123000', 'DTEND:20270120T133000',
+  'DESCRIPTION:<p>Bring <b>sandwiches</b></p>', 'STATUS:TENTATIVE', 'CATEGORIES:Food,Social', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:unknown-zone', 'SUMMARY:Call with the Mars office', 'DTSTART;TZID=Olympus Mons Time:20270121T150000',
+  'DTEND;TZID=Olympus Mons Time:20270121T160000', 'LOCATION:Video call\\; link in the invite', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:windows-zone', 'SUMMARY:Supplier call', 'DTSTART;TZID="(UTC+01:00) Amsterdam, Berlin, Bern, Rome":20270122T100000',
+  'DTEND;TZID="(UTC+01:00) Amsterdam, Berlin, Bern, Rome":20270122T110000', 'END:VEVENT',
+  'BEGIN:VEVENT', 'SUMMARY:No UID here', 'DTSTART;VALUE=DATE:20270201', 'DTEND;VALUE=DATE:20270204', 'TRANSP:TRANSPARENT', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:no-start', 'SUMMARY:Lost event', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:bad-start', 'SUMMARY:Broken', 'DTSTART:2027-01-05', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:clocks', 'SUMMARY:Night shift across the change', 'DTSTART;TZID=Europe/London:20270327T220000',
+  'DTEND;TZID=Europe/London:20270328T060000', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:endless', 'SUMMARY:Bins out', 'DTSTART;VALUE=DATE:20270105', 'RRULE:FREQ=WEEKLY', 'END:VEVENT',
+  'BEGIN:VTODO', 'UID:todo-1', 'SUMMARY:Order more stock', 'END:VTODO',
+  'BEGIN:VEVENT', 'UID:long-description', 'SUMMARY:A very long title that will need folding across more than one line in the file',
+  'DTSTART:20270210T100000Z', 'DTEND:20270210T110000Z', 'DESCRIPTION:Caf\u00e9 \u2013 \u00a3 \u20ac \u{1F370} ' + 'x'.repeat(90), 'END:VEVENT',
+  'END:VCALENDAR'
+]);
+
+const CSV_LIST = CRLF([
+  'Fixture date,KO,Opposition,H/A,Venue,Team,Status,Player,Notes',
+  'January 2027,,,,,,,,',
+  'Sat 9th Jan,2.15pm,Hollingbury Hawks,H,,1st XV,,Sam & Alex,',
+  ',3pm,Saltdean Vikings,A,Longhill Fields,2nd XV,,Priya,',
+  'Sat 16 Jan,14:00,Ditchling Rovers (P-P\\, new date tbc),A,Ditchling,1st XV,,Sam,',
+  'Sat 23 Jan,TBC,v Portslade Pirates (h),,,1st XV,provisional,,',
+  '31/02/2027,14:00,Nobody,H,,1st XV,,,',
+  'Sat 30 Jan,14:30,Kemptown Wanderers,N,Neutral Ground,2nd XV,cancelled,Alex,Bring boots',
+  'Sun 7 Feb,11:00,Hove Harriers,H,,Colts,,,',
+  'Sat 13 Feb,2:30,Lewes Lions,A,,1st XV,,Sam; Priya,',
+  'February 2027,,,,,,,,',
+  'Sun 21,11:00,Leap Year Lads,H,,Colts,,,'
+]);
+
+const CSV_TERM = CRLF([
+  'When (date and time),Event,Duration,Where,Host,Category',
+  '2027-01-11 18:00,Pottery taster,90 mins,Studio 2,Bea,Craft',
+  '2027-01-18 18:00,Pottery taster,90 mins,Studio 2,Bea,Craft',
+  '2027-01-25 18:00,Pottery taster,1h30,Studio 2,Bea,Craft',
+  '2027-02-01 18:00,Pottery taster,1.5 hours,Studio 2,Bea,Craft',
+  '2027-02-08 18:00,Pottery taster,90 mins,Studio 2,Bea,Craft',
+  '2027-02-15 18:00,Pottery taster,90 mins,Studio 2,Bea,Craft',
+  '2027-01-14 19:30,Life drawing,2 hrs,Studio 1,Cal,Art',
+  '2027-01-28 19:30,Life drawing,2 hrs,Studio 1,Cal,Art',
+  '2027-02-11 19:30,Life drawing,2 hrs,Studio 1,Cal,Art',
+  '2027-02-25 19:30,Life drawing,2 hrs,Studio 1,Cal,Art',
+  '2026-03-11 19:30,Life drawing,2 hrs,Studio 1,Cal,Art'
+]);
+
+const CSV_GRID = CRLF([
+  'Shop rota: week commencing 1st March',
+  'Name,Mon 1 Mar,Tue 2 Mar,Wed 3 Mar,Thu 4 Mar,Fri 5 Mar,Sat 6 Mar,Sun 7 Mar',
+  'Ana Silva,E,E/L,off,7-11 & 5-10,9-5 Dover,6pm-late,hol',
+  'Ben Ito,L,L,L,L,L,L,L',
+  'Cara Mbeki,Z,TBC,sick,10-6 (till),N,N,',
+  ',E,E,,,,,',
+  'Dev Patel,07:00-19:30,07:00-19:30,07:00-19:30,07:00-19:30,,,',
+  'Total hours,40,40,40,40,40,40,40',
+  'Key: E = Early 07:00-15:00; L = Late 14:00-22:00',
+  'N = Night 22:00-06:00'
+]);
+
+const CSV_GRID_CLOCKS = CRLF([
+  'Name,Fri 26 Mar 2027,Sat 27 Mar 2027,Sun 28 Mar 2027,Mon 29 Mar 2027',
+  'Night porter,22:00-06:00,22:00-06:00,22:00-06:00,off',
+  'Day porter,06:00-18:00,06:00-18:00,05:30-18:30,06:00-14:00',
+  'Day porter,06:00-18:00,,,',
+  'Typo Tess,22:00-06:00,,,',
+  '',
+  'Name,Fri 29 Oct 2027,Sat 30 Oct 2027,Sun 31 Oct 2027,Mon 1 Nov 2027',
+  'Night porter,22:00-06:00,22:00-06:00,22:00-06:00,22:00-06:00'
+]);
+
+const CSV_TIMETABLE_GRID = CRLF([
+  'Timetable: week 1 begins 18 January',
+  'Time,Monday,Tuesday,Wednesday,Thursday,Friday',
+  '09:00,Statistics lecture @ Room 101,,Seminar (B12),,',
+  '10:00,Statistics lecture @ Room 101,Lab weeks 1-5,,Tutorial,',
+  '11:00,,Lab weeks 1-5,,,Reading group (wks 2,4,6)',
+  '12:00,,,,Tutorial,',
+  '13:00-14:30,Lunch talk,,,,'
+]);
+
+const LINES_FIXTURES = [
+  'Ladies 1st XI: hockey fixtures',
+  '',
+  'FEBRUARY 2027',
+  'Sat 6  v Brighton & Hove (H) 1pm  meet 12.15',
+  'Sat 13  Away at Lewes v Lewes Ladies (A) 11.30am',
+  'Sun 21  Indoor tournament 9am-5pm @ Sports Centre',
+  'Sat 27  v Worthing h',
+  'Bring shin pads and a water bottle.',
+  'MARCH',
+  'Sat 6  Bye',
+  'Sat 13  v Chichester (A) KO tbc',
+  'Sat 20  v Horsham (H)  2.00pm  postponed',
+  'Fri 2 April 2027 7.30pm Club dinner',
+  '30 Feb 2027 v Nobody',
+  'E = 10:00-12:00'
+].join('\n');
+
+const LINES_LEAP = 'Club nights\n12 Jan  Quiz 8pm\n29/02  Leap night social 7pm\n';
+
+const HTML_NO_TABLES = '<!DOCTYPE html><html><body><h1>Open days</h1><p>Sat 6 March 2027 10am - 4pm Open day &amp; tours</p>' +
+  '<p>Sat 13 March 2027 10:00 Taster session</p><div>Sun 14 March 2027 all day: Family fun day</div></body></html>';
+
+const TSV_MDY = 'Date\tEvent\tTime\n01/13/2027\tBoard call\t9:00 AM\n01/20/2027\tBoard call\t9:00 AM\n02/17/2027\tBoard call\t9:00 AM\n';
+
+function utf16(text) { return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]); }
+
+function extraCases() {
+  const zipSchedules = M.zip.writeZip([
+    { name: 'term/consulting-society-term-card.csv', data: fs.readFileSync(path.join(ROOT, 'samples/consulting-society-term-card.csv')) },
+    { name: 'term/__MACOSX/._junk.csv', data: 'junk' },
+    { name: 'term/.hidden.csv', data: 'Date,Event\n2027-01-01,Hidden' },
+    { name: 'term/readme.pdf', data: '%PDF-1.4' },
+    { name: 'term/fixtures.txt', data: fs.readFileSync(path.join(ROOT, 'samples/fixtures-2nd-xv-pasted.txt')) }
+  ]);
+  const inner2 = M.zip.writeZip([{ name: 'a.csv', data: 'Date,Event\n2027-01-01,Thing' }]);
+  const inner1 = M.zip.writeZip([{ name: 'inner.zip', data: inner2 }]);
+  const zipOfZips = M.zip.writeZip([{ name: 'outer.zip', data: inner1 }]);
+  const docx = M.zip.writeZip([{ name: 'word/document.xml', data: '<w:document/>' }]);
+  return [
+    { name: 'made-up: calendar with rules, zones and overrides', inputs: [fromText('rules-and-zones.ics', ICS_RULES)] },
+    { name: 'made-up: calendar read in UTC', inputs: [fromText('rules-and-zones.ics', ICS_RULES)], settings: { tz: 'UTC' } },
+    { name: 'made-up: calendar read in New York', inputs: [fromText('rules-and-zones.ics', ICS_RULES)], settings: { tz: 'America/New_York' } },
+    { name: 'made-up: fixture table with players and teams', inputs: [fromText('club-fixtures.csv', CSV_LIST)], settings: { region: 'scotland' } },
+    { name: 'made-up: term card with durations and a typo year', inputs: [fromText('evening-classes.csv', CSV_TERM)], settings: { join: true, alarm: 15, series: 'spring' } },
+    { name: 'made-up: shop rota with codes, splits and leave', inputs: [fromText('shop-rota.csv', CSV_GRID)], settings: { includeLeave: false, titlePrefix: 'Shop: ' } },
+    { name: 'made-up: shop rota with fixes applied', inputs: [fromText('shop-rota.csv', CSV_GRID)],
+      fixes: [['open-end', 1], ['clash', 0], ['unknown-code', 1], ['need-week', -1]] },
+    { name: 'made-up: porters across both clock changes', inputs: [fromText('porters.csv', CSV_GRID_CLOCKS)], settings: { restHours: 12, region: 'northern-ireland' } },
+    { name: 'made-up: timetable grid with weeks and rooms', inputs: [fromText('timetable.csv', CSV_TIMETABLE_GRID)] },
+    { name: 'made-up: hockey fixtures as lines', inputs: [fromText('hockey.txt', LINES_FIXTURES)], settings: { startAtMeet: true, alarm: null } },
+    { name: 'made-up: a 29 February with no year', inputs: [fromText('club-nights.txt', LINES_LEAP),
+      fromText('leap-list.csv', 'Date,Event\n12 Jan,Quiz\n29 Feb,Leap night\n')] },
+    { name: 'made-up: a web page with no tables', inputs: [fromText('open-days.html', HTML_NO_TABLES)] },
+    { name: 'made-up: month-first dates, tab separated', inputs: [fromText('board.tsv', TSV_MDY)] },
+    { name: 'made-up: UTF-16 and Windows-1252 text', inputs: [fromBytes('utf16-term-card.csv', utf16('Date,Event,Start,End\r\n2027-01-11,Caf\u00e9 night,19:00,21:00\r\n2027-01-18,Cr\u00eape night,19:00,21:00\r\n')),
+      fromBytes('cp1252.csv', Buffer.concat([Buffer.from('Date;Event;Time\r\n14.01.2027;Caf', 'latin1'), Buffer.from([0xe9, 0x20, 0x96, 0x20, 0x80]), Buffer.from(';19:30-21:30\r\n21.01.2027;Quiz;20:00-22:00\r\n', 'latin1')]))] },
+    { name: 'made-up: a zip of schedules', inputs: [fromBytes('spring-term.zip', zipSchedules)] },
+    { name: 'made-up: files that are not schedules', inputs: [fromBytes('empty.csv', []), fromText('scan.pdf', '%PDF-1.7\n...'),
+      fromBytes('old.xls', [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), fromBytes('letter.docx', docx), fromBytes('nested.zip', zipOfZips),
+      fromText('blank.txt', '\n\n   \n'), fromBytes('truncated.zip', [0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6])] },
+    { name: 'made-up: the sample generator read as text', inputs: [fromFile('samples/make_samples.py')] }
+  ];
+}
+
+function cases() {
+  const out = [];
+  sampleFiles().forEach(function (rel) {
+    if (/make_samples\.py$/.test(rel)) return;
+    out.push({ name: rel, inputs: [fromFile(rel)] });
+  });
+  out.push({ name: 'rota with the draft as the previous version', inputs: [fromFile('samples/rota-w-c-4-jan-2027.xlsx')],
+    previous: fromFile('samples/rota-w-c-4-jan-2027-draft.xlsx') });
+  out.push({ name: 'term card with weekly repeats joined', inputs: [fromFile('samples/consulting-society-term-card.csv')], settings: { join: true } });
+  out.push({ name: 'rota with fixes applied', inputs: [fromFile('samples/rota-w-c-4-jan-2027.xlsx')],
+    fixes: [['unknown-code', 1], ['short-rest', -1]] });
+  out.push({ name: 'fixtures with the weekday typo moved', inputs: [fromFile('samples/fixtures-2nd-xv-pasted.txt')],
+    fixes: [['weekday', 0], ['tbc', 0]] });
+  out.push({ name: 'everything at once', inputs: sampleFiles().filter(function (r) { return !/make_samples\.py$/.test(r); }).map(fromFile),
+    settings: { region: 'england-wales' } });
+  return out.concat(extraCases());
+}
+
+// --- one case ---------------------------------------------------------------------
+function summariseSource(s) {
+  const o = { id: s.id, name: s.name, kind: s.kind, how: s.how || '', encoding: s.encoding || '', error: s.error || '', fromZip: s.fromZip || '', role: s.role || '' };
+  if (s.tables) o.tables = s.tables.map(function (t) { return { name: t.name, hidden: !!t.hidden, rows: t.rows }; });
+  if (s.lines) o.lines = s.lines;
+  return o;
+}
+function summarisePer(p) {
+  const o = { layout: p.layout, cells: p.cells || {}, columns: p.columns || null, header: p.header == null ? null : p.header,
+    calendarBy: p.calendarBy || null, order: p.order || null, codes: p.codes || null, calendarNames: p.calendarNames || null };
+  if (p.analysis) {
+    o.analysis = { order: p.analysis.order, orderSure: p.analysis.orderSure, layout: p.analysis.layout, context: p.analysis.context,
+      codes: p.analysis.codes, candidates: p.analysis.candidates };
+  }
+  return o;
+}
+
+// fixes: [[finding type, index of the fix to apply, or -1 to dismiss it]], each on a fresh build
+function applyFixes(st, fixes) {
+  fixes.forEach(function (fx) {
+    const built = M.session.build(st);
+    const f = built.findings.filter(function (x) { return x.type === fx[0]; })[0];
+    if (!f) return;
+    const fixId = fx[1] < 0 ? 'keep' : (f.fixes[fx[1]] || {}).id;
+    if (fixId) M.session.applyFix(st, built, f, fixId);
+  });
+}
+
+function run(c) {
+  const st = M.session.newState(TODAY);
+  Object.assign(st.settings, c.settings || {});
+  c.inputs.forEach(function (inp) {
+    const f = load(inp);
+    M.session.sourcesFromFile(st, f.name, f.bytes).forEach(function (s) { st.sources.push(s); });
+  });
+  if (c.previous) {
+    const p = load(c.previous);
+    M.session.sourcesFromFile(st, p.name, p.bytes).forEach(function (s) { s.role = 'previous'; st.sources.push(s); });
+  }
+  if (c.fixes) applyFixes(st, c.fixes);
+  const b = M.session.build(st);
+  const s = st.settings;
+  const events = b.events;
+  const out = {
+    sources: st.sources.map(summariseSource),
+    per: Object.keys(b.per).reduce(function (o, k) { o[k] = summarisePer(b.per[k]); return o; }, {}),
+    events: events, findings: b.findings, calendars: b.calendars,
+    overrides: st.overrides, dismissed: st.dismissed,
+    ics: {}, messages: {},
+    icsAll: M.output.toICS(events, { name: 'Everyone', tz: s.tz, now: NOW, alarm: s.alarm, withName: true, join: s.join, series: s.series }),
+    googleCSV: M.output.toGoogleCSV(events, { titlePrefix: s.titlePrefix }),
+    outlookCSV: M.output.toOutlookCSV(events, { alarm: s.alarm, titlePrefix: s.titlePrefix }),
+    outlookCSVmdy: M.output.toOutlookCSV(events, { alarm: 90, dateOrder: 'mdy' }),
+    eventRows: M.output.eventRows(events, s.tz),
+    eventsCSV: M.output.toCSV(M.output.eventRows(events, s.tz)),
+    hours: {}, hoursCSV: {},
+    timesheet: M.changes.timesheetRows(events, { tz: s.tz }),
+    xlsx: U.base64Encode(M.output.toXLSX([M.output.eventsSheet(events, s.tz)])),
+    snapshot: M.session.snapshot(events),
+    project: M.session.toProject(st)
+  };
+  b.calendars.forEach(function (cal) {
+    const evs = events.filter(function (e) { return e.calendar === cal.name; });
+    out.ics[cal.name] = M.output.toICS(evs, { name: cal.name, tz: s.tz, now: NOW, alarm: s.alarm, titlePrefix: s.titlePrefix, join: s.join,
+      series: s.series, describeSource: true });
+    out.messages[cal.name] = M.output.personMessage(cal.name, evs, { tz: s.tz });
+  });
+  const hoursOpts = {
+    'calendar/week': { by: 'calendar', period: 'week' },
+    'title/month': { by: 'title', period: 'month' },
+    'category/total': { by: 'category', period: 'total', allDayMinutes: 420, rules: [{ match: 'case', group: 'Casework' }, { match: 'fernside' }] },
+    'location/week': { by: 'location', period: 'week', from: U.dayNum(2027, 1, 10), to: U.dayNum(2027, 2, 20), allDayMinutes: 60, countLeave: true }
+  };
+  Object.keys(hoursOpts).forEach(function (k) {
+    const sum = M.changes.hoursSummary(events, Object.assign({ tz: s.tz }, hoursOpts[k]));
+    out.hours[k] = sum;
+    out.hoursCSV[k] = M.changes.hoursCSV(sum);
+  });
+  if (c.previous) {
+    const prev = M.session.previousEvents(st);
+    const diff = M.changes.diffEvents(prev.events, events);
+    out.previous = { name: prev.name, events: prev.events };
+    out.diff = diff;
+    out.updates = {};
+    out.changeMessages = {};
+    Object.keys(diff.calendars).forEach(function (name) {
+      out.updates[name] = M.changes.updateICS(diff.calendars[name], { tz: s.tz, now: NOW, alarm: s.alarm, series: s.series, name: name });
+      out.changeMessages[name] = M.changes.changeMessage(name, diff.calendars[name]);
+    });
+  }
+  return out;
+}
+
+// --- unit-level checks: many generated inputs through the small readers ------------
+// A fixed-seed generator, so every run (and the Python side, which reads the
+// inputs from this output) sees the same strings.
+function lcg(seed) { let x = seed >>> 0; return function () { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; }
+const TOKENS = ['7', '07:00', '7pm', '7.30', '19:30', '1930', '930am', '12', '12am', '12pm', '0', '00:00', '24:00', '13', '25', '9', '5pm',
+  '-', ' - ', 'till', 'to', '->', '\u2013', 'late', 'close', 'noon', 'midday', 'midnight', 'KO', 'ko:', 'kick-off', 'meet', 'doors open', '@',
+  'Sat', 'saturday', 'Sun', 'Mon', 'tues', 'Thurs', 'we', 'th', '9th', '1st', '22nd', 'the', 'of', 'Jan', 'january', 'Sept', 'feb', 'Mar.',
+  '2027', '27', '2026/27', '04/01', '4/1/27', '31/12/2026', '13/01', '01/13', '29/02', '2027-01-04', '20270104', '4.1.2027', '4-jan-27',
+  'TBC', 'tba', 't.b.c.', 'to be confirmed', '?', 'h', 'A', 'n', 'home', 'v', 'vs', 'versus', '(H)', '(a)', ',', '&', 'and', '+', '/', ';',
+  'weeks', 'wk', '1-5', '7-11', '2, 4, 8', 'odd', 'even', 'all', '90 mins', '1h30', '1.5 hours', '2 hrs', '45m', '1:15',
+  'E', 'L', 'M/E', 'E + L', 'off', 'OFF', 'hol', 'A/L', 'sick', 'toil', 'trn', 'x', 'n/a', 'Dover', '(till)', 'shift', 'Early',
+  'Caf\u00e9', 'na\u00efve', '\u00c9cole', '\u{1F370}', '\u00a0', '\u2009', ' ', '  ', 'Re:', 'FW:', '(copy)', '- updated', 'Total', 'Key:', 'w/c',
+  'week commencing', 'week 1 begins', 'season', 'term', 'room', 'rm.', 'B12', 'xv', 'U12s', 'Ladies', 'Sam', 'Priya Shah', 'O\'Neil', '"quoted"'];
+function makeStrings(n, seed) {
+  const r = lcg(seed), out = [];
+  for (let i = 0; i < n; i++) {
+    const k = 1 + Math.floor(r() * 4), parts = [];
+    for (let j = 0; j < k; j++) parts.push(TOKENS[Math.floor(r() * TOKENS.length)]);
+    out.push(parts.join(r() < 0.75 ? ' ' : ''));
+  }
+  return out;
+}
+function makeRules(n, seed) {
+  const r = lcg(seed), out = [];
+  const pick = function (a) { return a[Math.floor(r() * a.length)]; };
+  for (let i = 0; i < n; i++) {
+    const parts = ['FREQ=' + pick(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'HOURLY'])];
+    if (r() < 0.5) parts.push('INTERVAL=' + pick(['1', '2', '3', '0', 'x']));
+    if (r() < 0.5) parts.push('COUNT=' + pick(['1', '3', '5', '10', '0']));
+    if (r() < 0.4) parts.push('UNTIL=' + pick(['20270301', '20270615T120000Z', '20261231', '20280229']));
+    if (r() < 0.5) parts.push('BYDAY=' + pick(['MO', 'TU,TH', '-1SU', '2WE', 'MO,WE,FR', '+3FR', '1MO,-1FR', 'SA,SU', '5FR', 'xx']));
+    if (r() < 0.3) parts.push('BYMONTHDAY=' + pick(['1', '15', '-1', '31', '29,30', '0']));
+    if (r() < 0.3) parts.push('BYMONTH=' + pick(['1', '3,6,9', '2', '12', '13']));
+    if (r() < 0.15) parts.push('BYSETPOS=' + pick(['1', '-1', '2,-2', '0']));
+    if (r() < 0.1) parts.push('BYYEARDAY=' + pick(['1', '100', '-1']));
+    if (r() < 0.2) parts.push('WKST=' + pick(['SU', 'MO', 'XX']));
+    out.push({ rule: parts.join(';'), start: U.dayNum(2027, 1, 1) + Math.floor(r() * 400) - 30, until: r() < 0.5 ? null : U.dayNum(2027, 1, 1) + Math.floor(r() * 900) });
+  }
+  return out;
+}
+const ZONES = ['Europe/London', 'Europe/Dublin', 'America/New_York', 'Australia/Lord_Howe', 'Asia/Kathmandu', 'Pacific/Chatham',
+  'America/St_Johns', 'Europe/Berlin', 'Asia/Tokyo', 'UTC', '+05:30', '-0800', 'europe/paris', 'Nowhere/Atlantis'];
+function units() {
+  const strings = makeStrings(4000, 2027);
+  const legend = M.layout.findCodes([[M.sheets.textCell('E = Early 07:00-15:00'), M.sheets.textCell('L: Late 2pm-10pm'),
+    M.sheets.textCell('Middle (M) 10-6')]]);
+  const tc = M.sheets.textCell;
+  const res = strings.map(function (s) {
+    return {
+      clean: U.clean(s), slug: U.slug(s), hash: U.hashText(s), time: M.parse.parseTime(s), range: M.parse.parseTimeRange(s),
+      tbc: M.parse.isTBC(s), dur: M.parse.parseDuration(s), date: M.parse.parseDate(s), dateMdy: M.parse.parseDate(s, 'mdy'),
+      norm: M.parse.normDateText(s), weeks: M.parse.parseWeeks(s, 10), wd: M.parse.weekdayWord(s), month: M.parse.monthWord(s),
+      shift: M.layout.readShiftCell(s, legend), role: M.layout.roleForHeading(s), looks: M.layout.cellLooks(tc(s), 'dmy'),
+      header: M.layout.headerDate(tc(s), 'dmy'), people: M.extract.splitPeople(s), key: M.extract.normKey(s),
+      first: M.output.firstName(s), esc: M.output.icsEscape(s), fold: M.output.foldLine('SUMMARY:' + s + s + s + s),
+      title: M.changes.normTitle(s), vcs: M.ics.parseVCSRule(s), zone: M.ics.resolveZoneName(s, { 'My Zone': [] }),
+      context: M.parse.findContext([s, s + ' 2027'], 'dmy'), csv: M.sheets.splitCSV(s + '\n' + s, ','), pasted: M.sheets.readPastedText(s + '\n' + s + '\n' + s)
+    };
+  });
+  const numbers = [];
+  const r = lcg(99);
+  for (let i = 0; i < 600; i++) {
+    const v = i < 100 ? i * 7.5 - 30 : (r() - 0.3) * Math.pow(10, Math.floor(r() * 12) - 4);
+    numbers.push(v);
+  }
+  const nums = numbers.map(function (v) {
+    return { hours: U.hoursText(Math.abs(v)), serialDate: M.sheets.serialToCell(Math.abs(v) + 20000, 'date', false),
+      serialTime: M.sheets.serialToCell(Math.abs(v) % 1, 'time', false), serial1904: M.sheets.serialToCell(Math.abs(v) + 30000, 'datetime', true),
+      round: Math.round(v), fixed: v.toFixed(2), str: String(v) };
+  });
+  const rules = makeRules(1500, 7).map(function (x) {
+    const rule = M.ics.parseRRule(x.rule);
+    return { input: x, rule: rule, days: M.ics.expandRule(M.ics.parseRRule(x.rule), x.start, x.until, 300) };
+  });
+  const zr = lcg(5);
+  const zones = [];
+  ZONES.forEach(function (tz) {
+    for (let i = 0; i < 60; i++) {
+      const ms = Date.UTC(1975, 0, 1) + Math.floor(zr() * 65 * 365.25) * 86400000 + Math.floor(zr() * 1440) * 60000;
+      const day = Math.floor(ms / 86400000), min = Math.floor(zr() * 1440);
+      zones.push({ tz: tz, ms: ms, day: day, min: min, offset: M.ics.offsetAt(ms, tz), toUtc: M.ics.wallToUtc(day, min, tz),
+        toWall: M.ics.utcToWall(ms, tz), status: M.ics.wallStatus(day, min, tz), ok: M.ics.zoneOK(tz) });
+    }
+  });
+  const clocks = [];
+  ZONES.forEach(function (tz) {
+    [1996, 2007, 2024, 2027, 2038].forEach(function (y) {
+      clocks.push({ tz: tz, y: y, changes: M.checks.clockChanges(y, tz), vtimezone: M.output.vtimezone(tz, y) });
+    });
+  });
+  const holidays = [];
+  for (let y = 2018; y <= 2032; y++) ['england-wales', 'scotland', 'northern-ireland'].forEach(function (reg) {
+    holidays.push({ y: y, region: reg, days: M.checks.bankHolidays(y, reg), easter: M.checks.easterSunday(y) });
+  });
+  return { strings: strings, results: res, numbers: numbers, nums: nums, rules: rules, zones: zones, clocks: clocks, holidays: holidays };
+}
+
+const result = { today: TODAY, now: NOW, units: units(), cases: cases().map(function (c) {
+  return { name: c.name, inputs: c.inputs, previous: c.previous || null, settings: c.settings || {}, fixes: c.fixes || null, out: run(c) };
+}) };
+process.stdout.write(JSON.stringify(result));
