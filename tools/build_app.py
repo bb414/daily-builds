@@ -18,7 +18,9 @@ SRC = os.path.join(ROOT, "src")
 # The sample packs the app opens with. Each pack is one person's job.
 PACKS = [
     {"id": "rota", "label": "A shop rota", "files": ["rota-w-c-4-jan-2027.xlsx"], "previous": "rota-w-c-4-jan-2027-draft.xlsx"},
+    {"id": "me", "label": "One person's shifts, lectures and matches", "files": ["awkward/rota-pasted-from-email.txt", "module-timetable.csv", "fixtures-2nd-xv-pasted.txt"], "me": "Priya"},
     {"id": "fixtures", "label": "Rugby fixtures", "files": ["fixtures-2nd-xv-pasted.txt"]},
+    {"id": "volunteers", "label": "Volunteers in a Word table", "files": ["open-day-volunteers.docx"]},
     {"id": "term", "label": "A society term card", "files": ["consulting-society-term-card.csv"]},
     {"id": "timetable", "label": "A lecture timetable", "files": ["module-timetable.csv"]},
     {"id": "hours", "label": "Hours from a calendar", "files": ["outlook-calendar-export.ics"]},
@@ -64,10 +66,10 @@ def font_css():
 def samples_json():
     packs = []
     for p in PACKS:
-        pack = {"id": p["id"], "label": p["label"], "files": []}
+        pack = {"id": p["id"], "label": p["label"], "files": [], "me": p.get("me", "")}
         for fn in p["files"]:
             with open(os.path.join(ROOT, "samples", fn), "rb") as f:
-                pack["files"].append({"name": fn, "b64": base64.b64encode(f.read()).decode()})
+                pack["files"].append({"name": os.path.basename(fn), "b64": base64.b64encode(f.read()).decode()})
         if p.get("previous"):
             with open(os.path.join(ROOT, "samples", p["previous"]), "rb") as f:
                 pack["previous"] = {"name": p["previous"], "b64": base64.b64encode(f.read()).decode()}

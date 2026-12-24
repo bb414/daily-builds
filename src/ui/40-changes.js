@@ -6,7 +6,7 @@ function drawChanges() {
   src.innerHTML = ''; box.innerHTML = '';
   const prev = M.session.previousEvents(app.state);
   const pick = h('button', { class: 'btn btn-line btn-small', type: 'button', onclick: function () { $('#prev-input').click(); } }, prev ? 'Compare with another version' : 'Open the version you sent');
-  const input = h('input', { type: 'file', id: 'prev-input', hidden: true, accept: '.csv,.tsv,.txt,.xlsx,.ods,.html,.htm,.ics,.vcs,.zip', onchange: function () { readFiles(this.files, 'previous'); this.value = ''; } });
+  const input = h('input', { type: 'file', id: 'prev-input', hidden: true, accept: '.csv,.tsv,.txt,.xlsx,.ods,.docx,.html,.htm,.ics,.vcs,.zip', onchange: function () { readFiles(this.files, 'previous'); this.value = ''; } });
   if (!prev) {
     $('#changes-title').textContent = 'What changed since you sent it';
     $('#changes-sub').textContent = '';

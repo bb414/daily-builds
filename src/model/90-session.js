@@ -6,7 +6,7 @@
 
 function defaultSettings(today) {
   return { tz: 'Europe/London', ref: today != null ? today : dayNum(2027, 1, 1), restHours: 11, region: 'england-wales',
-    includeLeave: true, alarm: 60, titlePrefix: '', join: false, series: '', startAtMeet: false,
+    includeLeave: true, alarm: 60, titlePrefix: '', join: false, series: '', startAtMeet: false, me: '',
     defaultMinutes: { fixture: 120, event: 120, class: 60 }, openEndMinutes: 240 };
 }
 
@@ -14,7 +14,7 @@ function newState(today) {
   return { sources: [], settings: defaultSettings(today), overrides: {}, dismissed: {}, previous: null, sent: null, hoursRules: [], nextId: 1 };
 }
 
-const SHEET_EXT = { csv: 1, tsv: 1, txt: 1, text: 1, xlsx: 1, xlsm: 1, ods: 1, html: 1, htm: 1, ics: 1, ical: 1, ifb: 1, vcs: 1, zip: 1, json: 1, tab: 1, prn: 1 };
+const SHEET_EXT = { csv: 1, tsv: 1, txt: 1, text: 1, xlsx: 1, xlsm: 1, ods: 1, docx: 1, html: 1, htm: 1, ics: 1, ical: 1, ifb: 1, vcs: 1, zip: 1, json: 1, tab: 1, prn: 1 };
 
 // Turn one file into one or more sources. Never throws: problems come back as a source with an error.
 function sourcesFromFile(state, name, bytes, depth) {
@@ -28,7 +28,17 @@ function sourcesFromFile(state, name, bytes, depth) {
       const entries = readZip(bytes);
       if (zipEntry(entries, 'xl/workbook.xml')) { const sheets = readXLSX(entries); mk({ kind: 'sheet', tables: sheets, how: 'Excel workbook', bytes: bytes }); return out; }
       if (zipEntry(entries, 'content.xml') && zipEntry(entries, 'mimetype')) { mk({ kind: 'sheet', tables: readODS(entries), how: 'OpenDocument spreadsheet', bytes: bytes }); return out; }
-      if (zipEntry(entries, 'word/document.xml')) { mk({ kind: 'error', error: 'This is a Word document. Copy the table out of it and paste it here, or save it from Word as a web page (.htm) and open that.' }); return out; }
+      if (zipEntry(entries, 'word/document.xml')) {
+        // a Word document: its tables if they hold a schedule, otherwise its lines of text
+        const doc = readDOCX(entries);
+        const lines = doc.lines.filter(function (l) { return clean(l); });
+        const st = { ref: state.settings ? state.settings.ref : undefined };
+        const useful = doc.tables.filter(function (t) { const an = analyseTable(t, st); return an.pick && an.pick.score >= 0.5; });
+        if (useful.length) mk({ kind: 'sheet', tables: useful, how: 'tables in a Word document', bytes: bytes, docLines: lines });
+        else if (lines.length) mk({ kind: 'lines', lines: doc.lines, how: 'lines of a Word document', bytes: bytes });
+        else mk({ kind: 'error', error: 'This Word document has no tables or text with dates in it.' });
+        return out;
+      }
       if (depth > 1) { mk({ kind: 'error', error: 'A zip inside a zip inside a zip: unzip it first.' }); return out; }
       const inner = entries.filter(function (e) { return !/(^|\/)(__MACOSX|\.)/.test(e.name) && Object.prototype.hasOwnProperty.call(SHEET_EXT, fileExt(e.name)); });
       if (!inner.length) { mk({ kind: 'error', error: 'This zip has no schedules or calendar files in it.' }); return out; }
@@ -115,6 +125,8 @@ function readSource(src, settings) {
   // text lined up with spaces and no headings is usually a list of lines (a fixture list copied from a page)
   if (!o.layout && src.how === 'columns lined up with spaces' && layout === 'list' && an.pick && an.pick.header < 0) layout = 'lines';
   let r;
+  // a Word document's first line ("Open day volunteers: ...") names entries that have no title of their own
+  if (src.docLines && src.docLines.length) base.titleFallback = clean(src.docLines[0].split(/:|\s[\u2013-]\s/)[0]).slice(0, 60);
   if (layout === 'grid-people') r = extractGrid(table.rows, an, base, src.id);
   else if (layout === 'grid-dates') {
     const t = transpose(table.rows);
@@ -178,7 +190,7 @@ function build(state) {
   });
   const fixedIds = Object.create(null);
   events.forEach(function (e) { if (e.fixed && e.movedDay) fixedIds[e.id] = true; });
-  const findings = runChecks(events, issues, { tz: settings.tz, ref: settings.ref, restHours: settings.restHours, region: settings.region, sources: names })
+  const findings = runChecks(events, issues, { tz: settings.tz, ref: settings.ref, restHours: settings.restHours, region: settings.region, sources: names, me: settings.me })
     .filter(function (f) { return !state.dismissed[f.id]; })
     // a day that was moved to match its weekday is settled
     .filter(function (f) { return !(f.type === 'weekday' && f.ids && f.ids.length && f.ids.every(function (id) { return fixedIds[id]; })); });

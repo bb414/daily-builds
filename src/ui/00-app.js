@@ -48,6 +48,7 @@ function loadPack(id) {
   pack.files.forEach(function (f) { M.session.sourcesFromFile(st, f.name, U.base64Decode(f.b64)).forEach(function (s) { st.sources.push(s); }); });
   if (pack.previous) M.session.sourcesFromFile(st, pack.previous.name, U.base64Decode(pack.previous.b64)).forEach(function (s) { s.role = 'previous'; st.sources.push(s); });
   if (id === 'timetable' || id === 'term') st.settings.join = true;
+  st.settings.me = pack.me || '';
   app.state = st; app.sample = pack.id; app.inked = {}; app.sendSel = null; app.weekShift = 0; app.lastSaved = null;
   app.current = st.sources.filter(function (s) { return s.role !== 'previous'; })[0].id;
   app.hours = { by: null, period: 'week', from: null, to: null, allDay: 0 };
@@ -151,7 +152,7 @@ function pickCalendar() {
   const inSource = function (name) { return b.events.some(function (e) { return e.calendar === name && e.src && e.src.sourceId === app.current; }); };
   for (let i = 0; i < b.findings.length; i++) {
     const f = b.findings[i];
-    if ((f.type === 'short-rest' || f.type === 'clash') && f.calendar && inSource(f.calendar)) return f.calendar;
+    if ((f.type === 'short-rest' || f.type === 'clash' || f.type === 'my-clash') && f.calendar && inSource(f.calendar)) return f.calendar;
   }
   const own = b.calendars.filter(function (c) { return inSource(c.name); })[0];
   if (own) return own.name;
@@ -257,6 +258,10 @@ function copyText(text, what) {
 function sourceName(id) { const s = M.session.sourceById(app.state, id); return s ? s.name : ''; }
 function currentSource() { return M.session.sourceById(app.state, app.current); }
 function eventsOf(name) { return app.built.events.filter(function (e) { return e.calendar === name && e.status !== 'CANCELLED'; }); }
+// you, across every schedule open: your rows plus any schedule that is a calendar of its own
+function isMe(name) { return !!(app.state.settings.me && M.checks.sameName(name, app.state.settings.me)); }
+function myEvents() { return M.checks.myEvents(app.built.events, app.state.settings.me); }
+function sourcesOf(evs) { return Array.from(new Set(evs.map(function (e) { return e.src ? e.src.sourceId : ''; }))); }
 // What to call the whole set: the title the schedule gives itself, else its file name.
 function seriesLabel() {
   const src = app.state.sources.filter(function (s) { return s.role !== 'previous' && s.kind !== 'error'; })[0];

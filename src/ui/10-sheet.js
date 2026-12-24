@@ -277,9 +277,14 @@ function drawLifted(src, r, animate) {
   box.innerHTML = '';
   if (!app.selected || !app.built.calendars.length) return;
   const name = app.selected;
-  const evs = eventsOf(name).sort(function (a, b) { return a.day - b.day || (a.start || 0) - (b.start || 0); });
+  const me = isMe(name);
+  const evs = (me ? myEvents() : eventsOf(name)).sort(function (a, b) { return a.day - b.day || (a.start || 0) - (b.start || 0); });
+  const ownSource = src ? src.id : null;
   const cal = app.built.calendars.filter(function (c) { return c.name === name; })[0] || { count: 0, minutes: 0, shifts: 0 };
-  const findings = app.built.findings.filter(function (f) { return f.level !== 'note' && f.ids && f.ids.some(function (id) { return evs.some(function (e) { return e.id === id; }); }); });
+  // the person's own problems first: clashes and short rests before anything in the wider files
+  const rank = { 'my-clash': 0, 'short-rest': 1, clash: 2 };
+  const findings = app.built.findings.filter(function (f) { return f.level !== 'note' && f.ids && f.ids.some(function (id) { return evs.some(function (e) { return e.id === id; }); }); })
+    .sort(function (a, b) { return (rank[a.type] != null ? rank[a.type] : 5) - (rank[b.type] != null ? rank[b.type] : 5); });
   const card = h('div', { class: 'who-card' });
   const picker = h('label', { class: 'who-pick field' }, 'Whose calendar',
     h('select', { onchange: function () { selectCalendar(this.value); } }, app.built.calendars.map(function (c) { return h('option', { value: c.name, selected: c.name === name ? true : null, text: c.name }); })));
@@ -288,9 +293,22 @@ function drawLifted(src, r, animate) {
   const sum = cal.shifts ? '<b>' + cal.shifts + '</b> ' + (cal.shifts === 1 ? 'shift' : 'shifts') + ', <b>' + esc(U.hoursText(cal.minutes)) + '</b>' + (cal.count > cal.shifts ? ', and ' + (cal.count - cal.shifts) + ' more' : '')
     : '<b>' + cal.count + '</b> ' + (cal.count === 1 ? 'entry' : 'entries') + (evs.length ? ', ' + esc(U.shortDate(evs[0].day)) + (evs.length > 1 ? ' to ' + esc(U.shortDate(evs[evs.length - 1].day)) : '') : '');
   card.appendChild(h('p', { class: 'who-sum', html: sum }));
-  findings.slice(0, 2).forEach(function (f) { card.appendChild(h('p', { class: 'who-flag', text: f.title.replace(name + ': ', '') + '. ' + firstSentence(f.detail) })); });
+  findings.slice(0, 2).forEach(function (f) {
+    const short = f.type === 'my-clash' || f.type === 'weekday' || f.type === 'tbc' ? f.title.replace(/^Your /, '') : f.title.replace(name + ': ', '') + '. ' + firstSentence(f.detail);
+    card.appendChild(h('p', { class: 'who-flag', text: short }));
+  });
   if (findings.length > 2) card.appendChild(h('button', { class: 'link', type: 'button', text: 'and ' + (findings.length - 2) + ' more to check', onclick: function () { show('check'); } }));
-  card.appendChild(h('button', { class: 'btn btn-ink', type: 'button', onclick: function () { saveOne(name); } }, 'Save ' + possessive(name) + ' calendar'));
+  const multi = app.built.calendars.length > 1 && r && new Set(r.events.map(function (e) { return e.calendar; })).size > 1;
+  const others = app.state.sources.filter(function (x) { return x.role !== 'previous' && x.kind !== 'error' && x.id !== ownSource; }).length;
+  if (multi && (others || me)) {
+    card.appendChild(h('label', { class: 'check-line' }, h('input', { type: 'checkbox', checked: me ? true : null, onchange: function () {
+      app.state.settings.me = this.checked ? name : '';
+      rebuild(false);
+      toast(this.checked ? 'Now checking ' + possessive(name) + ' rows against every other schedule open.' : 'No longer treated as you.');
+    } }), h('span', null, 'This is me: check it against my other schedules')));
+  }
+  if (me && sourcesOf(evs).length > 1) card.appendChild(h('p', { class: 'who-sum', text: 'Showing all ' + U.plural(evs.length, 'entry', 'entries') + ' from ' + sourcesOf(evs).length + ' schedules; the dotted ones come from the others.' }));
+  card.appendChild(h('button', { class: 'btn btn-ink', type: 'button', onclick: function () { if (me) saveMine(); else saveOne(name); } }, me && sourcesOf(evs).length > 1 ? 'Save it all as one calendar' : 'Save ' + possessive(name) + ' calendar'));
   if (app.built.calendars.length > 1) card.appendChild(h('button', { class: 'link', type: 'button', text: 'or send everyone theirs', onclick: function () { show('send'); } }));
   box.appendChild(card);
   const flagged = flaggedIds();
@@ -303,6 +321,7 @@ function drawLifted(src, r, animate) {
   box.appendChild(right);
 }
 
+function isOther(e) { return !!(e.src && e.src.sourceId !== app.current); }
 function firstSentence(t) { const m = /^(.*?[.!?])(\s|$)/.exec(t || ''); return m ? m[1] : t; }
 function possessive(n) { const f = M.output.firstName(n) ? n : n; return /s$/i.test(f) ? f + '\u2019' : f + '\u2019s'; }
 
@@ -336,15 +355,26 @@ function weekView(evs, flagged, r, animate) {
     col.appendChild(h('div', { class: 'dh' + (d === today ? ' today' : '') + (bh[d] ? ' bh' : ''), title: bh[d] || '' }, U.WD3[U.weekday(d)] + ' ' + U.fromDayNum(d).d));
     const body = h('div', { class: 'week-body', style: 'height:' + (bodyH + allDayRows * 30) + 'px' });
     inWeek.filter(function (e) { return e.day === d && e.allDay; }).forEach(function (e) {
-      const b = h('div', { class: 'block allday' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : ''), 'data-id': e.id }, h('b', { text: e.title }));
+      const b = h('div', { class: 'block allday' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (isOther(e) ? ' other' : ''), 'data-id': e.id }, h('b', { text: e.title }));
       body.appendChild(b); blocks.push(b);
     });
-    inWeek.filter(function (e) { return e.day === d && !e.allDay; }).forEach(function (e) {
+    // things at the same time sit side by side, in lanes
+    const todays = inWeek.filter(function (e) { return e.day === d && !e.allDay; }).sort(function (a, b) { return a.start - b.start; });
+    const laneEnds = [], laneOf = {};
+    todays.forEach(function (e) {
+      const endMin = e.endDay > e.day ? 1440 : e.end;
+      let lane = laneEnds.findIndex(function (x) { return x <= e.start; });
+      if (lane < 0) { lane = laneEnds.length; laneEnds.push(endMin); } else laneEnds[lane] = endMin;
+      laneOf[e.id] = lane;
+    });
+    const lanes = Math.max(1, laneEnds.length);
+    todays.forEach(function (e) {
       const endMin = e.endDay > e.day ? 1440 : e.end;
       const top = allDayRows * 30 + (e.start - h0 * 60) * hourPx / 60;
       const height = Math.max(22, (endMin - e.start) * hourPx / 60 - 3);
-      const b = h('div', { class: 'block' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : ''), 'data-id': e.id,
-        style: 'top:' + top + 'px;height:' + height + 'px', title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : '') },
+      const lanePos = lanes > 1 ? 'left:calc(' + (laneOf[e.id] * 100 / lanes).toFixed(2) + '% + 3px);right:auto;width:calc(' + (100 / lanes).toFixed(2) + '% - 5px);' : '';
+      const b = h('div', { class: 'block' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (isOther(e) ? ' other' : ''), 'data-id': e.id,
+        style: lanePos + 'top:' + top + 'px;height:' + height + 'px', title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : '') },
       h('b', { text: U.hm(e.start) + '\u2013' + U.hm(e.end) + (e.endDay > e.day ? '\u2192' : '') }), h('span', { class: 'bt', text: e.title }));
       body.appendChild(b); blocks.push(b);
     });
@@ -385,7 +415,7 @@ function monthBoards(evs, flagged) {
       const todays = evs.filter(function (e) { return e.day === dn; });
       const cell = h('div', { class: 'd' + (todays.length ? ' has' : ''), title: bh[dn] || '' }, String(d));
       todays.slice(0, 3).forEach(function (e) {
-        const c = h('span', { class: 'chip' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (e.tentative ? ' tent' : ''), 'data-id': e.id,
+        const c = h('span', { class: 'chip' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (e.tentative ? ' tent' : '') + (isOther(e) ? ' other' : ''), 'data-id': e.id,
           title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : ''), text: (e.allDay ? '' : U.hm(e.start) + ' ') + e.title });
         cell.appendChild(c); chips.push(c);
       });

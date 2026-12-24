@@ -286,7 +286,7 @@ function extractList(rows, an, opts, sourceId) {
       title = (titleText ? titleText + ' ' : '') + 'v ' + opponent + (ha ? ' (' + ha + ')' : '');
     }
     if (title && get('subtitle').text && !opponent) title = title + ': ' + get('subtitle').text;
-    if (!title) title = get('subtitle').text || get('category').text || section || get('location').text || 'Event';
+    if (!title) title = get('subtitle').text || get('category').text || section || opts.titleFallback || get('location').text || 'Event';
     const statusText = lower(get('status').text);
     let status = tentative ? 'TENTATIVE' : 'CONFIRMED';
     if (/cancel/.test(statusText)) status = 'CANCELLED';

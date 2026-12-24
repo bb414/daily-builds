@@ -330,6 +330,65 @@ function readODS(entries) {
   return sheets;
 }
 
+// --- Word documents ---------------------------------------------------------
+// Rotas and fixture lists are often typed into Word. Tables come out as grids
+// (gridSpan and vMerge become merged cells); the paragraphs come out as lines.
+function readDOCX(entries) {
+  const e = zipEntry(entries, 'word/document.xml');
+  if (!e) throw new Error('This looks like a zip, but not a Word document.');
+  const x = parseXML(utf8Decode(e.bytes()));
+  const body = findAll(x, 'body')[0] || x;
+  const runText = function (node) {
+    let out = '';
+    (function walk(n) {
+      n.children.forEach(function (k) {
+        if (typeof k === 'string') return;
+        const ln = localName(k.name);
+        if (ln === 't') out += textOf(k);
+        else if (ln === 'tab') out += ' ';
+        else if (ln === 'br' || ln === 'cr') out += ' ';
+        else if (ln === 'delText' || ln === 'instrText') return;
+        else if (ln === 'del') return;
+        else walk(k);
+      });
+    })(node);
+    return out;
+  };
+  const tables = [], lines = [];
+  body.children.forEach(function (n) {
+    if (typeof n === 'string') return;
+    const ln = localName(n.name);
+    if (ln === 'p') { lines.push(runText(n)); return; }
+    if (ln !== 'tbl') { findAll(n, 'p').forEach(function (p) { lines.push(runText(p)); }); return; }
+    const rows = [], merges = [];
+    const vOpen = {};
+    kids(n, 'tr').forEach(function (tr, ri) {
+      const row = [];
+      kids(tr, 'tc').forEach(function (tc) {
+        const pr = kid(tc, 'tcPr');
+        const span = pr && kid(pr, 'gridSpan') ? +kid(pr, 'gridSpan').attrs['w:val'] || 1 : 1;
+        const vm = pr && kid(pr, 'vMerge');
+        const text = kids(tc, 'p').map(runText).join(' ');
+        const c0 = row.length;
+        if (vm && vm.attrs['w:val'] !== 'restart' && vOpen[c0] != null) {
+          const m = merges[vOpen[c0]];
+          m.r2 = ri;
+          for (let k = 0; k < span; k++) row.push(blankCell());
+          return;
+        }
+        if (vm && vm.attrs['w:val'] === 'restart') { merges.push({ r1: ri, c1: c0, r2: ri, c2: c0 + span - 1 }); vOpen[c0] = merges.length - 1; }
+        else { delete vOpen[c0]; if (span > 1) merges.push({ r1: ri, c1: c0, r2: ri, c2: c0 + span - 1 }); }
+        row.push(textCell(text));
+        for (let k = 1; k < span; k++) row.push(blankCell());
+      });
+      rows.push(row);
+    });
+    const maxC = rows.reduce(function (a, r) { return Math.max(a, r.length); }, 0);
+    if (rows.length) tables.push({ name: 'Table ' + (tables.length + 1), rows: finishGrid(rows, maxC, merges), merges: merges });
+  });
+  return { tables: tables, lines: lines };
+}
+
 // --- Tables inside a saved web page ----------------------------------------
 function readHTMLTables(html) {
   const src = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
@@ -423,4 +482,4 @@ function readPastedText(text) {
   return { kind: 'lines', lines: lines };
 }
 
-M.sheets = { splitCSV, sniffDelimiter, parseCSVTable, parseXML, readXLSX, readODS, readHTMLTables, readPastedText, classifyFormat, serialToCell, textCell };
+M.sheets = { splitCSV, sniffDelimiter, parseCSVTable, parseXML, readXLSX, readODS, readDOCX, readHTMLTables, readPastedText, classifyFormat, serialToCell, textCell };

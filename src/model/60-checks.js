@@ -92,6 +92,27 @@ function realMinutes(ev, tz) {
 
 function findingId(type, extra) { return type + ':' + hashText(String(extra)); }
 
+// "Priya" and "Priya Shah" are the same person; "Sam" and "Samira" are not.
+function sameName(a, b) {
+  const x = lower(a).replace(/[^a-z0-9 ]+/g, ''), y = lower(b).replace(/[^a-z0-9 ]+/g, '');
+  if (!x || !y) return false;
+  if (x === y) return true;
+  return x.indexOf(y + ' ') === 0 || y.indexOf(x + ' ') === 0;
+}
+
+// Everything that is yours: your own rows in rotas and lists with several people, and the whole of
+// any schedule that is a calendar of its own (your timetable, your team's fixtures, a term card).
+function myEvents(events, me) {
+  if (!me) return [];
+  const calsBySource = {};
+  events.forEach(function (e) { const s = e.src ? e.src.sourceId : '?'; (calsBySource[s] = calsBySource[s] || new Set()).add(e.calendar); });
+  return events.filter(function (e) {
+    if (e.status === 'CANCELLED') return false;
+    const s = e.src ? e.src.sourceId : '?';
+    return sameName(e.calendar, me) || calsBySource[s].size === 1;
+  });
+}
+
 function runChecks(events, extractionIssues, ctx) {
   // ctx: { tz, ref, restHours, region, sources: {id: name}, codesUsed }
   const out = [];
@@ -229,6 +250,22 @@ function runChecks(events, extractionIssues, ctx) {
   });
   if (longShifts.length) out.push({ id: findingId('long', longShifts.map(function (e) { return e.id; }).join()), type: 'long-shift', level: 'check', ids: longShifts.map(function (e) { return e.id; }),
     title: plural(longShifts.length, 'shift') + ' longer than 12 hours', detail: longShifts.slice(0, 3).map(function (e) { return e.calendar + ' ' + shortDate(e.day) + ' ' + timeRange(e); }).join('; ') + '. Worth checking these are not typos.', cells: longShifts.map(cellOf).filter(Boolean), fixes: [] });
+  // --- your own schedules against each other ------------------------------------
+  if (ctx.me) {
+    const mine = myEvents(events, ctx.me).filter(function (e) { return !e.allDay; }).sort(function (a, b) { return a.day - b.day || a.start - b.start; });
+    for (let i = 0; i < mine.length; i++) {
+      const a = mine[i], aEnd = a.endDay * 1440 + a.end;
+      for (let j = i + 1; j < mine.length; j++) {
+        const b = mine[j];
+        if (b.day * 1440 + b.start >= aEnd) break;
+        if (!a.src || !b.src || a.src.sourceId === b.src.sourceId) continue;
+        out.push({ id: findingId('mine', a.id + b.id), type: 'my-clash', level: 'check', ids: [a.id, b.id], calendar: ctx.me,
+          title: 'Your ' + shortDate(a.day) + ': two schedules at once',
+          detail: a.title + ' ' + timeRange(a) + ' (' + srcName(a.src.sourceId) + ') overlaps ' + b.title + ' ' + timeRange(b) + ' (' + srcName(b.src.sourceId) + ').',
+          cells: [cellOf(a), cellOf(b)].filter(Boolean), fixes: [] });
+      }
+    }
+  }
   // --- the night the clocks change -------------------------------------------
   const years = Array.from(new Set(live.map(function (e) { return fromDayNum(e.day).y; })));
   const changes = [];
@@ -289,4 +326,4 @@ function runChecks(events, extractionIssues, ctx) {
 
 function cellOf(e) { return e && e.src && e.src.r != null ? { sourceId: e.src.sourceId, r: e.src.r, c: e.src.c } : null; }
 
-M.checks = { runChecks, bankHolidays, easterSunday, clockChanges, realMinutes, REGIONS };
+M.checks = { runChecks, sameName, myEvents, bankHolidays, easterSunday, clockChanges, realMinutes, REGIONS };

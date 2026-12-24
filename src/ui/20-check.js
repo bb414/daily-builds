@@ -172,6 +172,18 @@ function drawSend() {
     list.appendChild(row); rows.push(row);
   });
   if (!b.calendars.length) list.appendChild(h('p', { class: 'nochange', text: 'Nothing to send yet: open a schedule first.' }));
+  const st0 = app.state.settings;
+  if (st0.me) {
+    const mine = myEvents();
+    const n = sourcesOf(mine).length;
+    if (n > 1) {
+      const row = h('div', { class: 'person me-row' }, h('span', { class: 'me-mark', 'aria-hidden': 'true', text: '\u2605' }),
+        h('span', { class: 'pn', text: 'Everything for ' + st0.me }),
+        h('span', { class: 'pd', text: U.plural(mine.length, 'entry', 'entries') + ' from ' + n + ' schedules, in one calendar for your own phone' }),
+        h('span', { class: 'pa' }, h('button', { class: 'btn btn-ink btn-small', type: 'button', onclick: saveMine }, 'Save mine')));
+      list.insertBefore(row, list.children[1] || null);
+    }
+  }
   stagger(rows);
   // destination
   const dests = $('#dest-opts');
@@ -236,6 +248,16 @@ function saveOne(name) {
   const fname = U.slug(name) + '-' + fileBase() + '.ics';
   download(fname, M.output.toICS(evs, icsOpts(name + (app.built.calendars.length > 1 ? ': ' + seriesLabel() : ''))), 'text/calendar');
   afterSave([name], fname, evs.length);
+}
+
+function saveMine() {
+  const me = app.state.settings.me;
+  const evs = myEvents();
+  if (!evs.length) { toast('Nothing of yours to save yet.'); return; }
+  const fname = U.slug(me) + '-everything.ics';
+  const o = icsOpts(me + ': everything');
+  download(fname, M.output.toICS(evs, o), 'text/calendar');
+  afterSave([me], fname, evs.length);
 }
 
 function saveSelected() {

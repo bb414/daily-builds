@@ -435,8 +435,52 @@ def ods(name, grid, times, days):
     return buf.getvalue()
 
 
+# --- a volunteer rota typed into Word ----------------------------------------------------------
+def docx(paragraphs_before, table, paragraphs_after):
+    """A small Word document: paragraphs, one table (with a date cell merged down over its
+    slots, as people do in Word), more paragraphs."""
+    W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+
+    def para(text, bold=False):
+        rpr = "<w:rPr><w:b/></w:rPr>" if bold else ""
+        return '<w:p><w:r>%s<w:t xml:space="preserve">%s</w:t></w:r></w:p>' % (rpr, esc(text))
+
+    rows_xml = []
+    for r, row in enumerate(table):
+        cells = []
+        for v in row:
+            pr = ""
+            text = v
+            if isinstance(v, tuple):
+                kind, text = v
+                pr = '<w:tcPr><w:vMerge w:val="restart"/></w:tcPr>' if kind == "restart" else '<w:tcPr><w:vMerge/></w:tcPr>'
+            cells.append("<w:tc>%s%s</w:tc>" % (pr, para(text, bold=(r == 0))))
+        rows_xml.append("<w:tr>%s</w:tr>" % "".join(cells))
+    body = "".join(para(t, bold=(i == 0)) for i, t in enumerate(paragraphs_before))
+    body += "<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/></w:tblPr>%s</w:tbl>" % "".join(rows_xml)
+    body += "".join(para(t) for t in paragraphs_after)
+    doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document %s><w:body>%s<w:sectPr/></w:body></w:document>' % (W, body)
+    files = [("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
+             ("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+             ("word/document.xml", doc)]
+    return zip_bytes(files)
+
+
+def make_word_rota():
+    table = [["Date", "Time", "Who", "Where"],
+             [("restart", "Sat 6 March 2027"), "09:30-12:00", "Hana, Olu", "Stall A, main hall"],
+             [("cont", ""), "12:00-14:30", "Marcus & Freya", "Stall A, main hall"],
+             [("cont", ""), "14:30-17:00", "Priya", "Stall A, main hall"],
+             [("restart", "Sun 7 March 2027"), "10:00-13:00", "Olu and Marcus", "Campus tours, meet at reception"],
+             [("cont", ""), "13:00-16:00", "Hana, Freya, Priya", "Campus tours, meet at reception"]]
+    before = ["Open day volunteers: Consulting Society stall", "Thank you for helping! Please arrive ten minutes early."]
+    after = ["Swaps: tell Hana by Thursday.", "Lunch is provided on both days."]
+    write(os.path.join(HERE, "open-day-volunteers.docx"), docx(before, table, after))
+
+
 def main():
     make_rota()
+    make_word_rota()
     make_fixtures()
     make_term_card()
     make_timetable()
