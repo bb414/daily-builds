@@ -1,0 +1,10 @@
+Rota for w/c 11/01/27 - shout if you can't do yours!
+
+Day	Priya	Tom	Mei Lin	Callum	Ellie
+Mon	7am-3pm	2-10	off	10-6	off
+Tue	7am-3pm	off	10-6	2-10	10-6
+Wed	off	7am-3pm	2-10	off	10-6
+Thu	2-10	7am-3pm	off	10-6	2-10
+Fri	2-10	off	7am-3pm	2-10	10-6
+Sat	7am-3pm	10-6	2-10	off	7am-3pm
+Sun	off	10-4	off	10-4	off

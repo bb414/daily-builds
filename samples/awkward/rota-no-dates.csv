@@ -1,0 +1,6 @@
+Name,Mon,Tue,Wed,Thu,Fri,Sat,Sun
+Priya,E,E,OFF,M,L,E,OFF
+Tom,L,L,M,OFF,E,L,OFF
+Mei Lin,M,OFF,E,E,M,M,OFF
+
+E = 07:00-15:00, M = 10:00-18:00, L = 14:00-22:00
