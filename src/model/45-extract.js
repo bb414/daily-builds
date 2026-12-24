@@ -427,18 +427,20 @@ function extractLines(lines, opts, sourceId) {
   let prevDay = null, section = '', monthCtx = null, seq = 0, yearGuessed = 0, last = null;
   const keyCount = {};
   let calName = opts.calendarName || opts.defaultCalendarName || 'Fixtures';
+  let titleLine = null;
   const ref = opts.ref;
   if (!opts.calendarName) {
     const first = lines.map(clean).filter(Boolean)[0] || '';
     const isMonth = /^([A-Za-z]+)\s*(\d{4})?$/.test(first) && monthWord(first.split(' ')[0]);
     if (first && !isMonth && first.length <= 90 && !datePrefix(first.split(' '), order)) {
       const t = clean(first.split(/:|\s[\u2013-]\s/)[0]);
-      if (t && t.split(' ').length <= 8) calName = t;
+      if (t && t.split(' ').length <= 8) { calName = t; titleLine = first; }
     }
   }
   lines.forEach(function (line0, li) {
     const line = clean(line0);
     if (!line) return;
+    if (titleLine && line === titleLine && !Object.keys(cells).length) { cells[li] = { role: 'title' }; return; }
     const words = line.split(' ');
     const dp = datePrefix(words, order);
     if (!dp) {

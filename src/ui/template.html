@@ -1,1 +1,144 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><style>/*{{CSS}}*/</style></head><body><script>/*{{MODEL}}*/</script><script type="application/json" id="samples">{{SAMPLES}}</script><script>/*{{UI}}*/</script></body></html>
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pencilled in: rotas, fixtures and timetables into everyone's calendar</title>
+<meta name="description" content="Turns a staff rota, fixture list, term card or timetable into calendar files for everyone on it, checks it first, sends updates without duplicates and counts hours back out. Runs on your own device.">
+<style>
+/*{{CSS}}*/
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the schedule</a>
+<header class="bar">
+  <div class="bar-in">
+    <p class="mark"><span class="mark-word">Pencilled in</span></p>
+    <nav class="views" aria-label="Parts of the job">
+      <div role="tablist" id="tabs">
+        <button role="tab" id="tab-sheet" aria-controls="view-sheet" aria-selected="true" data-view="sheet">Sheet</button>
+        <button role="tab" id="tab-check" aria-controls="view-check" aria-selected="false" data-view="check" tabindex="-1">Check <span class="tab-n" id="n-check"></span></button>
+        <button role="tab" id="tab-send" aria-controls="view-send" aria-selected="false" data-view="send" tabindex="-1">Send <span class="tab-n" id="n-send"></span></button>
+        <button role="tab" id="tab-changes" aria-controls="view-changes" aria-selected="false" data-view="changes" tabindex="-1">Changes <span class="tab-n" id="n-changes"></span></button>
+        <button role="tab" id="tab-hours" aria-controls="view-hours" aria-selected="false" data-view="hours" tabindex="-1">Hours</button>
+      </div>
+    </nav>
+    <p class="where" id="where" aria-live="polite"></p>
+  </div>
+</header>
+
+<main id="main">
+  <section class="view" id="view-sheet" role="tabpanel" aria-labelledby="tab-sheet">
+    <div class="intro">
+      <h1 class="lede">Turns the rota, fixture list or timetable you were sent into a calendar entry in everyone&rsquo;s phone.</h1>
+      <div class="opener">
+        <button class="btn btn-ink" id="open-btn" type="button"><span class="btn-mark" aria-hidden="true"></span>Open a schedule</button>
+        <button class="btn btn-line" id="paste-btn" type="button" aria-expanded="false" aria-controls="paste-panel">Paste one</button>
+        <input type="file" id="file-input" multiple hidden accept=".csv,.tsv,.txt,.xlsx,.xlsm,.ods,.html,.htm,.ics,.ical,.vcs,.zip,.json,text/csv,text/calendar">
+        <p class="opener-note">A spreadsheet, a table copied from an email, web page or PDF, a fixture list or a calendar file. Or drop it anywhere on the page.</p>
+      </div>
+      <div class="paste-panel" id="paste-panel" hidden>
+        <label for="paste-text">Paste the table or the list of dates</label>
+        <textarea id="paste-text" rows="7" spellcheck="false" placeholder="Sat 9 Jan    v Hollingbury Hawks (H)    KO 2.30pm&#10;Sat 16 Jan   v Saltdean Vikings (A)    KO 2pm"></textarea>
+        <div class="paste-actions"><button class="btn btn-ink" id="paste-go" type="button">Read it</button><button class="btn btn-quiet" id="paste-cancel" type="button">Cancel</button></div>
+      </div>
+    </div>
+
+    <div class="files" id="files" aria-label="Schedules open"></div>
+
+    <div class="paper-wrap">
+      <div class="paper-cap" id="paper-cap"></div>
+      <svg class="marks under" id="marks-under" aria-hidden="true"></svg>
+      <div class="paper" id="paper"></div>
+      <svg class="marks" id="marks" aria-hidden="true"></svg>
+    </div>
+
+    <div class="lifted" id="lifted"></div>
+
+    <details class="reading" id="reading">
+      <summary>How it was read, and how to change it</summary>
+      <div class="reading-in" id="reading-in"></div>
+    </details>
+  </section>
+
+  <section class="view" id="view-check" role="tabpanel" aria-labelledby="tab-check" hidden>
+    <div class="view-head">
+      <h2 id="check-title">Before you send it</h2>
+      <p class="view-sub" id="check-sub"></p>
+    </div>
+    <div class="check-cols">
+      <div class="findings" id="findings"></div>
+      <aside class="side" aria-label="Rules the checks use">
+        <h3>The rules it checks against</h3>
+        <label class="field">Rest between shifts
+          <select id="set-rest"><option value="11">11 hours (adults)</option><option value="12">12 hours (under-18s)</option><option value="0">Do not check</option></select>
+        </label>
+        <label class="field">Bank holidays
+          <select id="set-region"><option value="england-wales">England and Wales</option><option value="scotland">Scotland</option><option value="northern-ireland">Northern Ireland</option><option value="none">Do not mark them</option></select>
+        </label>
+        <label class="field">Times are in
+          <select id="set-tz"></select>
+        </label>
+        <p class="side-note">The rest rule is the usual minimum under the Working Time Regulations. It is a reminder, not legal advice.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="view" id="view-send" role="tabpanel" aria-labelledby="tab-send" hidden>
+    <div class="view-head">
+      <h2>Who gets what</h2>
+      <p class="view-sub" id="send-sub"></p>
+    </div>
+    <div class="send-cols">
+      <div class="people" id="people"></div>
+      <div class="send-side">
+        <fieldset class="dest">
+          <legend>Where it is going</legend>
+          <div class="dest-opts" id="dest-opts"></div>
+        </fieldset>
+        <div class="send-opts" id="send-opts"></div>
+        <div class="send-go" id="send-go"></div>
+        <div class="done" id="done" role="status" aria-live="polite" hidden></div>
+        <div class="msg-box" id="msg-box"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="view-changes" role="tabpanel" aria-labelledby="tab-changes" hidden>
+    <div class="view-head">
+      <h2 id="changes-title">What changed since you sent it</h2>
+      <p class="view-sub" id="changes-sub"></p>
+    </div>
+    <div class="changes-src" id="changes-src"></div>
+    <div class="changes" id="changes"></div>
+  </section>
+
+  <section class="view" id="view-hours" role="tabpanel" aria-labelledby="tab-hours" hidden>
+    <div class="view-head">
+      <h2 id="hours-title">Hours, counted from the calendar</h2>
+      <p class="view-sub" id="hours-sub"></p>
+    </div>
+    <div class="hours-controls" id="hours-controls"></div>
+    <div class="hours-out" id="hours-out"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p><strong>Nothing you open here leaves this device.</strong> The files are read by this page in your browser and the calendar files are made here too; there is no server, no account and no upload.</p>
+  <p class="foot-sub">The examples are invented: the sweet shop and its staff, the rugby club, the society, the modules and the clients. Pencilled in makes ordinary calendar files and spreadsheets; it does not send anything for you.</p>
+  <p class="foot-sub"><button class="link" id="save-project" type="button">Save this work as a project file</button> to pick it up again next week, or open one with &ldquo;Open a schedule&rdquo;.</p>
+</footer>
+
+<div class="drop" id="drop" hidden><p>Drop it to read it</p></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<section class="print" id="print" aria-hidden="true"></section>
+
+<script>
+/*{{MODEL}}*/
+</script>
+<script type="application/json" id="samples">{{SAMPLES}}</script>
+<script>
+/*{{UI}}*/
+</script>
+</body>
+</html>

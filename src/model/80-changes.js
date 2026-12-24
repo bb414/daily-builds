@@ -30,7 +30,8 @@ function diffEvents(oldEvents, newEvents) {
     if (o.day !== n.day) what.push('day');
     if (!sameTime(o, n) && o.day === n.day) what.push('time');
     else if (o.day !== n.day && (o.start !== n.start || o.end !== n.end)) what.push('time');
-    if (o.title !== n.title) what.push('title');
+    // a shift's title comes from its code, so a new code is not news in itself
+    if (o.title !== n.title && !(n.kind === 'shift' && o.kind === 'shift')) what.push('title');
     if ((o.location || '') !== (n.location || '')) what.push('place');
     if (!!o.tentative !== !!n.tentative) what.push('confirmed');
     if (what.length) slot(n.calendar).changed.push({ from: o, to: n, what: what });

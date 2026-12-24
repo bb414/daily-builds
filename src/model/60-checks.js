@@ -179,7 +179,7 @@ function runChecks(events, extractionIssues, ctx) {
   // --- per person: clashes, rest, long days, hours ---------------------------
   const byCal = {};
   live.forEach(function (e) { (byCal[e.calendar] = byCal[e.calendar] || []).push(e); });
-  const restMin = (ctx.restHours || 11) * 60;
+  const restMin = ctx.restHours === 0 ? 0 : (ctx.restHours || 11) * 60;
   const longShifts = [];
   Object.keys(byCal).forEach(function (cal) {
     const list = byCal[cal].filter(function (e) { return !e.allDay; }).sort(function (a, b) { return a.day - b.day || a.start - b.start; });
