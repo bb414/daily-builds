@@ -494,8 +494,10 @@ function extractLines(lines, opts, sourceId) {
     if (m) {
       ha = m[1][0].toUpperCase();
       // "v Brighton Belles (A)  Withdean Sports Complex": what follows the mark is the venue
-      const after = clean(rest.slice(m.index + m[0].length).replace(/^[\s,|\u2013-]+/, ''));
-      if (after && !/@/.test(after) && /\b(?:v|vs)\b/i.test(rest.slice(0, m.index))) {
+      const after = clean(rest.slice(m.index + m[0].length).replace(/^[\s,|\u2013-]+/, '')).replace(/\s*,(?:\s*,)+/g, ',').replace(/[\s,;|]+$/, '');
+      // a status or a note after the mark ("postponed", "ref TBC", "(rearranged)") is not a place
+      const notPlace = /\b(?:postpon\w*|cancel+ed|called off|abandoned|rearranged|tb[ca]|void|walkover|ref)\b|[()]/i.test(after);
+      if (after && !notPlace && !/@/.test(after) && /\b(?:v|vs)\b/i.test(rest.slice(0, m.index))) {
         if (after.split(' ').length <= 8) { location = after; rest = rest.slice(0, m.index); }
         else rest = cutAt(rest, m);
       } else rest = cutAt(rest, m);
@@ -510,13 +512,13 @@ function extractLines(lines, opts, sourceId) {
     if (opponent && ha) title = title + ' (' + ha + ')';
     if (!title) title = section || 'Event';
     const kind = opponent || ha ? 'fixture' : 'event';
+    // "meet 7.30" before an 8.15pm game is half past seven in the evening
+    if (meet != null && meetBare && start != null && start >= 720 && meet < 720 && meet + 720 <= start) meet += 720;
     if (meet != null && opts.startAtMeet && start != null) { endMin = endMin != null ? endMin : start + (kind === 'fixture' ? 120 : 120); start = meet; }
     let guessedEnd = false;
     if (start != null && endMin == null) { endMin = start + (opts.defaultMinutes && opts.defaultMinutes[kind] || 120); guessedEnd = true; }
     if (endMin != null && endMin <= start) endMin += 1440;
     if (!location && ha === 'H' && opts.homeVenue) location = opts.homeVenue;
-    // "meet 7.30" before an 8.15pm game is half past seven in the evening
-    if (meet != null && meetBare && start != null && start >= 720 && meet < 720 && meet + 720 <= start) meet += 720;
     const notes = meet != null ? 'Meet ' + hm(meet) : '';
     const cal = opts.calendarBy === 'category' && section ? section : calName;
     const id = sourceId + ':' + (seq++);

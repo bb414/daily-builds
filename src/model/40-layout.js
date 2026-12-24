@@ -55,7 +55,8 @@ function findCodes(rows, lines) {
     // legend across cells: "E" | "Early" | "07:00-15:00"  or "E" | "07:00-15:00"
     for (let ci = 0; ci + 1 < row.length; ci++) {
       const a = cellStr(row[ci]);
-      if (!/^[A-Za-z][A-Za-z0-9/]{0,3}$/.test(a)) continue;
+      // a code across cells is one letter, or capitals as written ("LD"); "Ann | 9-5" is a person
+      if (!/^(?:[A-Za-z]|[A-Z][A-Z0-9/]{1,3})$/.test(a)) continue;
       const b = cellStr(row[ci + 1]), c = ci + 2 < row.length ? cellStr(row[ci + 2]) : '';
       // only a short row is a key: "E | 07:00-15:00" or "E | Early | 07:00-15:00", never "Tom | 9-5 | OFF | 10-4"
       const filled = row.filter(function (x) { return x.text; }).length;

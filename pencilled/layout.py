@@ -41,7 +41,8 @@ _CODE_RANGE = rx('(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm|a\\.m\\.|p\\.m\\.)?\\s*(?
                  '(?:[:.]\\d{2})?\\s*(?:am|pm|a\\.m\\.|p\\.m\\.)?)', 'i')
 _CODE_CELL_A = rx('^([A-Za-z][A-Za-z0-9/]{0,4})\\s*(?:=|:|-|\\u2013)\\s*(.+)$')
 _CODE_CELL_B = rx('^([A-Za-z][A-Za-z ]{1,20}?)\\s*\\(([A-Za-z][A-Za-z0-9]{0,3})\\)\\s*(.+)$')
-_CODE_SHORT = rx('^[A-Za-z][A-Za-z0-9/]{0,3}$')
+# a code across cells is one letter, or capitals as written ("LD"); "Ann | 9-5" is a person
+_CODE_SHORT = rx('^(?:[A-Za-z]|[A-Z][A-Z0-9/]{1,3})$')
 _CODE_LINE = rx('^\\s*([A-Za-z][A-Za-z0-9/]{0,4})\\s*(?:=|:|-|\\u2013)\\s*(.+)$')
 
 

@@ -556,8 +556,7 @@ describe('extract: made-up rotas', function () {
     assert.notEqual(perOf(r).layout, 'grid-people');
   });
 
-  it('keeps the shift of someone with a short name who works one day of a short rota',
-    { todo: 'a row such as "Ann | 9-5 | (blank)" is read as the key line "ANN = 9-5", so Ann gets no shift and nothing is reported' }, function () {
+  it('keeps the shift of someone with a short name who works one day of a short rota', function () {
       const r = buildText('weekend.csv', 'Name,Sat 9 Jan,Sun 10 Jan\nAnn,9-5,\nBenedict,OFF,10-4\nCaroline,12-8,12-8\n');
       assert.deepEqual(lines(byCalendar(r.events, 'Ann')), ['Ann|2027-01-09|09:00-17:00|Shift']);
     });
@@ -696,7 +695,6 @@ describe('extract: made-up fixture lines', function () {
   });
 
   it('marks a game postponed, cancelled or called off after the home or away mark, and gives it no venue of those words',
-    { todo: 'since the words after (H)/(A) became the venue, "v Pirates (A) 2pm - postponed" gets the venue "postponed" and stays CONFIRMED, and a cancelled game is no longer reported' },
     function () {
       const r = buildText('fixtures.txt', 'Hawks fixtures\nSat 6 Feb Cup v Pirates (A) 2pm - postponed\nSat 13 Feb v Hawks (H) cancelled\nSat 13 Mar v Rovers (H) called off\n');
       assert.deepEqual(Array.from(r.events, function (e) { return e.status; }), ['TENTATIVE', 'CANCELLED', 'CANCELLED']);
@@ -704,7 +702,7 @@ describe('extract: made-up fixture lines', function () {
       assert.ok(findingTypes(r.findings).indexOf('cancelled') >= 0);
     });
 
-  it('does not take a note after the home or away mark for the venue', { todo: '"ref TBC" and "(rearranged from Jan)" after (H)/(A) become the venue' }, function () {
+  it('does not take a note after the home or away mark for the venue', function () {
     const r = buildText('fixtures.txt', 'Hawks fixtures\nSat 20 Feb v Saltdean (H) 2pm - ref TBC\nSat 27 Feb v Vikings (A) 2pm (rearranged from Jan)\n');
     assert.deepEqual(Array.from(r.events, function (e) { return e.location; }), ['', '']);
   });
@@ -724,7 +722,7 @@ describe('extract: made-up fixture lines', function () {
     assert.equal(r.events[0].title, 'Club night upstairs bar');
   });
 
-  it('leaves no stray commas on a venue once the meet and kick-off times are taken out', { todo: '"(A)  Withdean Sports Complex, meet 7.30, KO 8.15pm" gives the venue "Withdean Sports Complex, ,"' }, function () {
+  it('leaves no stray commas on a venue once the meet and kick-off times are taken out', function () {
     const r = buildText('fixtures.txt', 'Belles fixtures\nTue 2 Mar v Belles (A)  Withdean Sports Complex, meet 7.30, KO 8.15pm\nTue 9 Mar v Hawks (H) 8pm\n');
     assert.equal(r.events[0].location, 'Withdean Sports Complex');
   });

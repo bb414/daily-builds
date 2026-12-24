@@ -687,6 +687,7 @@ _HA_A = rx('\\((h|a|home|away|n)\\)', 'i')
 _HA_B = rx('(?:^|\\s)(h|a)$', 'i')
 _AT_PLACE = rx('\\s@\\s*([^,()]+)$')
 _V_BEFORE = rx('\\b(?:v|vs)\\b', 'i')
+_NOT_PLACE = rx('\\b(?:postpon\\w*|cancel+ed|called off|abandoned|rearranged|tb[ca]|void|walkover|ref)\\b|[()]', 'i')
 _NO_FIXTURE = rx('^(?:no fixture|no game|no match|bye|free (?:week|weekend))\\b', 'i')
 
 
@@ -817,7 +818,10 @@ def extract_lines(lines, opts, source_id):
             ha = m.group(1)[0].upper()
             # "v Brighton Belles (A)  Withdean Sports Complex": what follows the mark is the venue
             after = clean(replace('^[\\s,|\\u2013-]+', rest[m.end():], ''))
-            if after and '@' not in after and _V_BEFORE.search(rest[:m.start()]):
+            after = replace('[\\s,;|]+$', replace('\\s*,(?:\\s*,)+', after, ',', 'g'), '')
+            # a status or a note after the mark ("postponed", "ref TBC", "(rearranged)") is not a place
+            not_place = bool(_NOT_PLACE.search(after))
+            if after and not not_place and '@' not in after and _V_BEFORE.search(rest[:m.start()]):
                 if len(after.split(' ')) <= 8:
                     location = after
                     rest = rest[:m.start()]
@@ -845,6 +849,9 @@ def extract_lines(lines, opts, source_id):
         if not title:
             title = section or 'Event'
         kind = 'fixture' if (opponent or ha) else 'event'
+        # "meet 7.30" before an 8.15pm game is half past seven in the evening
+        if meet is not None and meet_bare and start is not None and start >= 720 and meet < 720 and meet + 720 <= start:
+            meet += 720
         if meet is not None and opts.get('startAtMeet') and start is not None:
             end_min = end_min if end_min is not None else start + 120
             start = meet
@@ -858,9 +865,6 @@ def extract_lines(lines, opts, source_id):
             end_min += 1440
         if not location and ha == 'H' and opts.get('homeVenue'):
             location = opts['homeVenue']
-        # "meet 7.30" before an 8.15pm game is half past seven in the evening
-        if meet is not None and meet_bare and start is not None and start >= 720 and meet < 720 and meet + 720 <= start:
-            meet += 720
         notes = ('Meet ' + hm(meet)) if meet is not None else ''
         cal = section if (opts.get('calendarBy') == 'category' and section) else cal_name
         # a name taken from the file name stays out of the key, so renaming the file keeps the IDs
