@@ -11,7 +11,7 @@ function defaultSettings(today) {
 }
 
 function newState(today) {
-  return { sources: [], settings: defaultSettings(today), overrides: {}, dismissed: {}, previous: null, sent: null, hoursRules: [], nextId: 1 };
+  return { sources: [], settings: defaultSettings(today), overrides: {}, dismissed: {}, previous: null, sent: null, hoursRules: [], added: [], nextId: 1 };
 }
 
 const SHEET_EXT = { csv: 1, tsv: 1, txt: 1, text: 1, xlsx: 1, xlsm: 1, ods: 1, docx: 1, html: 1, htm: 1, ics: 1, ical: 1, ifb: 1, vcs: 1, zip: 1, json: 1, tab: 1, prn: 1 };
@@ -157,12 +157,51 @@ function applyOverride(e, ov) {
   if (ov.drop) return null;
   const x = Object.assign({}, e);
   if (ov.day != null) { const shift = ov.day - e.day; x.day = ov.day; x.endDay = e.endDay + shift; x.movedDay = true; }
-  if (ov.end != null) { x.end = ov.end; x.endDay = ov.end <= x.start ? x.day + 1 : x.day; x.openEnd = false; }
+  if (ov.allDay === true) { x.allDay = true; x.start = null; x.end = null; x.endDay = x.day + 1; x.tentative = false; }
+  else if (ov.start != null) {
+    // a time set by hand: the entry is timed and certain from now on
+    x.allDay = false; x.tentative = false; x.guessedEnd = false; x.openEnd = false;
+    x.start = ov.start;
+    const end = ov.end != null ? ov.end : (e.end != null ? e.end : ov.start + 60);
+    x.end = end % 1440; x.endDay = end <= ov.start ? x.day + 1 : x.day;
+    if (x.status === 'TENTATIVE') x.status = 'CONFIRMED';
+  } else if (ov.end != null && x.start != null) { x.end = ov.end; x.endDay = ov.end <= x.start ? x.day + 1 : x.day; x.openEnd = false; }
   if (ov.title) x.title = ov.title;
+  if (ov.location != null) x.location = ov.location;
   if (ov.calendar) x.calendar = ov.calendar;
   x.fixed = true;
+  if (ov.byHand) x.byHand = true;
   return x;
 }
+
+// Entries added by hand live in the session (and the project file), keyed so they keep their IDs.
+function addedEvents(state) {
+  return (state.added || []).map(function (a) {
+    const ev = makeEvent({ id: 'added:' + a.n, key: 'added|' + a.n, calendar: a.calendar, title: a.title, day: a.day, start: a.allDay ? null : a.start,
+      end: a.allDay ? null : (a.end <= a.start ? a.end + 1440 : a.end), allDay: !!a.allDay, location: a.location, notes: a.notes, kind: a.kind || 'event',
+      src: { sourceId: 'added', text: 'added by hand' } });
+    ev.byHand = true;
+    return ev;
+  });
+}
+function addEvent(state, a) {
+  state.added = state.added || [];
+  const n = state.added.reduce(function (m, x) { return Math.max(m, x.n); }, 0) + 1;
+  state.added.push(Object.assign({ n: n }, a));
+  return 'added:' + n;
+}
+function removeAdded(state, id) { state.added = (state.added || []).filter(function (a) { return 'added:' + a.n !== id; }); }
+function editEvent(state, built, id, changes) {
+  const k = keyOfId(built, id);
+  if (!k) return;
+  if (/^added#/.test(k)) {
+    const a = (state.added || []).filter(function (x) { return 'added:' + x.n === id; })[0];
+    if (a) Object.keys(changes).forEach(function (c) { if (c !== 'byHand') a[c] = changes[c]; });
+    return;
+  }
+  state.overrides[k] = Object.assign({}, state.overrides[k], changes, { byHand: true });
+}
+function revertEvent(state, built, id) { const k = keyOfId(built, id); if (k) delete state.overrides[k]; }
 
 function build(state) {
   const settings = state.settings;
@@ -181,6 +220,8 @@ function build(state) {
   });
   const renames = settings.renames || {};
   const events = [];
+  addedEvents(state).forEach(function (e) { all.push(e); });
+  names.added = 'added by hand';
   all.forEach(function (e) {
     const ov = state.overrides[(e.src ? e.src.sourceId : '') + '#' + e.key];
     const x = applyOverride(e, ov);
@@ -271,7 +312,7 @@ function previousEvents(state) {
 function toProject(state) {
   return JSON.stringify({
     app: 'pencilled-in', version: 1,
-    settings: state.settings, overrides: state.overrides, dismissed: state.dismissed, hoursRules: state.hoursRules, sent: state.sent,
+    settings: state.settings, overrides: state.overrides, dismissed: state.dismissed, hoursRules: state.hoursRules, sent: state.sent, added: state.added || [],
     sources: state.sources.filter(function (s) { return s.kind !== 'error'; }).map(function (s) {
       const o = { id: s.id, name: s.name, kind: s.kind, opts: s.opts, role: s.role || '', excluded: !!s.excluded, tableIndex: s.tableIndex };
       if (s.bytes) o.b64 = base64Encode(s.bytes); else if (s.text != null) o.text = s.text; else if (s.lines) o.text = s.lines.join('\n');
@@ -285,7 +326,7 @@ function fromProject(text, today) {
   const st = newState(today);
   st.settings = Object.assign(defaultSettings(today), j.settings || {});
   if (today != null) st.settings.ref = today;
-  st.overrides = j.overrides || {}; st.dismissed = j.dismissed || {}; st.hoursRules = j.hoursRules || []; st.sent = j.sent || null;
+  st.overrides = j.overrides || {}; st.dismissed = j.dismissed || {}; st.hoursRules = j.hoursRules || []; st.sent = j.sent || null; st.added = j.added || [];
   (j.sources || []).forEach(function (s) {
     let made;
     if (s.b64) made = sourcesFromFile(st, s.name, base64Decode(s.b64));
@@ -302,5 +343,5 @@ function fromProject(text, today) {
   return st;
 }
 
-M.session = { newState, defaultSettings, sourcesFromFile, sourcesFromText, readSource, build, applyFix, setCode, setSourceOpt, sourceById,
+M.session = { newState, defaultSettings, sourcesFromFile, sourcesFromText, readSource, build, applyFix, setCode, setSourceOpt, sourceById, addEvent, removeAdded, editEvent, revertEvent,
   snapshot, previousEvents, toProject, fromProject, calendarNameFor, summariseCalendars };

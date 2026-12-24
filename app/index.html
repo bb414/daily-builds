@@ -177,7 +177,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 28px 40px; }
 .who-flag { font-size: 14px; line-height: 1.4; padding: 6px 8px; background: linear-gradient(transparent 6%, rgba(255, 122, 182, 0.55) 6%, rgba(255, 122, 182, 0.55) 94%, transparent 94%); }
 .who-card .who-pick { display: none; }
 .who-card .btn { align-self: flex-start; }
-.who-card .link { font-size: 14.5px; align-self: flex-start; }
+.who-card .link { font-size: 14.5px; align-self: flex-start; text-align: left; }
 .week { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .week-day { position: relative; border-left: 1px solid var(--rule); min-height: 100%; }
 .week-day:first-child { border-left: 0; }
@@ -195,6 +195,19 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 28px 40px; }
   transition: background-color 260ms var(--ease-out), border-color 260ms var(--ease-out), color 260ms var(--ease-out);
 }
 .block b { display: block; font: 600 13px/1.2 var(--head); }
+button.block { text-align: left; cursor: pointer; font-family: var(--body); display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
+button.block:hover { border-color: var(--ink); }
+.block.hand, .mgrid .chip.hand { border-color: var(--biro); border-style: solid; }
+button.chip { width: 100%; text-align: left; background: none; cursor: pointer; font-family: var(--body); }
+.lifted { position: relative; }
+.editor { position: absolute; z-index: 30; background: var(--page-light); border: 2px solid var(--ink); border-radius: 5px; padding: 14px 16px; box-shadow: 4px 4px 0 var(--shadow); display: grid; gap: 10px; }
+.editor h3 { font-size: 17px; }
+.editor .ed-src { font-size: 13px; color: var(--ink-soft); }
+.editor .ed-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
+.editor .ed-row input { width: 100%; min-width: 0; }
+.editor .ed-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.editor .ed-msg:empty { display: none; }
+.editor .ed-msg { color: var(--pink-deep); font-size: 14px; font-weight: 700; }
 .block.inked { border-style: solid; border-color: var(--ink); background: var(--ink); color: var(--page); }
 .block.other { border-style: dotted; border-color: var(--ink-soft); background: repeating-linear-gradient(135deg, rgba(20, 34, 74, 0.06) 0 4px, transparent 4px 8px), var(--page-light); }
 .block.inked.other { background: var(--ink-soft); border-color: var(--ink-soft); }
@@ -4057,7 +4070,7 @@ function defaultSettings(today) {
 }
 
 function newState(today) {
-  return { sources: [], settings: defaultSettings(today), overrides: {}, dismissed: {}, previous: null, sent: null, hoursRules: [], nextId: 1 };
+  return { sources: [], settings: defaultSettings(today), overrides: {}, dismissed: {}, previous: null, sent: null, hoursRules: [], added: [], nextId: 1 };
 }
 
 const SHEET_EXT = { csv: 1, tsv: 1, txt: 1, text: 1, xlsx: 1, xlsm: 1, ods: 1, docx: 1, html: 1, htm: 1, ics: 1, ical: 1, ifb: 1, vcs: 1, zip: 1, json: 1, tab: 1, prn: 1 };
@@ -4203,12 +4216,51 @@ function applyOverride(e, ov) {
   if (ov.drop) return null;
   const x = Object.assign({}, e);
   if (ov.day != null) { const shift = ov.day - e.day; x.day = ov.day; x.endDay = e.endDay + shift; x.movedDay = true; }
-  if (ov.end != null) { x.end = ov.end; x.endDay = ov.end <= x.start ? x.day + 1 : x.day; x.openEnd = false; }
+  if (ov.allDay === true) { x.allDay = true; x.start = null; x.end = null; x.endDay = x.day + 1; x.tentative = false; }
+  else if (ov.start != null) {
+    // a time set by hand: the entry is timed and certain from now on
+    x.allDay = false; x.tentative = false; x.guessedEnd = false; x.openEnd = false;
+    x.start = ov.start;
+    const end = ov.end != null ? ov.end : (e.end != null ? e.end : ov.start + 60);
+    x.end = end % 1440; x.endDay = end <= ov.start ? x.day + 1 : x.day;
+    if (x.status === 'TENTATIVE') x.status = 'CONFIRMED';
+  } else if (ov.end != null && x.start != null) { x.end = ov.end; x.endDay = ov.end <= x.start ? x.day + 1 : x.day; x.openEnd = false; }
   if (ov.title) x.title = ov.title;
+  if (ov.location != null) x.location = ov.location;
   if (ov.calendar) x.calendar = ov.calendar;
   x.fixed = true;
+  if (ov.byHand) x.byHand = true;
   return x;
 }
+
+// Entries added by hand live in the session (and the project file), keyed so they keep their IDs.
+function addedEvents(state) {
+  return (state.added || []).map(function (a) {
+    const ev = makeEvent({ id: 'added:' + a.n, key: 'added|' + a.n, calendar: a.calendar, title: a.title, day: a.day, start: a.allDay ? null : a.start,
+      end: a.allDay ? null : (a.end <= a.start ? a.end + 1440 : a.end), allDay: !!a.allDay, location: a.location, notes: a.notes, kind: a.kind || 'event',
+      src: { sourceId: 'added', text: 'added by hand' } });
+    ev.byHand = true;
+    return ev;
+  });
+}
+function addEvent(state, a) {
+  state.added = state.added || [];
+  const n = state.added.reduce(function (m, x) { return Math.max(m, x.n); }, 0) + 1;
+  state.added.push(Object.assign({ n: n }, a));
+  return 'added:' + n;
+}
+function removeAdded(state, id) { state.added = (state.added || []).filter(function (a) { return 'added:' + a.n !== id; }); }
+function editEvent(state, built, id, changes) {
+  const k = keyOfId(built, id);
+  if (!k) return;
+  if (/^added#/.test(k)) {
+    const a = (state.added || []).filter(function (x) { return 'added:' + x.n === id; })[0];
+    if (a) Object.keys(changes).forEach(function (c) { if (c !== 'byHand') a[c] = changes[c]; });
+    return;
+  }
+  state.overrides[k] = Object.assign({}, state.overrides[k], changes, { byHand: true });
+}
+function revertEvent(state, built, id) { const k = keyOfId(built, id); if (k) delete state.overrides[k]; }
 
 function build(state) {
   const settings = state.settings;
@@ -4227,6 +4279,8 @@ function build(state) {
   });
   const renames = settings.renames || {};
   const events = [];
+  addedEvents(state).forEach(function (e) { all.push(e); });
+  names.added = 'added by hand';
   all.forEach(function (e) {
     const ov = state.overrides[(e.src ? e.src.sourceId : '') + '#' + e.key];
     const x = applyOverride(e, ov);
@@ -4317,7 +4371,7 @@ function previousEvents(state) {
 function toProject(state) {
   return JSON.stringify({
     app: 'pencilled-in', version: 1,
-    settings: state.settings, overrides: state.overrides, dismissed: state.dismissed, hoursRules: state.hoursRules, sent: state.sent,
+    settings: state.settings, overrides: state.overrides, dismissed: state.dismissed, hoursRules: state.hoursRules, sent: state.sent, added: state.added || [],
     sources: state.sources.filter(function (s) { return s.kind !== 'error'; }).map(function (s) {
       const o = { id: s.id, name: s.name, kind: s.kind, opts: s.opts, role: s.role || '', excluded: !!s.excluded, tableIndex: s.tableIndex };
       if (s.bytes) o.b64 = base64Encode(s.bytes); else if (s.text != null) o.text = s.text; else if (s.lines) o.text = s.lines.join('\n');
@@ -4331,7 +4385,7 @@ function fromProject(text, today) {
   const st = newState(today);
   st.settings = Object.assign(defaultSettings(today), j.settings || {});
   if (today != null) st.settings.ref = today;
-  st.overrides = j.overrides || {}; st.dismissed = j.dismissed || {}; st.hoursRules = j.hoursRules || []; st.sent = j.sent || null;
+  st.overrides = j.overrides || {}; st.dismissed = j.dismissed || {}; st.hoursRules = j.hoursRules || []; st.sent = j.sent || null; st.added = j.added || [];
   (j.sources || []).forEach(function (s) {
     let made;
     if (s.b64) made = sourcesFromFile(st, s.name, base64Decode(s.b64));
@@ -4348,7 +4402,7 @@ function fromProject(text, today) {
   return st;
 }
 
-M.session = { newState, defaultSettings, sourcesFromFile, sourcesFromText, readSource, build, applyFix, setCode, setSourceOpt, sourceById,
+M.session = { newState, defaultSettings, sourcesFromFile, sourcesFromText, readSource, build, applyFix, setCode, setSourceOpt, sourceById, addEvent, removeAdded, editEvent, revertEvent,
   snapshot, previousEvents, toProject, fromProject, calendarNameFor, summariseCalendars };
 
 M.version = '1.0';
@@ -4944,6 +4998,10 @@ function drawLifted(src, r, animate) {
     card.appendChild(h('p', { class: 'who-flag', text: short }));
   });
   if (findings.length > 2) card.appendChild(h('button', { class: 'link', type: 'button', text: 'and ' + (findings.length - 2) + ' more to check', onclick: function () { show('check'); } }));
+  card.appendChild(h('button', { class: 'link', type: 'button', text: 'Add an entry the file missed', onclick: function () {
+    const day = evs.length ? evs[0].day : app.state.settings.ref;
+    openEditor({ calendar: name, title: '', day: day, start: 540, end: 1020, endDay: day, allDay: false, location: '', isNew: true }, this);
+  } }));
   const multi = app.built.calendars.length > 1 && r && new Set(r.events.map(function (e) { return e.calendar; })).size > 1;
   const others = app.state.sources.filter(function (x) { return x.role !== 'previous' && x.kind !== 'error' && x.id !== ownSource; }).length;
   if (multi && (others || me)) {
@@ -5001,7 +5059,8 @@ function weekView(evs, flagged, r, animate) {
     col.appendChild(h('div', { class: 'dh' + (d === today ? ' today' : '') + (bh[d] ? ' bh' : ''), title: bh[d] || '' }, U.WD3[U.weekday(d)] + ' ' + U.fromDayNum(d).d));
     const body = h('div', { class: 'week-body', style: 'height:' + (bodyH + allDayRows * 30) + 'px' });
     inWeek.filter(function (e) { return e.day === d && e.allDay; }).forEach(function (e) {
-      const b = h('div', { class: 'block allday' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (isOther(e) ? ' other' : ''), 'data-id': e.id }, h('b', { text: e.title }));
+      const b = h('button', { type: 'button', class: 'block allday' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (isOther(e) ? ' other' : '') + (e.byHand ? ' hand' : ''), 'data-id': e.id,
+        'aria-label': 'Change ' + e.title + ', ' + U.shortDate(e.day) + ', all day', onclick: function () { openEditor(e, b); } }, h('b', { text: e.title }));
       body.appendChild(b); blocks.push(b);
     });
     // things at the same time sit side by side, in lanes
@@ -5019,8 +5078,9 @@ function weekView(evs, flagged, r, animate) {
       const top = allDayRows * 30 + (e.start - h0 * 60) * hourPx / 60;
       const height = Math.max(22, (endMin - e.start) * hourPx / 60 - 3);
       const lanePos = lanes > 1 ? 'left:calc(' + (laneOf[e.id] * 100 / lanes).toFixed(2) + '% + 3px);right:auto;width:calc(' + (100 / lanes).toFixed(2) + '% - 5px);' : '';
-      const b = h('div', { class: 'block' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (isOther(e) ? ' other' : ''), 'data-id': e.id,
-        style: lanePos + 'top:' + top + 'px;height:' + height + 'px', title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : '') },
+      const b = h('button', { type: 'button', class: 'block' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (isOther(e) ? ' other' : '') + (e.byHand ? ' hand' : ''), 'data-id': e.id,
+        style: lanePos + 'top:' + top + 'px;height:' + height + 'px', title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : '') + (e.byHand ? ' (changed by you)' : ''),
+        'aria-label': 'Change ' + e.title + ', ' + U.shortDate(e.day) + ' ' + U.timeRange(e), onclick: function () { openEditor(e, b); } },
       h('b', { text: U.hm(e.start) + '\u2013' + U.hm(e.end) + (e.endDay > e.day ? '\u2192' : '') }), h('span', { class: 'bt', text: e.title }));
       body.appendChild(b); blocks.push(b);
     });
@@ -5061,8 +5121,9 @@ function monthBoards(evs, flagged) {
       const todays = evs.filter(function (e) { return e.day === dn; });
       const cell = h('div', { class: 'd' + (todays.length ? ' has' : ''), title: bh[dn] || '' }, String(d));
       todays.slice(0, 3).forEach(function (e) {
-        const c = h('span', { class: 'chip' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (e.tentative ? ' tent' : '') + (isOther(e) ? ' other' : ''), 'data-id': e.id,
-          title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : ''), text: (e.allDay ? '' : U.hm(e.start) + ' ') + e.title });
+        const c = h('button', { type: 'button', class: 'chip' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (e.tentative ? ' tent' : '') + (isOther(e) ? ' other' : '') + (e.byHand ? ' hand' : ''), 'data-id': e.id,
+          title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : '') + (e.byHand ? ' (changed by you)' : ''), text: (e.allDay ? '' : U.hm(e.start) + ' ') + e.title,
+          onclick: function () { openEditor(e, c); } });
         cell.appendChild(c); chips.push(c);
       });
       if (todays.length > 3) cell.appendChild(h('span', { class: 'chip', text: '+' + (todays.length - 3) }));
@@ -5182,6 +5243,84 @@ function rolesEditor(src, r) {
   wrap.appendChild(grid);
   if (src.opts.roles) wrap.appendChild(h('button', { class: 'link', type: 'button', text: 'Go back to the columns it worked out', onclick: function () { M.session.setSourceOpt(app.state, src.id, 'roles', null); M.session.setSourceOpt(app.state, src.id, 'header', null); rebuild(false); } }));
   return wrap;
+}
+
+
+// --- changing an entry by hand -------------------------------------------------------------
+function closeEditor(focusBack) {
+  const ed = $('#editor');
+  if (!ed) return;
+  const back = ed._from;
+  ed.remove();
+  if (focusBack && back && document.body.contains(back)) back.focus();
+}
+
+function openEditor(e, from) {
+  closeEditor(false);
+  const lifted = $('#lifted');
+  const fromRect = from.getBoundingClientRect(), box = lifted.getBoundingClientRect();
+  const byHand = !!e.byHand && !e.isNew;
+  const added = e.src && e.src.sourceId === 'added';
+  const fTitle = h('input', { type: 'text', value: e.title, required: true });
+  const fDay = h('input', { type: 'date', value: U.isoDate(e.day) });
+  const fStart = h('input', { type: 'text', inputmode: 'numeric', value: e.allDay ? '' : U.hm(e.start), placeholder: '09:00' });
+  const fEnd = h('input', { type: 'text', inputmode: 'numeric', value: e.allDay ? '' : U.hm(e.end), placeholder: '17:00' });
+  const fAll = h('input', { type: 'checkbox', checked: e.allDay ? true : null });
+  const fPlace = h('input', { type: 'text', value: e.location || '' });
+  const msg = h('p', { class: 'ed-msg', role: 'alert' });
+  const save = function () {
+    const day = dayFromInput(fDay.value);
+    const all = fAll.checked;
+    const st = all ? null : M.parse.parseTime(fStart.value), en = all ? null : M.parse.parseTime(fEnd.value);
+    if (!fTitle.value.trim()) { msg.textContent = 'Give it a title.'; fTitle.focus(); return; }
+    if (day == null) { msg.textContent = 'Pick a day.'; fDay.focus(); return; }
+    if (!all && (!st || !en)) { msg.textContent = 'Give a start and a finish, like 09:00 and 17:00, or tick all day.'; (st ? fEnd : fStart).focus(); return; }
+    if (e.isNew) {
+      M.session.addEvent(app.state, { calendar: e.calendar, title: fTitle.value.trim(), day: day, start: all ? null : st.min, end: all ? null : en.min, allDay: all, location: fPlace.value.trim(), kind: 'event' });
+      toast('Added to ' + possessive(e.calendar) + ' calendar.');
+    } else {
+      const ch = {};
+      if (fTitle.value.trim() !== e.title) ch.title = fTitle.value.trim();
+      if (day !== e.day) ch.day = day;
+      if (all && !e.allDay) ch.allDay = true;
+      if (!all && (e.allDay || st.min !== e.start || en.min !== e.end)) { ch.start = st.min; ch.end = en.min; ch.allDay = false; }
+      if (fPlace.value.trim() !== (e.location || '')) ch.location = fPlace.value.trim();
+      if (!Object.keys(ch).length) { closeEditor(true); return; }
+      M.session.editEvent(app.state, app.built, e.id, ch);
+      toast('Changed. It goes out like this in every file from now on.');
+    }
+    app.focusDay = day;
+    closeEditor(false);
+    rebuild(false);
+  };
+  const ed = h('div', { class: 'editor', id: 'editor', role: 'dialog', 'aria-label': e.isNew ? 'Add an entry' : 'Change this entry',
+    onkeydown: function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(true); } if (ev.key === 'Enter' && ev.target.tagName === 'INPUT' && ev.target.type !== 'checkbox') { ev.preventDefault(); save(); } } },
+  h('h3', { text: e.isNew ? 'Add to ' + possessive(e.calendar) + ' calendar' : 'Change this entry' }),
+  !e.isNew && e.src && e.src.text ? h('p', { class: 'ed-src', text: (added ? 'Added by hand' : 'The file says: \u201c' + e.src.text + '\u201d') }) : null,
+  h('label', { class: 'field' }, 'What', fTitle),
+  h('div', { class: 'ed-row' }, h('label', { class: 'field' }, 'Day', fDay), h('label', { class: 'field' }, 'Starts', fStart), h('label', { class: 'field' }, 'Finishes', fEnd)),
+  h('label', { class: 'check-line' }, fAll, 'All day'),
+  h('label', { class: 'field' }, 'Where', fPlace),
+  msg,
+  h('div', { class: 'ed-acts' },
+    h('button', { class: 'btn btn-ink btn-small', type: 'button', onclick: save }, e.isNew ? 'Add it' : 'Save the change'),
+    !e.isNew ? h('button', { class: 'btn btn-line btn-small', type: 'button', onclick: function () {
+      if (added) M.session.removeAdded(app.state, e.id); else M.session.editEvent(app.state, app.built, e.id, { drop: true });
+      closeEditor(false); rebuild(false); toast('Left out. Open the schedule again or use \u201cPut it back\u201d under Check to undo.');
+    } }, added ? 'Remove it' : 'Leave it out') : null,
+    byHand && !added ? h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: function () { M.session.revertEvent(app.state, app.built, e.id); closeEditor(false); rebuild(false); toast('Back as the file had it.'); } }, 'Put it back as the file had it') : null,
+    h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: function () { closeEditor(true); } }, 'Cancel')));
+  ed._from = from;
+  lifted.appendChild(ed);
+  const w = Math.min(360, box.width - 16);
+  let left = fromRect.left - box.left;
+  left = Math.max(8, Math.min(left, box.width - w - 8));
+  ed.style.left = left + 'px';
+  ed.style.top = (fromRect.bottom - box.top + 6) + 'px';
+  ed.style.width = w + 'px';
+  anim(ed, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+  ed.style.transformOrigin = Math.max(0, fromRect.left - box.left - left + fromRect.width / 2) + 'px 0';
+  fTitle.focus();
 }
 
 // --- Check: what a careful person would look at before sending it round ---------------

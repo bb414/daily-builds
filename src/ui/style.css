@@ -162,7 +162,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 28px 40px; }
 .who-flag { font-size: 14px; line-height: 1.4; padding: 6px 8px; background: linear-gradient(transparent 6%, rgba(255, 122, 182, 0.55) 6%, rgba(255, 122, 182, 0.55) 94%, transparent 94%); }
 .who-card .who-pick { display: none; }
 .who-card .btn { align-self: flex-start; }
-.who-card .link { font-size: 14.5px; align-self: flex-start; }
+.who-card .link { font-size: 14.5px; align-self: flex-start; text-align: left; }
 .week { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .week-day { position: relative; border-left: 1px solid var(--rule); min-height: 100%; }
 .week-day:first-child { border-left: 0; }
@@ -180,6 +180,19 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 28px 40px; }
   transition: background-color 260ms var(--ease-out), border-color 260ms var(--ease-out), color 260ms var(--ease-out);
 }
 .block b { display: block; font: 600 13px/1.2 var(--head); }
+button.block { text-align: left; cursor: pointer; font-family: var(--body); display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
+button.block:hover { border-color: var(--ink); }
+.block.hand, .mgrid .chip.hand { border-color: var(--biro); border-style: solid; }
+button.chip { width: 100%; text-align: left; background: none; cursor: pointer; font-family: var(--body); }
+.lifted { position: relative; }
+.editor { position: absolute; z-index: 30; background: var(--page-light); border: 2px solid var(--ink); border-radius: 5px; padding: 14px 16px; box-shadow: 4px 4px 0 var(--shadow); display: grid; gap: 10px; }
+.editor h3 { font-size: 17px; }
+.editor .ed-src { font-size: 13px; color: var(--ink-soft); }
+.editor .ed-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
+.editor .ed-row input { width: 100%; min-width: 0; }
+.editor .ed-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.editor .ed-msg:empty { display: none; }
+.editor .ed-msg { color: var(--pink-deep); font-size: 14px; font-weight: 700; }
 .block.inked { border-style: solid; border-color: var(--ink); background: var(--ink); color: var(--page); }
 .block.other { border-style: dotted; border-color: var(--ink-soft); background: repeating-linear-gradient(135deg, rgba(20, 34, 74, 0.06) 0 4px, transparent 4px 8px), var(--page-light); }
 .block.inked.other { background: var(--ink-soft); border-color: var(--ink-soft); }

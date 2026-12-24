@@ -298,6 +298,10 @@ function drawLifted(src, r, animate) {
     card.appendChild(h('p', { class: 'who-flag', text: short }));
   });
   if (findings.length > 2) card.appendChild(h('button', { class: 'link', type: 'button', text: 'and ' + (findings.length - 2) + ' more to check', onclick: function () { show('check'); } }));
+  card.appendChild(h('button', { class: 'link', type: 'button', text: 'Add an entry the file missed', onclick: function () {
+    const day = evs.length ? evs[0].day : app.state.settings.ref;
+    openEditor({ calendar: name, title: '', day: day, start: 540, end: 1020, endDay: day, allDay: false, location: '', isNew: true }, this);
+  } }));
   const multi = app.built.calendars.length > 1 && r && new Set(r.events.map(function (e) { return e.calendar; })).size > 1;
   const others = app.state.sources.filter(function (x) { return x.role !== 'previous' && x.kind !== 'error' && x.id !== ownSource; }).length;
   if (multi && (others || me)) {
@@ -355,7 +359,8 @@ function weekView(evs, flagged, r, animate) {
     col.appendChild(h('div', { class: 'dh' + (d === today ? ' today' : '') + (bh[d] ? ' bh' : ''), title: bh[d] || '' }, U.WD3[U.weekday(d)] + ' ' + U.fromDayNum(d).d));
     const body = h('div', { class: 'week-body', style: 'height:' + (bodyH + allDayRows * 30) + 'px' });
     inWeek.filter(function (e) { return e.day === d && e.allDay; }).forEach(function (e) {
-      const b = h('div', { class: 'block allday' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (isOther(e) ? ' other' : ''), 'data-id': e.id }, h('b', { text: e.title }));
+      const b = h('button', { type: 'button', class: 'block allday' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (isOther(e) ? ' other' : '') + (e.byHand ? ' hand' : ''), 'data-id': e.id,
+        'aria-label': 'Change ' + e.title + ', ' + U.shortDate(e.day) + ', all day', onclick: function () { openEditor(e, b); } }, h('b', { text: e.title }));
       body.appendChild(b); blocks.push(b);
     });
     // things at the same time sit side by side, in lanes
@@ -373,8 +378,9 @@ function weekView(evs, flagged, r, animate) {
       const top = allDayRows * 30 + (e.start - h0 * 60) * hourPx / 60;
       const height = Math.max(22, (endMin - e.start) * hourPx / 60 - 3);
       const lanePos = lanes > 1 ? 'left:calc(' + (laneOf[e.id] * 100 / lanes).toFixed(2) + '% + 3px);right:auto;width:calc(' + (100 / lanes).toFixed(2) + '% - 5px);' : '';
-      const b = h('div', { class: 'block' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (isOther(e) ? ' other' : ''), 'data-id': e.id,
-        style: lanePos + 'top:' + top + 'px;height:' + height + 'px', title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : '') },
+      const b = h('button', { type: 'button', class: 'block' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (isOther(e) ? ' other' : '') + (e.byHand ? ' hand' : ''), 'data-id': e.id,
+        style: lanePos + 'top:' + top + 'px;height:' + height + 'px', title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : '') + (e.byHand ? ' (changed by you)' : ''),
+        'aria-label': 'Change ' + e.title + ', ' + U.shortDate(e.day) + ' ' + U.timeRange(e), onclick: function () { openEditor(e, b); } },
       h('b', { text: U.hm(e.start) + '\u2013' + U.hm(e.end) + (e.endDay > e.day ? '\u2192' : '') }), h('span', { class: 'bt', text: e.title }));
       body.appendChild(b); blocks.push(b);
     });
@@ -415,8 +421,9 @@ function monthBoards(evs, flagged) {
       const todays = evs.filter(function (e) { return e.day === dn; });
       const cell = h('div', { class: 'd' + (todays.length ? ' has' : ''), title: bh[dn] || '' }, String(d));
       todays.slice(0, 3).forEach(function (e) {
-        const c = h('span', { class: 'chip' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (e.tentative ? ' tent' : '') + (isOther(e) ? ' other' : ''), 'data-id': e.id,
-          title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : ''), text: (e.allDay ? '' : U.hm(e.start) + ' ') + e.title });
+        const c = h('button', { type: 'button', class: 'chip' + (app.inked[app.selected] ? ' inked' : '') + (flagged[e.id] ? ' flagged' : '') + (e.tentative ? ' tent' : '') + (isOther(e) ? ' other' : '') + (e.byHand ? ' hand' : ''), 'data-id': e.id,
+          title: e.title + ', ' + U.timeRange(e) + (e.location ? ', ' + e.location : '') + (e.byHand ? ' (changed by you)' : ''), text: (e.allDay ? '' : U.hm(e.start) + ' ') + e.title,
+          onclick: function () { openEditor(e, c); } });
         cell.appendChild(c); chips.push(c);
       });
       if (todays.length > 3) cell.appendChild(h('span', { class: 'chip', text: '+' + (todays.length - 3) }));
@@ -536,4 +543,82 @@ function rolesEditor(src, r) {
   wrap.appendChild(grid);
   if (src.opts.roles) wrap.appendChild(h('button', { class: 'link', type: 'button', text: 'Go back to the columns it worked out', onclick: function () { M.session.setSourceOpt(app.state, src.id, 'roles', null); M.session.setSourceOpt(app.state, src.id, 'header', null); rebuild(false); } }));
   return wrap;
+}
+
+
+// --- changing an entry by hand -------------------------------------------------------------
+function closeEditor(focusBack) {
+  const ed = $('#editor');
+  if (!ed) return;
+  const back = ed._from;
+  ed.remove();
+  if (focusBack && back && document.body.contains(back)) back.focus();
+}
+
+function openEditor(e, from) {
+  closeEditor(false);
+  const lifted = $('#lifted');
+  const fromRect = from.getBoundingClientRect(), box = lifted.getBoundingClientRect();
+  const byHand = !!e.byHand && !e.isNew;
+  const added = e.src && e.src.sourceId === 'added';
+  const fTitle = h('input', { type: 'text', value: e.title, required: true });
+  const fDay = h('input', { type: 'date', value: U.isoDate(e.day) });
+  const fStart = h('input', { type: 'text', inputmode: 'numeric', value: e.allDay ? '' : U.hm(e.start), placeholder: '09:00' });
+  const fEnd = h('input', { type: 'text', inputmode: 'numeric', value: e.allDay ? '' : U.hm(e.end), placeholder: '17:00' });
+  const fAll = h('input', { type: 'checkbox', checked: e.allDay ? true : null });
+  const fPlace = h('input', { type: 'text', value: e.location || '' });
+  const msg = h('p', { class: 'ed-msg', role: 'alert' });
+  const save = function () {
+    const day = dayFromInput(fDay.value);
+    const all = fAll.checked;
+    const st = all ? null : M.parse.parseTime(fStart.value), en = all ? null : M.parse.parseTime(fEnd.value);
+    if (!fTitle.value.trim()) { msg.textContent = 'Give it a title.'; fTitle.focus(); return; }
+    if (day == null) { msg.textContent = 'Pick a day.'; fDay.focus(); return; }
+    if (!all && (!st || !en)) { msg.textContent = 'Give a start and a finish, like 09:00 and 17:00, or tick all day.'; (st ? fEnd : fStart).focus(); return; }
+    if (e.isNew) {
+      M.session.addEvent(app.state, { calendar: e.calendar, title: fTitle.value.trim(), day: day, start: all ? null : st.min, end: all ? null : en.min, allDay: all, location: fPlace.value.trim(), kind: 'event' });
+      toast('Added to ' + possessive(e.calendar) + ' calendar.');
+    } else {
+      const ch = {};
+      if (fTitle.value.trim() !== e.title) ch.title = fTitle.value.trim();
+      if (day !== e.day) ch.day = day;
+      if (all && !e.allDay) ch.allDay = true;
+      if (!all && (e.allDay || st.min !== e.start || en.min !== e.end)) { ch.start = st.min; ch.end = en.min; ch.allDay = false; }
+      if (fPlace.value.trim() !== (e.location || '')) ch.location = fPlace.value.trim();
+      if (!Object.keys(ch).length) { closeEditor(true); return; }
+      M.session.editEvent(app.state, app.built, e.id, ch);
+      toast('Changed. It goes out like this in every file from now on.');
+    }
+    app.focusDay = day;
+    closeEditor(false);
+    rebuild(false);
+  };
+  const ed = h('div', { class: 'editor', id: 'editor', role: 'dialog', 'aria-label': e.isNew ? 'Add an entry' : 'Change this entry',
+    onkeydown: function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(true); } if (ev.key === 'Enter' && ev.target.tagName === 'INPUT' && ev.target.type !== 'checkbox') { ev.preventDefault(); save(); } } },
+  h('h3', { text: e.isNew ? 'Add to ' + possessive(e.calendar) + ' calendar' : 'Change this entry' }),
+  !e.isNew && e.src && e.src.text ? h('p', { class: 'ed-src', text: (added ? 'Added by hand' : 'The file says: \u201c' + e.src.text + '\u201d') }) : null,
+  h('label', { class: 'field' }, 'What', fTitle),
+  h('div', { class: 'ed-row' }, h('label', { class: 'field' }, 'Day', fDay), h('label', { class: 'field' }, 'Starts', fStart), h('label', { class: 'field' }, 'Finishes', fEnd)),
+  h('label', { class: 'check-line' }, fAll, 'All day'),
+  h('label', { class: 'field' }, 'Where', fPlace),
+  msg,
+  h('div', { class: 'ed-acts' },
+    h('button', { class: 'btn btn-ink btn-small', type: 'button', onclick: save }, e.isNew ? 'Add it' : 'Save the change'),
+    !e.isNew ? h('button', { class: 'btn btn-line btn-small', type: 'button', onclick: function () {
+      if (added) M.session.removeAdded(app.state, e.id); else M.session.editEvent(app.state, app.built, e.id, { drop: true });
+      closeEditor(false); rebuild(false); toast('Left out. Open the schedule again or use \u201cPut it back\u201d under Check to undo.');
+    } }, added ? 'Remove it' : 'Leave it out') : null,
+    byHand && !added ? h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: function () { M.session.revertEvent(app.state, app.built, e.id); closeEditor(false); rebuild(false); toast('Back as the file had it.'); } }, 'Put it back as the file had it') : null,
+    h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: function () { closeEditor(true); } }, 'Cancel')));
+  ed._from = from;
+  lifted.appendChild(ed);
+  const w = Math.min(360, box.width - 16);
+  let left = fromRect.left - box.left;
+  left = Math.max(8, Math.min(left, box.width - w - 8));
+  ed.style.left = left + 'px';
+  ed.style.top = (fromRect.bottom - box.top + 6) + 'px';
+  ed.style.width = w + 'px';
+  anim(ed, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+  ed.style.transformOrigin = Math.max(0, fromRect.left - box.left - left + fromRect.width / 2) + 'px 0';
+  fTitle.focus();
 }
