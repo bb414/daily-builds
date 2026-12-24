@@ -317,7 +317,18 @@ button.chip { width: 100%; text-align: left; background: none; cursor: pointer; 
 .change li.add::before { content: '+'; }
 .change li.rem::before { content: '\2212'; color: var(--pink-deep); }
 .change li.mov::before { content: '\21c4'; }
-.change li.rem { text-decoration: line-through; text-decoration-color: var(--pink); text-decoration-thickness: 2px; }
+.change li.rem s { text-decoration-color: var(--pink); text-decoration-thickness: 2px; }
+.change li::before { content: none !important; }
+.change li { padding-left: 0; }
+.change li b { font: 700 12.5px var(--head); padding: 1px 5px; margin-right: 6px; border: 1.5px solid var(--ink); border-radius: 3px; }
+.change li.add b { background: var(--yellow); }
+.change li.rem b { background: var(--pink); }
+.check-next { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 6px; }
+.send-warn { flex-basis: 100%; padding: 8px 12px; background: linear-gradient(transparent 4%, rgba(255, 122, 182, 0.45) 4%, rgba(255, 122, 182, 0.45) 96%, transparent 96%); font-size: 15px; }
+.reading-in { align-items: start; }
+.reading-in .field { align-content: start; }
+.codes td:nth-child(2) input { min-width: 9em; }
+.mgrid .chip { font-size: 11.5px; }
 .change .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .nochange { padding: 24px 0; font-size: 16px; }
 
@@ -383,7 +394,15 @@ button.chip { width: 100%; text-align: left; background: none; cursor: pointer; 
   .side { position: static; border-left: 0; border-top: 2px solid var(--ink); padding: 14px 0 0; }
   .dest-opts { grid-template-columns: 1fr; }
   h2 { font-size: 25px; }
-  .grid { min-width: 0; }
+  .grid { min-width: calc(var(--namecol) + var(--days, 7) * 40px); }
+  .paper { -webkit-overflow-scrolling: touch; }
+  .views button { padding: 0 9px; font-size: 15px; }
+  .editor { position: fixed; left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto !important; max-height: 82vh; overflow-y: auto; }
+  .also .link { min-height: 44px; display: inline-flex; align-items: center; }
+  .toast { bottom: auto; top: 12px; transform: translateX(-50%) translateY(-160%); }
+  .toast.on { transform: translateX(-50%) translateY(0); }
+  .finding .fixes input { min-height: 44px; }
+  .finding .from .link { min-height: 32px; display: inline-flex; align-items: center; }
   .grid .cell { padding: 0 4px; font-size: 13px; justify-content: center; }
   .grid .who { padding: 0 6px; font-size: 13px; }
   .grid thead th { padding: 8px 4px 6px; font-size: 12px; }
@@ -439,7 +458,7 @@ button.chip { width: 100%; text-align: left; background: none; cursor: pointer; 
 <main id="main">
   <section class="view" id="view-sheet" role="tabpanel" aria-labelledby="tab-sheet">
     <div class="intro">
-      <h1 class="lede">Turns the rota, fixture list or timetable you were sent into a calendar entry in everyone&rsquo;s phone.</h1>
+      <h1 class="lede">Turns the rota, fixture list or timetable you were sent into calendar entries on everyone&rsquo;s phone.</h1>
       <div class="opener">
         <button class="btn btn-ink" id="open-btn" type="button"><span class="btn-mark" aria-hidden="true"></span>Open a schedule</button>
         <button class="btn btn-line" id="paste-btn" type="button" aria-expanded="false" aria-controls="paste-panel">Paste one</button>
@@ -1806,7 +1825,8 @@ function findCodes(rows, lines) {
   const codes = {};
   function add(code, rest, where) {
     const c = clean(code).toUpperCase().replace(/[()]/g, '');
-    if (!/^[A-Z][A-Z0-9/]{0,4}$/.test(c) || OFF_RE.test(c)) return false;
+    // a code the key gives times to is a shift, even one ("O") that would otherwise mean off
+    if (!/^[A-Z][A-Z0-9/]{0,4}$/.test(c) || /^OFF$/.test(c)) return false;
     const rm = /(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?\s*(?:-|\u2013|to|till|until)\s*\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?)/i.exec(rest);
     if (!rm) return false;
     const r = parseTimeRange(rm[1]);
@@ -1834,6 +1854,11 @@ function findCodes(rows, lines) {
       const b = cellStr(row[ci + 1]), c = ci + 2 < row.length ? cellStr(row[ci + 2]) : '';
       // only a short row is a key: "E | 07:00-15:00" or "E | Early | 07:00-15:00", never "Tom | 9-5 | OFF | 10-4"
       const filled = row.filter(function (x) { return x.text; }).length;
+      // "E | Early | 06:30 | 14:30" and "E | 06:30 | 14:30": the times in cells of their own
+      const d = ci + 3 < row.length ? cellStr(row[ci + 3]) : '';
+      const ta = parseTime(b), tb = parseTime(c), tc = parseTime(d);
+      if (filled <= 3 && ta && tb && !parseTimeRange(b)) { add(a, b + '-' + c, { r: ri, c: ci }); continue; }
+      if (filled <= 4 && /^[A-Za-z][A-Za-z ]+$/.test(b) && !OFF_RE.test(b) && tb && tc && !parseTimeRange(c)) { add(a, b + ' ' + c + '-' + d, { r: ri, c: ci }); continue; }
       if (filled <= 2 && parseTimeRange(b)) add(a, b, { r: ri, c: ci });
       else if (filled <= 3 && c && /^[A-Za-z][A-Za-z ]+$/.test(b) && !OFF_RE.test(b) && parseTimeRange(c)) add(a, b + ' ' + c, { r: ri, c: ci });
     }
@@ -1943,6 +1968,14 @@ function settleHeaderDates(hdrs, ctx) {
   return { cols: out, needWeek: needWeek, notes: notes };
 }
 
+// Three day columns make a header; two do when nothing else but a name heading is in the row.
+function enoughDates(row, hits) {
+  if (hits.length >= 3) return true;
+  if (hits.length < 2) return false;
+  const others = row.filter(function (c, i) { return c.text && !hits.some(function (h) { return h.c === i; }); });
+  return others.length <= 1;
+}
+
 function dateishRow(row, order) {
   const hits = [];
   row.forEach(function (cell, c) {
@@ -2033,7 +2066,7 @@ function analyseTable(table, opts) {
   let best = null;
   rows.slice(0, 30).forEach(function (row, r) {
     const hits = dateishRow(row, order).filter(function (h) { return h.c > 0; });
-    if (hits.length >= 3 && (!best || hits.length > best.hits.length)) best = { r: r, hits: hits };
+    if (enoughDates(row, hits) && (!best || hits.length > best.hits.length)) best = { r: r, hits: hits };
   });
   if (best) {
     const score = gridScore(rows, best.r, best.hits.map(function (h) { return h.c; }), codes, false);
@@ -2047,7 +2080,7 @@ function analyseTable(table, opts) {
     for (let r = 0; r < rows.length; r++) {
       if (headerDate(rows[r][c], order)) { n++; if (firstR < 0) firstR = r; }
     }
-    if (n >= 3 && (!bestCol || n > bestCol.n)) bestCol = { c: c, n: n, firstR: firstR };
+    if ((n >= 3 || (n === 2 && rows.length <= 6)) && (!bestCol || n > bestCol.n)) bestCol = { c: c, n: n, firstR: firstR };
   }
   if (bestCol && bestCol.firstR > 0) {
     const hr = bestCol.firstR - 1;
@@ -2172,7 +2205,7 @@ function listRoles(rows, order) {
   return { header: header, roles: roles, score: score };
 }
 
-M.layout = { analyseTable, readShiftCell, findCodes, roleForHeading, cellLooks, headerDate, settleHeaderDates, transpose, listRoles, ROLE_WORDS: ROLE_WORDS.map(function (r) { return r[0]; }) };
+M.layout = { enoughDates, analyseTable, readShiftCell, findCodes, roleForHeading, cellLooks, headerDate, settleHeaderDates, transpose, listRoles, ROLE_WORDS: ROLE_WORDS.map(function (r) { return r[0]; }) };
 
 // ---------------------------------------------------------------------------
 // Reading events out of a table or a list of lines, once the layout is known.
@@ -2220,16 +2253,19 @@ function extractGrid(rows, an, opts, sourceId, mapCell) {
     const first = hdr.cols[0].c;
     let best = 0, bestN = -1;
     for (let c = 0; c < first; c++) {
-      let n = 0;
-      for (let r = hdr.r + 1; r < Math.min(rows.length, hdr.r + 40); r++) if (cellStr(rows[r][c]) && cellLooks(rows[r][c], order) === 'text') n++;
-      if (n > bestN) { bestN = n; best = c; }
+      const seen = new Set();
+      for (let r = hdr.r + 1; r < Math.min(rows.length, hdr.r + 40); r++) {
+        const cell = rows[r][c];
+        if (cell && cell.text && !cell.merged && cellLooks(cell, order) === 'text') seen.add(lower(cell.text));
+      }
+      if (seen.size > bestN) { bestN = seen.size; best = c; }
     }
     return best;
   };
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r];
     const hits = dateishRow(row, order).filter(function (h) { return h.c > 0; });
-    if (hits.length >= 3) {
+    if (enoughDates(row, hits) && !(header && hits.length < 3 && hits.length < header.cols.length)) {
       const ctx = findContext(ctxRows.concat(r === 0 ? [] : []), order);
       let weekStartDay = opts.weekStart != null && !header ? opts.weekStart : null;
       const cw = ctx.weekStart || (!header ? an.context.weekStart : null);
@@ -2646,9 +2682,9 @@ function extractLines(lines, opts, sourceId) {
       day = dayNum(y, dp.p.m, dp.p.d);
     }
     let rest = words.slice(dp.n).join(' ').replace(/^[\s,:|\u2013-]+/, '');
-    let start = null, endMin = null, tentative = false, meet = null, ha = '', location = '';
+    let start = null, endMin = null, tentative = false, meet = null, meetBare = false, ha = '', location = '';
     let m = /\bmeet(?:ing)?(?:\s+at)?\s*:?\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i.exec(rest);
-    if (m) { const tt = parseTime(m[1]); if (tt) { meet = tt.min; rest = cutAt(rest, m); } }
+    if (m) { const tt = parseTime(m[1]); if (tt) { meet = tt.min; meetBare = !tt.half && !tt.exact; rest = cutAt(rest, m); } }
     m = /\b(?:ko|k\.o\.?|kick[- ]?off)\s*:?\s*(tbc|tba|\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i.exec(rest) || /(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s*(?:ko|k\.o\.?|kick[- ]?off)\b/i.exec(rest);
     if (m) {
       if (/tb/i.test(m[1])) tentative = true; else { const tt = parseTime(m[1]); if (tt) start = tt.min; }
@@ -2664,7 +2700,15 @@ function extractLines(lines, opts, sourceId) {
     }
     if (start == null && !tentative) { const tb = /\b(?:time\s+)?(?:tbc|tba)\b/i.exec(rest); if (tb) { tentative = true; rest = cutAt(rest, tb); } }
     m = /\((h|a|home|away|n)\)/i.exec(rest) || /(?:^|\s)(h|a)$/i.exec(rest.trim());
-    if (m) { ha = m[1][0].toUpperCase(); rest = cutAt(rest, m); }
+    if (m) {
+      ha = m[1][0].toUpperCase();
+      // "v Brighton Belles (A)  Withdean Sports Complex": what follows the mark is the venue
+      const after = clean(rest.slice(m.index + m[0].length).replace(/^[\s,|\u2013-]+/, ''));
+      if (after && !/@/.test(after) && /\b(?:v|vs)\b/i.test(rest.slice(0, m.index))) {
+        if (after.split(' ').length <= 8) { location = after; rest = rest.slice(0, m.index); }
+        else rest = cutAt(rest, m);
+      } else rest = cutAt(rest, m);
+    }
     m = /\s@\s*([^,()]+)$/.exec(' ' + rest.trim());
     if (m) { location = clean(m[1]); rest = (' ' + rest.trim()).slice(0, m.index); }
     if (/^(?:no fixture|no game|no match|bye|free (?:week|weekend))\b/i.test(clean(rest))) { if (dp.p.y == null && !dp.p.weekdayOnly) yearGuessed--; cells[li] = { role: 'skip', reason: 'no fixture' }; return; }
@@ -2680,6 +2724,8 @@ function extractLines(lines, opts, sourceId) {
     if (start != null && endMin == null) { endMin = start + (opts.defaultMinutes && opts.defaultMinutes[kind] || 120); guessedEnd = true; }
     if (endMin != null && endMin <= start) endMin += 1440;
     if (!location && ha === 'H' && opts.homeVenue) location = opts.homeVenue;
+    // "meet 7.30" before an 8.15pm game is half past seven in the evening
+    if (meet != null && meetBare && start != null && start >= 720 && meet < 720 && meet + 720 <= start) meet += 720;
     const notes = meet != null ? 'Meet ' + hm(meet) : '';
     const cal = opts.calendarBy === 'category' && section ? section : calName;
     const id = sourceId + ':' + (seq++);
@@ -3384,12 +3430,14 @@ function runChecks(events, extractionIssues, ctx) {
       const back = it.day - ((weekday(it.day) - wanted + 7) % 7), fwd = it.day + ((wanted - weekday(it.day) + 7) % 7);
       const nearer = (it.day - back) <= (fwd - it.day) ? back : fwd;
       const other = nearer === back ? fwd : back;
-      const fixes = [{ id: 'move:' + nearer, label: 'Move to ' + shortDate(nearer) }, { id: 'keep', label: 'Keep ' + shortDate(it.day) }];
+      let fixes = [{ id: 'move:' + nearer, label: 'Move to ' + shortDate(nearer) }, { id: 'keep', label: 'Keep ' + shortDate(it.day) }];
       if (other !== nearer && Math.abs(other - it.day) <= 3) fixes.splice(1, 0, { id: 'move:' + other, label: 'Move to ' + shortDate(other) });
+      // a rota column between two in order has the right date and the wrong day name; moving it would pile it on another column
+      if (it.where === 'header') fixes = [{ id: 'keep', label: 'It is ' + shortDate(it.day) }];
       const ids = it.ids || events.filter(function (e) { return e.src && e.src.sourceId === sid && e.src.c === it.c && e.day === it.day; }).map(function (e) { return e.id; });
       const p = fromDayNum(it.day);
       out.push({ id: findingId('wd', sid + it.r + ',' + it.c + it.text), type: 'weekday', level: 'check', sourceId: sid, ids: ids,
-        title: '\u201c' + it.text + '\u201d: the day and the date disagree', detail: p.d + ' ' + MONTHS[p.m - 1] + ' ' + p.y + ' is a ' + WEEKDAYS[weekday(it.day)] + ', not a ' + WEEKDAYS[wanted] + '. One of them is a typo. It is kept on the date for now.',
+        title: '\u201c' + it.text + '\u201d: the day and the date disagree', detail: p.d + ' ' + MONTHS[p.m - 1] + ' ' + p.y + ' is a ' + WEEKDAYS[weekday(it.day)] + ', not a ' + WEEKDAYS[wanted] + '. ' + (it.where === 'header' ? 'The columns either side run in order, so the date is most likely right and the shifts stay on it.' : 'One of them is a typo. It is kept on the date for now.'),
         cells: [{ sourceId: sid, r: it.r, c: it.c }], fixes: fixes, where: it.where });
     } else if (it.type === 'invalid-date') {
       out.push({ id: findingId('invalid', sid + it.r + it.text), type: 'invalid-date', level: 'check', sourceId: sid, title: 'There is no such date as \u201c' + it.text + '\u201d',
@@ -3936,7 +3984,7 @@ function rotaSheet(events, opts) {
 function firstName(name) {
   const n = clean(name);
   if (/^(?:row \d+|calendar|fixtures|timetable|not assigned)$/i.test(n)) return '';
-  if (/\b(?:xv|xi|team|squad|1st|2nd|3rd|u\d+s?|under|vets|ladies|men|women|club)\b/i.test(n)) return '';
+  if (/\b(?:xv|xi|team|squad|1st|2nd|3rd|u\d+s?|under|vets|ladies|men|women|club|rfc|fc|society|soc|choir|choral|committee|calendar|timetable|fixtures|rota|school|church|group|work|office|league|cup|union|association)\b/i.test(n) || /\d/.test(n) || n.split(/\s+/).length > 3) return '';
   return n.split(/\s+/)[0];
 }
 function personMessage(name, events, opts) {
@@ -4612,6 +4660,8 @@ function addFiles(list, role) {
       app.state.sources.push(s); made.push(s);
     });
   });
+  let replaced = null;
+  if (role !== 'previous') replaced = takeOverOlder(made);
   const firstGood = made.filter(function (s) { return s.kind !== 'error' && s.role !== 'previous'; })[0] || made.filter(function (s) { return s.role !== 'previous'; })[0];
   if (firstGood) { app.current = firstGood.id; app.selected = null; app.weekShift = 0; }
   rebuild(role !== 'previous');
@@ -4619,15 +4669,58 @@ function addFiles(list, role) {
   const n = app.built.events.length;
   const bad = made.filter(function (s) { return s.kind === 'error'; });
   const ms = Date.now() - t0;
+  if (replaced) { toast('Opened ' + made[0].name + ' as the new version of ' + replaced + '. Changes now shows what moved.'); show('changes'); return; }
   toast(bad.length && bad.length === made.length ? bad[0].name + ': ' + bad[0].error
     : 'Read ' + made.map(function (s) { return s.name; }).join(', ') + ': ' + U.plural(n, 'entry', 'entries') + ' in ' + U.plural(app.built.calendars.length, 'calendar') + (ms > 400 ? ' (' + (ms / 1000).toFixed(1) + ' s)' : '') + '.');
   show('sheet');
 }
 
+// When a file you open has the same people or the same name as one already open, it is the
+// next version of it: the older one steps back to be compared with, instead of doubling everything.
+function takeOverOlder(made) {
+  const fresh = made.filter(function (s) { return s.kind !== 'error'; });
+  if (fresh.length !== 1) return null;
+  const nu = fresh[0];
+  let rNew;
+  try { rNew = M.session.readSource(nu, app.state.settings); } catch (e) { return null; }
+  const newCals = new Set(rNew.events.map(function (e) { return e.calendar; }));
+  if (!rNew.events.length) return null;
+  const older = app.state.sources.filter(function (s) { return s !== nu && s.role !== 'previous' && s.kind !== 'error'; });
+  for (let i = 0; i < older.length; i++) {
+    const o = older[i];
+    let rOld;
+    try { rOld = M.session.readSource(o, app.state.settings); } catch (e) { continue; }
+    const oldCals = new Set(rOld.events.map(function (e) { return e.calendar; }));
+    let shared = 0;
+    oldCals.forEach(function (c) { if (newCals.has(c)) shared++; });
+    const sameName = M.session.calendarNameFor(o) === M.session.calendarNameFor(nu);
+    const samePeople = oldCals.size > 1 && shared >= Math.max(2, Math.ceil(Math.min(oldCals.size, newCals.size) * 0.6));
+    if (rOld.layout === rNew.layout && (sameName || samePeople)) {
+      app.state.sources = app.state.sources.filter(function (s) { return s.role !== 'previous'; });
+      o.role = 'previous';
+      nu.opts = Object.assign({}, o.opts, nu.opts);
+      // the newest version goes where the old one was
+      app.state.sources = app.state.sources.filter(function (s) { return s !== nu; });
+      app.state.sources.splice(app.state.sources.indexOf(o), 0, nu);
+      return o.name;
+    }
+  }
+  return null;
+}
+
+function hasOwnWork() {
+  return !app.sample && app.state && app.state.sources.some(function (s) { return s.kind !== 'error'; });
+}
+function confirmLeave() {
+  if (!hasOwnWork()) return true;
+  try { return window.confirm('This closes your own files and any fixes you made. Save a project file first if you want them back. Close them?'); }
+  catch (e) { return true; }
+}
+
 function addPasted(text) {
   if (!text.trim()) return;
   startOwnSession();
-  const made = M.session.sourcesFromText(app.state, 'Pasted ' + (app.state.sources.length + 1) + '.txt', text, 'typed');
+  const made = M.session.sourcesFromText(app.state, 'Pasted text ' + (app.state.sources.length + 1), text, 'typed');
   made.forEach(function (s) { app.state.sources.push(s); });
   app.current = made[0].id; app.selected = null; app.weekShift = 0;
   rebuild(true);
@@ -4832,7 +4925,7 @@ function drawFiles() {
   });
   const extra = h('div', { class: 'files-extra' });
   const sel = h('select', { id: 'pack', 'aria-label': 'Try another example',
-    onchange: function () { if (this.value) { loadPack(this.value); show('sheet', { keepScroll: true }); } } },
+    onchange: function () { if (this.value) { if (!confirmLeave()) { this.value = ''; return; } loadPack(this.value); show('sheet', { keepScroll: true }); } } },
   h('option', { value: '', text: app.sample ? 'Try another example' : 'Back to an example' }),
   PACKS.map(function (p) { return h('option', { value: p.id, text: p.label + (p.id === app.sample ? ' (open now)' : '') }); }));
   extra.appendChild(sel);
@@ -4899,7 +4992,7 @@ function drawGrid(paper, src, r) {
   let nameCol = 0;
   for (let rr = headerRow + 1; rr < rows.length; rr++) { for (let cc = 0; cc < dateCols[0].c; cc++) { const ci = at(rr, cc); if (ci && ci.role === 'name') { nameCol = cc; rr = rows.length; break; } } }
   const flagged = flaggedIds();
-  const t = h('table', { class: 'grid', id: 'grid' });
+  const t = h('table', { class: 'grid', id: 'grid', style: '--days:' + dateCols.length });
   t.appendChild(h('colgroup', null, h('col', { class: 'name' }), dateCols.map(function () { return h('col'); })));
   const bh = bankMap();
   t.appendChild(h('thead', null, h('tr', null, h('th', { scope: 'col', text: cellText(rows[headerRow][nameCol]) || 'Name' }),
@@ -5286,7 +5379,7 @@ function drawReading(src, r) {
   if (src.kind === 'sheet' || src.kind === 'lines') {
     box.appendChild(h('label', { class: 'field' }, 'Dates like 04/01 mean',
       h('select', { onchange: function () { set('order', this.value || null); } },
-        h('option', { value: '', text: 'Work it out (' + ((r.analysis && r.analysis.order) || r.order || 'dmy') + ')'.replace('(dmy)', '(day first)').replace('(mdy)', '(month first)') }),
+        h('option', { value: '', text: 'Work it out (' + (((r.analysis && r.analysis.order) || r.order || 'dmy') === 'mdy' ? 'month first' : 'day first') + ')' }),
         h('option', { value: 'dmy', selected: src.opts.order === 'dmy' ? true : null, text: 'day, then month (4 January)' }),
         h('option', { value: 'mdy', selected: src.opts.order === 'mdy' ? true : null, text: 'month, then day (US style)' }))));
   }
@@ -5369,7 +5462,8 @@ function openEditor(e, from) {
     if (day == null) { msg.textContent = 'Pick a day.'; fDay.focus(); return; }
     if (!all && (!st || !en)) { msg.textContent = 'Give a start and a finish, like 09:00 and 17:00, or tick all day.'; (st ? fEnd : fStart).focus(); return; }
     if (e.isNew) {
-      M.session.addEvent(app.state, { calendar: e.calendar, title: fTitle.value.trim(), day: day, start: all ? null : st.min, end: all ? null : en.min, allDay: all, location: fPlace.value.trim(), kind: 'event' });
+      const shiftsHere = app.built.events.some(function (x) { return x.calendar === e.calendar && x.kind === 'shift'; });
+      M.session.addEvent(app.state, { calendar: e.calendar, title: fTitle.value.trim(), day: day, start: all ? null : st.min, end: all ? null : en.min, allDay: all, location: fPlace.value.trim(), kind: shiftsHere && !all ? 'shift' : 'event' });
       toast('Added to ' + possessive(e.calendar) + ' calendar.');
     } else {
       const ch = {};
@@ -5404,7 +5498,9 @@ function openEditor(e, from) {
     byHand && !added ? h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: function () { M.session.revertEvent(app.state, app.built, e.id); closeEditor(false); rebuild(false); toast('Back as the file had it.'); } }, 'Put it back as the file had it') : null,
     h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: function () { closeEditor(true); } }, 'Cancel')));
   ed._from = from;
-  lifted.appendChild(ed);
+  // on a phone the editor is a sheet at the foot of the screen, outside anything that moves
+  const phone = window.matchMedia && window.matchMedia('(max-width: 860px)').matches;
+  (phone ? document.body : lifted).appendChild(ed);
   const w = Math.min(360, box.width - 16);
   let left = fromRect.left - box.left;
   left = Math.max(8, Math.min(left, box.width - w - 8));
@@ -5429,10 +5525,12 @@ function drawCheck() {
   const box = $('#findings');
   box.innerHTML = '';
   const open = b.findings.filter(function (f) { return f.level !== 'note'; });
+  const aside = Object.keys(app.state.dismissed).filter(function (k) { return app.state.dismissed[k]; }).length;
+  const notes = b.findings.filter(function (f) { return f.level === 'note'; }).length;
   $('#check-title').textContent = open.length ? U.plural(open.length, 'thing') + ' to look at before you send it' : 'Nothing stands in the way';
   $('#check-sub').textContent = open.length
     ? 'Each one says what was decided for now. Fix what is wrong here, or in your file and open it again.'
-    : (b.events.length ? 'Every date and time read cleanly. The notes below are for information.' : 'Open a schedule to check it.');
+    : (!b.events.length ? 'Open a schedule to check it.' : aside ? 'Nothing else needs you; you put ' + U.plural(aside, 'thing') + ' aside.' + (notes ? ' The notes below are for information.' : '') : 'Every date and time read cleanly.' + (notes ? ' The notes below are for information.' : ''));
   const rows = [];
   LEVELS.forEach(function (lv) {
     const list = b.findings.filter(function (f) { return f.level === lv[0]; });
@@ -5442,6 +5540,11 @@ function drawCheck() {
     box.appendChild(sec);
   });
   if (!b.findings.length) box.appendChild(h('p', { class: 'all-clear', text: b.events.length ? 'All clear: nothing to check.' : 'Nothing open yet.' }));
+  const putAside = Object.keys(app.state.dismissed).filter(function (k) { return app.state.dismissed[k]; }).length;
+  const next = h('div', { class: 'check-next' });
+  if (!b.findings.some(function (f) { return f.level === 'fix'; }) && b.events.length) next.appendChild(h('button', { class: 'btn btn-ink', type: 'button', onclick: function () { show('send'); } }, 'Next: send everyone theirs'));
+  if (putAside) next.appendChild(h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: function () { app.state.dismissed = {}; rebuild(false); toast('Everything you put aside is back on the list.'); } }, 'Bring back the ' + U.plural(putAside, 'thing') + ' you put aside'));
+  if (next.childNodes.length) box.appendChild(next);
   stagger(rows);
   // the rules
   $('#set-rest').value = String(app.state.settings.restHours);
@@ -5561,6 +5664,12 @@ function drawSend() {
   const b = app.built;
   const st = app.state.settings;
   if (!app.sendSel) app.sendSel = b.calendars.map(function (c) { return c.name; });
+  const openFix = b.findings.filter(function (f) { return f.level === 'fix'; });
+  const warn = $('#send-warn') || (function () { const w = h('p', { id: 'send-warn', class: 'send-warn', role: 'note' }); $('#view-send .view-head').appendChild(w); return w; })();
+  warn.innerHTML = '';
+  if (openFix.length) warn.appendChild(h('span', null, h('b', { text: U.plural(openFix.length, 'decision') + ' still open: ' }), openFix.map(function (f) { return f.title; }).join('; ') + '. Those entries are not in anyone\u2019s file yet. ',
+    h('button', { class: 'link', type: 'button', text: 'Settle it in Check', onclick: function () { show('check'); } })));
+  warn.hidden = !openFix.length;
   $('#send-sub').textContent = b.calendars.length > 1
     ? 'Each person gets a calendar file of their own entries. Pick who, then where it is going.'
     : 'One calendar file with every entry. Pick where it is going.';
@@ -5642,16 +5751,17 @@ function drawSendGo() {
   go.appendChild(h('button', { class: 'btn btn-ink', type: 'button', disabled: n ? null : true, onclick: saveSelected }, label));
   go.appendChild(h('p', { class: 'view-sub', text: d.how }));
   const also = h('div', { class: 'also' });
-  also.appendChild(h('button', { class: 'link', type: 'button', text: 'Everyone in one file', onclick: saveCombined }));
+  const several = app.built.calendars.length > 1;
+  if (several) also.appendChild(h('button', { class: 'link', type: 'button', text: 'Everyone in one file', onclick: saveCombined }));
   also.appendChild(h('button', { class: 'link', type: 'button', text: 'Google Calendar CSV', onclick: function () { saveCSV('google'); } }));
   also.appendChild(h('button', { class: 'link', type: 'button', text: 'Outlook CSV', onclick: function () { saveCSV('outlook'); } }));
-  also.appendChild(h('button', { class: 'link', type: 'button', text: 'Print a sheet each', onclick: printSheets }));
+  also.appendChild(h('button', { class: 'link', type: 'button', text: several ? 'Print a sheet each' : 'Print it', onclick: printSheets }));
   const rotaSrc = gridSource();
   if (rotaSrc) {
     also.appendChild(h('button', { class: 'link', type: 'button', text: 'The corrected rota (.xlsx)', onclick: function () { saveRota(rotaSrc); } }));
     also.appendChild(h('button', { class: 'link', type: 'button', text: 'Print the rota for the wall', onclick: function () { printRota(rotaSrc); } }));
   }
-  also.appendChild(h('button', { class: 'link', type: 'button', text: 'Copy every message', onclick: function () { copyText(selectedEvents().names.map(function (nm) { return M.output.personMessage(nm, eventsOf(nm), { tz: app.state.settings.tz }); }).join('\n\n'), 'Every message'); } }));
+  if (several) also.appendChild(h('button', { class: 'link', type: 'button', text: 'Copy every message', onclick: function () { copyText(selectedEvents().names.map(function (nm) { return M.output.personMessage(nm, eventsOf(nm), { tz: app.state.settings.tz }); }).join('\n\n'), 'Every message'); } }));
   go.appendChild(also);
 }
 
@@ -5664,11 +5774,12 @@ function selectedEvents() {
   return { names: names, events: app.built.events.filter(function (e) { return names.indexOf(e.calendar) >= 0; }) };
 }
 function fileBase() { return U.slug(seriesLabel()); }
+function calFileName(name) { const a = U.slug(name), b = fileBase(); return (a === b || b.indexOf(a) === 0 ? b : a + '-' + b) + '.ics'; }
 
 function saveOne(name) {
   const evs = eventsOf(name);
   if (!evs.length) { toast(name + ' has nothing to save.'); return; }
-  const fname = U.slug(name) + '-' + fileBase() + '.ics';
+  const fname = calFileName(name);
   download(fname, M.output.toICS(evs, icsOpts(name + (app.built.calendars.length > 1 ? ': ' + seriesLabel() : ''))), 'text/calendar');
   afterSave([name], fname, evs.length);
 }
@@ -5870,9 +5981,9 @@ function drawChanges() {
   names.forEach(function (name) {
     const x = d.calendars[name];
     const ul = h('ul');
-    x.changed.forEach(function (c) { ul.appendChild(h('li', { class: 'mov', text: M.changes.changeLine(c) })); });
-    x.added.forEach(function (e) { ul.appendChild(h('li', { class: 'add', text: U.shortDate(e.day) + '  ' + U.timeRange(e) + ' ' + e.title })); });
-    x.removed.forEach(function (e) { ul.appendChild(h('li', { class: 'rem', text: U.shortDate(e.day) + '  ' + U.timeRange(e) + ' ' + e.title })); });
+    x.changed.forEach(function (c) { ul.appendChild(h('li', { class: 'mov' }, h('b', { text: 'Moved ' }), M.changes.changeLine(c))); });
+    x.added.forEach(function (e) { ul.appendChild(h('li', { class: 'add' }, h('b', { text: 'New ' }), U.shortDate(e.day) + '  ' + U.timeRange(e) + ' ' + e.title)); });
+    x.removed.forEach(function (e) { ul.appendChild(h('li', { class: 'rem' }, h('b', { text: 'Gone ' }), h('s', { text: U.shortDate(e.day) + '  ' + U.timeRange(e) + ' ' + e.title }))); });
     const k = x.added.length + x.removed.length + x.changed.length;
     const card = h('article', { class: 'change' }, h('h3', null, name, h('small', { text: U.plural(k, 'change') })), ul,
       h('div', { class: 'acts' },
@@ -5881,9 +5992,7 @@ function drawChanges() {
     box.appendChild(card); cards.push(card);
   });
   if (names.length > 1) {
-    box.appendChild(h('div', { class: 'change' }, h('h3', { text: 'Everyone at once' }),
-      h('p', { class: 'view-sub', text: 'A zip with an update file for each of the ' + names.length + ' people and changes.txt with their messages.' }),
-      h('div', { class: 'acts', style: 'margin-top:10px' }, h('button', { class: 'btn btn-ink btn-small', type: 'button', onclick: function () { saveAllUpdates(names, d); } }, 'Save all ' + names.length + ' updates'))));
+    src.appendChild(h('button', { class: 'btn btn-ink', type: 'button', onclick: function () { saveAllUpdates(names, d); } }, 'Save all ' + names.length + ' updates (zip)'));
   }
   stagger(cards);
 }
@@ -6148,6 +6257,7 @@ function stagger(rows) {
     if (open) { anim(panel, [{ opacity: 0, transform: 'scaleY(0.92)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }); $('#paste-text').focus(); }
   });
   $('#paste-cancel').addEventListener('click', function () { panel.hidden = true; pbtn.setAttribute('aria-expanded', 'false'); pbtn.focus(); });
+  panel.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { panel.hidden = true; pbtn.setAttribute('aria-expanded', 'false'); pbtn.focus(); } });
   $('#paste-go').addEventListener('click', function () { const t = $('#paste-text').value; panel.hidden = true; pbtn.setAttribute('aria-expanded', 'false'); addPasted(t); $('#paste-text').value = ''; });
   $('#set-rest').addEventListener('change', function () { app.state.settings.restHours = +this.value; rebuild(false); });
   $('#set-region').addEventListener('change', function () { app.state.settings.region = this.value; rebuild(false); });

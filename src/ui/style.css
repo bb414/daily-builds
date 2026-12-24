@@ -302,7 +302,18 @@ button.chip { width: 100%; text-align: left; background: none; cursor: pointer; 
 .change li.add::before { content: '+'; }
 .change li.rem::before { content: '\2212'; color: var(--pink-deep); }
 .change li.mov::before { content: '\21c4'; }
-.change li.rem { text-decoration: line-through; text-decoration-color: var(--pink); text-decoration-thickness: 2px; }
+.change li.rem s { text-decoration-color: var(--pink); text-decoration-thickness: 2px; }
+.change li::before { content: none !important; }
+.change li { padding-left: 0; }
+.change li b { font: 700 12.5px var(--head); padding: 1px 5px; margin-right: 6px; border: 1.5px solid var(--ink); border-radius: 3px; }
+.change li.add b { background: var(--yellow); }
+.change li.rem b { background: var(--pink); }
+.check-next { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 6px; }
+.send-warn { flex-basis: 100%; padding: 8px 12px; background: linear-gradient(transparent 4%, rgba(255, 122, 182, 0.45) 4%, rgba(255, 122, 182, 0.45) 96%, transparent 96%); font-size: 15px; }
+.reading-in { align-items: start; }
+.reading-in .field { align-content: start; }
+.codes td:nth-child(2) input { min-width: 9em; }
+.mgrid .chip { font-size: 11.5px; }
 .change .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .nochange { padding: 24px 0; font-size: 16px; }
 
@@ -368,7 +379,15 @@ button.chip { width: 100%; text-align: left; background: none; cursor: pointer; 
   .side { position: static; border-left: 0; border-top: 2px solid var(--ink); padding: 14px 0 0; }
   .dest-opts { grid-template-columns: 1fr; }
   h2 { font-size: 25px; }
-  .grid { min-width: 0; }
+  .grid { min-width: calc(var(--namecol) + var(--days, 7) * 40px); }
+  .paper { -webkit-overflow-scrolling: touch; }
+  .views button { padding: 0 9px; font-size: 15px; }
+  .editor { position: fixed; left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto !important; max-height: 82vh; overflow-y: auto; }
+  .also .link { min-height: 44px; display: inline-flex; align-items: center; }
+  .toast { bottom: auto; top: 12px; transform: translateX(-50%) translateY(-160%); }
+  .toast.on { transform: translateX(-50%) translateY(0); }
+  .finding .fixes input { min-height: 44px; }
+  .finding .from .link { min-height: 32px; display: inline-flex; align-items: center; }
   .grid .cell { padding: 0 4px; font-size: 13px; justify-content: center; }
   .grid .who { padding: 0 6px; font-size: 13px; }
   .grid thead th { padding: 8px 4px 6px; font-size: 12px; }

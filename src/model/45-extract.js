@@ -44,16 +44,19 @@ function extractGrid(rows, an, opts, sourceId, mapCell) {
     const first = hdr.cols[0].c;
     let best = 0, bestN = -1;
     for (let c = 0; c < first; c++) {
-      let n = 0;
-      for (let r = hdr.r + 1; r < Math.min(rows.length, hdr.r + 40); r++) if (cellStr(rows[r][c]) && cellLooks(rows[r][c], order) === 'text') n++;
-      if (n > bestN) { bestN = n; best = c; }
+      const seen = new Set();
+      for (let r = hdr.r + 1; r < Math.min(rows.length, hdr.r + 40); r++) {
+        const cell = rows[r][c];
+        if (cell && cell.text && !cell.merged && cellLooks(cell, order) === 'text') seen.add(lower(cell.text));
+      }
+      if (seen.size > bestN) { bestN = seen.size; best = c; }
     }
     return best;
   };
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r];
     const hits = dateishRow(row, order).filter(function (h) { return h.c > 0; });
-    if (hits.length >= 3) {
+    if (enoughDates(row, hits) && !(header && hits.length < 3 && hits.length < header.cols.length)) {
       const ctx = findContext(ctxRows.concat(r === 0 ? [] : []), order);
       let weekStartDay = opts.weekStart != null && !header ? opts.weekStart : null;
       const cw = ctx.weekStart || (!header ? an.context.weekStart : null);
@@ -470,9 +473,9 @@ function extractLines(lines, opts, sourceId) {
       day = dayNum(y, dp.p.m, dp.p.d);
     }
     let rest = words.slice(dp.n).join(' ').replace(/^[\s,:|\u2013-]+/, '');
-    let start = null, endMin = null, tentative = false, meet = null, ha = '', location = '';
+    let start = null, endMin = null, tentative = false, meet = null, meetBare = false, ha = '', location = '';
     let m = /\bmeet(?:ing)?(?:\s+at)?\s*:?\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i.exec(rest);
-    if (m) { const tt = parseTime(m[1]); if (tt) { meet = tt.min; rest = cutAt(rest, m); } }
+    if (m) { const tt = parseTime(m[1]); if (tt) { meet = tt.min; meetBare = !tt.half && !tt.exact; rest = cutAt(rest, m); } }
     m = /\b(?:ko|k\.o\.?|kick[- ]?off)\s*:?\s*(tbc|tba|\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i.exec(rest) || /(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s*(?:ko|k\.o\.?|kick[- ]?off)\b/i.exec(rest);
     if (m) {
       if (/tb/i.test(m[1])) tentative = true; else { const tt = parseTime(m[1]); if (tt) start = tt.min; }
@@ -488,7 +491,15 @@ function extractLines(lines, opts, sourceId) {
     }
     if (start == null && !tentative) { const tb = /\b(?:time\s+)?(?:tbc|tba)\b/i.exec(rest); if (tb) { tentative = true; rest = cutAt(rest, tb); } }
     m = /\((h|a|home|away|n)\)/i.exec(rest) || /(?:^|\s)(h|a)$/i.exec(rest.trim());
-    if (m) { ha = m[1][0].toUpperCase(); rest = cutAt(rest, m); }
+    if (m) {
+      ha = m[1][0].toUpperCase();
+      // "v Brighton Belles (A)  Withdean Sports Complex": what follows the mark is the venue
+      const after = clean(rest.slice(m.index + m[0].length).replace(/^[\s,|\u2013-]+/, ''));
+      if (after && !/@/.test(after) && /\b(?:v|vs)\b/i.test(rest.slice(0, m.index))) {
+        if (after.split(' ').length <= 8) { location = after; rest = rest.slice(0, m.index); }
+        else rest = cutAt(rest, m);
+      } else rest = cutAt(rest, m);
+    }
     m = /\s@\s*([^,()]+)$/.exec(' ' + rest.trim());
     if (m) { location = clean(m[1]); rest = (' ' + rest.trim()).slice(0, m.index); }
     if (/^(?:no fixture|no game|no match|bye|free (?:week|weekend))\b/i.test(clean(rest))) { if (dp.p.y == null && !dp.p.weekdayOnly) yearGuessed--; cells[li] = { role: 'skip', reason: 'no fixture' }; return; }
@@ -504,6 +515,8 @@ function extractLines(lines, opts, sourceId) {
     if (start != null && endMin == null) { endMin = start + (opts.defaultMinutes && opts.defaultMinutes[kind] || 120); guessedEnd = true; }
     if (endMin != null && endMin <= start) endMin += 1440;
     if (!location && ha === 'H' && opts.homeVenue) location = opts.homeVenue;
+    // "meet 7.30" before an 8.15pm game is half past seven in the evening
+    if (meet != null && meetBare && start != null && start >= 720 && meet < 720 && meet + 720 <= start) meet += 720;
     const notes = meet != null ? 'Meet ' + hm(meet) : '';
     const cal = opts.calendarBy === 'category' && section ? section : calName;
     const id = sourceId + ':' + (seq++);

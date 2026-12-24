@@ -352,7 +352,7 @@ function rotaSheet(events, opts) {
 function firstName(name) {
   const n = clean(name);
   if (/^(?:row \d+|calendar|fixtures|timetable|not assigned)$/i.test(n)) return '';
-  if (/\b(?:xv|xi|team|squad|1st|2nd|3rd|u\d+s?|under|vets|ladies|men|women|club)\b/i.test(n)) return '';
+  if (/\b(?:xv|xi|team|squad|1st|2nd|3rd|u\d+s?|under|vets|ladies|men|women|club|rfc|fc|society|soc|choir|choral|committee|calendar|timetable|fixtures|rota|school|church|group|work|office|league|cup|union|association)\b/i.test(n) || /\d/.test(n) || n.split(/\s+/).length > 3) return '';
   return n.split(/\s+/)[0];
 }
 function personMessage(name, events, opts) {

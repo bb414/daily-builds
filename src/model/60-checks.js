@@ -149,12 +149,14 @@ function runChecks(events, extractionIssues, ctx) {
       const back = it.day - ((weekday(it.day) - wanted + 7) % 7), fwd = it.day + ((wanted - weekday(it.day) + 7) % 7);
       const nearer = (it.day - back) <= (fwd - it.day) ? back : fwd;
       const other = nearer === back ? fwd : back;
-      const fixes = [{ id: 'move:' + nearer, label: 'Move to ' + shortDate(nearer) }, { id: 'keep', label: 'Keep ' + shortDate(it.day) }];
+      let fixes = [{ id: 'move:' + nearer, label: 'Move to ' + shortDate(nearer) }, { id: 'keep', label: 'Keep ' + shortDate(it.day) }];
       if (other !== nearer && Math.abs(other - it.day) <= 3) fixes.splice(1, 0, { id: 'move:' + other, label: 'Move to ' + shortDate(other) });
+      // a rota column between two in order has the right date and the wrong day name; moving it would pile it on another column
+      if (it.where === 'header') fixes = [{ id: 'keep', label: 'It is ' + shortDate(it.day) }];
       const ids = it.ids || events.filter(function (e) { return e.src && e.src.sourceId === sid && e.src.c === it.c && e.day === it.day; }).map(function (e) { return e.id; });
       const p = fromDayNum(it.day);
       out.push({ id: findingId('wd', sid + it.r + ',' + it.c + it.text), type: 'weekday', level: 'check', sourceId: sid, ids: ids,
-        title: '\u201c' + it.text + '\u201d: the day and the date disagree', detail: p.d + ' ' + MONTHS[p.m - 1] + ' ' + p.y + ' is a ' + WEEKDAYS[weekday(it.day)] + ', not a ' + WEEKDAYS[wanted] + '. One of them is a typo. It is kept on the date for now.',
+        title: '\u201c' + it.text + '\u201d: the day and the date disagree', detail: p.d + ' ' + MONTHS[p.m - 1] + ' ' + p.y + ' is a ' + WEEKDAYS[weekday(it.day)] + ', not a ' + WEEKDAYS[wanted] + '. ' + (it.where === 'header' ? 'The columns either side run in order, so the date is most likely right and the shifts stay on it.' : 'One of them is a typo. It is kept on the date for now.'),
         cells: [{ sourceId: sid, r: it.r, c: it.c }], fixes: fixes, where: it.where });
     } else if (it.type === 'invalid-date') {
       out.push({ id: findingId('invalid', sid + it.r + it.text), type: 'invalid-date', level: 'check', sourceId: sid, title: 'There is no such date as \u201c' + it.text + '\u201d',

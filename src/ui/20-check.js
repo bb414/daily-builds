@@ -11,10 +11,12 @@ function drawCheck() {
   const box = $('#findings');
   box.innerHTML = '';
   const open = b.findings.filter(function (f) { return f.level !== 'note'; });
+  const aside = Object.keys(app.state.dismissed).filter(function (k) { return app.state.dismissed[k]; }).length;
+  const notes = b.findings.filter(function (f) { return f.level === 'note'; }).length;
   $('#check-title').textContent = open.length ? U.plural(open.length, 'thing') + ' to look at before you send it' : 'Nothing stands in the way';
   $('#check-sub').textContent = open.length
     ? 'Each one says what was decided for now. Fix what is wrong here, or in your file and open it again.'
-    : (b.events.length ? 'Every date and time read cleanly. The notes below are for information.' : 'Open a schedule to check it.');
+    : (!b.events.length ? 'Open a schedule to check it.' : aside ? 'Nothing else needs you; you put ' + U.plural(aside, 'thing') + ' aside.' + (notes ? ' The notes below are for information.' : '') : 'Every date and time read cleanly.' + (notes ? ' The notes below are for information.' : ''));
   const rows = [];
   LEVELS.forEach(function (lv) {
     const list = b.findings.filter(function (f) { return f.level === lv[0]; });
@@ -24,6 +26,11 @@ function drawCheck() {
     box.appendChild(sec);
   });
   if (!b.findings.length) box.appendChild(h('p', { class: 'all-clear', text: b.events.length ? 'All clear: nothing to check.' : 'Nothing open yet.' }));
+  const putAside = Object.keys(app.state.dismissed).filter(function (k) { return app.state.dismissed[k]; }).length;
+  const next = h('div', { class: 'check-next' });
+  if (!b.findings.some(function (f) { return f.level === 'fix'; }) && b.events.length) next.appendChild(h('button', { class: 'btn btn-ink', type: 'button', onclick: function () { show('send'); } }, 'Next: send everyone theirs'));
+  if (putAside) next.appendChild(h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: function () { app.state.dismissed = {}; rebuild(false); toast('Everything you put aside is back on the list.'); } }, 'Bring back the ' + U.plural(putAside, 'thing') + ' you put aside'));
+  if (next.childNodes.length) box.appendChild(next);
   stagger(rows);
   // the rules
   $('#set-rest').value = String(app.state.settings.restHours);
@@ -143,6 +150,12 @@ function drawSend() {
   const b = app.built;
   const st = app.state.settings;
   if (!app.sendSel) app.sendSel = b.calendars.map(function (c) { return c.name; });
+  const openFix = b.findings.filter(function (f) { return f.level === 'fix'; });
+  const warn = $('#send-warn') || (function () { const w = h('p', { id: 'send-warn', class: 'send-warn', role: 'note' }); $('#view-send .view-head').appendChild(w); return w; })();
+  warn.innerHTML = '';
+  if (openFix.length) warn.appendChild(h('span', null, h('b', { text: U.plural(openFix.length, 'decision') + ' still open: ' }), openFix.map(function (f) { return f.title; }).join('; ') + '. Those entries are not in anyone\u2019s file yet. ',
+    h('button', { class: 'link', type: 'button', text: 'Settle it in Check', onclick: function () { show('check'); } })));
+  warn.hidden = !openFix.length;
   $('#send-sub').textContent = b.calendars.length > 1
     ? 'Each person gets a calendar file of their own entries. Pick who, then where it is going.'
     : 'One calendar file with every entry. Pick where it is going.';
@@ -224,16 +237,17 @@ function drawSendGo() {
   go.appendChild(h('button', { class: 'btn btn-ink', type: 'button', disabled: n ? null : true, onclick: saveSelected }, label));
   go.appendChild(h('p', { class: 'view-sub', text: d.how }));
   const also = h('div', { class: 'also' });
-  also.appendChild(h('button', { class: 'link', type: 'button', text: 'Everyone in one file', onclick: saveCombined }));
+  const several = app.built.calendars.length > 1;
+  if (several) also.appendChild(h('button', { class: 'link', type: 'button', text: 'Everyone in one file', onclick: saveCombined }));
   also.appendChild(h('button', { class: 'link', type: 'button', text: 'Google Calendar CSV', onclick: function () { saveCSV('google'); } }));
   also.appendChild(h('button', { class: 'link', type: 'button', text: 'Outlook CSV', onclick: function () { saveCSV('outlook'); } }));
-  also.appendChild(h('button', { class: 'link', type: 'button', text: 'Print a sheet each', onclick: printSheets }));
+  also.appendChild(h('button', { class: 'link', type: 'button', text: several ? 'Print a sheet each' : 'Print it', onclick: printSheets }));
   const rotaSrc = gridSource();
   if (rotaSrc) {
     also.appendChild(h('button', { class: 'link', type: 'button', text: 'The corrected rota (.xlsx)', onclick: function () { saveRota(rotaSrc); } }));
     also.appendChild(h('button', { class: 'link', type: 'button', text: 'Print the rota for the wall', onclick: function () { printRota(rotaSrc); } }));
   }
-  also.appendChild(h('button', { class: 'link', type: 'button', text: 'Copy every message', onclick: function () { copyText(selectedEvents().names.map(function (nm) { return M.output.personMessage(nm, eventsOf(nm), { tz: app.state.settings.tz }); }).join('\n\n'), 'Every message'); } }));
+  if (several) also.appendChild(h('button', { class: 'link', type: 'button', text: 'Copy every message', onclick: function () { copyText(selectedEvents().names.map(function (nm) { return M.output.personMessage(nm, eventsOf(nm), { tz: app.state.settings.tz }); }).join('\n\n'), 'Every message'); } }));
   go.appendChild(also);
 }
 
@@ -246,11 +260,12 @@ function selectedEvents() {
   return { names: names, events: app.built.events.filter(function (e) { return names.indexOf(e.calendar) >= 0; }) };
 }
 function fileBase() { return U.slug(seriesLabel()); }
+function calFileName(name) { const a = U.slug(name), b = fileBase(); return (a === b || b.indexOf(a) === 0 ? b : a + '-' + b) + '.ics'; }
 
 function saveOne(name) {
   const evs = eventsOf(name);
   if (!evs.length) { toast(name + ' has nothing to save.'); return; }
-  const fname = U.slug(name) + '-' + fileBase() + '.ics';
+  const fname = calFileName(name);
   download(fname, M.output.toICS(evs, icsOpts(name + (app.built.calendars.length > 1 ? ': ' + seriesLabel() : ''))), 'text/calendar');
   afterSave([name], fname, evs.length);
 }

@@ -29,9 +29,9 @@ function drawChanges() {
   names.forEach(function (name) {
     const x = d.calendars[name];
     const ul = h('ul');
-    x.changed.forEach(function (c) { ul.appendChild(h('li', { class: 'mov', text: M.changes.changeLine(c) })); });
-    x.added.forEach(function (e) { ul.appendChild(h('li', { class: 'add', text: U.shortDate(e.day) + '  ' + U.timeRange(e) + ' ' + e.title })); });
-    x.removed.forEach(function (e) { ul.appendChild(h('li', { class: 'rem', text: U.shortDate(e.day) + '  ' + U.timeRange(e) + ' ' + e.title })); });
+    x.changed.forEach(function (c) { ul.appendChild(h('li', { class: 'mov' }, h('b', { text: 'Moved ' }), M.changes.changeLine(c))); });
+    x.added.forEach(function (e) { ul.appendChild(h('li', { class: 'add' }, h('b', { text: 'New ' }), U.shortDate(e.day) + '  ' + U.timeRange(e) + ' ' + e.title)); });
+    x.removed.forEach(function (e) { ul.appendChild(h('li', { class: 'rem' }, h('b', { text: 'Gone ' }), h('s', { text: U.shortDate(e.day) + '  ' + U.timeRange(e) + ' ' + e.title }))); });
     const k = x.added.length + x.removed.length + x.changed.length;
     const card = h('article', { class: 'change' }, h('h3', null, name, h('small', { text: U.plural(k, 'change') })), ul,
       h('div', { class: 'acts' },
@@ -40,9 +40,7 @@ function drawChanges() {
     box.appendChild(card); cards.push(card);
   });
   if (names.length > 1) {
-    box.appendChild(h('div', { class: 'change' }, h('h3', { text: 'Everyone at once' }),
-      h('p', { class: 'view-sub', text: 'A zip with an update file for each of the ' + names.length + ' people and changes.txt with their messages.' }),
-      h('div', { class: 'acts', style: 'margin-top:10px' }, h('button', { class: 'btn btn-ink btn-small', type: 'button', onclick: function () { saveAllUpdates(names, d); } }, 'Save all ' + names.length + ' updates'))));
+    src.appendChild(h('button', { class: 'btn btn-ink', type: 'button', onclick: function () { saveAllUpdates(names, d); } }, 'Save all ' + names.length + ' updates (zip)'));
   }
   stagger(cards);
 }

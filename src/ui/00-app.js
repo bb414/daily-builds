@@ -104,6 +104,8 @@ function addFiles(list, role) {
       app.state.sources.push(s); made.push(s);
     });
   });
+  let replaced = null;
+  if (role !== 'previous') replaced = takeOverOlder(made);
   const firstGood = made.filter(function (s) { return s.kind !== 'error' && s.role !== 'previous'; })[0] || made.filter(function (s) { return s.role !== 'previous'; })[0];
   if (firstGood) { app.current = firstGood.id; app.selected = null; app.weekShift = 0; }
   rebuild(role !== 'previous');
@@ -111,15 +113,58 @@ function addFiles(list, role) {
   const n = app.built.events.length;
   const bad = made.filter(function (s) { return s.kind === 'error'; });
   const ms = Date.now() - t0;
+  if (replaced) { toast('Opened ' + made[0].name + ' as the new version of ' + replaced + '. Changes now shows what moved.'); show('changes'); return; }
   toast(bad.length && bad.length === made.length ? bad[0].name + ': ' + bad[0].error
     : 'Read ' + made.map(function (s) { return s.name; }).join(', ') + ': ' + U.plural(n, 'entry', 'entries') + ' in ' + U.plural(app.built.calendars.length, 'calendar') + (ms > 400 ? ' (' + (ms / 1000).toFixed(1) + ' s)' : '') + '.');
   show('sheet');
 }
 
+// When a file you open has the same people or the same name as one already open, it is the
+// next version of it: the older one steps back to be compared with, instead of doubling everything.
+function takeOverOlder(made) {
+  const fresh = made.filter(function (s) { return s.kind !== 'error'; });
+  if (fresh.length !== 1) return null;
+  const nu = fresh[0];
+  let rNew;
+  try { rNew = M.session.readSource(nu, app.state.settings); } catch (e) { return null; }
+  const newCals = new Set(rNew.events.map(function (e) { return e.calendar; }));
+  if (!rNew.events.length) return null;
+  const older = app.state.sources.filter(function (s) { return s !== nu && s.role !== 'previous' && s.kind !== 'error'; });
+  for (let i = 0; i < older.length; i++) {
+    const o = older[i];
+    let rOld;
+    try { rOld = M.session.readSource(o, app.state.settings); } catch (e) { continue; }
+    const oldCals = new Set(rOld.events.map(function (e) { return e.calendar; }));
+    let shared = 0;
+    oldCals.forEach(function (c) { if (newCals.has(c)) shared++; });
+    const sameName = M.session.calendarNameFor(o) === M.session.calendarNameFor(nu);
+    const samePeople = oldCals.size > 1 && shared >= Math.max(2, Math.ceil(Math.min(oldCals.size, newCals.size) * 0.6));
+    if (rOld.layout === rNew.layout && (sameName || samePeople)) {
+      app.state.sources = app.state.sources.filter(function (s) { return s.role !== 'previous'; });
+      o.role = 'previous';
+      nu.opts = Object.assign({}, o.opts, nu.opts);
+      // the newest version goes where the old one was
+      app.state.sources = app.state.sources.filter(function (s) { return s !== nu; });
+      app.state.sources.splice(app.state.sources.indexOf(o), 0, nu);
+      return o.name;
+    }
+  }
+  return null;
+}
+
+function hasOwnWork() {
+  return !app.sample && app.state && app.state.sources.some(function (s) { return s.kind !== 'error'; });
+}
+function confirmLeave() {
+  if (!hasOwnWork()) return true;
+  try { return window.confirm('This closes your own files and any fixes you made. Save a project file first if you want them back. Close them?'); }
+  catch (e) { return true; }
+}
+
 function addPasted(text) {
   if (!text.trim()) return;
   startOwnSession();
-  const made = M.session.sourcesFromText(app.state, 'Pasted ' + (app.state.sources.length + 1) + '.txt', text, 'typed');
+  const made = M.session.sourcesFromText(app.state, 'Pasted text ' + (app.state.sources.length + 1), text, 'typed');
   made.forEach(function (s) { app.state.sources.push(s); });
   app.current = made[0].id; app.selected = null; app.weekShift = 0;
   rebuild(true);

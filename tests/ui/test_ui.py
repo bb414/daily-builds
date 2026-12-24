@@ -161,6 +161,24 @@ class AppTest(unittest.TestCase):
         self.assertIn("2 entries", p.text_content("#paper-cap"))
         self.assertClean(p)
 
+    def test_new_version_becomes_the_comparison(self):
+        p = self.page()
+        p.set_input_files("#file-input", os.path.join(SAMPLES, "rota-w-c-4-jan-2027-draft.xlsx"))
+        p.wait_for_timeout(400)
+        p.set_input_files("#file-input", os.path.join(SAMPLES, "rota-w-c-4-jan-2027.xlsx"))
+        p.wait_for_timeout(400)
+        # the draft steps back instead of doubling every shift
+        self.assertIn("7 changes for 6 people", p.text_content("#changes-title"))
+        self.assertEqual(p.locator("#files .file-tab").count(), 1)
+        self.assertIn("9", p.text_content("#n-send"))
+        self.assertClean(p)
+
+    def test_open_decisions_flagged_at_send(self):
+        p = self.page()
+        p.click("#tab-send")
+        self.assertIn("still open", p.text_content("#send-warn"))
+        self.assertClean(p)
+
     def test_bad_file_explained(self):
         p = self.page()
         p.set_input_files("#file-input", os.path.join(SAMPLES, "awkward", "not-a-schedule.csv"))

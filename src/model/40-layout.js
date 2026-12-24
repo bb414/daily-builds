@@ -30,7 +30,8 @@ function findCodes(rows, lines) {
   const codes = {};
   function add(code, rest, where) {
     const c = clean(code).toUpperCase().replace(/[()]/g, '');
-    if (!/^[A-Z][A-Z0-9/]{0,4}$/.test(c) || OFF_RE.test(c)) return false;
+    // a code the key gives times to is a shift, even one ("O") that would otherwise mean off
+    if (!/^[A-Z][A-Z0-9/]{0,4}$/.test(c) || /^OFF$/.test(c)) return false;
     const rm = /(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?\s*(?:-|\u2013|to|till|until)\s*\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?)/i.exec(rest);
     if (!rm) return false;
     const r = parseTimeRange(rm[1]);
@@ -58,6 +59,11 @@ function findCodes(rows, lines) {
       const b = cellStr(row[ci + 1]), c = ci + 2 < row.length ? cellStr(row[ci + 2]) : '';
       // only a short row is a key: "E | 07:00-15:00" or "E | Early | 07:00-15:00", never "Tom | 9-5 | OFF | 10-4"
       const filled = row.filter(function (x) { return x.text; }).length;
+      // "E | Early | 06:30 | 14:30" and "E | 06:30 | 14:30": the times in cells of their own
+      const d = ci + 3 < row.length ? cellStr(row[ci + 3]) : '';
+      const ta = parseTime(b), tb = parseTime(c), tc = parseTime(d);
+      if (filled <= 3 && ta && tb && !parseTimeRange(b)) { add(a, b + '-' + c, { r: ri, c: ci }); continue; }
+      if (filled <= 4 && /^[A-Za-z][A-Za-z ]+$/.test(b) && !OFF_RE.test(b) && tb && tc && !parseTimeRange(c)) { add(a, b + ' ' + c + '-' + d, { r: ri, c: ci }); continue; }
       if (filled <= 2 && parseTimeRange(b)) add(a, b, { r: ri, c: ci });
       else if (filled <= 3 && c && /^[A-Za-z][A-Za-z ]+$/.test(b) && !OFF_RE.test(b) && parseTimeRange(c)) add(a, b + ' ' + c, { r: ri, c: ci });
     }
@@ -167,6 +173,14 @@ function settleHeaderDates(hdrs, ctx) {
   return { cols: out, needWeek: needWeek, notes: notes };
 }
 
+// Three day columns make a header; two do when nothing else but a name heading is in the row.
+function enoughDates(row, hits) {
+  if (hits.length >= 3) return true;
+  if (hits.length < 2) return false;
+  const others = row.filter(function (c, i) { return c.text && !hits.some(function (h) { return h.c === i; }); });
+  return others.length <= 1;
+}
+
 function dateishRow(row, order) {
   const hits = [];
   row.forEach(function (cell, c) {
@@ -257,7 +271,7 @@ function analyseTable(table, opts) {
   let best = null;
   rows.slice(0, 30).forEach(function (row, r) {
     const hits = dateishRow(row, order).filter(function (h) { return h.c > 0; });
-    if (hits.length >= 3 && (!best || hits.length > best.hits.length)) best = { r: r, hits: hits };
+    if (enoughDates(row, hits) && (!best || hits.length > best.hits.length)) best = { r: r, hits: hits };
   });
   if (best) {
     const score = gridScore(rows, best.r, best.hits.map(function (h) { return h.c; }), codes, false);
@@ -271,7 +285,7 @@ function analyseTable(table, opts) {
     for (let r = 0; r < rows.length; r++) {
       if (headerDate(rows[r][c], order)) { n++; if (firstR < 0) firstR = r; }
     }
-    if (n >= 3 && (!bestCol || n > bestCol.n)) bestCol = { c: c, n: n, firstR: firstR };
+    if ((n >= 3 || (n === 2 && rows.length <= 6)) && (!bestCol || n > bestCol.n)) bestCol = { c: c, n: n, firstR: firstR };
   }
   if (bestCol && bestCol.firstR > 0) {
     const hr = bestCol.firstR - 1;
@@ -396,4 +410,4 @@ function listRoles(rows, order) {
   return { header: header, roles: roles, score: score };
 }
 
-M.layout = { analyseTable, readShiftCell, findCodes, roleForHeading, cellLooks, headerDate, settleHeaderDates, transpose, listRoles, ROLE_WORDS: ROLE_WORDS.map(function (r) { return r[0]; }) };
+M.layout = { enoughDates, analyseTable, readShiftCell, findCodes, roleForHeading, cellLooks, headerDate, settleHeaderDates, transpose, listRoles, ROLE_WORDS: ROLE_WORDS.map(function (r) { return r[0]; }) };

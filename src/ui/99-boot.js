@@ -23,6 +23,7 @@
     if (open) { anim(panel, [{ opacity: 0, transform: 'scaleY(0.92)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }); $('#paste-text').focus(); }
   });
   $('#paste-cancel').addEventListener('click', function () { panel.hidden = true; pbtn.setAttribute('aria-expanded', 'false'); pbtn.focus(); });
+  panel.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { panel.hidden = true; pbtn.setAttribute('aria-expanded', 'false'); pbtn.focus(); } });
   $('#paste-go').addEventListener('click', function () { const t = $('#paste-text').value; panel.hidden = true; pbtn.setAttribute('aria-expanded', 'false'); addPasted(t); $('#paste-text').value = ''; });
   $('#set-rest').addEventListener('change', function () { app.state.settings.restHours = +this.value; rebuild(false); });
   $('#set-region').addEventListener('change', function () { app.state.settings.region = this.value; rebuild(false); });

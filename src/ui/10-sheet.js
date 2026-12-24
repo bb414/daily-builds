@@ -39,7 +39,7 @@ function drawFiles() {
   });
   const extra = h('div', { class: 'files-extra' });
   const sel = h('select', { id: 'pack', 'aria-label': 'Try another example',
-    onchange: function () { if (this.value) { loadPack(this.value); show('sheet', { keepScroll: true }); } } },
+    onchange: function () { if (this.value) { if (!confirmLeave()) { this.value = ''; return; } loadPack(this.value); show('sheet', { keepScroll: true }); } } },
   h('option', { value: '', text: app.sample ? 'Try another example' : 'Back to an example' }),
   PACKS.map(function (p) { return h('option', { value: p.id, text: p.label + (p.id === app.sample ? ' (open now)' : '') }); }));
   extra.appendChild(sel);
@@ -106,7 +106,7 @@ function drawGrid(paper, src, r) {
   let nameCol = 0;
   for (let rr = headerRow + 1; rr < rows.length; rr++) { for (let cc = 0; cc < dateCols[0].c; cc++) { const ci = at(rr, cc); if (ci && ci.role === 'name') { nameCol = cc; rr = rows.length; break; } } }
   const flagged = flaggedIds();
-  const t = h('table', { class: 'grid', id: 'grid' });
+  const t = h('table', { class: 'grid', id: 'grid', style: '--days:' + dateCols.length });
   t.appendChild(h('colgroup', null, h('col', { class: 'name' }), dateCols.map(function () { return h('col'); })));
   const bh = bankMap();
   t.appendChild(h('thead', null, h('tr', null, h('th', { scope: 'col', text: cellText(rows[headerRow][nameCol]) || 'Name' }),
@@ -493,7 +493,7 @@ function drawReading(src, r) {
   if (src.kind === 'sheet' || src.kind === 'lines') {
     box.appendChild(h('label', { class: 'field' }, 'Dates like 04/01 mean',
       h('select', { onchange: function () { set('order', this.value || null); } },
-        h('option', { value: '', text: 'Work it out (' + ((r.analysis && r.analysis.order) || r.order || 'dmy') + ')'.replace('(dmy)', '(day first)').replace('(mdy)', '(month first)') }),
+        h('option', { value: '', text: 'Work it out (' + (((r.analysis && r.analysis.order) || r.order || 'dmy') === 'mdy' ? 'month first' : 'day first') + ')' }),
         h('option', { value: 'dmy', selected: src.opts.order === 'dmy' ? true : null, text: 'day, then month (4 January)' }),
         h('option', { value: 'mdy', selected: src.opts.order === 'mdy' ? true : null, text: 'month, then day (US style)' }))));
   }
@@ -576,7 +576,8 @@ function openEditor(e, from) {
     if (day == null) { msg.textContent = 'Pick a day.'; fDay.focus(); return; }
     if (!all && (!st || !en)) { msg.textContent = 'Give a start and a finish, like 09:00 and 17:00, or tick all day.'; (st ? fEnd : fStart).focus(); return; }
     if (e.isNew) {
-      M.session.addEvent(app.state, { calendar: e.calendar, title: fTitle.value.trim(), day: day, start: all ? null : st.min, end: all ? null : en.min, allDay: all, location: fPlace.value.trim(), kind: 'event' });
+      const shiftsHere = app.built.events.some(function (x) { return x.calendar === e.calendar && x.kind === 'shift'; });
+      M.session.addEvent(app.state, { calendar: e.calendar, title: fTitle.value.trim(), day: day, start: all ? null : st.min, end: all ? null : en.min, allDay: all, location: fPlace.value.trim(), kind: shiftsHere && !all ? 'shift' : 'event' });
       toast('Added to ' + possessive(e.calendar) + ' calendar.');
     } else {
       const ch = {};
@@ -611,7 +612,9 @@ function openEditor(e, from) {
     byHand && !added ? h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: function () { M.session.revertEvent(app.state, app.built, e.id); closeEditor(false); rebuild(false); toast('Back as the file had it.'); } }, 'Put it back as the file had it') : null,
     h('button', { class: 'btn btn-quiet btn-small', type: 'button', onclick: function () { closeEditor(true); } }, 'Cancel')));
   ed._from = from;
-  lifted.appendChild(ed);
+  // on a phone the editor is a sheet at the foot of the screen, outside anything that moves
+  const phone = window.matchMedia && window.matchMedia('(max-width: 860px)').matches;
+  (phone ? document.body : lifted).appendChild(ed);
   const w = Math.min(360, box.width - 16);
   let left = fromRect.left - box.left;
   left = Math.max(8, Math.min(left, box.width - w - 8));
