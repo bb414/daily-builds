@@ -123,6 +123,12 @@ describe('checks: Easter and the clocks', function () {
     assert.deepEqual(plain(C.clockChanges(2027, 'Asia/Singapore')), []);
   });
 
+  it('puts a change at local midnight on the day it starts', function () {
+    // Chile changes at midnight on the first Sundays of April and September (zone data shipped with Node)
+    const show = Array.from(C.clockChanges(2027, 'America/Santiago'), function (c) { return U.isoDate(c.day) + ' ' + U.hm(c.atMin) + ' ' + c.delta; });
+    assert.deepEqual(show, ['2027-04-04 00:00 -60', '2027-09-05 00:00 60']);
+  });
+
   it('counts the real length of shifts across the changes', function () {
     assert.equal(C.realMinutes(ev({ day: D(2027, 3, 27), start: 1320, end: 1800 }), L), 7 * 60);
     assert.equal(C.realMinutes(ev({ day: D(2027, 10, 30), start: 1320, end: 1800 }), L), 9 * 60);
@@ -183,7 +189,7 @@ describe('checks: findings from reading', function () {
     assert.equal(finding(f, 'carried-date').title, '2 rows had no date of their own');
     assert.equal(finding(f, 'unknown-zone').title, 'Unknown time zone \u201cAtlantis\u201d');
     assert.match(finding(f, 'unknown-zone').detail, /read in Europe\/London/);
-    assert.equal(finding(f, 'capped').title, 'Endless repeats stopped after three years');
+    assert.equal(finding(f, 'capped').title, 'Repeats with no end shown for three years');
     assert.equal(finding(f, 'todos').title, '3 to-do items left out');
     assert.equal(finding(f, 'no-dates').title, 'No dates in prices.csv');
     assert.match(finding(f, 'no-name').detail, /Row 4 has shifts but nobody\u2019s name/);
@@ -250,9 +256,14 @@ describe('checks: findings about the events', function () {
     assert.deepEqual(plain(winter), [], 'the same times on an ordinary night are fine');
   });
 
-  it('finds too little rest after an overnight shift', { todo: 'the rest check only runs when the next shift starts on a later day than the last one ends, so 22:00-06:00 then 14:00 is missed' }, function () {
+  it('finds too little rest after an overnight shift', function () {
     const f = check([ev({ day: mon, start: 1320, end: 1800, calendar: 'Nia' }), ev({ day: mon + 1, start: 840, end: 1320, calendar: 'Nia' })]);
-    assert.equal(finding(f, 'short-rest') && finding(f, 'short-rest').gap, 8 * 60);
+    assert.equal(finding(f, 'short-rest').gap, 8 * 60);
+    assert.match(finding(f, 'short-rest').detail, /^From Tue 5 Jan 06:00 to Tue 5 Jan 14:00\./);
+    const midnight = check([ev({ day: mon, start: 1080, end: 1440, calendar: 'Nia' }), ev({ day: mon + 1, start: 540, end: 1020, calendar: 'Nia' })]);
+    assert.equal(finding(midnight, 'short-rest').gap, 9 * 60, 'a shift ending at midnight, then 09:00');
+    const fine = check([ev({ day: mon, start: 1320, end: 1800, calendar: 'Nia' }), ev({ day: mon + 1, start: 1080, end: 1440, calendar: 'Nia' })]);
+    assert.equal(finding(fine, 'short-rest'), undefined, '06:00 to 18:00 is twelve hours');
   });
 
   it('tells a clash from the same event twice', function () {
@@ -332,6 +343,8 @@ describe('checks: findings about the events', function () {
     assert.equal(past[0].title, '1 event already over');
     assert.match(past[0].detail, /Before today \(Thu 24 Dec 2026\)/);
     assert.deepEqual(plain(check([ev({ day: D(2026, 12, 1), start: 540, end: 1020 })])), [], 'when everything is over it is not worth saying');
+    const allDay = check([ev({ day: TODAY - 1, allDay: true, title: 'Holiday', kind: 'leave' }), ev({ day: TODAY, allDay: true, title: 'Holiday', kind: 'leave' }), ev({ day: TODAY + 1, start: 540, end: 1020 })]);
+    assert.equal(finding(allDay, 'past').ids.length, 1, 'an all-day entry yesterday is over; one today is not');
     const c = check([ev({ day: mon, start: 600, end: 1020, calendar: 'Cancel', status: 'CANCELLED' }), ev({ day: mon, start: 600, end: 1020, calendar: 'Cancel' })]);
     assert.deepEqual(findingTypes(c), ['cancelled']);
     assert.equal(c[0].title, '1 event marked cancelled');

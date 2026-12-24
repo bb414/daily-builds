@@ -31,6 +31,15 @@ class ZoneNamesTest(unittest.TestCase):
         self.assertEqual(zones.wall_status(spring, 180, 'Europe/London'), 'ok')
         ms = zones.wall_to_utc(spring, 180, 'Europe/London')
         self.assertEqual(zones.utc_to_wall(ms, 'Europe/London'), {'day': spring, 'min': 180})
+        autumn = core.day_num(2027, 10, 31)
+        # 01:30 happens twice: the first one, still in summer time, is 00:30 UTC
+        self.assertEqual(zones.wall_to_utc(autumn, 90, 'Europe/London'), autumn * MS_DAY + 30 * 60000)
+
+    def test_proper_names(self):
+        self.assertEqual(zones.proper_name('europe/london'), 'Europe/London')
+        self.assertEqual(zones.proper_name('GB'), 'GB')
+        self.assertEqual(zones.proper_name('gb'), 'gb')
+        self.assertEqual(zones.proper_name('+0100'), '+0100')
 
 
 class FallbackTest(unittest.TestCase):

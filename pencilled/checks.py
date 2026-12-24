@@ -121,7 +121,8 @@ def _clock_changes(y, tz):
                     hi = mid
             local = utc_to_wall(hi - 60000, tz)
             before_min = local['min'] + 1
-            out.append((local['day'], before_min % 1440, off - prev_off, hi))
+            # a change at local midnight belongs to the day it starts
+            out.append((local['day'] + before_min // 1440, before_min % 1440, off - prev_off, hi))
             prev_off = off
         d += 1
     return tuple(out)
@@ -185,7 +186,8 @@ def run_checks(events, extraction_issues, ctx):
             cell = {'sourceId': sid, 'r': it.get('r')}
             if 'c' in it:
                 cell['c'] = it['c']
-            f = {'id': finding_id('unread', sid_t + js_str(_u(it, 'r')) + ',' + js_str(_u(it, 'c')) + js_str(_u(it, 'text'))),
+            where = (js_str(it['r']) + ',' + js_str(_u(it, 'c'))) if it.get('r') is not None else ''
+            f = {'id': finding_id('unread', sid_t + where + js_str(_u(it, 'text'))),
                  'type': 'unread', 'level': 'check', 'sourceId': sid}
             if 'calendar' in it:
                 f['calendar'] = it['calendar']
@@ -250,8 +252,8 @@ def run_checks(events, extraction_issues, ctx):
                         'cells': [], 'fixes': []})
         elif typ == 'capped':
             out.append({'id': finding_id('capped', sid_t), 'type': 'capped', 'level': 'note', 'sourceId': sid,
-                        'title': 'Endless repeats stopped after three years',
-                        'detail': plural(it['count'], 'repeating event') + ' had no end, so only the next three years are shown.',
+                        'title': 'Repeats with no end shown for three years',
+                        'detail': plural(it['count'], 'repeating event') + ' never stop, so they are shown from two years ago to three years ahead.',
                         'cells': [], 'fixes': []})
         elif typ == 'todos':
             out.append({'id': finding_id('todos', sid_t), 'type': 'todos', 'level': 'note', 'sourceId': sid,
@@ -320,7 +322,7 @@ def run_checks(events, extraction_issues, ctx):
                 b_start = b['day'] * 1440 + nz(b['start'])
                 if b_start >= a_end:
                     # a split shift on one day is not a gap between working days
-                    if j == i + 1 and a.get('kind') == 'shift' and b.get('kind') == 'shift' and b['day'] > a['endDay']:
+                    if j == i + 1 and a.get('kind') == 'shift' and b.get('kind') == 'shift' and b['day'] > a['day']:
                         gap = js_round((wall_to_utc(b['day'], nz(b['start']), tz) - wall_to_utc(a['endDay'], nz(a['end']), tz)) / 60000)
                         if 0 < gap < rest_min:
                             out.append({'id': finding_id('rest', a['id'] + b['id']), 'type': 'short-rest', 'level': 'check',
@@ -440,7 +442,7 @@ def run_checks(events, extraction_issues, ctx):
                             'fixes': [{'id': 'move:' + js_str(fix), 'label': 'Move to ' + short_date(fix, True)},
                                       {'id': 'keep', 'label': 'It is right'}] if fix else []})
     # --- in the past -------------------------------------------------------------------------------
-    past = [e for e in live if e['endDay'] < ctx['ref'] and e.get('kind') != 'imported']
+    past = [e for e in live if (e['endDay'] <= ctx['ref'] if e.get('allDay') else e['endDay'] < ctx['ref']) and e.get('kind') != 'imported']
     if past and len(past) < len(live):
         out.append({'id': finding_id('past', len(past)), 'type': 'past', 'level': 'note', 'ids': [e['id'] for e in past],
                     'title': plural(len(past), 'event') + ' already over',

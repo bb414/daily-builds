@@ -24,6 +24,10 @@ class ReadingTest(unittest.TestCase):
         self.assertEqual((p['name'], p['params']['ENCODING']), ('SUMMARY', 'QUOTED-PRINTABLE'))
         self.assertIsNone(ics.parse_prop_line('no colon here'))
 
+    def test_quoted_printable_over_several_lines(self):
+        self.assertEqual(ics.unfold_ics('SUMMARY;ENCODING=QUOTED-PRINTABLE:one =\r\ntwo =\r\nthree\r\nX:y')[:2],
+                         ['SUMMARY;ENCODING=QUOTED-PRINTABLE:one two three', 'X:y'])
+
     def test_quoted_printable(self):
         self.assertEqual(ics.decode_qp('Dentist =E2=80=93 check-up', 'UTF-8'), 'Dentist \u2013 check-up')
         self.assertEqual(ics.decode_qp('Caf=E9', 'ISO-8859-1'), 'Caf\u00e9')
@@ -39,6 +43,9 @@ class ReadingTest(unittest.TestCase):
         self.assertEqual(ics.parse_ics_duration('PT1H30M'), 90)
         self.assertEqual(ics.parse_ics_duration('-P1W'), -10080)
         self.assertEqual(ics.resolve_zone_name('GMT Standard Time'), 'Europe/London')
+        self.assertEqual(ics.resolve_zone_name('europe/london'), 'Europe/London')
+        self.assertEqual(ics.resolve_zone_name('us/eastern'), 'us/eastern')  # a link: Intl answers with another name, so it is kept
+        self.assertIsNone(ics.resolve_zone_name('constructor'))
         self.assertEqual(ics.resolve_zone_name('/mozilla.org/20050126_1/Europe/Paris'), 'Europe/Paris')
         self.assertEqual(ics.resolve_zone_name('(UTC+01:00) Brussels, Copenhagen, Madrid, Paris'), 'Europe/Paris')
         self.assertEqual(ics.resolve_zone_name('Mine', {'Mine': []}), 'vtz:Mine')
@@ -63,6 +70,20 @@ class RepeatTest(unittest.TestCase):
     def test_endless_rules_stop(self):
         ex = ics.expand_rule(ics.parse_rrule('FREQ=DAILY'), TODAY, None, 50)
         self.assertEqual((len(ex['days']), ex['capped']), (50, True))
+        ex = ics.expand_rule(ics.parse_rrule('FREQ=WEEKLY'), TODAY, TODAY + 70, 2000)
+        self.assertEqual((len(ex['days']), ex['capped']), (11, True))  # an endless rule that reaches the window
+        self.assertFalse(ics.expand_rule(ics.parse_rrule('FREQ=WEEKLY;COUNT=3'), TODAY, TODAY + 7, 2000)['capped'])
+
+    def test_old_rules_still_reach_this_year(self):
+        start = core.day_num(2020, 1, 1)
+        ex = ics.expand_rule(ics.parse_rrule('FREQ=DAILY;INTERVAL=3'), start, TODAY + 9, 2000, TODAY)
+        self.assertEqual(ex['days'][0] - TODAY, (start - TODAY) % 3)
+        self.assertEqual(ics.expand_rule(ics.parse_rrule('FREQ=WEEKLY;COUNT=10'), start, None, 2000, TODAY)['days'], [])
+
+    def test_rule_numbers_must_be_whole(self):
+        self.assertEqual(ics.parse_rrule('FREQ=WEEKLY;INTERVAL=1.5;COUNT=x;BYMONTHDAY=1,2.5,-3'),
+                         {'FREQ': 'WEEKLY', 'BYMONTHDAY': [1, -3], 'INTERVAL': 1})
+        self.assertEqual(ics.parse_vcs_rule('MP1 2- FR #3')['BYDAY'], [{'n': -2, 'wd': 4}])
 
     def test_vcalendar_rules(self):
         self.assertEqual(ics.parse_vcs_rule('W1 TU #4'), {'INTERVAL': 1, 'FREQ': 'WEEKLY', 'COUNT': 4, 'BYDAY': [{'n': 0, 'wd': 1}]})
@@ -84,7 +105,7 @@ class EventsTest(unittest.TestCase):
 
     def test_vcalendar_and_utc_times(self):
         r = ics.ics_to_events(core.decode_text(sample_bytes('awkward/old-phone-export.vcs'))['text'], {'tz': 'Europe/London', 'ref': TODAY}, 's1')
-        self.assertEqual([e['title'] for e in r['events']], ['Dentist - check-up'] + ['Five-a-side'] * 4)
+        self.assertEqual([e['title'] for e in r['events']], ['Dentist \u2013 check-up'] + ['Five-a-side'] * 4)
         self.assertEqual(r['events'][1]['location'], 'Goldstone Sports Centre, court 3')
 
     def test_cancelled_occurrence_and_unknown_zone(self):

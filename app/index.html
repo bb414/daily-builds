@@ -89,13 +89,18 @@ function durationMinutes(ev) {
   return (ev.endDay - ev.day) * 1440 + ev.end - ev.start;
 }
 function hoursText(min) {
-  const h = Math.floor(min / 60), m = Math.round(min % 60);
+  const total = Math.round(min);
+  const h = Math.floor(total / 60), m = total % 60;
   if (!m) return h + (h === 1 ? ' hour' : ' hours');
+  if (!h) return m + (m === 1 ? ' minute' : ' minutes');
   if (m === 30) return h + '\u00bd hours';
   return h + 'h ' + pad2(m) + 'm';
 }
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 
+// Display text keeps its own dashes and quotes; only spacing is tidied.
+function tidy(s) { return String(s == null ? '' : s).replace(/[\u00a0\u2000-\u200b\u202f\u205f\u3000]/g, ' ').replace(/\s+/g, ' ').trim(); }
+// Text for reading: dashes become hyphens so "7\u20133" reads like "7-3".
 function clean(s) {
   return String(s == null ? '' : s).replace(/\u00a0/g, ' ').replace(/[\u2000-\u200b\u202f\u205f\u3000]/g, ' ')
     .replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\s+/g, ' ').trim();
@@ -117,7 +122,7 @@ function hashText(s) {
 function slug(s) {
   const t = clean(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  return t.slice(0, 60) || 'calendar';
+  return t.slice(0, 60).replace(/-+$/, '') || 'calendar';
 }
 
 // ---------------------------------------------------------------------------
@@ -243,7 +248,7 @@ function baseName(name) { return String(name || '').replace(/^.*[\\/]/, ''); }
 function stem(name) { return baseName(name).replace(/\.[a-z0-9]+$/i, ''); }
 
 M.util = { dayNum, fromDayNum, weekday, isLeap, daysInMonth, validDate, mondayOf, nthWeekday, isoDate, ukDate, usDate,
-  hm, hm12, shortDate, longDate, timeRange, durationMinutes, hoursText, plural, clean, lower, hashText, slug,
+  hm, hm12, shortDate, longDate, timeRange, durationMinutes, hoursText, plural, clean, tidy, lower, hashText, slug,
   decodeText, utf8Encode, utf8Decode, base64Encode, base64Decode, fileExt, baseName, stem, MONTHS, WEEKDAYS, WD3, MON3 };
 
 // ---------------------------------------------------------------------------
@@ -305,8 +310,10 @@ function inflateRaw(data, sizeHint) {
     if (type === 0) {
       bitBuf = 0; bitCnt = 0;
       if (pos + 4 > data.length) throw new Error('The compressed data ends too soon.');
-      const len = data[pos] | (data[pos + 1] << 8);
+      const len = data[pos] | (data[pos + 1] << 8), nlen = data[pos + 2] | (data[pos + 3] << 8);
+      if ((len ^ 0xffff) !== nlen) throw new Error('Damaged compressed data.');
       pos += 4;
+      if (pos + len > data.length) throw new Error('The compressed data ends too soon.');
       need(len);
       out.set(data.subarray(pos, pos + len), op); op += len; pos += len;
       continue;
@@ -374,8 +381,7 @@ function crc32(bytes) {
 
 function isZip(b) { return b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && (b[2] === 3 || b[2] === 5) ; }
 
-// Returns [{ name, bytes() }]. Reads the central directory, so a zip with
-// junk in front of it (a self-extractor) still opens.
+// Returns [{ name, bytes() }], read from the central directory at the end.
 function readZip(b) {
   const u32 = function (i) { return (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0; };
   const u16 = function (i) { return b[i] | (b[i + 1] << 8); };
@@ -460,7 +466,7 @@ M.zip = { inflateRaw, crc32, readZip, writeZip, isZip };
 // ---------------------------------------------------------------------------
 
 function blankCell() { return { text: '', kind: 'blank' }; }
-function textCell(s) { const t = clean(s); return t ? { text: t, kind: 'text' } : blankCell(); }
+function textCell(s) { const t = tidy(s); return t ? { text: t, kind: 'text' } : blankCell(); }
 
 function splitCSV(text, delim) {
   const rows = [];
@@ -511,7 +517,7 @@ function parseCSVTable(text) {
 }
 
 // --- a small XML reader, enough for spreadsheet files ----------------------
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', ndash: '\u2013', mdash: '-', pound: '\u00a3',
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', ndash: '\u2013', mdash: '\u2014', pound: '\u00a3',
   euro: '\u20ac', hellip: '\u2026', rsquo: '\u2019', lsquo: '\u2018', ldquo: '\u201c', rdquo: '\u201d', eacute: '\u00e9', copy: '\u00a9' };
 function decodeEntities(s) {
   return s.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, function (all, e) {
@@ -519,8 +525,8 @@ function decodeEntities(s) {
       const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return cp > 0 && cp < 0x110000 ? String.fromCodePoint(cp) : '';
     }
-    const v = ENTITIES[e.toLowerCase()];
-    return v == null ? all : v;
+    const k = e.toLowerCase();
+    return Object.prototype.hasOwnProperty.call(ENTITIES, k) ? ENTITIES[k] : all;
   });
 }
 
@@ -572,6 +578,8 @@ const BUILTIN_DATE_FMTS = { 14: 'date', 15: 'date', 16: 'date', 17: 'date', 18: 
   27: 'date', 30: 'date', 36: 'date', 45: 'time', 46: 'time', 47: 'time', 50: 'date', 57: 'date' };
 
 function classifyFormat(code) {
+  // [h]:mm and [hh]:mm are hours worked, a time
+  if (/\[h+\]/i.test(String(code || ''))) return 'time';
   const c = String(code || '').replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').replace(/\\./g, '').toLowerCase();
   if (/general|^@$/.test(c) || !c) return null;
   const hasD = /[dy]/.test(c) || /mmm/.test(c), hasT = /[hs]/.test(c);
@@ -661,8 +669,11 @@ function readXLSX(entries) {
     const x = parseXML(utf8Decode(e.bytes()));
     const rows = [];
     let maxC = 0;
-    findAll(x, 'row').forEach(function (row, ri) {
-      const r = row.attrs.r ? +row.attrs.r - 1 : ri;
+    let lastRow = -1;
+    findAll(x, 'row').forEach(function (row) {
+      // a row without its number follows the one before it
+      const r = row.attrs.r ? +row.attrs.r - 1 : lastRow + 1;
+      lastRow = r;
       let nextC = 0;
       kids(row, 'c').forEach(function (c) {
         const pos = c.attrs.r ? colIndex(c.attrs.r) : { c: nextC, r: r };
@@ -856,7 +867,7 @@ function readPastedText(text) {
     const counts = {};
     rows.forEach(function (r) { counts[r.length] = (counts[r.length] || 0) + 1; });
     const topCount = Math.max.apply(null, Object.keys(counts).map(function (k) { return counts[k]; }));
-    if (multi >= rows.length * 0.7 && topCount >= rows.length * 0.6 && rows.length >= 2) {
+    if (multi >= rows.length * 0.6 && topCount >= rows.length * 0.6 && rows.length >= 2) {
       return { kind: 'table', how: delim === ',' ? 'comma-separated' : 'separated by "' + delim + '"', rows: splitCSV(t, delim).map(function (r) { return r.map(textCell); }) };
     }
   }
@@ -943,9 +954,9 @@ function parseTime(s) {
   }
   m = /^(\d{2})(\d{2})(?:\s*(?:hrs|h|hours))?$/.exec(t);
   if (m && +m[1] < 24 && +m[2] < 60) return { min: +m[1] * 60 + +m[2], half: null, exact: true };
-  m = /^(\d)(\d{2})\s*(a\.?m\.?|p\.?m\.?)$/.exec(t);
-  if (m && +m[2] < 60) {
-    let h = +m[1];
+  m = /^(\d{1,2})(\d{2})\s*(a\.?m\.?|p\.?m\.?)$/.exec(t);
+  if (m && +m[2] < 60 && +m[1] >= 1 && +m[1] <= 12) {
+    let h = +m[1] % 12;
     if (m[3][0] === 'p') h += 12;
     return { min: h * 60 + +m[2], half: m[3][0] === 'a' ? 'am' : 'pm', exact: true };
   }
@@ -958,7 +969,7 @@ const OPEN_END_RE = /^(?:late|close|closing|finish|end|eod|lates|til close|till 
 // Returns { start, end (minutes, may be > 1440 for next day), openEnd, notes[] } or null.
 function parseTimeRange(s) {
   const t0 = lower(s).replace(/[\u2013\u2014]/g, '-').replace(/\s*(?:till|til|until|to|->|>)\s*/g, '-');
-  const m = /^(.*?\d.*?|noon|midday)\s*-\s*(.+)$/.exec(t0);
+  const m = /^(.*?\d.*?|noon|midday|midnight)\s*-\s*(.+)$/.exec(t0);
   if (!m) return null;
   const a = parseTime(m[1]);
   if (!a) return null;
@@ -979,12 +990,13 @@ function settleRange(a, b) {
     if (b.half === 'pm') start = asPm <= end ? asPm : asAm;
     else start = asAm;
   } else if (a.half && !b.half && !b.exact) {
-    // "7pm-11"
-    if (end < 12 * 60 && end + 720 > start && a.half === 'pm') end += 720;
+    // "7pm-11" ends at 23:00; "11am-1" ends at 13:00
+    if (end < 12 * 60 && end + 720 > start && (a.half === 'pm' || end <= start)) end += 720;
   } else if (!a.half && !b.half && !(a.exact && b.exact)) {
     // Shift shorthand with no am or pm: "7-3", "2-10", "9-5", "10-10".
     if (!a.exact && start < 6 * 60 && start + 720 < 24 * 60) { start += 720; notes.push('read ' + hm(a.min) + ' as ' + hm(start)); }
     if (!b.exact && end <= start && end < 720 && end + 720 > start) { end += 720; notes.push('finish read as ' + hm(end)); }
+    else if (!b.exact && end === 720 && start >= 720) { end = 1440; notes.push('finish read as midnight'); }
   }
   if (end <= start) { end += 1440; notes.push('finishes the next day'); }
   if (end - start > 24 * 60) return null;
@@ -1072,10 +1084,12 @@ function parseDate(s, order) {
 function voteOrder(texts) {
   let dmy = 0, mdy = 0;
   texts.forEach(function (s) {
-    const m = /^(?:[a-z]+\.?\s+)?(\d{1,2})[/.-](\d{1,2})(?:[/.-]\d{2,4})?/i.exec(clean(s));
-    if (!m) return;
-    if (+m[1] > 12 && +m[2] <= 12) dmy++;
-    if (+m[2] > 12 && +m[1] <= 12) mdy++;
+    // a whole date, never a time such as 7.30pm or a range such as 9-5
+    const m = /^(?:[a-z]+\.?\s+)?(\d{1,2})([/.-])(\d{1,2})(?:\2(\d{2}|\d{4}))?$/i.exec(clean(s));
+    if (!m || (m[2] !== '/' && !m[4])) return;
+    const a = +m[1], b = +m[3];
+    if (a > 12 && b <= 12) dmy++;
+    if (b > 12 && a <= 12) mdy++;
   });
   if (mdy > dmy) return { order: 'mdy', sure: true };
   return { order: 'dmy', sure: dmy > 0 };
@@ -1085,7 +1099,9 @@ function voteOrder(texts) {
 function resolveYear(mo, d, wd, ctx) {
   const ref = ctx && ctx.ref != null ? ctx.ref : dayNum(2027, 1, 1);
   const refY = fromDayNum(ref).y;
-  const cands = [refY - 1, refY, refY + 1].filter(function (y) { return validDate(y, mo, d); });
+  let cands = [refY - 1, refY, refY + 1].filter(function (y) { return validDate(y, mo, d); });
+  // 29 February: the nearest leap years
+  if (!cands.length) cands = [refY - 3, refY - 2, refY + 2, refY + 3].filter(function (y) { return validDate(y, mo, d); });
   if (!cands.length) return null;
   // first the year that keeps the dates running on in order; the day of the week only
   // decides between years that both fit, so a typo in the day cannot move a date a year
@@ -1103,7 +1119,9 @@ function resolveYear(mo, d, wd, ctx) {
 
 // "1-5, 7-11", "1,3,5", "wk 1-11", "weeks 1 to 10", "all" -> sorted array of week numbers
 function parseWeeks(s, total) {
-  const t = lower(s).replace(/\b(?:weeks?|wks?|w)\b\.?/g, ' ').replace(/\s*(?:to|-|\u2013)\s*/g, '-').trim();
+  const t0 = lower(s);
+  if (/^(?:all|all weeks|every week|weekly)$/.test(t0)) { const o = []; for (let i = 1; i <= (total || 11); i++) o.push(i); return o; }
+  const t = t0.replace(/\b(?:weeks?|wks?|w)\.?(?=\s|\d|$)/g, ' ').replace(/\s*(?:to|-|\u2013)\s*/g, '-').trim();
   if (!t) return null;
   if (/^(?:all|every week|weekly)$/.test(t)) { const o = []; for (let i = 1; i <= (total || 11); i++) o.push(i); return o; }
   if (/^odd$/.test(t) || /^even$/.test(t)) {
@@ -1144,8 +1162,8 @@ function findContext(texts, order) {
         if (p && !p.invalid && p.m) { ctx.termStart = p; ctx.termText = s; break; }
       }
     }
-    m = /(?:season|term|year)\s*(\d{4})\s*[/-]\s*(\d{2,4})/.exec(t) || /\b(20\d\d)\s*[/-]\s*(\d{2})\b/.exec(t);
-    if (m && ctx.season == null) ctx.season = { from: +m[1], to: fullYear(m[2].length === 2 ? m[2] : m[2]) };
+    m = /(?:season|term|year)\s*(\d{4})\s*[/-]\s*(\d{2,4})\b/.exec(t) || /\b(20\d\d)\s*[/-]\s*(\d{2})\b/.exec(t);
+    if (m && ctx.season == null && fullYear(m[2]) === +m[1] + 1) ctx.season = { from: +m[1], to: +m[1] + 1 };
     m = /\b(20\d\d)\b/.exec(t);
     if (m && ctx.year == null) ctx.year = +m[1];
   });
@@ -1212,8 +1230,10 @@ function findCodes(rows, lines) {
       const a = cellStr(row[ci]);
       if (!/^[A-Za-z][A-Za-z0-9/]{0,3}$/.test(a)) continue;
       const b = cellStr(row[ci + 1]), c = ci + 2 < row.length ? cellStr(row[ci + 2]) : '';
-      if (parseTimeRange(b) && row.filter(function (x) { return x.text; }).length <= 4) add(a, b, { r: ri, c: ci });
-      else if (c && parseTimeRange(c) && row.filter(function (x) { return x.text; }).length <= 4) add(a, b + ' ' + c, { r: ri, c: ci });
+      // only a short row is a key: "E | 07:00-15:00" or "E | Early | 07:00-15:00", never "Tom | 9-5 | OFF | 10-4"
+      const filled = row.filter(function (x) { return x.text; }).length;
+      if (filled <= 2 && parseTimeRange(b)) add(a, b, { r: ri, c: ci });
+      else if (filled <= 3 && c && /^[A-Za-z][A-Za-z ]+$/.test(b) && !OFF_RE.test(b) && parseTimeRange(c)) add(a, b + ' ' + c, { r: ri, c: ci });
     }
   });
   (lines || []).forEach(function (l, li) {
@@ -1258,6 +1278,11 @@ function readShiftCell(text, codes) {
       if (k && !k.off) { shifts.push({ start: k.start, end: k.end, label: k.label, code: p.toUpperCase() }); continue; }
       if (shifts.length) { note = clean(note + ' ' + p); continue; }
       return { status: 'unread', reason: /^[A-Za-z]{1,4}\d?$/.test(t) ? 'code "' + t + '" is not in the key' : 'could not read "' + t + '" as a time' , code: /^[A-Za-z]{1,4}\d?$/.test(t) ? up : null };
+    }
+    // "9-5 and 6-8": the second part comes after the first, so 6-8 is the evening
+    const prev = shifts[shifts.length - 1];
+    if (prev && r.start < 720 && !/am|pm|:\d\d|^\s*0/i.test(p) && r.start < prev.end && r.start + 720 >= prev.end && r.end + 720 - r.start <= 1440) {
+      r = { start: r.start + 720, end: r.end + 720 > r.start + 720 ? r.end + 720 : r.end + 1440, openEnd: r.openEnd, notes: r.notes };
     }
     shifts.push({ start: r.start, end: r.end, openEnd: r.openEnd, label: '', notes: r.notes });
   }
@@ -1371,7 +1396,8 @@ function cellLooks(cell, order) {
   }
   if (isTBC(t)) return 'tbc';
   if (/^(?:h|a|n|home|away|neutral)$/i.test(t)) return 'homeaway';
-  if (/^\d{1,2}(?:[:.]\d{2})?\s*-\s*\d{1,2}(?:[:.]\d{2})?$/.test(t) && parseTimeRange(t)) return 'range';
+  if (/^\d{1,2}\s*-\s*\d{1,2}\s*[,;]/.test(clean(t)) && parseWeeks(t)) return 'weeks';
+  if (/^\d{1,2}(?:[:.]\d{2})?\s*-\s*\d{1,2}(?:[:.]\d{2})?$/.test(clean(t)) && parseTimeRange(t)) return 'range';
   const p = parseDate(t, order);
   if (p && !p.invalid) {
     if (p.weekdayOnly) return 'weekday';
@@ -1554,10 +1580,10 @@ M.layout = { analyseTable, readShiftCell, findCodes, roleForHeading, cellLooks, 
 
 function makeEvent(o) {
   const ev = {
-    id: o.id, key: o.key, calendar: clean(o.calendar) || '', title: clean(o.title) || 'Untitled',
+    id: o.id, key: o.key, calendar: tidy(o.calendar) || '', title: tidy(o.title) || 'Untitled',
     day: o.day, start: o.start == null ? null : o.start, endDay: o.day, end: null,
     allDay: !!o.allDay, tentative: !!o.tentative, openEnd: !!o.openEnd, guessedEnd: !!o.guessedEnd,
-    location: clean(o.location), notes: clean(o.notes), category: clean(o.category),
+    location: tidy(o.location), notes: tidy(o.notes), category: tidy(o.category),
     kind: o.kind || 'event', status: o.status || 'CONFIRMED', src: o.src || null, code: o.code || '',
     homeaway: o.homeaway || '', opponent: o.opponent || '', uid: o.uid || '', seq: o.seq || 0, flags: [], alarm: o.alarm
   };
@@ -1566,6 +1592,8 @@ function makeEvent(o) {
     ev.end = o.end % 1440;
   } else if (o.endDay != null && o.allDay) ev.endDay = o.endDay;
   if (ev.start == null && !ev.allDay) ev.allDay = true;
+  // all-day events end at the start of the next day, as calendar files have it
+  if (ev.allDay && ev.endDay <= ev.day) ev.endDay = ev.day + 1;
   return ev;
 }
 
@@ -1622,7 +1650,8 @@ function extractGrid(rows, an, opts, sourceId, mapCell) {
     }
     if (!header) { row.forEach(function (c, ci) { if (c.text) { ctxRows.push(c.text); mark(r, ci, { role: 'title' }); } }); continue; }
     // the key to the codes, or a note, sitting under the grid
-    if (row.some(function (c) { return /^\s*(?:key|legend|codes?)\b\s*:?/i.test(c.text || '') || /^[A-Za-z][A-Za-z0-9/]{0,4}\s*(?:=|:)\s*\S/.test(c.text || ''); })) {
+    const keyRow = !mapCell && Object.keys(codes).some(function (k) { return codes[k] && codes[k].where && codes[k].where.r === r; });
+    if (keyRow || row.some(function (c) { return /^\s*(?:key|legend|codes?)\b\s*:?/i.test(c.text || '') || /^[A-Za-z][A-Za-z0-9/]{0,4}\s*(?:=|:)\s*\S/.test(c.text || ''); })) {
       row.forEach(function (c, ci) { if (c.text) mark(r, ci, { role: 'skip', legend: true }); });
       continue;
     }
@@ -1699,7 +1728,8 @@ function extractList(rows, an, opts, sourceId) {
   const splitWho = col.who != null && col.weeks == null && col.day == null && /^(?:who|name|names|person|people|staff|employee|driver|assigned to|volunteer|player|attendees|worker)$/.test(headOf(col.who));
   const calendarBy = opts.calendarBy || (splitWho ? 'who' : (col.category != null && /team|squad|group/i.test(headOf(col.category)) ? 'category' : 'none'));
   const defaultCal = opts.calendarName || opts.defaultCalendarName || 'Calendar';
-  const termStart = opts.termStart != null ? opts.termStart : (an.context.termStart ? termDay(an.context.termStart, ref) : null);
+  const keyCal = defaultCal;
+  const termStart = opts.termStart != null ? mondayOf(opts.termStart) : (an.context.termStart ? termDay(an.context.termStart, ref) : null);
   let needTerm = false;
   const headerTexts = header >= 0 ? rows[header].map(function (c) { return lower(c.text); }).join('|') : null;
   for (let r = header + 1; r < rows.length; r++) {
@@ -1731,16 +1761,17 @@ function extractList(rows, an, opts, sourceId) {
       const p = parseDate(dcell.text, order);
       if (p && p.invalid) invalid = p;
       else if (p && p.weekdayOnly && p.dayOfMonth && monthCtx) {
-        const y = monthCtx.y || resolveYear(monthCtx.m, p.dayOfMonth, p.wd, { ref: ref, prev: prevDay }).y;
-        if (validDate(y, monthCtx.m, p.dayOfMonth)) day = dayNum(y, monthCtx.m, p.dayOfMonth);
+        const ry = monthCtx.y ? { y: monthCtx.y } : resolveYear(monthCtx.m, p.dayOfMonth, p.wd, { ref: ref, prev: prevDay });
+        if (ry && validDate(ry.y, monthCtx.m, p.dayOfMonth)) day = dayNum(ry.y, monthCtx.m, p.dayOfMonth);
+        else invalid = { text: dcell.text };
         wdGiven = p.wd;
       } else if (p && !p.weekdayOnly) {
         let y = p.y;
         if (y == null) {
           const ry = resolveYear(p.m, p.d, p.wd, { ref: ref, prev: prevDay });
-          y = ry.y; yearGuessed++; if (ry.byWeekday) yearByWeekday++;
+          if (ry) { y = ry.y; yearGuessed++; if (ry.byWeekday) yearByWeekday++; }
         }
-        day = dayNum(y, p.m, p.d);
+        if (y != null) day = dayNum(y, p.m, p.d); else invalid = { text: dcell.text };
         wdGiven = p.wd;
         if (p.rest) {
           const rr = parseTimeRange(p.rest);
@@ -1776,7 +1807,11 @@ function extractList(rows, an, opts, sourceId) {
     const rangeCell = get('range'), startCell = get('start'), endCell = get('end');
     if (start == null && rangeCell.text) {
       if (isTBC(rangeCell.text)) tentative = true;
-      else { const rr = parseTimeRange(rangeCell.text); if (rr) { start = rr.start; endMin = rr.openEnd ? null : rr.end; } else { const tt = parseTime(rangeCell.text); if (tt) start = tt.min; } }
+      else {
+        const rr = parseTimeRange(rangeCell.text);
+        if (rr) { start = rr.start; endMin = rr.openEnd ? null : rr.end; }
+        else { const tt = parseTime(rangeCell.text); if (tt) start = tt.min; else issues.push({ type: 'unread', r: r, c: col.range, text: rangeCell.text, kept: true, reason: 'could not read "' + rangeCell.text + '" as a time' }); }
+      }
     }
     if (start == null && (startCell.text || startCell.kind === 'time' || startCell.kind === 'number')) {
       if (startCell.kind === 'time') start = startCell.min;
@@ -1857,9 +1892,10 @@ function extractList(rows, an, opts, sourceId) {
       people.forEach(function (person) {
         const id = sourceId + ':' + (seq++);
         let baseKey;
-        if (opponent) baseKey = person + '|v|' + normKey(opponent) + '|' + ha;
-        else if (inst.week != null) baseKey = person + '|' + normKey(title) + '|' + WD3[wdGiven] + '|' + (start != null ? hm(start) : '') + '|w' + inst.week;
-        else baseKey = person + '|' + isoDate(inst.day) + '|' + normKey(title);
+        const kp = person === defaultCal ? keyCal : person;
+        if (opponent) baseKey = kp + '|v|' + normKey(opponent) + '|' + ha;
+        else if (inst.week != null) baseKey = kp + '|' + normKey(title) + '|' + WD3[wdGiven] + '|' + (start != null ? hm(start) : '') + '|w' + inst.week;
+        else baseKey = kp + '|' + isoDate(inst.day) + '|' + normKey(title);
         keyCount[baseKey] = (keyCount[baseKey] || 0) + 1;
         const key = keyCount[baseKey] > 1 ? baseKey + '|' + keyCount[baseKey] : baseKey;
         const ev = makeEvent({ id: id, key: key, calendar: person, title: title, day: inst.day, start: start, end: start != null ? endMin : null,
@@ -1884,8 +1920,9 @@ function extractList(rows, an, opts, sourceId) {
 function rangeArr(a, b) { const o = []; for (let i = a; i <= b; i++) o.push(i); return o; }
 function termDay(p, ref) {
   if (!p) return null;
-  const y = p.y != null ? p.y : resolveYear(p.m, p.d, p.wd, { ref: ref }).y;
-  return dayNum(y, p.m, p.d);
+  const ry = p.y != null ? { y: p.y } : resolveYear(p.m, p.d, p.wd, { ref: ref });
+  // teaching weeks run Monday to Sunday even when the term starts mid-week
+  return ry ? mondayOf(dayNum(ry.y, p.m, p.d)) : null;
 }
 
 // --- class timetable: times down, weekdays across ---------------------------
@@ -1893,7 +1930,7 @@ function extractTimetable(rows, an, opts, sourceId) {
   const pick = (an.candidates || []).filter(function (c) { return c.layout === 'timetable'; })[0];
   const events = [], issues = [], cells = {};
   if (!pick) return { events: events, issues: [{ type: 'layout', text: 'no weekday headings found' }], cells: cells };
-  const termStart = opts.termStart != null ? opts.termStart : (an.context.termStart ? termDay(an.context.termStart, opts.ref) : null);
+  const termStart = opts.termStart != null ? mondayOf(opts.termStart) : (an.context.termStart ? termDay(an.context.termStart, opts.ref) : null);
   if (termStart == null) issues.push({ type: 'need-term' });
   const ts = termStart != null ? termStart : mondayOf(opts.ref + 7);
   const slots = [];
@@ -1946,6 +1983,8 @@ function extractTimetable(rows, an, opts, sourceId) {
 }
 
 // --- fixture lists and other lines of text ---------------------------------
+function cutAt(text, m) { return text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length); }
+
 function datePrefix(words, order) {
   for (let n = Math.min(6, words.length); n >= 1; n--) {
     const p = parseDate(words.slice(0, n).join(' '), order);
@@ -1965,7 +2004,8 @@ function extractLines(lines, opts, sourceId) {
   const ref = opts.ref;
   if (!opts.calendarName) {
     const first = lines.map(clean).filter(Boolean)[0] || '';
-    if (first && first.length <= 90 && !datePrefix(first.split(' '), order)) {
+    const isMonth = /^([A-Za-z]+)\s*(\d{4})?$/.test(first) && monthWord(first.split(' ')[0]);
+    if (first && !isMonth && first.length <= 90 && !datePrefix(first.split(' '), order)) {
       const t = clean(first.split(/:|\s[\u2013-]\s/)[0]);
       if (t && t.split(' ').length <= 8) calName = t;
     }
@@ -1989,33 +2029,37 @@ function extractLines(lines, opts, sourceId) {
     if (dp.p.weekdayOnly) {
       if (!monthCtx) { issues.push({ type: 'unread', r: li, text: line, reason: 'a day with no month' }); cells[li] = { role: 'unread', reason: 'no month' }; return; }
       const ry = monthCtx.y ? { y: monthCtx.y } : resolveYear(monthCtx.m, dp.p.dayOfMonth, dp.p.wd, { ref: ref, prev: prevDay });
-      if (!validDate(ry.y, monthCtx.m, dp.p.dayOfMonth)) { issues.push({ type: 'invalid-date', r: li, text: line }); return; }
+      if (!ry || !validDate(ry.y, monthCtx.m, dp.p.dayOfMonth)) { issues.push({ type: 'invalid-date', r: li, text: line }); cells[li] = { role: 'unread', reason: 'there is no such date' }; return; }
       day = dayNum(ry.y, monthCtx.m, dp.p.dayOfMonth);
     } else {
       let y = dp.p.y;
-      if (y == null) { y = resolveYear(dp.p.m, dp.p.d, dp.p.wd, { ref: ref, prev: prevDay }).y; yearGuessed++; }
+      if (y == null) {
+        const ry = resolveYear(dp.p.m, dp.p.d, dp.p.wd, { ref: ref, prev: prevDay });
+        if (!ry) { issues.push({ type: 'invalid-date', r: li, text: words.slice(0, dp.n).join(' ') }); cells[li] = { role: 'unread', reason: 'there is no such date' }; return; }
+        y = ry.y; yearGuessed++;
+      }
       day = dayNum(y, dp.p.m, dp.p.d);
     }
     let rest = words.slice(dp.n).join(' ').replace(/^[\s,:|\u2013-]+/, '');
     let start = null, endMin = null, tentative = false, meet = null, ha = '', location = '';
     let m = /\bmeet(?:ing)?(?:\s+at)?\s*:?\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i.exec(rest);
-    if (m) { const tt = parseTime(m[1]); if (tt) { meet = tt.min; rest = rest.replace(m[0], ' '); } }
+    if (m) { const tt = parseTime(m[1]); if (tt) { meet = tt.min; rest = cutAt(rest, m); } }
     m = /\b(?:ko|k\.o\.?|kick[- ]?off)\s*:?\s*(tbc|tba|\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i.exec(rest) || /(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s*(?:ko|k\.o\.?|kick[- ]?off)\b/i.exec(rest);
     if (m) {
       if (/tb/i.test(m[1])) tentative = true; else { const tt = parseTime(m[1]); if (tt) start = tt.min; }
-      rest = rest.replace(m[0], ' ');
+      rest = cutAt(rest, m);
     }
     if (start == null && !tentative) {
       m = /(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?\s*(?:-|\u2013|to|till|until)\s*(?:\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?|late|close))/i.exec(rest);
-      if (m) { const rr = parseTimeRange(m[1]); if (rr) { start = rr.start; endMin = rr.openEnd ? null : rr.end; rest = rest.replace(m[0], ' '); } }
+      if (m) { const rr = parseTimeRange(m[1]); if (rr) { start = rr.start; endMin = rr.openEnd ? null : rr.end; rest = cutAt(rest, m); } }
     }
     if (start == null && !tentative) {
       m = /\b(\d{1,2}[:.]\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm))(?=$|[\s,)])/i.exec(rest);
-      if (m) { const tt = parseTime(m[1]); if (tt) { start = tt.min; rest = rest.replace(m[0], ' '); } }
+      if (m) { const tt = parseTime(m[1]); if (tt) { start = tt.min; rest = cutAt(rest, m); } }
     }
-    if (start == null && /\b(?:tbc|tba|time tbc)\b/i.test(rest)) { tentative = true; rest = rest.replace(/\b(?:time\s+)?(?:tbc|tba)\b/i, ' '); }
+    if (start == null && !tentative) { const tb = /\b(?:time\s+)?(?:tbc|tba)\b/i.exec(rest); if (tb) { tentative = true; rest = cutAt(rest, tb); } }
     m = /\((h|a|home|away|n)\)/i.exec(rest) || /(?:^|\s)(h|a)$/i.exec(rest.trim());
-    if (m) { ha = m[1][0].toUpperCase(); rest = rest.replace(m[0], ' '); }
+    if (m) { ha = m[1][0].toUpperCase(); rest = cutAt(rest, m); }
     m = /\s@\s*([^,()]+)$/.exec(' ' + rest.trim());
     if (m) { location = clean(m[1]); rest = (' ' + rest.trim()).slice(0, m.index); }
     if (/^(?:no fixture|no game|no match|bye|free (?:week|weekend))\b/i.test(clean(rest))) { if (dp.p.y == null && !dp.p.weekdayOnly) yearGuessed--; cells[li] = { role: 'skip', reason: 'no fixture' }; return; }
@@ -2030,10 +2074,12 @@ function extractLines(lines, opts, sourceId) {
     let guessedEnd = false;
     if (start != null && endMin == null) { endMin = start + (opts.defaultMinutes && opts.defaultMinutes[kind] || 120); guessedEnd = true; }
     if (endMin != null && endMin <= start) endMin += 1440;
+    if (!location && ha === 'H' && opts.homeVenue) location = opts.homeVenue;
     const notes = meet != null ? 'Meet ' + hm(meet) : '';
     const cal = opts.calendarBy === 'category' && section ? section : calName;
     const id = sourceId + ':' + (seq++);
-    const baseKey = opponent ? cal + '|v|' + normKey(opponent) + '|' + ha : cal + '|' + isoDate(day) + '|' + normKey(title);
+    const kc = opts.calendarBy === 'category' && section ? section : calName;
+    const baseKey = opponent ? kc + '|v|' + normKey(opponent) + '|' + ha : kc + '|' + isoDate(day) + '|' + normKey(title);
     keyCount[baseKey] = (keyCount[baseKey] || 0) + 1;
     const ev = makeEvent({ id: id, key: keyCount[baseKey] > 1 ? baseKey + '|' + keyCount[baseKey] : baseKey, calendar: cal, title: title, day: day,
       start: start, end: start != null ? endMin : null, allDay: start == null, tentative: tentative, guessedEnd: guessedEnd,
@@ -2073,7 +2119,7 @@ const WINDOWS_ZONES = {
   'turkey standard time': 'Europe/Istanbul', 'hong kong standard time': 'Asia/Hong_Kong', 'malay peninsula standard time': 'Asia/Kuala_Lumpur'
 };
 
-const ZONE_CACHE = {};
+const ZONE_CACHE = Object.create(null);
 function zoneOK(tz) {
   if (!tz) return false;
   if (ZONE_CACHE[tz] != null) return !!ZONE_CACHE[tz];
@@ -2095,10 +2141,19 @@ function offsetAt(ms, tz) {
   const p = partsInZone(ms, tz);
   return Math.round((Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s) - Math.floor(ms / 1000) * 1000) / 60000);
 }
+// Wall-clock time to UTC. A time that happens twice (the hour the clocks go back) is
+// the first of the two, as RFC 5545 says; one that never happens moves forward an hour.
 function wallToUtc(day, min, tz) {
   const guess = day * 86400000 + min * 60000;
   if (tz === 'UTC' || !tz) return guess;
-  const o1 = offsetAt(guess - 0, tz);
+  let best = null;
+  [offsetAt(guess - 86400000, tz), offsetAt(guess + 86400000, tz)].forEach(function (o) {
+    const ms = guess - o * 60000;
+    const back = utcToWall(ms, tz);
+    if (back.day === day && back.min === min && (best == null || ms < best)) best = ms;
+  });
+  if (best != null) return best;
+  const o1 = offsetAt(guess, tz);
   let ms = guess - o1 * 60000;
   const o2 = offsetAt(ms, tz);
   if (o2 !== o1) ms = guess - o2 * 60000;
@@ -2123,9 +2178,15 @@ function wallStatus(day, min, tz) {
 
 function resolveZoneName(tzid, vtz) {
   if (!tzid) return null;
-  let t = String(tzid).replace(/^"|"$/g, '').replace(/^\/+/, '').replace(/^.*\/(?=[A-Za-z_]+\/[A-Za-z_]+$)/, '');
-  if (zoneOK(t)) return t;
-  const w = WINDOWS_ZONES[t.toLowerCase()];
+  let t = String(tzid).replace(/^"|"$/g, '').replace(/^\/+/, '');
+  // "/mozilla.org/20070129_1/Europe/London" keeps only the zone; "America/Argentina/Buenos_Aires" is a zone already
+  if (!zoneOK(t)) t = t.replace(/^.*\/(?=[A-Za-z_]+\/[A-Za-z_]+$)/, '');
+  if (zoneOK(t)) {
+    // "europe/london" is accepted, but written back with its proper capitals
+    const canon = ZONE_CACHE[t].resolvedOptions().timeZone;
+    return canon && canon.toLowerCase() === t.toLowerCase() ? canon : t;
+  }
+  const w = Object.prototype.hasOwnProperty.call(WINDOWS_ZONES, t.toLowerCase()) ? WINDOWS_ZONES[t.toLowerCase()] : null;
   if (w) return w;
   const m = /\(UTC([+-]\d\d:\d\d)?\)\s*(.*)$/i.exec(t);
   if (m) {
@@ -2144,13 +2205,17 @@ function resolveZoneName(tzid, vtz) {
 
 // --- reading the file -------------------------------------------------------
 function unfoldICS(text) {
-  let t = text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
-  // vCalendar quoted-printable soft line breaks
-  t = t.replace(/=\n(?=[^\n])/g, function (m, off) {
-    const lineStart = t.lastIndexOf('\n', off - 1) + 1;
-    return /ENCODING=QUOTED-PRINTABLE/i.test(t.slice(lineStart, off)) ? '' : m;
-  });
-  return t.replace(/\n[ \t]/g, '').split('\n');
+  const raw = text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').split('\n');
+  // vCalendar quoted-printable values carry on over lines that end in "="
+  const joined = [];
+  for (let i = 0; i < raw.length; i++) {
+    let line = raw[i];
+    if (/^[^:]*QUOTED-PRINTABLE[^:]*:/i.test(line)) {
+      while (/=$/.test(line) && i + 1 < raw.length) { line = line.slice(0, -1) + raw[++i]; }
+    }
+    joined.push(line);
+  }
+  return joined.join('\n').replace(/\n[ \t]/g, '').split('\n');
 }
 function decodeQP(s, charset) {
   const bytes = [];
@@ -2270,8 +2335,8 @@ function parseRRule(v) {
     if (e < 0) return;
     const k = part.slice(0, e).toUpperCase(), val = part.slice(e + 1);
     if (k === 'BYDAY') r.BYDAY = val.split(',').map(function (x) { const m = /^([+-]?\d+)?(MO|TU|WE|TH|FR|SA|SU)$/i.exec(x.trim()); return m ? { n: m[1] ? +m[1] : 0, wd: WD_CODES[m[2].toUpperCase()] } : null; }).filter(Boolean);
-    else if (k === 'BYMONTH' || k === 'BYMONTHDAY' || k === 'BYSETPOS' || k === 'BYYEARDAY' || k === 'BYWEEKNO') r[k] = val.split(',').map(Number).filter(function (x) { return !isNaN(x); });
-    else if (k === 'COUNT' || k === 'INTERVAL') r[k] = +val;
+    else if (k === 'BYMONTH' || k === 'BYMONTHDAY' || k === 'BYSETPOS' || k === 'BYYEARDAY' || k === 'BYWEEKNO') r[k] = val.split(',').filter(function (x) { return /^[+-]?\d+$/.test(x.trim()); }).map(function (x) { return parseInt(x, 10); });
+    else if (k === 'COUNT' || k === 'INTERVAL') { if (/^\d+$/.test(val.trim())) r[k] = parseInt(val, 10); }
     else if (k === 'UNTIL') r.UNTIL = parseICSDate(val);
     else r[k] = val.toUpperCase();
   });
@@ -2287,10 +2352,12 @@ function parseVCSRule(v) {
   r.FREQ = kind === 'D' ? 'DAILY' : kind === 'W' ? 'WEEKLY' : kind[0] === 'M' ? 'MONTHLY' : 'YEARLY';
   const toks = m[3].split(/\s+/).filter(Boolean);
   const days = [], nums = [];
+  let ordinal = 0;
   toks.forEach(function (t) {
     if (/^#\d+$/.test(t)) { const c = +t.slice(1); if (c > 0) r.COUNT = c; }
     else if (/^\d{8}T\d{6}Z?$/.test(t)) r.UNTIL = parseICSDate(t);
-    else if (/^(MO|TU|WE|TH|FR|SA|SU)$/i.test(t)) days.push({ n: 0, wd: WD_CODES[t.toUpperCase()] });
+    else if (/^[1-5][+-]$/.test(t)) ordinal = (t[1] === '-' ? -1 : 1) * +t[0];
+    else if (/^(MO|TU|WE|TH|FR|SA|SU)$/i.test(t)) { days.push({ n: ordinal, wd: WD_CODES[t.toUpperCase()] }); }
     else if (/^\d+$/.test(t)) nums.push(+t);
   });
   if (days.length) r.BYDAY = days;
@@ -2300,14 +2367,18 @@ function parseVCSRule(v) {
 }
 
 // Expand a rule in local wall time. Returns day numbers (the time of day stays the start's).
-function expandRule(rule, startDay, untilDay, cap) {
+// DTSTART is always the first occurrence and counts towards COUNT. Occurrences before
+// fromDay are counted but not returned, so an old daily rule still reaches this year.
+function expandRule(rule, startDay, untilDay, cap, fromDay) {
   const out = [];
   const limit = cap || 2000;
   const sp = fromDayNum(startDay);
   const untilD = rule.UNTIL ? rule.UNTIL.day : Infinity;
   const stop = Math.min(untilD, untilDay != null ? untilDay : Infinity);
   const count = rule.COUNT || Infinity;
-  let produced = 0;
+  const from = fromDay != null ? fromDay : -Infinity;
+  let produced = 0, hitWindow = false;
+  if (startDay <= stop) { produced = 1; if (startDay >= from) out.push(startDay); }
   function accept(dlist) {
     dlist.sort(function (a, b) { return a - b; });
     if (rule.BYSETPOS) {
@@ -2316,10 +2387,11 @@ function expandRule(rule, startDay, untilDay, cap) {
     }
     for (let i = 0; i < dlist.length; i++) {
       const d = dlist[i];
-      if (d < startDay) continue;
-      if (d > stop) return false;
+      if (d <= startDay) continue;
+      if (d > stop) { if (d <= untilD) hitWindow = true; return false; }
       if (produced >= count || out.length >= limit) return false;
-      if (!out.length || out[out.length - 1] !== d) { out.push(d); produced++; }
+      produced++;
+      if (d >= from && (!out.length || out[out.length - 1] !== d)) out.push(d);
     }
     return true;
   }
@@ -2381,8 +2453,7 @@ function expandRule(rule, startDay, untilDay, cap) {
   } else {
     accept([startDay]);
   }
-  if (!out.length || out[0] !== startDay) { if (startDay <= stop) out.unshift(startDay); }
-  return { days: out, capped: out.length >= limit };
+  return { days: out, capped: out.length >= limit || (hitWindow && !rule.COUNT && !rule.UNTIL) };
 }
 
 // Turn the parsed calendar into events in the chosen time zone.
@@ -2421,6 +2492,18 @@ function icsToEvents(text, opts, sourceId) {
       }
       if (d && d.min != null) floating++;
       return fileTz || viewTz;
+    }
+    // a UTC moment as wall time in the event's own zone, including zones defined in the file
+    function toZoneWall(ms, zone) {
+      if (zone.indexOf('vtz:') === 0) {
+        const obs = vtz[zone.slice(4)];
+        const first = utcToWall(ms, 'UTC');
+        const off1 = vtzOffsetAtWall(obs, first.day, first.min);
+        const w1 = utcToWall(ms + off1 * 60000, 'UTC');
+        const off2 = vtzOffsetAtWall(obs, w1.day, w1.min);
+        return utcToWall(ms + off2 * 60000, 'UTC');
+      }
+      return utcToWall(ms, zone);
     }
     function toUtcMs(day, min, zone) {
       if (zone.indexOf('vtz:') === 0) { const off = vtzOffsetAtWall(vtz[zone.slice(4)], day, min); return day * 86400000 + (min - off) * 60000; }
@@ -2483,10 +2566,10 @@ function icsToEvents(text, opts, sourceId) {
         const rule = version === '1.0' || /^[DWMY]/.test(rr.value) && !/FREQ=/i.test(rr.value) ? parseVCSRule(rr.value) : parseRRule(rr.value);
         if (rule) {
           if (rule.UNTIL && rule.UNTIL.utc && rule.UNTIL.min != null && !allDay) {
-            const loc = zone.indexOf('vtz:') === 0 ? rule.UNTIL : utcToWall(rule.UNTIL.day * 86400000 + rule.UNTIL.min * 60000, zone);
+            const loc = toZoneWall(rule.UNTIL.day * 86400000 + rule.UNTIL.min * 60000, zone);
             rule.UNTIL = { day: loc.day - (loc.min < startMin ? 1 : 0) };
           }
-          const ex = expandRule(rule, s.day, windowEnd, 2000);
+          const ex = expandRule(rule, s.day, windowEnd, 2000, opts.ref != null ? opts.ref - 731 : null);
           days = ex.days;
           if (ex.capped) capped++;
         }
@@ -2497,7 +2580,7 @@ function icsToEvents(text, opts, sourceId) {
         p.value.split(',').forEach(function (v) {
           const d = parseICSDate(v);
           if (!d) return;
-          if (d.utc && d.min != null && !allDay) { const w = utcToWall(d.day * 86400000 + d.min * 60000, zone.indexOf('vtz:') === 0 ? viewTz : zone); exSet[w.day] = true; }
+          if (d.utc && d.min != null && !allDay) { const w = toZoneWall(d.day * 86400000 + d.min * 60000, zone); exSet[w.day] = true; }
           else exSet[d.day] = true;
         });
       });
@@ -2507,7 +2590,7 @@ function icsToEvents(text, opts, sourceId) {
         const rd = parseICSDate(rp.value);
         if (!rd) return;
         let d = rd.day;
-        if (rd.utc && rd.min != null && !allDay) d = utcToWall(rd.day * 86400000 + rd.min * 60000, zone.indexOf('vtz:') === 0 ? viewTz : zone).day;
+        if (rd.utc && rd.min != null && !allDay) d = toZoneWall(rd.day * 86400000 + rd.min * 60000, zone).day;
         ovs[d] = o;
       });
       const seen = {};
@@ -2619,7 +2702,8 @@ function clockChanges(y, tz) {
       while (hi - lo > 60000) { const mid = Math.floor((lo + hi) / 2 / 60000) * 60000; if (offsetAt(mid, tz) === prevOff) lo = mid; else hi = mid; }
       const local = utcToWall(hi - 60000, tz);
       const before = { day: local.day, min: local.min + 1 };
-      out.push({ day: before.day, atMin: before.min % 1440, delta: off - prevOff, ms: hi });
+      // a change at local midnight belongs to the day it starts
+      out.push({ day: before.day + Math.floor(before.min / 1440), atMin: before.min % 1440, delta: off - prevOff, ms: hi });
       prevOff = off;
     }
   }
@@ -2650,8 +2734,8 @@ function runChecks(events, extractionIssues, ctx) {
         title: 'Code \u201c' + it.code + '\u201d has no times', detail: 'Used ' + plural(it.cells.length, 'time') + ' (' + people.slice(0, 4).join(', ') + (people.length > 4 ? ' and others' : '') + ') but the key does not say when it starts and finishes. Give it times, or count it as a day off.',
         cells: it.cells.map(function (c) { return { sourceId: sid, r: c.r, c: c.c }; }), fixes: [{ id: 'code-times', label: 'Set its times' }, { id: 'code-off', label: 'Count as a day off' }] });
     } else if (it.type === 'unread') {
-      out.push({ id: findingId('unread', sid + it.r + ',' + it.c + it.text), type: 'unread', level: 'check', sourceId: sid, calendar: it.calendar,
-        title: 'Could not read \u201c' + it.text + '\u201d', detail: (it.reason ? it.reason[0].toUpperCase() + it.reason.slice(1) + '. ' : '') + 'It is left out. Change it in your file and open it again, or add the event by hand.',
+      out.push({ id: findingId('unread', sid + (it.r != null ? it.r + ',' + it.c : '') + it.text), type: 'unread', level: 'check', sourceId: sid, calendar: it.calendar,
+        title: 'Could not read \u201c' + it.text + '\u201d', detail: (it.reason ? it.reason[0].toUpperCase() + it.reason.slice(1) + '. ' : '') + (it.kept ? 'The entry is kept as an all-day one. Change the time in your file and open it again.' : 'It is left out. Change it in your file and open it again, or add the event by hand.'),
         cells: it.r != null ? [{ sourceId: sid, r: it.r, c: it.c }] : [], fixes: [] });
     } else if (it.type === 'need-week') {
       out.push({ id: findingId('need-week', sid), type: 'need-week', level: 'fix', sourceId: sid, title: 'Which week is this rota for?',
@@ -2686,7 +2770,7 @@ function runChecks(events, extractionIssues, ctx) {
       out.push({ id: findingId('zone', sid + it.text), type: 'unknown-zone', level: 'check', sourceId: sid, title: 'Unknown time zone \u201c' + it.text + '\u201d',
         detail: 'Times marked with it are read in ' + tz + '. If they look an hour or more out, the file came from somewhere else.', cells: [], fixes: [] });
     } else if (it.type === 'capped') {
-      out.push({ id: findingId('capped', sid), type: 'capped', level: 'note', sourceId: sid, title: 'Endless repeats stopped after three years', detail: plural(it.count, 'repeating event') + ' had no end, so only the next three years are shown.', cells: [], fixes: [] });
+      out.push({ id: findingId('capped', sid), type: 'capped', level: 'note', sourceId: sid, title: 'Repeats with no end shown for three years', detail: (it.count === 1 ? 'One repeating event never stops, so it is' : it.count + ' repeating events never stop, so they are') + ' shown from two years ago to three years ahead.', cells: [], fixes: [] });
     } else if (it.type === 'todos') {
       out.push({ id: findingId('todos', sid), type: 'todos', level: 'note', sourceId: sid, title: plural(it.count, 'to-do item') + ' left out', detail: 'Calendar files can carry tasks as well as events; tasks are not part of this job.', cells: [], fixes: [] });
     } else if (it.type === 'no-dates') {
@@ -2733,7 +2817,7 @@ function runChecks(events, extractionIssues, ctx) {
         const bStart = b.day * 1440 + b.start;
         if (bStart >= aEnd) {
           // a split shift on one day is not a gap between working days
-          if (j === i + 1 && a.kind === 'shift' && b.kind === 'shift' && b.day > a.endDay) {
+          if (j === i + 1 && a.kind === 'shift' && b.kind === 'shift' && b.day > a.day) {
             const gap = Math.round((wallToUtc(b.day, b.start, tz) - wallToUtc(a.endDay, a.end, tz)) / 60000);
             if (gap > 0 && gap < restMin) {
               out.push({ id: findingId('rest', a.id + b.id), type: 'short-rest', level: 'check', ids: [a.id, b.id], calendar: cal,
@@ -2818,7 +2902,7 @@ function runChecks(events, extractionIssues, ctx) {
     });
   });
   // --- in the past ----------------------------------------------------------------------
-  const past = live.filter(function (e) { return e.endDay < ctx.ref && e.kind !== 'imported'; });
+  const past = live.filter(function (e) { return (e.allDay ? e.endDay <= ctx.ref : e.endDay < ctx.ref) && e.kind !== 'imported'; });
   if (past.length && past.length < live.length) out.push({ id: findingId('past', past.length), type: 'past', level: 'note', ids: past.map(function (e) { return e.id; }),
     title: plural(past.length, 'event') + ' already over', detail: 'Before today (' + shortDate(ctx.ref, true) + '). They are still included; leave them out under Send if nobody needs them.', cells: [], fixes: [] });
   const cancelled = events.filter(function (e) { return e.status === 'CANCELLED'; });
@@ -2919,7 +3003,7 @@ function joinRepeats(events) {
   const series = [];
   Object.keys(groups).forEach(function (k) {
     const list = groups[k].sort(function (a, b) { return a.day - b.day; });
-    // split into runs where gaps are whole weeks no longer than three weeks
+    // split into runs where the gaps are whole weeks, at most four
     let run = [list[0]];
     const runs = [];
     for (let i = 1; i < list.length; i++) {
@@ -2946,7 +3030,7 @@ function joinRepeats(events) {
 function veventLines(ev, opts, extra) {
   const tz = opts.tz || 'Europe/London';
   const L = ['BEGIN:VEVENT'];
-  L.push('UID:' + (extra && extra.uid ? extra.uid : uidFor(ev, opts.series)));
+  L.push('UID:' + (extra && extra.uid ? extra.uid : (opts.uidOverride && opts.uidOverride[ev.id]) || uidFor(ev, opts.series)));
   L.push('DTSTAMP:' + icsUtc(opts.now));
   if (ev.allDay) {
     L.push('DTSTART;VALUE=DATE:' + icsDate(ev.day));
@@ -2988,7 +3072,7 @@ function veventLines(ev, opts, extra) {
 // opts: { name, tz, now (ms), series, alarm (minutes or null), titlePrefix, join (weekly repeats), cancelled: [events], seqFor: fn }
 function toICS(events, opts) {
   opts = Object.assign({ tz: 'Europe/London', now: Date.UTC(2027, 0, 1, 12, 0, 0) }, opts || {});
-  const live = events.filter(function (e) { return e.status !== 'CANCELLED'; }).slice().sort(function (a, b) { return a.day - b.day || (a.start || 0) - (b.start || 0) || (a.calendar < b.calendar ? -1 : 1); });
+  const live = events.filter(function (e) { return e.status !== 'CANCELLED'; }).slice().sort(function (a, b) { return a.day - b.day || (a.start || 0) - (b.start || 0) || (a.calendar < b.calendar ? -1 : a.calendar > b.calendar ? 1 : 0); });
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pencilled in//Schedules to calendars//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
   if (opts.name) L.push('X-WR-CALNAME:' + icsEscape(opts.name));
   if (opts.tz !== 'UTC') L.push('X-WR-TIMEZONE:' + opts.tz);
@@ -3000,7 +3084,8 @@ function toICS(events, opts) {
     const j = joinRepeats(live);
     j.series.forEach(function (s) {
       const ev = s.first;
-      const uid = hashText((opts.series || '') + '|series|' + s.members.map(function (m) { return m.key; }).join('|')) + '@pencilled-in';
+      // the series keeps its ID when a week is added or dropped, so a fresh copy replaces the old one
+      const uid = hashText((opts.series || '') + '|series|' + [ev.calendar, ev.title, ev.allDay ? 'all' : ev.start, WD3[weekday(ev.day)], ev.location, ev.day].join('|')) + '@pencilled-in';
       veventLines(ev, opts, { uid: uid, rrule: 'FREQ=WEEKLY;COUNT=' + s.count, exdates: s.exdates, seq: seqFor(ev) }).forEach(function (l) { L.push(l); });
     });
     j.singles.sort(function (a, b) { return a.day - b.day || (a.start || 0) - (b.start || 0); }).forEach(function (ev) { veventLines(ev, opts, { seq: seqFor(ev) }).forEach(function (l) { L.push(l); }); });
@@ -3139,6 +3224,7 @@ function personMessage(name, events, opts) {
   opts = opts || {};
   const tz = opts.tz || 'Europe/London';
   const live = events.filter(function (e) { return e.status !== 'CANCELLED'; }).sort(function (a, b) { return a.day - b.day || (a.start || 0) - (b.start || 0); });
+  if (!live.length) return '';
   const fn = firstName(name);
   const shifts = live.filter(function (e) { return e.kind === 'shift'; });
   const what = shifts.length && shifts.length >= live.length / 2 ? 'shifts' : live.every(function (e) { return e.kind === 'fixture'; }) ? 'fixtures' : 'dates';
@@ -3173,16 +3259,17 @@ function sameTime(a, b) { return a.allDay === b.allDay && a.day === b.day && (a.
 // Returns { calendars: { name: { added, removed, changed, same } }, counts }
 function diffEvents(oldEvents, newEvents) {
   const byKey = function (list) {
-    const m = {};
+    const m = Object.create(null);
     liveOnly(list).forEach(function (e) {
-      let k = e.calendar + '\u0001' + e.key, n = 1;
-      while (m[k]) { n++; k = e.calendar + '\u0001' + e.key + '#' + n; }
+      // matched on the key alone: it already names the person where there is one
+      let k = e.key, n = 1;
+      while (m[k]) { n++; k = e.key + '#' + n; }
       m[k] = e;
     });
     return m;
   };
   const a = byKey(oldEvents), b = byKey(newEvents);
-  const cals = {};
+  const cals = Object.create(null);
   const slot = function (name) { return cals[name] = cals[name] || { added: [], removed: [], changed: [], same: [] }; };
   Object.keys(b).forEach(function (k) {
     const n = b[k], o = a[k];
@@ -3222,16 +3309,8 @@ function updateICS(diffCal, opts) {
   diffCal.changed.forEach(function (c) { seqs[c.to.id] = (c.from.seq || 0) + 1; if (realUid(c.from)) uids[c.to.id] = realUid(c.from); });
   diffCal.removed.forEach(function (e) { seqs[e.id] = (e.seq || 0) + 1; if (realUid(e)) uids[e.id] = realUid(e); });
   const evs = diffCal.added.concat(diffCal.changed.map(function (c) { return c.to; }));
-  // build with a UID override where the earlier file used a different one
-  const o = Object.assign({}, opts, { seqFor: function (e) { return seqs[e.id] || 0; } });
-  let text = toICS(evs, Object.assign({}, o, { cancelled: diffCal.removed }));
-  Object.keys(uids).forEach(function (id) {
-    const ev = evs.concat(diffCal.removed).filter(function (e) { return e.id === id; })[0];
-    if (!ev) return;
-    const ours = uidFor(ev, opts.series);
-    if (ours !== uids[id]) text = text.split('UID:' + ours + '\r\n').join('UID:' + uids[id] + '\r\n');
-  });
-  return text;
+  // where the earlier file gave an entry a different ID, the update uses that one
+  return toICS(evs, Object.assign({}, opts, { seqFor: function (e) { return seqs[e.id] || 0; }, uidOverride: uids, cancelled: diffCal.removed }));
 }
 
 function changeLine(c) {
@@ -3250,7 +3329,8 @@ function changeMessage(name, diffCal) {
   const fn = firstName(name);
   const n = diffCal.added.length + diffCal.removed.length + diffCal.changed.length;
   if (!n) return '';
-  const lines = [(fn ? 'Hi ' + fn + ', ' : '') + (n === 1 ? 'one change' : n + ' changes') + ' to ' + (fn ? 'your' : 'the') + ' calendar:'];
+  const what = (n === 1 ? 'one change' : n + ' changes') + ' to ' + (fn ? 'your' : 'the') + ' calendar:';
+  const lines = [fn ? 'Hi ' + fn + ', ' + what : what[0].toUpperCase() + what.slice(1)];
   const all = [];
   diffCal.changed.forEach(function (c) { all.push({ d: c.to.day, s: c.to.start || 0, l: changeLine(c) }); });
   diffCal.added.forEach(function (e) { all.push({ d: e.day, s: e.start || 0, l: shortDate(e.day) + '  new: ' + (e.allDay ? 'all day' : hm(e.start) + '\u2013' + hm(e.end)) + ' ' + e.title }); });
@@ -3294,7 +3374,7 @@ function hoursSummary(events, opts) {
     return 0;
   };
   const periods = {};
-  const groups = {};
+  const groups = Object.create(null);
   let counted = 0, skippedAllDay = 0;
   list.forEach(function (e) {
     let mins;
@@ -3376,7 +3456,7 @@ function sourcesFromFile(state, name, bytes, depth) {
       if (zipEntry(entries, 'content.xml') && zipEntry(entries, 'mimetype')) { mk({ kind: 'sheet', tables: readODS(entries), how: 'OpenDocument spreadsheet', bytes: bytes }); return out; }
       if (zipEntry(entries, 'word/document.xml')) { mk({ kind: 'error', error: 'This is a Word document. Copy the table out of it and paste it here, or save it from Word as a web page (.htm) and open that.' }); return out; }
       if (depth > 1) { mk({ kind: 'error', error: 'A zip inside a zip inside a zip: unzip it first.' }); return out; }
-      const inner = entries.filter(function (e) { return !/(^|\/)(__MACOSX|\.)/.test(e.name) && SHEET_EXT[fileExt(e.name)]; });
+      const inner = entries.filter(function (e) { return !/(^|\/)(__MACOSX|\.)/.test(e.name) && Object.prototype.hasOwnProperty.call(SHEET_EXT, fileExt(e.name)); });
       if (!inner.length) { mk({ kind: 'error', error: 'This zip has no schedules or calendar files in it.' }); return out; }
       inner.forEach(function (e) {
         let b;
@@ -3431,7 +3511,7 @@ function bestTable(src, settings) {
 }
 
 function calendarNameFor(src) {
-  const t = clean(stem(src.name).replace(/[-_]+/g, ' ').replace(/\(\d+\)/g, ' ')
+  const t = clean(stem(src.name).replace(/[-_]+/g, ' ').replace(/\(\d+\)/g, ' ').replace(/^(?:\s*copy of\s+)+/i, '')
     .replace(/\b(?:v\d+|final|draft|revised|copy|new|latest|updated|pasted|export|exported|saved|download|downloaded|from email)\b/gi, ''));
   return t ? t[0].toUpperCase() + t.slice(1) : 'Calendar';
 }
@@ -3490,7 +3570,7 @@ function applyOverride(e, ov) {
   if (!ov) return e;
   if (ov.drop) return null;
   const x = Object.assign({}, e);
-  if (ov.day != null) { const shift = ov.day - e.day; x.day = ov.day; x.endDay = e.endDay + shift; }
+  if (ov.day != null) { const shift = ov.day - e.day; x.day = ov.day; x.endDay = e.endDay + shift; x.movedDay = true; }
   if (ov.end != null) { x.end = ov.end; x.endDay = ov.end <= x.start ? x.day + 1 : x.day; x.openEnd = false; }
   if (ov.title) x.title = ov.title;
   if (ov.calendar) x.calendar = ov.calendar;
@@ -3522,23 +3602,28 @@ function build(state) {
     if (renames[x.calendar]) x.calendar = renames[x.calendar];
     events.push(x);
   });
+  const fixedIds = Object.create(null);
+  events.forEach(function (e) { if (e.fixed && e.movedDay) fixedIds[e.id] = true; });
   const findings = runChecks(events, issues, { tz: settings.tz, ref: settings.ref, restHours: settings.restHours, region: settings.region, sources: names })
-    .filter(function (f) { return !state.dismissed[f.id]; });
+    .filter(function (f) { return !state.dismissed[f.id]; })
+    // a day that was moved to match its weekday is settled
+    .filter(function (f) { return !(f.type === 'weekday' && f.ids && f.ids.length && f.ids.every(function (id) { return fixedIds[id]; })); });
   const calendars = summariseCalendars(events, settings.tz);
   return { events: events, findings: findings, calendars: calendars, per: per };
 }
 
 function summariseCalendars(events, tz) {
-  const order = [], map = {};
+  const order = [], map = Object.create(null);
   events.forEach(function (e) {
+    if (e.status === 'CANCELLED') return;
     if (!map[e.calendar]) { map[e.calendar] = { name: e.calendar, count: 0, minutes: 0, shifts: 0, first: e.day, last: e.day, kinds: {} }; order.push(e.calendar); }
     const c = map[e.calendar];
-    if (e.status === 'CANCELLED') return;
     c.count++;
     c.kinds[e.kind] = (c.kinds[e.kind] || 0) + 1;
     if (e.kind === 'shift') { c.shifts++; c.minutes += realMinutes(e, tz); }
     if (e.day < c.first) c.first = e.day;
-    if (e.endDay > c.last) c.last = e.day;
+    const lastDay = e.allDay ? Math.max(e.day, e.endDay - 1) : e.endDay;
+    if (lastDay > c.last) c.last = lastDay;
   });
   return order.map(function (n) { return map[n]; });
 }

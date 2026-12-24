@@ -4,7 +4,7 @@ PDF (a port of src/model/20-sheets.js). Everything becomes a grid of
 cells: {'text', 'kind', 'day'?, 'min'?, 'num'?}.
 """
 
-from .core import clean, day_num, hm, iso_date, utf8_decode
+from .core import clean, day_num, hm, iso_date, tidy, utf8_decode
 from .jscompat import (INF, JSError, at, attr_number, jdiv, jfloor, js_number, js_round, js_str, jsslice, num_str,
                        replace, rx, split, test, trim, truthy)
 from .zipfiles import zip_entry
@@ -15,7 +15,7 @@ def blank_cell():
 
 
 def text_cell(s):
-    t = clean(s)
+    t = tidy(s)
     return {'text': t, 'kind': 'text'} if t else blank_cell()
 
 
@@ -100,12 +100,9 @@ def parse_csv_table(text):
 
 
 # --- a small XML reader, enough for spreadsheet files ----------------------------
-ENTITIES = {'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'", 'nbsp': '\u00a0', 'ndash': '\u2013', 'mdash': '-',
+ENTITIES = {'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'", 'nbsp': '\u00a0', 'ndash': '\u2013', 'mdash': '\u2014',
             'pound': '\u00a3', 'euro': '\u20ac', 'hellip': '\u2026', 'rsquo': '\u2019', 'lsquo': '\u2018',
             'ldquo': '\u201c', 'rdquo': '\u201d', 'eacute': '\u00e9', 'copy': '\u00a9'}
-# The JS looks entities up on a plain object, so "&constructor;" finds the
-# object's own constructor and prints it. Kept for parity (see the report).
-_PROTO_ENTITIES = {'constructor': 'function Object() { [native code] }'}
 _ENTITY_RE = rx('&(#x[0-9a-f]+|#[0-9]+|[a-z]+);', 'gi')
 
 
@@ -114,9 +111,7 @@ def _entity(m):
     if e[0] == '#':
         cp = int(e[2:], 16) if e[1] in 'xX' else int(e[1:], 10)
         return chr(cp) if 0 < cp < 0x110000 else ''
-    k = e.lower()
-    v = ENTITIES.get(k, _PROTO_ENTITIES.get(k))
-    return m.group(0) if v is None else v
+    return ENTITIES.get(e.lower(), m.group(0))
 
 
 def decode_entities(s):
@@ -194,6 +189,9 @@ BUILTIN_DATE_FMTS = {14: 'date', 15: 'date', 16: 'date', 17: 'date', 18: 'time',
 
 
 def classify_format(code):
+    # [h]:mm and [hh]:mm are hours worked, a time
+    if test('\\[h+\\]', js_str(code or ''), 'i'):
+        return 'time'
     c = js_str(code or '')
     c = replace('"[^"]*"', c, '', 'g')
     c = replace('\\[[^\\]]*\\]', c, '', 'g')
@@ -322,9 +320,12 @@ def read_xlsx(entries):
         x = parse_xml(utf8_decode(e['bytes']()))
         rows = {}
         max_c = 0
-        for ri, row in enumerate(find_all(x, 'row')):
+        last_row = -1
+        for row in find_all(x, 'row'):
+            # a row without its number follows the one before it
             r_attr = row['attrs'].get('r')
-            r = attr_number(r_attr) - 1 if truthy(r_attr) else ri
+            r = attr_number(r_attr) - 1 if truthy(r_attr) else last_row + 1
+            last_row = r
             next_c = 0
             for c in kids(row, 'c'):
                 ref = c['attrs'].get('r')
@@ -635,7 +636,7 @@ def read_pasted_text(text):
         for r in rows:
             counts[len(r)] = counts.get(len(r), 0) + 1
         top_count = max(counts.values()) if counts else -INF
-        if multi >= len(rows) * 0.7 and top_count >= len(rows) * 0.6 and len(rows) >= 2:
+        if multi >= len(rows) * 0.6 and top_count >= len(rows) * 0.6 and len(rows) >= 2:
             how = 'comma-separated' if delim == ',' else 'separated by "' + delim + '"'
             return {'kind': 'table', 'how': how, 'rows': [[text_cell(f) for f in r] for r in split_csv(t, delim)]}
     spaced = [ln for ln in non_empty if test('\\S {2,}\\S', trim(ln))]

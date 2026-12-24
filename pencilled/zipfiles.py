@@ -80,10 +80,13 @@ def _inflate_port(data):
             if pos + 4 > n:
                 raise JSError('The compressed data ends too soon.')
             ln = data[pos] | (data[pos + 1] << 8)
+            nlen = data[pos + 2] | (data[pos + 3] << 8)
+            if (ln ^ 0xffff) != nlen:
+                raise JSError('Damaged compressed data.')
             pos += 4
-            chunk = data[pos:pos + ln]
-            # the JS writes into a buffer already grown to fit, so a short block leaves zeros
-            out += chunk + bytes(ln - len(chunk))
+            if pos + ln > n:
+                raise JSError('The compressed data ends too soon.')
+            out += data[pos:pos + ln]
             st['pos'] = pos + ln
             continue
         if typ == 1:
@@ -178,8 +181,7 @@ def _u32(b, i):
 def read_zip(b):
     """Returns [{'name', 'size', 'encrypted', 'method', 'bytes': callable}].
 
-    Reads the central directory, so a zip with junk in front of it (a
-    self-extractor) still opens.
+    Read from the central directory at the end.
     """
     b = bytes(b)
     eocd = -1

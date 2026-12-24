@@ -46,13 +46,13 @@ class FindingsTest(unittest.TestCase):
 
     def test_clashes_long_shifts_and_weeks(self):
         text = ('Name,Mon 4 Jan 2027,Tue 5 Jan 2027,Wed 6 Jan 2027,Thu 7 Jan 2027,Fri 8 Jan 2027\n'
-                'Ann,07:00-21:00,07:00-21:00,07:00-21:00,07:00-21:00,9-5 & 10-11\n')
+                'Ann,07:00-21:00,07:00-21:00,07:00-21:00,07:00-21:00,07:00-21:00 & 08:00-10:00\n')
         _, b = build_text('rota.csv', text)
         types = [f['type'] for f in b['findings']]
         for t in ('clash', 'long-shift', 'long-week', 'short-rest'):
             self.assertIn(t, types)
         long_week = [f for f in b['findings'] if f['type'] == 'long-week'][0]
-        self.assertEqual(long_week['title'], 'Ann: 65 hours in the week of Mon 4 Jan')  # 4 x 14 hours, then 8 + 1
+        self.assertEqual(long_week['title'], 'Ann: 72 hours in the week of Mon 4 Jan')  # 5 x 14 hours, and the 2 that clash
 
     def test_clock_change_and_bank_holiday_notes(self):
         _, b = build_samples('consulting-society-term-card.csv')

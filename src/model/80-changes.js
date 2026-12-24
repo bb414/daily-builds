@@ -11,16 +11,17 @@ function sameTime(a, b) { return a.allDay === b.allDay && a.day === b.day && (a.
 // Returns { calendars: { name: { added, removed, changed, same } }, counts }
 function diffEvents(oldEvents, newEvents) {
   const byKey = function (list) {
-    const m = {};
+    const m = Object.create(null);
     liveOnly(list).forEach(function (e) {
-      let k = e.calendar + '\u0001' + e.key, n = 1;
-      while (m[k]) { n++; k = e.calendar + '\u0001' + e.key + '#' + n; }
+      // matched on the key alone: it already names the person where there is one
+      let k = e.key, n = 1;
+      while (m[k]) { n++; k = e.key + '#' + n; }
       m[k] = e;
     });
     return m;
   };
   const a = byKey(oldEvents), b = byKey(newEvents);
-  const cals = {};
+  const cals = Object.create(null);
   const slot = function (name) { return cals[name] = cals[name] || { added: [], removed: [], changed: [], same: [] }; };
   Object.keys(b).forEach(function (k) {
     const n = b[k], o = a[k];
@@ -60,16 +61,8 @@ function updateICS(diffCal, opts) {
   diffCal.changed.forEach(function (c) { seqs[c.to.id] = (c.from.seq || 0) + 1; if (realUid(c.from)) uids[c.to.id] = realUid(c.from); });
   diffCal.removed.forEach(function (e) { seqs[e.id] = (e.seq || 0) + 1; if (realUid(e)) uids[e.id] = realUid(e); });
   const evs = diffCal.added.concat(diffCal.changed.map(function (c) { return c.to; }));
-  // build with a UID override where the earlier file used a different one
-  const o = Object.assign({}, opts, { seqFor: function (e) { return seqs[e.id] || 0; } });
-  let text = toICS(evs, Object.assign({}, o, { cancelled: diffCal.removed }));
-  Object.keys(uids).forEach(function (id) {
-    const ev = evs.concat(diffCal.removed).filter(function (e) { return e.id === id; })[0];
-    if (!ev) return;
-    const ours = uidFor(ev, opts.series);
-    if (ours !== uids[id]) text = text.split('UID:' + ours + '\r\n').join('UID:' + uids[id] + '\r\n');
-  });
-  return text;
+  // where the earlier file gave an entry a different ID, the update uses that one
+  return toICS(evs, Object.assign({}, opts, { seqFor: function (e) { return seqs[e.id] || 0; }, uidOverride: uids, cancelled: diffCal.removed }));
 }
 
 function changeLine(c) {
@@ -88,7 +81,8 @@ function changeMessage(name, diffCal) {
   const fn = firstName(name);
   const n = diffCal.added.length + diffCal.removed.length + diffCal.changed.length;
   if (!n) return '';
-  const lines = [(fn ? 'Hi ' + fn + ', ' : '') + (n === 1 ? 'one change' : n + ' changes') + ' to ' + (fn ? 'your' : 'the') + ' calendar:'];
+  const what = (n === 1 ? 'one change' : n + ' changes') + ' to ' + (fn ? 'your' : 'the') + ' calendar:';
+  const lines = [fn ? 'Hi ' + fn + ', ' + what : what[0].toUpperCase() + what.slice(1)];
   const all = [];
   diffCal.changed.forEach(function (c) { all.push({ d: c.to.day, s: c.to.start || 0, l: changeLine(c) }); });
   diffCal.added.forEach(function (e) { all.push({ d: e.day, s: e.start || 0, l: shortDate(e.day) + '  new: ' + (e.allDay ? 'all day' : hm(e.start) + '\u2013' + hm(e.end)) + ' ' + e.title }); });
@@ -132,7 +126,7 @@ function hoursSummary(events, opts) {
     return 0;
   };
   const periods = {};
-  const groups = {};
+  const groups = Object.create(null);
   let counted = 0, skippedAllDay = 0;
   list.forEach(function (e) {
     let mins;

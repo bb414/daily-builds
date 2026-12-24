@@ -6,7 +6,7 @@ of any calendar (a port of src/model/80-changes.js).
 from .checks import real_minutes
 from .core import MON3, WD3, clean, day_num, from_day_num, hm, iso_date, lower, monday_of, short_date, weekday
 from .jscompat import js_keys, js_str, jdiv, join, js_round, nz, replace, sort_cmp, str_lt, to_fixed, truthy
-from .output import first_name, to_csv, to_ics, uid_for
+from .output import first_name, to_csv, to_ics
 
 
 def live_only(evs):
@@ -27,11 +27,12 @@ def diff_events(old_events, new_events):
     def by_key(lst):
         m = {}
         for e in live_only(lst):
-            k = js_str(e['calendar']) + '\u0001' + js_str(e.get('key'))
+            # matched on the key alone: it already names the person where there is one
+            k = js_str(e.get('key'))
             n = 1
             while m.get(k):
                 n += 1
-                k = js_str(e['calendar']) + '\u0001' + js_str(e.get('key')) + '#' + str(n)
+                k = js_str(e.get('key')) + '#' + str(n)
             m[k] = e
         return m
     a, b = by_key(old_events), by_key(new_events)
@@ -98,20 +99,10 @@ def update_ics(diff_cal, opts):
         if real_uid(e):
             uids[e['id']] = real_uid(e)
     evs = diff_cal['added'] + [c['to'] for c in diff_cal['changed']]
-    # build with a UID override where the earlier file used a different one
+    # where the earlier file gave an entry a different ID, the update uses that one
     o = dict(opts)
-    o['seqFor'] = lambda e: seqs.get(e['id']) or 0
-    o2 = dict(o)
-    o2['cancelled'] = diff_cal['removed']
-    text = to_ics(evs, o2)
-    for i in js_keys(uids):
-        ev = next((e for e in evs + diff_cal['removed'] if e['id'] == i), None)
-        if not ev:
-            continue
-        ours = uid_for(ev, opts.get('series'))
-        if ours != uids[i]:
-            text = text.replace('UID:' + ours + '\r\n', 'UID:' + uids[i] + '\r\n')
-    return text
+    o.update({'seqFor': lambda e: seqs.get(e['id']) or 0, 'uidOverride': uids, 'cancelled': diff_cal['removed']})
+    return to_ics(evs, o)
 
 
 def _t(e):
@@ -141,8 +132,8 @@ def change_message(name, diff_cal):
     n = len(diff_cal['added']) + len(diff_cal['removed']) + len(diff_cal['changed'])
     if not n:
         return ''
-    lines = [(('Hi ' + fn + ', ') if fn else '') + ('one change' if n == 1 else str(n) + ' changes') + ' to '
-             + ('your' if fn else 'the') + ' calendar:']
+    what = ('one change' if n == 1 else str(n) + ' changes') + ' to ' + ('your' if fn else 'the') + ' calendar:'
+    lines = ['Hi ' + fn + ', ' + what if fn else what[0].upper() + what[1:]]
     entries = []
     for c in diff_cal['changed']:
         entries.append({'d': c['to']['day'], 's': c['to'].get('start') or 0, 'l': change_line(c)})

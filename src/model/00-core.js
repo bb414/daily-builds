@@ -83,13 +83,18 @@ function durationMinutes(ev) {
   return (ev.endDay - ev.day) * 1440 + ev.end - ev.start;
 }
 function hoursText(min) {
-  const h = Math.floor(min / 60), m = Math.round(min % 60);
+  const total = Math.round(min);
+  const h = Math.floor(total / 60), m = total % 60;
   if (!m) return h + (h === 1 ? ' hour' : ' hours');
+  if (!h) return m + (m === 1 ? ' minute' : ' minutes');
   if (m === 30) return h + '\u00bd hours';
   return h + 'h ' + pad2(m) + 'm';
 }
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 
+// Display text keeps its own dashes and quotes; only spacing is tidied.
+function tidy(s) { return String(s == null ? '' : s).replace(/[\u00a0\u2000-\u200b\u202f\u205f\u3000]/g, ' ').replace(/\s+/g, ' ').trim(); }
+// Text for reading: dashes become hyphens so "7\u20133" reads like "7-3".
 function clean(s) {
   return String(s == null ? '' : s).replace(/\u00a0/g, ' ').replace(/[\u2000-\u200b\u202f\u205f\u3000]/g, ' ')
     .replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\s+/g, ' ').trim();
@@ -111,7 +116,7 @@ function hashText(s) {
 function slug(s) {
   const t = clean(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  return t.slice(0, 60) || 'calendar';
+  return t.slice(0, 60).replace(/-+$/, '') || 'calendar';
 }
 
 // ---------------------------------------------------------------------------
@@ -237,5 +242,5 @@ function baseName(name) { return String(name || '').replace(/^.*[\\/]/, ''); }
 function stem(name) { return baseName(name).replace(/\.[a-z0-9]+$/i, ''); }
 
 M.util = { dayNum, fromDayNum, weekday, isLeap, daysInMonth, validDate, mondayOf, nthWeekday, isoDate, ukDate, usDate,
-  hm, hm12, shortDate, longDate, timeRange, durationMinutes, hoursText, plural, clean, lower, hashText, slug,
+  hm, hm12, shortDate, longDate, timeRange, durationMinutes, hoursText, plural, clean, tidy, lower, hashText, slug,
   decodeText, utf8Encode, utf8Decode, base64Encode, base64Decode, fileExt, baseName, stem, MONTHS, WEEKDAYS, WD3, MON3 };

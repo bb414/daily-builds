@@ -173,9 +173,13 @@ describe('core: formatting', function () {
     assert.equal(U.hoursText(0), '0 hours');
   });
 
-  it('does not write a leading zero hours for less than an hour', { todo: 'hoursText(30) gives "0\u00bd hours" and hoursText(45) gives "0h 45m"' }, function () {
-    assert.doesNotMatch(U.hoursText(30), /^0/);
-    assert.doesNotMatch(U.hoursText(45), /^0/);
+  it('writes less than an hour in minutes', function () {
+    assert.equal(U.hoursText(30), '30 minutes');
+    assert.equal(U.hoursText(45), '45 minutes');
+    assert.equal(U.hoursText(1), '1 minute');
+    assert.equal(U.hoursText(59), '59 minutes');
+    assert.equal(U.hoursText(59.6), '1 hour', 'rounded to the minute first');
+    assert.equal(U.hoursText(119.6), '2 hours');
   });
 
   it('pluralises', function () {
@@ -185,7 +189,15 @@ describe('core: formatting', function () {
     assert.equal(U.plural(3, 'person', 'people'), '3 people');
   });
 
-  it('tidies spaces and dashes', function () {
+  it('tidies spacing but keeps dashes and quotes in display text', function () {
+    assert.equal(U.tidy('  Quiz\u00a0\u2013  final \n round '), 'Quiz \u2013 final round');
+    assert.equal(U.tidy('Doors 17:45 \u2014 bring ID'), 'Doors 17:45 \u2014 bring ID');
+    assert.equal(U.tidy('\u201cquoted\u201d'), '\u201cquoted\u201d');
+    assert.equal(U.tidy(null), '');
+    assert.equal(U.tidy(7), '7');
+  });
+
+  it('turns dashes into hyphens in text that is read', function () {
     assert.equal(U.clean('  a\u00a0b\u2009c   d \n e '), 'a b c d e');
     assert.equal(U.clean('9\u20135'), '9-5');
     assert.equal(U.clean('9\u20145'), '9-5');
@@ -322,10 +334,10 @@ describe('core: stable hashes and slugs', function () {
     assert.equal(U.slug('x'.repeat(80)).length, 60);
   });
 
-  it('never ends a shortened slug with a hyphen', { todo: 'slug() cuts to 60 characters after removing edge hyphens, so a cut can leave one' }, function () {
-    const s = U.slug('a'.repeat(59) + ' b');
-    assert.ok(s.length <= 60);
-    assert.doesNotMatch(s, /-$/);
+  it('never ends a shortened slug with a hyphen', function () {
+    assert.equal(U.slug('a'.repeat(59) + ' b'), 'a'.repeat(59));
+    assert.equal(U.slug('a'.repeat(58) + ' - b'), 'a'.repeat(58) + '-b', 'a hyphen inside the limit stays');
+    assert.equal(U.slug('a'.repeat(59) + ' - b'), 'a'.repeat(59));
   });
 });
 

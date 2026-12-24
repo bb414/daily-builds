@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 
 function blankCell() { return { text: '', kind: 'blank' }; }
-function textCell(s) { const t = clean(s); return t ? { text: t, kind: 'text' } : blankCell(); }
+function textCell(s) { const t = tidy(s); return t ? { text: t, kind: 'text' } : blankCell(); }
 
 function splitCSV(text, delim) {
   const rows = [];
@@ -56,7 +56,7 @@ function parseCSVTable(text) {
 }
 
 // --- a small XML reader, enough for spreadsheet files ----------------------
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', ndash: '\u2013', mdash: '-', pound: '\u00a3',
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', ndash: '\u2013', mdash: '\u2014', pound: '\u00a3',
   euro: '\u20ac', hellip: '\u2026', rsquo: '\u2019', lsquo: '\u2018', ldquo: '\u201c', rdquo: '\u201d', eacute: '\u00e9', copy: '\u00a9' };
 function decodeEntities(s) {
   return s.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, function (all, e) {
@@ -64,8 +64,8 @@ function decodeEntities(s) {
       const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return cp > 0 && cp < 0x110000 ? String.fromCodePoint(cp) : '';
     }
-    const v = ENTITIES[e.toLowerCase()];
-    return v == null ? all : v;
+    const k = e.toLowerCase();
+    return Object.prototype.hasOwnProperty.call(ENTITIES, k) ? ENTITIES[k] : all;
   });
 }
 
@@ -117,6 +117,8 @@ const BUILTIN_DATE_FMTS = { 14: 'date', 15: 'date', 16: 'date', 17: 'date', 18: 
   27: 'date', 30: 'date', 36: 'date', 45: 'time', 46: 'time', 47: 'time', 50: 'date', 57: 'date' };
 
 function classifyFormat(code) {
+  // [h]:mm and [hh]:mm are hours worked, a time
+  if (/\[h+\]/i.test(String(code || ''))) return 'time';
   const c = String(code || '').replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').replace(/\\./g, '').toLowerCase();
   if (/general|^@$/.test(c) || !c) return null;
   const hasD = /[dy]/.test(c) || /mmm/.test(c), hasT = /[hs]/.test(c);
@@ -206,8 +208,11 @@ function readXLSX(entries) {
     const x = parseXML(utf8Decode(e.bytes()));
     const rows = [];
     let maxC = 0;
-    findAll(x, 'row').forEach(function (row, ri) {
-      const r = row.attrs.r ? +row.attrs.r - 1 : ri;
+    let lastRow = -1;
+    findAll(x, 'row').forEach(function (row) {
+      // a row without its number follows the one before it
+      const r = row.attrs.r ? +row.attrs.r - 1 : lastRow + 1;
+      lastRow = r;
       let nextC = 0;
       kids(row, 'c').forEach(function (c) {
         const pos = c.attrs.r ? colIndex(c.attrs.r) : { c: nextC, r: r };
@@ -401,7 +406,7 @@ function readPastedText(text) {
     const counts = {};
     rows.forEach(function (r) { counts[r.length] = (counts[r.length] || 0) + 1; });
     const topCount = Math.max.apply(null, Object.keys(counts).map(function (k) { return counts[k]; }));
-    if (multi >= rows.length * 0.7 && topCount >= rows.length * 0.6 && rows.length >= 2) {
+    if (multi >= rows.length * 0.6 && topCount >= rows.length * 0.6 && rows.length >= 2) {
       return { kind: 'table', how: delim === ',' ? 'comma-separated' : 'separated by "' + delim + '"', rows: splitCSV(t, delim).map(function (r) { return r.map(textCell); }) };
     }
   }

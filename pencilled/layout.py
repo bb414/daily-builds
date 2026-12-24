@@ -8,7 +8,7 @@
 """
 
 from .core import clean, day_num, from_day_num, lower, weekday
-from .jscompat import at, jslen, replace, replace_first, rx, sort_cmp, test, trim
+from .jscompat import at, jslen, jsslice, nz, replace, replace_first, rx, sort_cmp, test, trim
 from .parse import (find_context, is_tbc, parse_date, parse_duration, parse_time, parse_time_range, parse_weeks,
                     resolve_year, vote_order, weekday_word)
 from .sheets import blank_cell, serial_to_cell
@@ -108,6 +108,7 @@ _CODE_JOIN = rx('\\s*[/+&,]\\s*')
 _PIECES = rx('\\s*(?:,|&|\\+|\\band\\b|\\s\\/\\s|;|\\n)\\s*', 'i')
 _RANGE_NOTE = rx('^(.*?\\d[\\d:.]*\\s*(?:am|pm)?\\s*(?:-|\\u2013|to|till|until)\\s*(?:\\d[\\d:.]*\\s*(?:am|pm)?|late|close))\\b\\s*(.*)$', 'i')
 _SHORT_CODE = rx('^[A-Za-z]{1,4}\\d?$')
+_HALF_GIVEN = rx('am|pm|:\\d\\d|^0', 'i')
 
 
 def read_shift_cell(text, codes):
@@ -156,6 +157,12 @@ def read_shift_cell(text, codes):
             short = bool(_SHORT_CODE.search(t))
             return {'status': 'unread', 'reason': ('code "' + t + '" is not in the key') if short else ('could not read "' + t + '" as a time'),
                     'code': up if short else None}
+        # "9-5 and 6-8": the second part comes after the first, so 6-8 is the evening
+        prev = shifts[-1] if shifts else None
+        if prev and not _HALF_GIVEN.search(jsslice(trim(p), 0, 3)):
+            pe, rs, re_ = nz(prev.get('end')), r['start'], nz(r['end'])
+            if rs < pe and rs + 720 >= pe and re_ + 720 - rs <= 1440:
+                r = {'start': rs + 720, 'end': re_ + 720 if re_ + 720 > rs + 720 else re_ + 1440, 'openEnd': r['openEnd'], 'notes': r['notes']}
         shifts.append({'start': r['start'], 'end': r['end'], 'openEnd': r['openEnd'], 'label': '', 'notes': r['notes']})
     return {'status': 'shift', 'shifts': shifts, 'note': note}
 
@@ -304,6 +311,8 @@ def cell_looks(cell, order):
         return 'tbc'
     if _HOMEAWAY.search(t):
         return 'homeaway'
+    if test('^\\d{1,2}\\s*-\\s*\\d{1,2}\\s*[,;]', t) and parse_weeks(t):
+        return 'weeks'
     if _SHIFTISH.search(t) and parse_time_range(t):
         return 'range'
     p = parse_date(t, order)

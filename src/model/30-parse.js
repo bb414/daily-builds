@@ -66,9 +66,9 @@ function parseTime(s) {
   }
   m = /^(\d{2})(\d{2})(?:\s*(?:hrs|h|hours))?$/.exec(t);
   if (m && +m[1] < 24 && +m[2] < 60) return { min: +m[1] * 60 + +m[2], half: null, exact: true };
-  m = /^(\d)(\d{2})\s*(a\.?m\.?|p\.?m\.?)$/.exec(t);
-  if (m && +m[2] < 60) {
-    let h = +m[1];
+  m = /^(\d{1,2})(\d{2})\s*(a\.?m\.?|p\.?m\.?)$/.exec(t);
+  if (m && +m[2] < 60 && +m[1] >= 1 && +m[1] <= 12) {
+    let h = +m[1] % 12;
     if (m[3][0] === 'p') h += 12;
     return { min: h * 60 + +m[2], half: m[3][0] === 'a' ? 'am' : 'pm', exact: true };
   }
@@ -81,7 +81,7 @@ const OPEN_END_RE = /^(?:late|close|closing|finish|end|eod|lates|til close|till 
 // Returns { start, end (minutes, may be > 1440 for next day), openEnd, notes[] } or null.
 function parseTimeRange(s) {
   const t0 = lower(s).replace(/[\u2013\u2014]/g, '-').replace(/\s*(?:till|til|until|to|->|>)\s*/g, '-');
-  const m = /^(.*?\d.*?|noon|midday)\s*-\s*(.+)$/.exec(t0);
+  const m = /^(.*?\d.*?|noon|midday|midnight)\s*-\s*(.+)$/.exec(t0);
   if (!m) return null;
   const a = parseTime(m[1]);
   if (!a) return null;
@@ -102,12 +102,13 @@ function settleRange(a, b) {
     if (b.half === 'pm') start = asPm <= end ? asPm : asAm;
     else start = asAm;
   } else if (a.half && !b.half && !b.exact) {
-    // "7pm-11"
-    if (end < 12 * 60 && end + 720 > start && a.half === 'pm') end += 720;
+    // "7pm-11" ends at 23:00; "11am-1" ends at 13:00
+    if (end < 12 * 60 && end + 720 > start && (a.half === 'pm' || end <= start)) end += 720;
   } else if (!a.half && !b.half && !(a.exact && b.exact)) {
     // Shift shorthand with no am or pm: "7-3", "2-10", "9-5", "10-10".
     if (!a.exact && start < 6 * 60 && start + 720 < 24 * 60) { start += 720; notes.push('read ' + hm(a.min) + ' as ' + hm(start)); }
     if (!b.exact && end <= start && end < 720 && end + 720 > start) { end += 720; notes.push('finish read as ' + hm(end)); }
+    else if (!b.exact && end === 720 && start >= 720) { end = 1440; notes.push('finish read as midnight'); }
   }
   if (end <= start) { end += 1440; notes.push('finishes the next day'); }
   if (end - start > 24 * 60) return null;
@@ -195,10 +196,12 @@ function parseDate(s, order) {
 function voteOrder(texts) {
   let dmy = 0, mdy = 0;
   texts.forEach(function (s) {
-    const m = /^(?:[a-z]+\.?\s+)?(\d{1,2})[/.-](\d{1,2})(?:[/.-]\d{2,4})?/i.exec(clean(s));
-    if (!m) return;
-    if (+m[1] > 12 && +m[2] <= 12) dmy++;
-    if (+m[2] > 12 && +m[1] <= 12) mdy++;
+    // a whole date, never a time such as 7.30pm or a range such as 9-5
+    const m = /^(?:[a-z]+\.?\s+)?(\d{1,2})([/.-])(\d{1,2})(?:\2(\d{2}|\d{4}))?$/i.exec(clean(s));
+    if (!m || (m[2] !== '/' && !m[4])) return;
+    const a = +m[1], b = +m[3];
+    if (a > 12 && b <= 12) dmy++;
+    if (b > 12 && a <= 12) mdy++;
   });
   if (mdy > dmy) return { order: 'mdy', sure: true };
   return { order: 'dmy', sure: dmy > 0 };
@@ -208,7 +211,9 @@ function voteOrder(texts) {
 function resolveYear(mo, d, wd, ctx) {
   const ref = ctx && ctx.ref != null ? ctx.ref : dayNum(2027, 1, 1);
   const refY = fromDayNum(ref).y;
-  const cands = [refY - 1, refY, refY + 1].filter(function (y) { return validDate(y, mo, d); });
+  let cands = [refY - 1, refY, refY + 1].filter(function (y) { return validDate(y, mo, d); });
+  // 29 February: the nearest leap years
+  if (!cands.length) cands = [refY - 3, refY - 2, refY + 2, refY + 3].filter(function (y) { return validDate(y, mo, d); });
   if (!cands.length) return null;
   // first the year that keeps the dates running on in order; the day of the week only
   // decides between years that both fit, so a typo in the day cannot move a date a year
@@ -226,7 +231,9 @@ function resolveYear(mo, d, wd, ctx) {
 
 // "1-5, 7-11", "1,3,5", "wk 1-11", "weeks 1 to 10", "all" -> sorted array of week numbers
 function parseWeeks(s, total) {
-  const t = lower(s).replace(/\b(?:weeks?|wks?|w)\b\.?/g, ' ').replace(/\s*(?:to|-|\u2013)\s*/g, '-').trim();
+  const t0 = lower(s);
+  if (/^(?:all|all weeks|every week|weekly)$/.test(t0)) { const o = []; for (let i = 1; i <= (total || 11); i++) o.push(i); return o; }
+  const t = t0.replace(/\b(?:weeks?|wks?|w)\.?(?=\s|\d|$)/g, ' ').replace(/\s*(?:to|-|\u2013)\s*/g, '-').trim();
   if (!t) return null;
   if (/^(?:all|every week|weekly)$/.test(t)) { const o = []; for (let i = 1; i <= (total || 11); i++) o.push(i); return o; }
   if (/^odd$/.test(t) || /^even$/.test(t)) {
@@ -267,8 +274,8 @@ function findContext(texts, order) {
         if (p && !p.invalid && p.m) { ctx.termStart = p; ctx.termText = s; break; }
       }
     }
-    m = /(?:season|term|year)\s*(\d{4})\s*[/-]\s*(\d{2,4})/.exec(t) || /\b(20\d\d)\s*[/-]\s*(\d{2})\b/.exec(t);
-    if (m && ctx.season == null) ctx.season = { from: +m[1], to: fullYear(m[2].length === 2 ? m[2] : m[2]) };
+    m = /(?:season|term|year)\s*(\d{4})\s*[/-]\s*(\d{2,4})\b/.exec(t) || /\b(20\d\d)\s*[/-]\s*(\d{2})\b/.exec(t);
+    if (m && ctx.season == null && fullYear(m[2]) === +m[1] + 1) ctx.season = { from: +m[1], to: +m[1] + 1 };
     m = /\b(20\d\d)\b/.exec(t);
     if (m && ctx.year == null) ctx.year = +m[1];
   });

@@ -5,8 +5,8 @@ from, and every cell remembers what was made of it.
 
 import unicodedata
 
-from .core import WD3, clean, day_num, iso_date, hm, lower, monday_of, valid_date, weekday
-from .jscompat import (at, jdiv, jfloor, jmod, js_keys, js_round, jslen, null_prop, replace, replace_first, rx, split, test,
+from .core import WD3, clean, day_num, iso_date, hm, lower, monday_of, tidy, valid_date, weekday
+from .jscompat import (at, jdiv, jfloor, jmod, js_keys, js_round, jslen, replace, replace_first, rx, split, test,
                        trim, truthy)
 from .layout import TOTAL_RE, cell_looks, cell_str, dateish_row, find_codes, read_shift_cell, settle_header_dates
 from .parse import (find_context, is_tbc, month_word, parse_date, parse_duration, parse_time, parse_time_range,
@@ -16,12 +16,12 @@ from .sheets import blank_cell, serial_to_cell
 
 def make_event(o):
     ev = {
-        'id': o.get('id'), 'key': o.get('key'), 'calendar': clean(o.get('calendar')) or '',
-        'title': clean(o.get('title')) or 'Untitled',
+        'id': o.get('id'), 'key': o.get('key'), 'calendar': tidy(o.get('calendar')) or '',
+        'title': tidy(o.get('title')) or 'Untitled',
         'day': o.get('day'), 'start': o.get('start'), 'endDay': o.get('day'), 'end': None,
         'allDay': truthy(o.get('allDay')), 'tentative': truthy(o.get('tentative')), 'openEnd': truthy(o.get('openEnd')),
         'guessedEnd': truthy(o.get('guessedEnd')),
-        'location': clean(o.get('location')), 'notes': clean(o.get('notes')), 'category': clean(o.get('category')),
+        'location': tidy(o.get('location')), 'notes': tidy(o.get('notes')), 'category': tidy(o.get('category')),
         'kind': o.get('kind') or 'event', 'status': o.get('status') or 'CONFIRMED', 'src': o.get('src') or None,
         'code': o.get('code') or '', 'homeaway': o.get('homeaway') or '', 'opponent': o.get('opponent') or '',
         'uid': o.get('uid') or '', 'seq': o.get('seq') if truthy(o.get('seq')) else 0, 'flags': [],
@@ -35,6 +35,9 @@ def make_event(o):
         ev['endDay'] = o['endDay']
     if ev['start'] is None and not ev['allDay']:
         ev['allDay'] = True
+    # all-day events end at the start of the next day, as calendar files have it
+    if ev['allDay'] and ev['endDay'] <= ev['day']:
+        ev['endDay'] = ev['day'] + 1
     return ev
 
 
@@ -52,13 +55,6 @@ _NON_ALNUM = rx('[^a-z0-9]+', 'g')
 def norm_key(s):
     t = unicodedata.normalize('NFKD', lower(s))
     return trim(_NON_ALNUM.sub(' ', _COMBINING.sub('', t)))
-
-
-def _ry_y(ry):
-    """resolveYear(...).y, which throws in JS when no year fits (29 February)."""
-    if ry is None:
-        raise null_prop('y')
-    return ry['y']
 
 
 # --- staff rota, people down the side -------------------------------------------
@@ -134,7 +130,8 @@ def extract_grid(rows, an, opts, source_id, map_cell=None):
                     mark(r, ci, {'role': 'title'})
             continue
         # the key to the codes, or a note, sitting under the grid
-        if any(_LEGEND_A.search(c.get('text') or '') or _LEGEND_B.search(c.get('text') or '') for c in row):
+        key_row = not map_cell and any(codes[k] and (codes[k].get('where') or {}).get('r') == r for k in js_keys(codes))
+        if key_row or any(_LEGEND_A.search(c.get('text') or '') or _LEGEND_B.search(c.get('text') or '') for c in row):
             for ci, c in enumerate(row):
                 if c.get('text'):
                     mark(r, ci, {'role': 'skip', 'legend': True})
@@ -259,8 +256,9 @@ def extract_list(rows, an, opts, source_id):
     else:
         calendar_by = 'none'
     default_cal = opts.get('calendarName') or opts.get('defaultCalendarName') or 'Calendar'
+    key_cal = opts.get('calendarName') or ''
     if opts.get('termStart') is not None:
-        term_start = opts['termStart']
+        term_start = monday_of(opts['termStart'])
     else:
         term_start = term_day(an['context']['termStart'], ref) if an['context'].get('termStart') else None
     need_term = False
@@ -323,19 +321,25 @@ def extract_list(rows, an, opts, source_id):
             if p and p.get('invalid'):
                 invalid = p
             elif p and p.get('weekdayOnly') and truthy(p.get('dayOfMonth')) and month_ctx:
-                y = month_ctx['y'] or _ry_y(resolve_year(month_ctx['m'], p['dayOfMonth'], p['wd'], {'ref': ref, 'prev': prev_day}))
-                if valid_date(y, month_ctx['m'], p['dayOfMonth']):
-                    day = day_num(y, month_ctx['m'], p['dayOfMonth'])
+                ry = {'y': month_ctx['y']} if month_ctx['y'] else resolve_year(month_ctx['m'], p['dayOfMonth'], p['wd'], {'ref': ref, 'prev': prev_day})
+                if ry and valid_date(ry['y'], month_ctx['m'], p['dayOfMonth']):
+                    day = day_num(ry['y'], month_ctx['m'], p['dayOfMonth'])
+                else:
+                    invalid = {'text': dcell['text']}
                 wd_given = p['wd']
             elif p and not p.get('weekdayOnly'):
                 y = p['y']
                 if y is None:
                     ry = resolve_year(p['m'], p['d'], p['wd'], {'ref': ref, 'prev': prev_day})
-                    y = _ry_y(ry)
-                    year_guessed += 1
-                    if ry['byWeekday']:
-                        year_by_weekday += 1
-                day = day_num(y, p['m'], p['d'])
+                    if ry:
+                        y = ry['y']
+                        year_guessed += 1
+                        if ry['byWeekday']:
+                            year_by_weekday += 1
+                if y is not None:
+                    day = day_num(y, p['m'], p['d'])
+                else:
+                    invalid = {'text': dcell['text']}
                 wd_given = p['wd']
                 if p.get('rest'):
                     rr = parse_time_range(p['rest'])
@@ -388,6 +392,9 @@ def extract_list(rows, an, opts, source_id):
                     tt = parse_time(range_cell['text'])
                     if tt:
                         start = tt['min']
+                    else:
+                        issues.append({'type': 'unread', 'r': r, 'c': col.get('range'), 'text': range_cell['text'],
+                                       'reason': 'could not read "' + range_cell['text'] + '" as a time, so it is an all-day entry'})
         if start is None and (start_cell.get('text') or start_cell['kind'] in ('time', 'number')):
             if start_cell['kind'] == 'time':
                 start = start_cell['min']
@@ -510,13 +517,14 @@ def extract_list(rows, an, opts, source_id):
             for person in people:
                 eid = source_id + ':' + str(seq)
                 seq += 1
+                kp = key_cal if person == default_cal else person
                 if opponent:
-                    base_key = person + '|v|' + norm_key(opponent) + '|' + ha
+                    base_key = kp + '|v|' + norm_key(opponent) + '|' + ha
                 elif inst['week'] is not None:
-                    base_key = (person + '|' + norm_key(title) + '|' + WD3[wd_given] + '|' + (hm(start) if start is not None else '')
+                    base_key = (kp + '|' + norm_key(title) + '|' + WD3[wd_given] + '|' + (hm(start) if start is not None else '')
                                 + '|w' + str(inst['week']))
                 else:
-                    base_key = person + '|' + iso_date(inst['day']) + '|' + norm_key(title)
+                    base_key = kp + '|' + iso_date(inst['day']) + '|' + norm_key(title)
                 key_count[base_key] = key_count.get(base_key, 0) + 1
                 key = base_key + '|' + str(key_count[base_key]) if key_count[base_key] > 1 else base_key
                 src_c = col['date'] if col.get('date') is not None else (col['datetime'] if col.get('datetime') is not None else 0)
@@ -553,8 +561,9 @@ def range_arr(a, b):
 def term_day(p, ref):
     if not p:
         return None
-    y = p['y'] if p.get('y') is not None else _ry_y(resolve_year(p['m'], p['d'], p.get('wd'), {'ref': ref}))
-    return day_num(y, p['m'], p['d'])
+    ry = {'y': p['y']} if p.get('y') is not None else resolve_year(p['m'], p['d'], p.get('wd'), {'ref': ref})
+    # teaching weeks run Monday to Sunday even when the term starts mid-week
+    return monday_of(day_num(ry['y'], p['m'], p['d'])) if ry else None
 
 
 # --- class timetable: times down, weekdays across -------------------------------------
@@ -569,7 +578,7 @@ def extract_timetable(rows, an, opts, source_id):
     if not pick:
         return {'events': events, 'issues': [{'type': 'layout', 'text': 'no weekday headings found'}], 'cells': cells}
     if opts.get('termStart') is not None:
-        term_start = opts['termStart']
+        term_start = monday_of(opts['termStart'])
     else:
         term_start = term_day(an['context']['termStart'], opts.get('ref')) if an['context'].get('termStart') else None
     if term_start is None:
@@ -638,7 +647,7 @@ def extract_timetable(rows, an, opts, source_id):
             for w in wl:
                 eid = source_id + ':' + str(seq)
                 seq += 1
-                base_key = cal_name + '|' + norm_key(text) + '|' + WD3[dc['w']] + '|' + hm(sl['start']) + '|w' + str(w)
+                base_key = (opts.get('calendarName') or '') + '|' + norm_key(text) + '|' + WD3[dc['w']] + '|' + hm(sl['start']) + '|w' + str(w)
                 key_count[base_key] = key_count.get(base_key, 0) + 1
                 ev = make_event({'id': eid, 'key': base_key + '|' + str(key_count[base_key]) if key_count[base_key] > 1 else base_key,
                                  'calendar': cal_name, 'title': text, 'day': ts + (w - 1) * 7 + dc['w'], 'start': sl['start'],
@@ -652,6 +661,11 @@ def extract_timetable(rows, an, opts, source_id):
 
 
 # --- fixture lists and other lines of text -----------------------------------------------
+def cut_at(text, m):
+    """The text with the match cut out where it was found (a space left in its place)."""
+    return text[:m.start()] + ' ' + text[m.end():]
+
+
 def date_prefix(words, order):
     for n in range(min(6, len(words)), 0, -1):
         p = parse_date(' '.join(words[:n]), order)
@@ -665,7 +679,7 @@ _KO_A = rx('\\b(?:ko|k\\.o\\.?|kick[- ]?off)\\s*:?\\s*(tbc|tba|\\d{1,2}(?:[:.]\\
 _KO_B = rx('(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?)\\s*(?:ko|k\\.o\\.?|kick[- ]?off)\\b', 'i')
 _LINE_RANGE = rx('(\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?\\s*(?:-|\\u2013|to|till|until)\\s*(?:\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?|late|close))', 'i')
 _LINE_TIME = rx('\\b(\\d{1,2}[:.]\\d{2}\\s*(?:am|pm)?|\\d{1,2}\\s*(?:am|pm))(?=$|[\\s,)])', 'i')
-_LINE_TBC = rx('\\b(?:tbc|tba|time tbc)\\b', 'i')
+_LINE_TBC = rx('\\b(?:time\\s+)?(?:tbc|tba)\\b', 'i')
 _HA_A = rx('\\((h|a|home|away|n)\\)', 'i')
 _HA_B = rx('(?:^|\\s)(h|a)$', 'i')
 _AT_PLACE = rx('\\s@\\s*([^,()]+)$')
@@ -686,12 +700,15 @@ def extract_lines(lines, opts, source_id):
     key_count = {}
     cal_name = opts.get('calendarName') or opts.get('defaultCalendarName') or 'Fixtures'
     ref = opts.get('ref')
+    key_cal = opts.get('calendarName') or ''
     if not opts.get('calendarName'):
         first = next((x for x in (clean(ln) for ln in lines) if x), '')
-        if first and jslen(first) <= 90 and not date_prefix(first.split(' '), order):
+        is_month = test('^([A-Za-z]+)\\s*(\\d{4})?$', first) and month_word(first.split(' ')[0])
+        if first and not is_month and jslen(first) <= 90 and not date_prefix(first.split(' '), order):
             t = clean(split(':|\\s[\\u2013-]\\s', first)[0])
             if t and len(t.split(' ')) <= 8:
                 cal_name = t
+                key_cal = t
     for li, line0 in enumerate(lines):
         line = clean(line0)
         if not line:
@@ -729,14 +746,20 @@ def extract_lines(lines, opts, source_id):
                 cells[li] = {'role': 'unread', 'reason': 'no month'}
                 continue
             ry = {'y': month_ctx['y']} if month_ctx['y'] else resolve_year(month_ctx['m'], p['dayOfMonth'], p['wd'], {'ref': ref, 'prev': prev_day})
-            if not valid_date(_ry_y(ry), month_ctx['m'], p['dayOfMonth']):
+            if not ry or not valid_date(ry['y'], month_ctx['m'], p['dayOfMonth']):
                 issues.append({'type': 'invalid-date', 'r': li, 'text': line})
+                cells[li] = {'role': 'unread', 'reason': 'there is no such date'}
                 continue
             day = day_num(ry['y'], month_ctx['m'], p['dayOfMonth'])
         else:
             y = p['y']
             if y is None:
-                y = _ry_y(resolve_year(p['m'], p['d'], p['wd'], {'ref': ref, 'prev': prev_day}))
+                ry = resolve_year(p['m'], p['d'], p['wd'], {'ref': ref, 'prev': prev_day})
+                if not ry:
+                    issues.append({'type': 'invalid-date', 'r': li, 'text': ' '.join(words[:dp['n']])})
+                    cells[li] = {'role': 'unread', 'reason': 'there is no such date'}
+                    continue
+                y = ry['y']
                 year_guessed += 1
             day = day_num(y, p['m'], p['d'])
         rest = replace('^[\\s,:|\\u2013-]+', ' '.join(words[dp['n']:]), '')
@@ -749,7 +772,7 @@ def extract_lines(lines, opts, source_id):
             tt = parse_time(m.group(1))
             if tt:
                 meet = tt['min']
-                rest = replace_first(rest, m.group(0), ' ')
+                rest = cut_at(rest, m)
         m = _KO_A.search(rest) or _KO_B.search(rest)
         if m:
             if test('tb', m.group(1), 'i'):
@@ -758,7 +781,7 @@ def extract_lines(lines, opts, source_id):
                 tt = parse_time(m.group(1))
                 if tt:
                     start = tt['min']
-            rest = replace_first(rest, m.group(0), ' ')
+            rest = cut_at(rest, m)
         if start is None and not tentative:
             m = _LINE_RANGE.search(rest)
             if m:
@@ -766,21 +789,23 @@ def extract_lines(lines, opts, source_id):
                 if rr:
                     start = rr['start']
                     end_min = None if rr['openEnd'] else rr['end']
-                    rest = replace_first(rest, m.group(0), ' ')
+                    rest = cut_at(rest, m)
         if start is None and not tentative:
             m = _LINE_TIME.search(rest)
             if m:
                 tt = parse_time(m.group(1))
                 if tt:
                     start = tt['min']
-                    rest = replace_first(rest, m.group(0), ' ')
-        if start is None and _LINE_TBC.search(rest):
-            tentative = True
-            rest = replace('\\b(?:time\\s+)?(?:tbc|tba)\\b', rest, ' ', 'i')
+                    rest = cut_at(rest, m)
+        if start is None and not tentative:
+            tb = _LINE_TBC.search(rest)
+            if tb:
+                tentative = True
+                rest = cut_at(rest, tb)
         m = _HA_A.search(rest) or _HA_B.search(trim(rest))
         if m:
             ha = m.group(1)[0].upper()
-            rest = replace_first(rest, m.group(0), ' ')
+            rest = cut_at(rest, m)  # the second pattern is matched on the trimmed text, and cut from it here as the JS does
         padded = ' ' + trim(rest)
         m = _AT_PLACE.search(padded)
         if m:
@@ -812,11 +837,15 @@ def extract_lines(lines, opts, source_id):
             guessed_end = True
         if end_min is not None and end_min <= (start or 0):
             end_min += 1440
+        if not location and ha == 'H' and opts.get('homeVenue'):
+            location = opts['homeVenue']
         notes = ('Meet ' + hm(meet)) if meet is not None else ''
         cal = section if (opts.get('calendarBy') == 'category' and section) else cal_name
+        # a name taken from the file name stays out of the key, so renaming the file keeps the IDs
+        kc = section if (opts.get('calendarBy') == 'category' and section) else key_cal
         eid = source_id + ':' + str(seq)
         seq += 1
-        base_key = (cal + '|v|' + norm_key(opponent) + '|' + ha) if opponent else (cal + '|' + iso_date(day) + '|' + norm_key(title))
+        base_key = (kc + '|v|' + norm_key(opponent) + '|' + ha) if opponent else (kc + '|' + iso_date(day) + '|' + norm_key(title))
         key_count[base_key] = key_count.get(base_key, 0) + 1
         ev = make_event({'id': eid, 'key': base_key + '|' + str(key_count[base_key]) if key_count[base_key] > 1 else base_key,
                          'calendar': cal, 'title': title, 'day': day, 'start': start, 'end': end_min if start is not None else None,

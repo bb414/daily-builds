@@ -170,6 +170,63 @@ const HTML_NO_TABLES = '<!DOCTYPE html><html><body><h1>Open days</h1><p>Sat 6 Ma
 
 const TSV_MDY = 'Date\tEvent\tTime\n01/13/2027\tBoard call\t9:00 AM\n01/20/2027\tBoard call\t9:00 AM\n02/17/2027\tBoard call\t9:00 AM\n';
 
+// A small Excel file written by hand: an [h]:mm format, rows without their numbers, a time and a date column.
+function handXlsx() {
+  const sheet = '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+    '<row><c t="inlineStr"><is><t>Date</t></is></c><c t="inlineStr"><is><t>Event</t></is></c><c t="inlineStr"><is><t>Start</t></is></c><c t="inlineStr"><is><t>Hours</t></is></c></row>' +
+    '<row><c s="1"><v>46400</v></c><c t="inlineStr"><is><t>Stocktake \u2014 back room</t></is></c><c s="2"><v>0.375</v></c><c s="3"><v>1.25</v></c></row>' +
+    '<row r="5"><c r="A5" s="1"><v>46407</v></c><c r="B5" t="inlineStr"><is><t>Deliveries</t></is></c><c r="C5" s="2"><v>0.3125</v></c><c r="D5" s="3"><v>0.5</v></c></row>' +
+    '<row><c s="1"><v>46414</v></c><c t="inlineStr"><is><t>Window display</t></is></c><c s="2"><v>0.5833333333333334</v></c><c s="3"><v>2</v></c></row>' +
+    '</sheetData></worksheet>';
+  return M.zip.writeZip([
+    { name: 'xl/workbook.xml', data: '<workbook xmlns:r="r"><sheets><sheet name="Jobs" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', data: '<styleSheet><numFmts><numFmt numFmtId="170" formatCode="[h]:mm"/></numFmts><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="20"/><xf numFmtId="170"/></cellXfs></styleSheet>' },
+    { name: 'xl/worksheets/sheet1.xml', data: sheet }
+  ]);
+}
+// A zip whose one entry claims deflate but holds a stored block with a bad length check, or one that is cut short.
+function badDeflateZip(nlenOk, short) {
+  const body = 'Date,Event\n2027-01-05,Thing\n';
+  const raw = [0x01, body.length & 0xff, body.length >> 8, nlenOk ? (body.length ^ 0xffff) & 0xff : 0x12, nlenOk ? (body.length ^ 0xffff) >> 8 : 0x34]
+    .concat(Array.from(Buffer.from(short ? body.slice(0, 5) : body)));
+  const z = Buffer.from(M.zip.writeZip([{ name: 'xl/workbook.xml', data: Uint8Array.from(raw) }]));
+  z.writeUInt16LE(8, 8);  // the local header's method
+  const cd = z.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  z.writeUInt16LE(8, cd + 10);  // the central directory's method
+  return z;
+}
+
+const ICS_VTZ_RULES = CRLF([
+  'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Example//Zones//EN',
+  'BEGIN:VTIMEZONE', 'TZID:Shop Time', 'BEGIN:STANDARD', 'DTSTART:19701025T030000', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100',
+  'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'BEGIN:DAYLIGHT', 'DTSTART:19700329T020000', 'TZOFFSETFROM:+0100',
+  'TZOFFSETTO:+0200', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT', 'END:VTIMEZONE',
+  'BEGIN:VEVENT', 'UID:vtz-until', 'SUMMARY:Late opening', 'DTSTART;TZID=Shop Time:20270104T003000', 'DURATION:PT2H',
+  'RRULE:FREQ=WEEKLY;UNTIL=20270124T233000Z', 'EXDATE:20270110T233000Z', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:vtz-until', 'RECURRENCE-ID:20270117T233000Z', 'SUMMARY:Late opening (moved)', 'DTSTART;TZID=Shop Time:20270119T003000',
+  'DTEND;TZID=Shop Time:20270119T020000', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:old-daily', 'SUMMARY:Water the plants', 'DTSTART;VALUE=DATE:20200101', 'RRULE:FREQ=DAILY;INTERVAL=3', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:old-count', 'SUMMARY:Ten sessions', 'DTSTART;VALUE=DATE:20240101', 'RRULE:FREQ=WEEKLY;COUNT=10', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:doubled', 'SUMMARY:Night run', 'DTSTART;TZID=Europe/London:20271031T013000', 'DURATION:PT1H', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:missing', 'SUMMARY:Spring run', 'DTSTART;TZID=Europe/London:20270328T013000', 'DURATION:PT1H', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:lower-zone', 'SUMMARY:Lower case zone', 'DTSTART;TZID=europe/paris:20270201T090000', 'DURATION:PT1H', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:fraction', 'SUMMARY:Odd rule', 'DTSTART:20270105T090000Z', 'DURATION:PT1H', 'RRULE:FREQ=WEEKLY;INTERVAL=1.5;COUNT=3', 'END:VEVENT',
+  'END:VCALENDAR'
+]);
+
+const VCS_QP = CRLF(['BEGIN:VCALENDAR', 'VERSION:1.0', 'BEGIN:VEVENT', 'DTSTART:20270105T190000Z', 'DTEND:20270105T200000Z',
+  'SUMMARY;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:Choir =E2=80=93 =', 'spring =', 'concert', 'LOCATION;QUOTED-PRINTABLE:St Peter=E2=80=99s =', 'Hall',
+  'RRULE:MP1 1+ TU 2- FR #4', 'END:VEVENT', 'END:VCALENDAR']);
+
+const LINES_MONTH_FIRST = ['MARCH 2027', 'Sat 6  v Brighton & Hove h  2pm', 'Sat 13  v Lewes (A) KO 2pm', 'Sat 20  v Horsham (H) 2pm', 'Sat 27  Away day  10am-4pm'].join('\n');
+
+const CSV_TIMES = CRLF(['Date,Event,Time,Where', '12/01/2027,Quiz,evening,Bar', '19/01/2027,Quiz,7.30pm,Bar', '26/01/2027,Quiz,7.30-10pm,Bar',
+  '02/02/2027,Pub golf,11am-1,Town', '09/02/2027,Late lab,12-12,Lab', '16/02/2027,Overnight,midnight-8am,Lab', '23/02/2027,Brunch,1030am,Cafe']);
+
+const CSV_WEEKS = CRLF(['Module,Day,Start,End,Weeks', 'Stats,Monday,10:00,11:00,"1-5, 7-11"', 'Stats,Wednesday,14:00,15:00,all weeks',
+  'Law,Friday,09:00,10:00,w1-3', 'Law,Thursday,09:00,10:00,every week']);
+
 function utf16(text) { return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]); }
 
 function extraCases() {
@@ -206,7 +263,18 @@ function extraCases() {
     { name: 'made-up: files that are not schedules', inputs: [fromBytes('empty.csv', []), fromText('scan.pdf', '%PDF-1.7\n...'),
       fromBytes('old.xls', [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), fromBytes('letter.docx', docx), fromBytes('nested.zip', zipOfZips),
       fromText('blank.txt', '\n\n   \n'), fromBytes('truncated.zip', [0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6])] },
-    { name: 'made-up: the sample generator read as text', inputs: [fromFile('samples/make_samples.py')] }
+    { name: 'made-up: the sample generator read as text', inputs: [fromFile('samples/make_samples.py')] },
+    { name: 'made-up: zones defined in the file, old and doubled times', inputs: [fromText('zones.ics', ICS_VTZ_RULES)] },
+    { name: 'made-up: a quoted-printable phone export over several lines', inputs: [fromText('phone.vcs', VCS_QP)] },
+    { name: 'made-up: fixtures under a month heading, with a home ground', inputs: [fromText('copy of hockey-v2.txt', LINES_MONTH_FIRST)],
+      srcOpts: { homeVenue: 'The Rec' } },
+    { name: 'made-up: fixtures named by the user', inputs: [fromText('hockey.txt', LINES_MONTH_FIRST)], srcOpts: { calendarName: 'Hockey firsts' } },
+    { name: 'made-up: times written every which way', inputs: [fromText('socials.csv', CSV_TIMES)] },
+    { name: 'made-up: weekly classes with a mid-week start', inputs: [fromText('classes.csv', CSV_WEEKS)], srcOpts: { termStart: U.dayNum(2027, 1, 13) } },
+    { name: 'made-up: timetable grid with a mid-week start', inputs: [fromText('timetable.csv', CSV_TIMETABLE_GRID)], srcOpts: { termStart: U.dayNum(2027, 1, 20) } },
+    { name: 'made-up: a hand-written Excel file', inputs: [fromBytes('Copy of jobs (2).xlsx', handXlsx())] },
+    { name: 'made-up: damaged compressed data', inputs: [fromBytes('bad-length.xlsx', badDeflateZip(false, false)),
+      fromBytes('short.xlsx', badDeflateZip(true, true)), fromBytes('fine.xlsx', badDeflateZip(true, false))] }
   ];
 }
 
@@ -261,7 +329,7 @@ function run(c) {
   Object.assign(st.settings, c.settings || {});
   c.inputs.forEach(function (inp) {
     const f = load(inp);
-    M.session.sourcesFromFile(st, f.name, f.bytes).forEach(function (s) { st.sources.push(s); });
+    M.session.sourcesFromFile(st, f.name, f.bytes).forEach(function (s) { Object.assign(s.opts, c.srcOpts || {}); st.sources.push(s); });
   });
   if (c.previous) {
     const p = load(c.previous);
@@ -333,7 +401,9 @@ const TOKENS = ['7', '07:00', '7pm', '7.30', '19:30', '1930', '930am', '12', '12
   'weeks', 'wk', '1-5', '7-11', '2, 4, 8', 'odd', 'even', 'all', '90 mins', '1h30', '1.5 hours', '2 hrs', '45m', '1:15',
   'E', 'L', 'M/E', 'E + L', 'off', 'OFF', 'hol', 'A/L', 'sick', 'toil', 'trn', 'x', 'n/a', 'Dover', '(till)', 'shift', 'Early',
   'Caf\u00e9', 'na\u00efve', '\u00c9cole', '\u{1F370}', '\u00a0', '\u2009', ' ', '  ', 'Re:', 'FW:', '(copy)', '- updated', 'Total', 'Key:', 'w/c',
-  'week commencing', 'week 1 begins', 'season', 'term', 'room', 'rm.', 'B12', 'xv', 'U12s', 'Ladies', 'Sam', 'Priya Shah', 'O\'Neil', '"quoted"'];
+  'week commencing', 'week 1 begins', 'season', 'term', 'room', 'rm.', 'B12', 'xv', 'U12s', 'Ladies', 'Sam', 'Priya Shah', 'O\'Neil', '"quoted"',
+  '1230pm', '1015am', 'all weeks', 'every week', 'w1-3', 'wk2', '13.01', '13.01.27', '9-5 and 6-8', '11am-1', '12-12', 'midnight-8am',
+  '2026/28', 'copy of', '\u2014', '\u2012', '7\u20133'];
 function makeStrings(n, seed) {
   const r = lcg(seed), out = [];
   for (let i = 0; i < n; i++) {
@@ -370,7 +440,7 @@ function units() {
   const tc = M.sheets.textCell;
   const res = strings.map(function (s) {
     return {
-      clean: U.clean(s), slug: U.slug(s), hash: U.hashText(s), time: M.parse.parseTime(s), range: M.parse.parseTimeRange(s),
+      clean: U.clean(s), tidy: U.tidy(s), slug: U.slug(s), hash: U.hashText(s), time: M.parse.parseTime(s), range: M.parse.parseTimeRange(s),
       tbc: M.parse.isTBC(s), dur: M.parse.parseDuration(s), date: M.parse.parseDate(s), dateMdy: M.parse.parseDate(s, 'mdy'),
       norm: M.parse.normDateText(s), weeks: M.parse.parseWeeks(s, 10), wd: M.parse.weekdayWord(s), month: M.parse.monthWord(s),
       shift: M.layout.readShiftCell(s, legend), role: M.layout.roleForHeading(s), looks: M.layout.cellLooks(tc(s), 'dmy'),
@@ -393,7 +463,8 @@ function units() {
   });
   const rules = makeRules(1500, 7).map(function (x) {
     const rule = M.ics.parseRRule(x.rule);
-    return { input: x, rule: rule, days: M.ics.expandRule(M.ics.parseRRule(x.rule), x.start, x.until, 300) };
+    return { input: x, rule: rule, days: M.ics.expandRule(M.ics.parseRRule(x.rule), x.start, x.until, 300),
+      daysFrom: M.ics.expandRule(M.ics.parseRRule(x.rule), x.start, x.until, 300, x.start + 45) };
   });
   const zr = lcg(5);
   const zones = [];
@@ -406,19 +477,35 @@ function units() {
     }
   });
   const clocks = [];
-  ZONES.forEach(function (tz) {
+  const around = [];
+  ZONES.concat(['America/Santiago', 'Asia/Beirut', 'America/Havana']).forEach(function (tz) {
     [1996, 2007, 2024, 2027, 2038].forEach(function (y) {
-      clocks.push({ tz: tz, y: y, changes: M.checks.clockChanges(y, tz), vtimezone: M.output.vtimezone(tz, y) });
+      const ch = M.checks.clockChanges(y, tz);
+      clocks.push({ tz: tz, y: y, changes: ch, vtimezone: M.output.vtimezone(tz, y) });
+      // wall times either side of each change: the doubled and the missing hour
+      ch.forEach(function (c) {
+        for (let k = -6; k <= 6; k++) {
+          const day = c.day + Math.floor((c.atMin + k * 15) / 1440), min = ((c.atMin + k * 15) % 1440 + 1440) % 1440;
+          around.push({ tz: tz, day: day, min: min, toUtc: M.ics.wallToUtc(day, min, tz), status: M.ics.wallStatus(day, min, tz) });
+        }
+      });
     });
   });
+  // zone names as people type them: canonical names, links and three-part names, in other cases
+  const zoneNames = [];
+  Intl.supportedValuesOf('timeZone').concat(['GB', 'US/Eastern', 'Europe/Kyiv', 'Asia/Kolkata', 'Etc/UTC', 'GMT', 'UTC', 'Europe/Belfast',
+    'America/Argentina/Buenos_Aires', 'America/Indiana/Knox', 'Asia/Calcutta', 'Etc/GMT+5', '+0100', '+01:00', 'US/Pacific-New', 'Zulu'])
+    .forEach(function (n) { [n, n.toLowerCase(), n.toUpperCase()].forEach(function (v) { zoneNames.push({ name: v, resolved: M.ics.resolveZoneName(v) }); }); });
   const holidays = [];
   for (let y = 2018; y <= 2032; y++) ['england-wales', 'scotland', 'northern-ireland'].forEach(function (reg) {
     holidays.push({ y: y, region: reg, days: M.checks.bankHolidays(y, reg), easter: M.checks.easterSunday(y) });
   });
-  return { strings: strings, results: res, numbers: numbers, nums: nums, rules: rules, zones: zones, clocks: clocks, holidays: holidays };
+  return { strings: strings, results: res, numbers: numbers, nums: nums, rules: rules, zones: zones, clocks: clocks, around: around,
+    zoneNames: zoneNames, holidays: holidays };
 }
 
 const result = { today: TODAY, now: NOW, units: units(), cases: cases().map(function (c) {
-  return { name: c.name, inputs: c.inputs, previous: c.previous || null, settings: c.settings || {}, fixes: c.fixes || null, out: run(c) };
+  return { name: c.name, inputs: c.inputs, previous: c.previous || null, settings: c.settings || {}, srcOpts: c.srcOpts || null,
+    fixes: c.fixes || null, out: run(c) };
 }) };
 process.stdout.write(JSON.stringify(result));

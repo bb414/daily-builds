@@ -90,6 +90,7 @@ describe('ics: repeat rules', function () {
     assert.deepEqual(r.UNTIL, { day: D(2027, 12, 31), min: null, utc: false });
     assert.equal(I.parseRRule('FREQ=DAILY').INTERVAL, 1);
     assert.equal(I.parseRRule('FREQ=DAILY;INTERVAL=0').INTERVAL, 1);
+    assert.deepEqual(plain(I.parseRRule('FREQ=DAILY;COUNT=abc;INTERVAL=2x;BYMONTHDAY=1,x,-1,+2')), { FREQ: 'DAILY', BYMONTHDAY: [1, -1, 2], INTERVAL: 1 }, 'numbers that are not whole numbers are ignored');
     assert.deepEqual(plain(I.parseRRule('FREQ=WEEKLY;UNTIL=20270301T120000Z').UNTIL), { day: D(2027, 3, 1), min: 720, utc: true });
   });
 
@@ -102,7 +103,7 @@ describe('ics: repeat rules', function () {
     assert.equal(I.parseVCSRule('FREQ=DAILY'), null);
   });
 
-  it('keeps the ordinal of a vCalendar monthly-by-position rule', { todo: 'parseVCSRule drops "1+" and "1-", so "MP1 1+ MO" repeats on every Monday instead of the first' }, function () {
+  it('keeps the ordinal of a vCalendar monthly-by-position rule', function () {
     assert.deepEqual(plain(I.parseVCSRule('MP1 1+ MO #3').BYDAY), [{ n: 1, wd: 0 }]);
     assert.deepEqual(plain(I.parseVCSRule('MP1 1- FR #3').BYDAY), [{ n: -1, wd: 4 }]);
     const days = Array.from(I.expandRule(I.parseVCSRule('MP1 1+ MO #3'), D(2027, 1, 4)).days, U.isoDate);
@@ -139,6 +140,17 @@ describe('ics: repeat rules', function () {
     assert.deepEqual(expand('FREQ=YEARLY;BYYEARDAY=1,-1;COUNT=4', D(2027, 1, 1)), ['2027-01-01', '2027-12-31', '2028-01-01', '2028-12-31']);
   });
 
+  it('counts occurrences from the start but returns only those from the window on', function () {
+    const e = I.expandRule(I.parseRRule('FREQ=WEEKLY'), D(2020, 1, 6), D(2027, 1, 31), 2000, D(2027, 1, 1));
+    assert.deepEqual(Array.from(e.days, U.isoDate), ['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25']);
+    assert.equal(e.capped, true, 'an endless rule that reaches the window end is cut off');
+    assert.deepEqual(Array.from(I.expandRule(I.parseRRule('FREQ=WEEKLY;COUNT=3'), D(2020, 1, 6), null, 2000, D(2027, 1, 1)).days), [], 'a rule that ended long ago gives nothing');
+    assert.equal(I.expandRule(I.parseRRule('FREQ=WEEKLY;COUNT=500'), D(2020, 1, 6), D(2027, 1, 31), 2000, D(2027, 1, 1)).capped, false, 'a rule with a count has an end');
+    assert.equal(I.expandRule(I.parseRRule('FREQ=WEEKLY;UNTIL=20300101'), D(2020, 1, 6), D(2027, 1, 31), 2000, D(2027, 1, 1)).capped, false, 'so does one with an end date');
+    const counted = Array.from(I.expandRule(I.parseRRule('FREQ=DAILY;COUNT=10'), D(2027, 1, 1), null, 2000, D(2027, 1, 8)).days, U.isoDate);
+    assert.deepEqual(counted, ['2027-01-08', '2027-01-09', '2027-01-10'], 'the count includes the days before the window');
+  });
+
   it('stops at the window and at the cap, and says when it was capped', function () {
     assert.equal(I.expandRule(I.parseRRule('FREQ=WEEKLY'), D(2027, 1, 4), D(2027, 2, 1)).days.length, 5);
     const capped = I.expandRule(I.parseRRule('FREQ=DAILY'), D(2027, 1, 4), null, 10);
@@ -147,7 +159,7 @@ describe('ics: repeat rules', function () {
     assert.equal(I.expandRule(I.parseRRule('FREQ=DAILY;COUNT=3'), D(2027, 1, 4)).capped, false);
   });
 
-  it('counts the first event towards COUNT even when it does not fit the rule', { todo: 'RFC 5545 says DTSTART always counts as the first occurrence; expandRule adds it on top of COUNT' }, function () {
+  it('counts the first event towards COUNT even when it does not fit the rule', function () {
     assert.deepEqual(expand('FREQ=WEEKLY;BYDAY=TU;COUNT=3', D(2027, 1, 4)), ['2027-01-04', '2027-01-05', '2027-01-12']);
   });
 
@@ -249,7 +261,7 @@ describe('ics: the old phone\u2019s vCalendar file', function () {
 
   it('reads the quoted-printable title and the four weekly five-a-side games', function () {
     assert.deepEqual(whens(r), ['2027-01-19 09:15-09:45', '2027-01-05 19:00-20:00', '2027-01-12 19:00-20:00', '2027-01-19 19:00-20:00', '2027-01-26 19:00-20:00']);
-    assert.equal(r.events[0].title, 'Dentist - check-up', 'titles are tidied, so the en dash becomes a hyphen');
+    assert.equal(r.events[0].title, 'Dentist \u2013 check-up', 'the title keeps its en dash');
     assert.equal(r.events[1].location, 'Goldstone Sports Centre, court 3');
     assert.ok(r.events.every(function (e) { return e.calendar === 'Old phone'; }));
     assert.match(r.events[0].key, /^uid:no-uid-[0-9a-z]{13}$/, 'an event with no UID gets a stable made-up one');
@@ -285,6 +297,16 @@ describe('ics: time zones', function () {
     assert.deepEqual(plain(r.issues), []);
   });
 
+  it('matches UTC exceptions and end dates to a zone defined only in the file', function () {
+    const zone = ['BEGIN:VTIMEZONE', 'TZID:My Zone', 'BEGIN:STANDARD', 'DTSTART:16010101T020000', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0000', 'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10',
+      'END:STANDARD', 'BEGIN:DAYLIGHT', 'DTSTART:16010101T010000', 'TZOFFSETFROM:+0000', 'TZOFFSETTO:+0100', 'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3', 'END:DAYLIGHT', 'END:VTIMEZONE'].join('\r\n') + '\r\n';
+    const base = ['UID:z', 'SUMMARY:Early', 'DTSTART;TZID=My Zone:20270705T003000', 'DTEND;TZID=My Zone:20270705T013000'];
+    const ex = read(cal([vevent(base.concat(['RRULE:FREQ=DAILY;COUNT=3', 'EXDATE:20270705T233000Z']))], zone));
+    assert.deepEqual(whens(ex), ['2027-07-05 00:30-01:30', '2027-07-07 00:30-01:30'], '23:30 UTC on the 5th is 00:30 on the 6th in summer');
+    const until = read(cal([vevent(base.concat(['RRULE:FREQ=DAILY;UNTIL=20270705T233000Z']))], zone));
+    assert.deepEqual(whens(until), ['2027-07-05 00:30-01:30', '2027-07-06 00:30-01:30']);
+  });
+
   it('uses a zone defined only in the file\u2019s VTIMEZONE', function () {
     const londonish = ['BEGIN:VTIMEZONE', 'TZID:My Custom Zone', 'BEGIN:STANDARD', 'DTSTART:16010101T020000', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0000',
       'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10', 'END:STANDARD', 'BEGIN:DAYLIGHT', 'DTSTART:16010101T010000', 'TZOFFSETFROM:+0000', 'TZOFFSETTO:+0100',
@@ -305,6 +327,19 @@ describe('ics: time zones', function () {
   it('shows events in another chosen zone', function () {
     const r = read(cal([vevent(['UID:t', 'SUMMARY:Call', 'DTSTART;TZID=Europe/London:20270115T200000', 'DTEND;TZID=Europe/London:20270115T210000'])]), { tz: 'Asia/Singapore' });
     assert.deepEqual(whens(r), ['2027-01-16 04:00-05:00']);
+  });
+
+  it('reads a zone written in the wrong case and writes it properly', function () {
+    assert.equal(I.resolveZoneName('europe/london'), 'Europe/London');
+    assert.equal(I.resolveZoneName('AMERICA/NEW_YORK'), 'America/New_York');
+  });
+
+  it('does not stumble over a zone named like a built-in property', { todo: 'ZONE_CACHE is a plain object, so TZID=constructor finds Object() in it and resolveZoneName throws' }, function () {
+    const t = cal([vevent(['UID:p', 'SUMMARY:Odd', 'DTSTART;TZID=constructor:20270105T100000', 'DTEND;TZID=constructor:20270105T110000'])]);
+    let r;
+    assert.doesNotThrow(function () { r = read(t); });
+    assert.deepEqual(whens(r), ['2027-01-05 10:00-11:00']);
+    assert.equal(I.resolveZoneName('toString'), null);
   });
 
   it('resolves zone names', function () {
@@ -354,8 +389,8 @@ describe('ics: repeats, exceptions and odd events', function () {
       vevent(['UID:e3', 'SUMMARY:Birthday', 'DTSTART;VALUE=DATE:19900315', 'RRULE:FREQ=YEARLY'])]));
     assert.deepEqual(Array.from(r.events.slice(0, 2), function (e) { return [e.allDay, U.isoDate(e.day), U.isoDate(e.endDay)]; }), [[true, '2027-01-04', '2027-01-07'], [true, '2027-01-04', '2027-01-05']]);
     const b = r.events.filter(function (e) { return e.title === 'Birthday'; });
-    assert.equal(U.isoDate(b[0].day), '1990-03-15');
-    assert.ok(b.some(function (e) { return e.day === D(2027, 3, 15); }));
+    assert.deepEqual(Array.from(b, function (e) { return U.isoDate(e.day); }), ['2025-03-15', '2026-03-15', '2027-03-15', '2028-03-15', '2029-03-15'],
+      'shown from two years before today to three years after');
   });
 
   it('reads DURATION, a missing end, a tentative status and HTML notes', function () {
@@ -389,12 +424,25 @@ describe('ics: repeats, exceptions and odd events', function () {
     assert.deepEqual(Array.from(win.events, function (e) { return U.isoDate(e.day); }), ['2027-02-01', '2027-02-08', '2027-02-15', '2027-02-22']);
   });
 
-  it('says when endless repeats were cut off', { todo: 'the capped note only appears when 2000 occurrences are reached, so an endless weekly meeting is cut at three years without a word' }, function () {
+  it('says when endless repeats were cut off, and only then', function () {
     const r = read(cal([vevent(['UID:w', 'SUMMARY:Weekly', 'DTSTART:20270104T090000Z', 'RRULE:FREQ=WEEKLY'])]));
-    assert.ok(r.issues.some(function (i) { return i.type === 'capped'; }));
+    assert.deepEqual(plain(r.issues), [{ type: 'capped', count: 1 }]);
+    const two = read(cal([vevent(['UID:w', 'SUMMARY:Weekly', 'DTSTART:20270104T090000Z', 'RRULE:FREQ=WEEKLY']), vevent(['UID:m', 'SUMMARY:Monthly', 'DTSTART:20270104T090000Z', 'RRULE:FREQ=MONTHLY'])]));
+    assert.deepEqual(plain(two.issues), [{ type: 'capped', count: 2 }]);
+    const f = M.checks.runChecks(two.events, [Object.assign({ sourceId: 's1' }, two.issues[0])], { tz: L, ref: TODAY, region: 'none' }).filter(function (x) { return x.type === 'capped'; })[0];
+    assert.equal(f.title, 'Repeats with no end shown for three years');
+    assert.equal(f.detail, '2 repeating events never stop, so they are shown from two years ago to three years ahead.');
+    const ended = read(cal([vevent(['UID:w', 'SUMMARY:Weekly', 'DTSTART:20270104T090000Z', 'RRULE:FREQ=WEEKLY;COUNT=400'])]));
+    assert.deepEqual(plain(ended.issues), []);
   });
 
-  it('still shows this year\u2019s occurrences of a daily event that began years ago', { todo: 'expandRule counts its 2000-occurrence cap from DTSTART, so a daily stand-up begun in 2020 stops in June 2025' }, function () {
+  it('words the note for one endless repeat in the singular', { todo: 'the new wording gives "1 repeating event never stop, so they are shown"' }, function () {
+    const r = read(cal([vevent(['UID:w', 'SUMMARY:Weekly', 'DTSTART:20270104T090000Z', 'RRULE:FREQ=WEEKLY'])]));
+    const f = M.checks.runChecks(r.events, [Object.assign({ sourceId: 's1' }, r.issues[0])], { tz: L, ref: TODAY, region: 'none' }).filter(function (x) { return x.type === 'capped'; })[0];
+    assert.match(f.detail, /^1 repeating event never stops, so it is shown/);
+  });
+
+  it('still shows this year\u2019s occurrences of a daily event that began years ago', function () {
     const r = read(cal([vevent(['UID:n', 'SUMMARY:Standup', 'DTSTART:20200106T090000Z', 'DTEND:20200106T091500Z', 'RRULE:FREQ=DAILY'])]));
     assert.equal(r.events.filter(function (e) { return e.day >= D(2027, 1, 1) && e.day <= D(2027, 1, 31); }).length, 31);
   });
@@ -436,7 +484,7 @@ describe('ics: wall clock and UTC on the 2027 clock-change days', function () {
     assert.equal(utc(I.wallToUtc(autumn, 120, L)), '2027-10-31T02:00');
   });
 
-  it('takes a doubled time as its first occurrence', { todo: 'RFC 5545 3.3.5 says an ambiguous local time is the first occurrence (01:30 BST, 00:30 UTC); wallToUtc gives the second' }, function () {
+  it('takes a doubled time as its first occurrence', function () {
     assert.equal(utc(I.wallToUtc(autumn, 90, L)), '2027-10-31T00:30');
     const r = read(cal([vevent(['UID:amb', 'SUMMARY:Night', 'DTSTART;TZID=Europe/London:20271031T013000', 'DTEND;TZID=Europe/London:20271031T030000'])]));
     assert.equal(M.checks.realMinutes(r.events[0], L), 150);

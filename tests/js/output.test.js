@@ -24,9 +24,9 @@ function unfolded(text) { return text.replace(/\r\n[ \t]/g, '').split('\r\n').sl
 function propLines(text, name) { return unfolded(text).filter(function (l) { return l.indexOf(name + ':') === 0 || l.indexOf(name + ';') === 0; }); }
 function uids(text) { return propLines(text, 'UID').map(function (l) { return l.slice(4); }); }
 function reRead(text, tz) { return M.ics.icsToEvents(text, { tz: tz || L, ref: TODAY }, 'back'); }
-// All-day events read from a file end the next day (exclusive), those read from a table end the same day;
-// the outputs treat both alike, so the comparison leaves the all-day end out. The TBC suffix is added on export.
-function shape(e) { return [e.calendar, U.isoDate(e.day), e.allDay ? 'all day' : U.hm(e.start) + '-' + U.hm(e.end) + ' ' + U.isoDate(e.endDay), e.title.replace(/ \(time TBC\)$/, ''), e.location, e.notes].join('|'); }
+// All-day events end at the start of the next day whether they came from a table or a file.
+// The TBC suffix is added on export, so it is left out of the comparison.
+function shape(e) { return [e.calendar, U.isoDate(e.day), e.allDay ? 'all day' : U.hm(e.start) + '-' + U.hm(e.end), U.isoDate(e.endDay), e.title.replace(/ \(time TBC\)$/, ''), e.location, e.notes].join('|'); }
 function sortedShapes(evs) { return Array.from(evs, shape).sort(); }
 
 describe('output: the shape of a calendar file', function () {
@@ -213,8 +213,19 @@ describe('output: stable UIDs', function () {
     assert.deepEqual(uids(O.toICS(termNamed('consulting-society-term-card-final-v2.csv'), {})), base);
   });
 
-  it('keeps the term card\u2019s UIDs when the file is renamed altogether', { todo: 'list events are keyed by a calendar name taken from the file name, so a new name gives new UIDs and recipients get copies' }, function () {
+  it('keeps the term card\u2019s UIDs when the file is renamed altogether', function () {
     assert.deepEqual(uids(O.toICS(termNamed('spring-term-events.csv'), {})), uids(O.toICS(term.events, {})));
+  });
+
+  it('gives events from two different files their own UIDs', { todo: 'a calendar name from the file name is now left out of list keys, so the 1st and 2nd XV home games against the same side, or two societies\u2019 socials on the same day, share a UID and one replaces the other' }, function () {
+    const st = M.session.newState(TODAY);
+    M.session.sourcesFromText(st, 'first-xv.csv', 'Date,Opponents,H/A,KO\n09/01/2027,Hawks,H,14:00\n16/01/2027,Vikings,A,14:00\n23/01/2027,Rovers,H,14:00\n').forEach(function (s) { st.sources.push(s); });
+    M.session.sourcesFromText(st, 'second-xv.csv', 'Date,Opponents,H/A,KO\n09/01/2027,Hawks,H,12:00\n16/01/2027,Pirates,A,12:00\n23/01/2027,Rovers,A,12:00\n').forEach(function (s) { st.sources.push(s); });
+    M.session.sourcesFromText(st, 'chess-society.csv', 'Date,Event,Start,End\n13/01/2027,Welcome social,19:00,21:00\n20/01/2027,Club night,19:00,21:00\n27/01/2027,Club night,19:00,21:00\n').forEach(function (s) { st.sources.push(s); });
+    M.session.sourcesFromText(st, 'drama-society.csv', 'Date,Event,Start,End\n13/01/2027,Welcome social,18:00,20:00\n20/01/2027,Rehearsal,19:00,21:00\n27/01/2027,Rehearsal,19:00,21:00\n').forEach(function (s) { st.sources.push(s); });
+    const all = uids(O.toICS(M.session.build(st).events, {}));
+    assert.equal(all.length, 12);
+    assert.equal(new Set(all).size, 12);
   });
 
   it('changes UIDs when a different series name is chosen', function () {
@@ -290,6 +301,17 @@ describe('output: weekly repeats', function () {
     const moved = [0, 7, 14].map(function (k) { return ev({ day: mon + k, start: 600, end: 660, calendar: 'A', title: 'Club', kind: 'event' }); });
     moved[1] = Object.assign({}, moved[1], { start: 630, end: 690 });
     assert.equal(O.joinRepeats(moved).series.length, 0, 'a different time breaks the series');
+  });
+
+  it('keeps a series\u2019 UID when a week is added or dropped, but not when it starts on another day', function () {
+    const mon = D(2027, 1, 4);
+    const club = function (ks) { return ks.map(function (k) { return ev({ day: mon + k, start: 600, end: 660, calendar: 'A', title: 'Club', kind: 'event' }); }); };
+    const three = uids(O.toICS(club([0, 7, 14]), { join: true }));
+    assert.equal(three.length, 1);
+    assert.deepEqual(uids(O.toICS(club([0, 7, 14, 21]), { join: true })), three);
+    assert.deepEqual(uids(O.toICS(club([0, 7, 21]), { join: true })), three, 'a missed week becomes an exception');
+    assert.notDeepEqual(uids(O.toICS(club([7, 14, 21]), { join: true })), three);
+    assert.notDeepEqual(uids(O.toICS(club([0, 7, 14]).map(function (e) { return Object.assign({}, e, { location: 'Hall' }); }), { join: true })), three);
   });
 
   it('writes a series with RRULE, COUNT and EXDATE', function () {
@@ -448,6 +470,11 @@ describe('output: messages to send', function () {
     assert.equal(m[2], 'Sat 16 Jan  14:00\u201316:00  v Saltdean Vikings (A) (Longhill Fields)');
     assert.equal(m[3], 'Sat 23 Jan  time TBC  Cup round 3 v Ditchling Rovers (A)');
     assert.equal(m.length, 11);
+  });
+
+  it('writes nothing for someone with nothing to send', function () {
+    assert.equal(O.personMessage('Priya Shah', []), '');
+    assert.equal(O.personMessage('Priya Shah', [Object.assign({}, priya[0], { status: 'CANCELLED' })]), '');
   });
 
   it('says "it" for a single event and leaves cancelled ones out', function () {

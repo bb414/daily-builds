@@ -16,6 +16,8 @@ class TimeTest(unittest.TestCase):
         self.assertEqual(parse.parse_time('7')['exact'], False)
         self.assertIsNone(parse.parse_time('25:00'))
         self.assertIsNone(parse.parse_time('13pm'))
+        self.assertEqual(parse.parse_time('1230pm')['min'], 750)
+        self.assertEqual(parse.parse_time('1015am')['min'], 615)
 
     def test_ranges(self):
         self.assertEqual(parse.parse_time_range('7-3'), {'start': 420, 'end': 900, 'openEnd': False, 'notes': ['finish read as 15:00']})
@@ -25,6 +27,9 @@ class TimeTest(unittest.TestCase):
         overnight = parse.parse_time_range('22:00-06:00')
         self.assertEqual((overnight['end'], overnight['notes']), (1800, ['finishes the next day']))
         self.assertIsNone(parse.parse_time_range('Dover'))
+        self.assertEqual(parse.parse_time_range('11am-1')['end'], 780)
+        self.assertEqual(parse.parse_time_range('12-12'), {'start': 720, 'end': 1440, 'openEnd': False, 'notes': ['finish read as midnight']})
+        self.assertEqual(parse.parse_time_range('midnight-8am')['end'], 480)
 
     def test_tbc_and_durations(self):
         for s in ('TBC', 't.b.c.', 'to be confirmed', '??', '-'):
@@ -51,6 +56,7 @@ class DateTest(unittest.TestCase):
         self.assertEqual(parse.vote_order(['13/01/2027', '04/01']), {'order': 'dmy', 'sure': True})
         self.assertEqual(parse.vote_order(['01/13/2027']), {'order': 'mdy', 'sure': True})
         self.assertEqual(parse.vote_order(['04/01']), {'order': 'dmy', 'sure': False})
+        self.assertEqual(parse.vote_order(['7.30pm', '13.01', '9-15']), {'order': 'dmy', 'sure': False})  # not whole dates
 
     def test_years_left_off(self):
         ref = core.day_num(2026, 12, 24)
@@ -58,7 +64,7 @@ class DateTest(unittest.TestCase):
         self.assertEqual(parse.resolve_year(12, 1, None, {'ref': ref})['y'], 2026)
         # the weekday picks the year only between years that both fit
         self.assertEqual(parse.resolve_year(1, 9, 5, {'ref': ref}), {'y': 2027, 'byWeekday': False})
-        self.assertIsNone(parse.resolve_year(2, 29, None, {'ref': ref}))  # no leap year near: the JS then crashes (see the report)
+        self.assertEqual(parse.resolve_year(2, 29, None, {'ref': ref}), {'y': 2028, 'byWeekday': False})  # the nearest leap year
 
     def test_weeks(self):
         self.assertEqual(parse.parse_weeks('wk 1-3, 7 & 9'), [1, 2, 3, 7, 9])
@@ -66,6 +72,8 @@ class DateTest(unittest.TestCase):
         self.assertEqual(parse.parse_weeks('odd', 6), [1, 3, 5])
         self.assertEqual(parse.parse_weeks('all', 3), [1, 2, 3])
         self.assertIsNone(parse.parse_weeks('weeks 5-1'))
+        self.assertEqual(parse.parse_weeks('w1-3'), [1, 2, 3])
+        self.assertEqual(parse.parse_weeks('all weeks', 3), [1, 2, 3])
 
     def test_context_lines(self):
         ctx = parse.find_context(['Rota for w/c 11/01/27 - shout if you can\'t do yours!'])
@@ -74,6 +82,7 @@ class DateTest(unittest.TestCase):
         self.assertEqual(ctx['termStart']['d'], 11)
         self.assertEqual(ctx['year'], 2027)
         self.assertEqual(parse.find_context(['the 2026/27 season'])['season'], {'from': 2026, 'to': 2027})
+        self.assertNotIn('season', parse.find_context(['season 2026/29']))
 
 
 if __name__ == '__main__':

@@ -139,11 +139,21 @@ describe('changes: other kinds of change', function () {
     assert.equal(C.changeLine(c), 'Sat 23 Jan  Cup round 3 v Ditchling Rovers (A): now 14:00\u201316:00 (was time TBC), time confirmed: 14:00\u201316:00, now at Ditchling Rec');
   });
 
-  it('starts a message to a team with a capital letter', { todo: 'with no first name the message begins "one change to the calendar:"' }, function () {
+  it('starts a message to a team with a capital letter', function () {
     const cup = fixtures[2];
     const settled = Object.assign({}, cup, { allDay: false, tentative: false, status: 'CONFIRMED', start: 840, end: 960, endDay: cup.day });
     const d = C.diffEvents([cup], [settled]);
     assert.equal(C.changeMessage('Fenwick Vale RFC 2nd XV', d.calendars['Fenwick Vale RFC 2nd XV']).split('\n')[0], 'One change to the calendar:');
+    const two = C.diffEvents(fixtures.slice(0, 2), fixtures.slice(0, 2).map(function (e) { return Object.assign({}, e, { location: 'Somewhere else' }); }));
+    assert.equal(C.changeMessage('Fenwick Vale RFC 2nd XV', two.calendars['Fenwick Vale RFC 2nd XV']).split('\n')[0], '2 changes to the calendar:');
+  });
+
+  it('matches entries on their key alone, so a renamed calendar is not a new set of entries', function () {
+    const r = rotaWithDraft();
+    const renamed = Array.from(r.built.events, function (e) { return e.calendar === 'Priya Shah' ? Object.assign({}, e, { calendar: 'Priya S.' }) : e; });
+    const d = C.diffEvents(r.built.events, renamed);
+    assert.deepEqual(plain(d.counts), { added: 0, removed: 0, changed: 0, same: 44, people: 0 });
+    assert.equal(d.calendars['Priya S.'].same.length, 5);
   });
 
   it('leaves cancelled events out and tells apart two events with the same key', function () {

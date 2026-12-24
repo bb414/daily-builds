@@ -6,10 +6,10 @@
 
 function makeEvent(o) {
   const ev = {
-    id: o.id, key: o.key, calendar: clean(o.calendar) || '', title: clean(o.title) || 'Untitled',
+    id: o.id, key: o.key, calendar: tidy(o.calendar) || '', title: tidy(o.title) || 'Untitled',
     day: o.day, start: o.start == null ? null : o.start, endDay: o.day, end: null,
     allDay: !!o.allDay, tentative: !!o.tentative, openEnd: !!o.openEnd, guessedEnd: !!o.guessedEnd,
-    location: clean(o.location), notes: clean(o.notes), category: clean(o.category),
+    location: tidy(o.location), notes: tidy(o.notes), category: tidy(o.category),
     kind: o.kind || 'event', status: o.status || 'CONFIRMED', src: o.src || null, code: o.code || '',
     homeaway: o.homeaway || '', opponent: o.opponent || '', uid: o.uid || '', seq: o.seq || 0, flags: [], alarm: o.alarm
   };
@@ -18,6 +18,8 @@ function makeEvent(o) {
     ev.end = o.end % 1440;
   } else if (o.endDay != null && o.allDay) ev.endDay = o.endDay;
   if (ev.start == null && !ev.allDay) ev.allDay = true;
+  // all-day events end at the start of the next day, as calendar files have it
+  if (ev.allDay && ev.endDay <= ev.day) ev.endDay = ev.day + 1;
   return ev;
 }
 
@@ -74,7 +76,8 @@ function extractGrid(rows, an, opts, sourceId, mapCell) {
     }
     if (!header) { row.forEach(function (c, ci) { if (c.text) { ctxRows.push(c.text); mark(r, ci, { role: 'title' }); } }); continue; }
     // the key to the codes, or a note, sitting under the grid
-    if (row.some(function (c) { return /^\s*(?:key|legend|codes?)\b\s*:?/i.test(c.text || '') || /^[A-Za-z][A-Za-z0-9/]{0,4}\s*(?:=|:)\s*\S/.test(c.text || ''); })) {
+    const keyRow = !mapCell && Object.keys(codes).some(function (k) { return codes[k] && codes[k].where && codes[k].where.r === r; });
+    if (keyRow || row.some(function (c) { return /^\s*(?:key|legend|codes?)\b\s*:?/i.test(c.text || '') || /^[A-Za-z][A-Za-z0-9/]{0,4}\s*(?:=|:)\s*\S/.test(c.text || ''); })) {
       row.forEach(function (c, ci) { if (c.text) mark(r, ci, { role: 'skip', legend: true }); });
       continue;
     }
@@ -151,7 +154,8 @@ function extractList(rows, an, opts, sourceId) {
   const splitWho = col.who != null && col.weeks == null && col.day == null && /^(?:who|name|names|person|people|staff|employee|driver|assigned to|volunteer|player|attendees|worker)$/.test(headOf(col.who));
   const calendarBy = opts.calendarBy || (splitWho ? 'who' : (col.category != null && /team|squad|group/i.test(headOf(col.category)) ? 'category' : 'none'));
   const defaultCal = opts.calendarName || opts.defaultCalendarName || 'Calendar';
-  const termStart = opts.termStart != null ? opts.termStart : (an.context.termStart ? termDay(an.context.termStart, ref) : null);
+  const keyCal = defaultCal;
+  const termStart = opts.termStart != null ? mondayOf(opts.termStart) : (an.context.termStart ? termDay(an.context.termStart, ref) : null);
   let needTerm = false;
   const headerTexts = header >= 0 ? rows[header].map(function (c) { return lower(c.text); }).join('|') : null;
   for (let r = header + 1; r < rows.length; r++) {
@@ -183,16 +187,17 @@ function extractList(rows, an, opts, sourceId) {
       const p = parseDate(dcell.text, order);
       if (p && p.invalid) invalid = p;
       else if (p && p.weekdayOnly && p.dayOfMonth && monthCtx) {
-        const y = monthCtx.y || resolveYear(monthCtx.m, p.dayOfMonth, p.wd, { ref: ref, prev: prevDay }).y;
-        if (validDate(y, monthCtx.m, p.dayOfMonth)) day = dayNum(y, monthCtx.m, p.dayOfMonth);
+        const ry = monthCtx.y ? { y: monthCtx.y } : resolveYear(monthCtx.m, p.dayOfMonth, p.wd, { ref: ref, prev: prevDay });
+        if (ry && validDate(ry.y, monthCtx.m, p.dayOfMonth)) day = dayNum(ry.y, monthCtx.m, p.dayOfMonth);
+        else invalid = { text: dcell.text };
         wdGiven = p.wd;
       } else if (p && !p.weekdayOnly) {
         let y = p.y;
         if (y == null) {
           const ry = resolveYear(p.m, p.d, p.wd, { ref: ref, prev: prevDay });
-          y = ry.y; yearGuessed++; if (ry.byWeekday) yearByWeekday++;
+          if (ry) { y = ry.y; yearGuessed++; if (ry.byWeekday) yearByWeekday++; }
         }
-        day = dayNum(y, p.m, p.d);
+        if (y != null) day = dayNum(y, p.m, p.d); else invalid = { text: dcell.text };
         wdGiven = p.wd;
         if (p.rest) {
           const rr = parseTimeRange(p.rest);
@@ -228,7 +233,11 @@ function extractList(rows, an, opts, sourceId) {
     const rangeCell = get('range'), startCell = get('start'), endCell = get('end');
     if (start == null && rangeCell.text) {
       if (isTBC(rangeCell.text)) tentative = true;
-      else { const rr = parseTimeRange(rangeCell.text); if (rr) { start = rr.start; endMin = rr.openEnd ? null : rr.end; } else { const tt = parseTime(rangeCell.text); if (tt) start = tt.min; } }
+      else {
+        const rr = parseTimeRange(rangeCell.text);
+        if (rr) { start = rr.start; endMin = rr.openEnd ? null : rr.end; }
+        else { const tt = parseTime(rangeCell.text); if (tt) start = tt.min; else issues.push({ type: 'unread', r: r, c: col.range, text: rangeCell.text, kept: true, reason: 'could not read "' + rangeCell.text + '" as a time' }); }
+      }
     }
     if (start == null && (startCell.text || startCell.kind === 'time' || startCell.kind === 'number')) {
       if (startCell.kind === 'time') start = startCell.min;
@@ -309,9 +318,10 @@ function extractList(rows, an, opts, sourceId) {
       people.forEach(function (person) {
         const id = sourceId + ':' + (seq++);
         let baseKey;
-        if (opponent) baseKey = person + '|v|' + normKey(opponent) + '|' + ha;
-        else if (inst.week != null) baseKey = person + '|' + normKey(title) + '|' + WD3[wdGiven] + '|' + (start != null ? hm(start) : '') + '|w' + inst.week;
-        else baseKey = person + '|' + isoDate(inst.day) + '|' + normKey(title);
+        const kp = person === defaultCal ? keyCal : person;
+        if (opponent) baseKey = kp + '|v|' + normKey(opponent) + '|' + ha;
+        else if (inst.week != null) baseKey = kp + '|' + normKey(title) + '|' + WD3[wdGiven] + '|' + (start != null ? hm(start) : '') + '|w' + inst.week;
+        else baseKey = kp + '|' + isoDate(inst.day) + '|' + normKey(title);
         keyCount[baseKey] = (keyCount[baseKey] || 0) + 1;
         const key = keyCount[baseKey] > 1 ? baseKey + '|' + keyCount[baseKey] : baseKey;
         const ev = makeEvent({ id: id, key: key, calendar: person, title: title, day: inst.day, start: start, end: start != null ? endMin : null,
@@ -336,8 +346,9 @@ function extractList(rows, an, opts, sourceId) {
 function rangeArr(a, b) { const o = []; for (let i = a; i <= b; i++) o.push(i); return o; }
 function termDay(p, ref) {
   if (!p) return null;
-  const y = p.y != null ? p.y : resolveYear(p.m, p.d, p.wd, { ref: ref }).y;
-  return dayNum(y, p.m, p.d);
+  const ry = p.y != null ? { y: p.y } : resolveYear(p.m, p.d, p.wd, { ref: ref });
+  // teaching weeks run Monday to Sunday even when the term starts mid-week
+  return ry ? mondayOf(dayNum(ry.y, p.m, p.d)) : null;
 }
 
 // --- class timetable: times down, weekdays across ---------------------------
@@ -345,7 +356,7 @@ function extractTimetable(rows, an, opts, sourceId) {
   const pick = (an.candidates || []).filter(function (c) { return c.layout === 'timetable'; })[0];
   const events = [], issues = [], cells = {};
   if (!pick) return { events: events, issues: [{ type: 'layout', text: 'no weekday headings found' }], cells: cells };
-  const termStart = opts.termStart != null ? opts.termStart : (an.context.termStart ? termDay(an.context.termStart, opts.ref) : null);
+  const termStart = opts.termStart != null ? mondayOf(opts.termStart) : (an.context.termStart ? termDay(an.context.termStart, opts.ref) : null);
   if (termStart == null) issues.push({ type: 'need-term' });
   const ts = termStart != null ? termStart : mondayOf(opts.ref + 7);
   const slots = [];
@@ -398,6 +409,8 @@ function extractTimetable(rows, an, opts, sourceId) {
 }
 
 // --- fixture lists and other lines of text ---------------------------------
+function cutAt(text, m) { return text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length); }
+
 function datePrefix(words, order) {
   for (let n = Math.min(6, words.length); n >= 1; n--) {
     const p = parseDate(words.slice(0, n).join(' '), order);
@@ -417,7 +430,8 @@ function extractLines(lines, opts, sourceId) {
   const ref = opts.ref;
   if (!opts.calendarName) {
     const first = lines.map(clean).filter(Boolean)[0] || '';
-    if (first && first.length <= 90 && !datePrefix(first.split(' '), order)) {
+    const isMonth = /^([A-Za-z]+)\s*(\d{4})?$/.test(first) && monthWord(first.split(' ')[0]);
+    if (first && !isMonth && first.length <= 90 && !datePrefix(first.split(' '), order)) {
       const t = clean(first.split(/:|\s[\u2013-]\s/)[0]);
       if (t && t.split(' ').length <= 8) calName = t;
     }
@@ -441,33 +455,37 @@ function extractLines(lines, opts, sourceId) {
     if (dp.p.weekdayOnly) {
       if (!monthCtx) { issues.push({ type: 'unread', r: li, text: line, reason: 'a day with no month' }); cells[li] = { role: 'unread', reason: 'no month' }; return; }
       const ry = monthCtx.y ? { y: monthCtx.y } : resolveYear(monthCtx.m, dp.p.dayOfMonth, dp.p.wd, { ref: ref, prev: prevDay });
-      if (!validDate(ry.y, monthCtx.m, dp.p.dayOfMonth)) { issues.push({ type: 'invalid-date', r: li, text: line }); return; }
+      if (!ry || !validDate(ry.y, monthCtx.m, dp.p.dayOfMonth)) { issues.push({ type: 'invalid-date', r: li, text: line }); cells[li] = { role: 'unread', reason: 'there is no such date' }; return; }
       day = dayNum(ry.y, monthCtx.m, dp.p.dayOfMonth);
     } else {
       let y = dp.p.y;
-      if (y == null) { y = resolveYear(dp.p.m, dp.p.d, dp.p.wd, { ref: ref, prev: prevDay }).y; yearGuessed++; }
+      if (y == null) {
+        const ry = resolveYear(dp.p.m, dp.p.d, dp.p.wd, { ref: ref, prev: prevDay });
+        if (!ry) { issues.push({ type: 'invalid-date', r: li, text: words.slice(0, dp.n).join(' ') }); cells[li] = { role: 'unread', reason: 'there is no such date' }; return; }
+        y = ry.y; yearGuessed++;
+      }
       day = dayNum(y, dp.p.m, dp.p.d);
     }
     let rest = words.slice(dp.n).join(' ').replace(/^[\s,:|\u2013-]+/, '');
     let start = null, endMin = null, tentative = false, meet = null, ha = '', location = '';
     let m = /\bmeet(?:ing)?(?:\s+at)?\s*:?\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i.exec(rest);
-    if (m) { const tt = parseTime(m[1]); if (tt) { meet = tt.min; rest = rest.replace(m[0], ' '); } }
+    if (m) { const tt = parseTime(m[1]); if (tt) { meet = tt.min; rest = cutAt(rest, m); } }
     m = /\b(?:ko|k\.o\.?|kick[- ]?off)\s*:?\s*(tbc|tba|\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i.exec(rest) || /(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s*(?:ko|k\.o\.?|kick[- ]?off)\b/i.exec(rest);
     if (m) {
       if (/tb/i.test(m[1])) tentative = true; else { const tt = parseTime(m[1]); if (tt) start = tt.min; }
-      rest = rest.replace(m[0], ' ');
+      rest = cutAt(rest, m);
     }
     if (start == null && !tentative) {
       m = /(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?\s*(?:-|\u2013|to|till|until)\s*(?:\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?|late|close))/i.exec(rest);
-      if (m) { const rr = parseTimeRange(m[1]); if (rr) { start = rr.start; endMin = rr.openEnd ? null : rr.end; rest = rest.replace(m[0], ' '); } }
+      if (m) { const rr = parseTimeRange(m[1]); if (rr) { start = rr.start; endMin = rr.openEnd ? null : rr.end; rest = cutAt(rest, m); } }
     }
     if (start == null && !tentative) {
       m = /\b(\d{1,2}[:.]\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm))(?=$|[\s,)])/i.exec(rest);
-      if (m) { const tt = parseTime(m[1]); if (tt) { start = tt.min; rest = rest.replace(m[0], ' '); } }
+      if (m) { const tt = parseTime(m[1]); if (tt) { start = tt.min; rest = cutAt(rest, m); } }
     }
-    if (start == null && /\b(?:tbc|tba|time tbc)\b/i.test(rest)) { tentative = true; rest = rest.replace(/\b(?:time\s+)?(?:tbc|tba)\b/i, ' '); }
+    if (start == null && !tentative) { const tb = /\b(?:time\s+)?(?:tbc|tba)\b/i.exec(rest); if (tb) { tentative = true; rest = cutAt(rest, tb); } }
     m = /\((h|a|home|away|n)\)/i.exec(rest) || /(?:^|\s)(h|a)$/i.exec(rest.trim());
-    if (m) { ha = m[1][0].toUpperCase(); rest = rest.replace(m[0], ' '); }
+    if (m) { ha = m[1][0].toUpperCase(); rest = cutAt(rest, m); }
     m = /\s@\s*([^,()]+)$/.exec(' ' + rest.trim());
     if (m) { location = clean(m[1]); rest = (' ' + rest.trim()).slice(0, m.index); }
     if (/^(?:no fixture|no game|no match|bye|free (?:week|weekend))\b/i.test(clean(rest))) { if (dp.p.y == null && !dp.p.weekdayOnly) yearGuessed--; cells[li] = { role: 'skip', reason: 'no fixture' }; return; }
@@ -482,10 +500,12 @@ function extractLines(lines, opts, sourceId) {
     let guessedEnd = false;
     if (start != null && endMin == null) { endMin = start + (opts.defaultMinutes && opts.defaultMinutes[kind] || 120); guessedEnd = true; }
     if (endMin != null && endMin <= start) endMin += 1440;
+    if (!location && ha === 'H' && opts.homeVenue) location = opts.homeVenue;
     const notes = meet != null ? 'Meet ' + hm(meet) : '';
     const cal = opts.calendarBy === 'category' && section ? section : calName;
     const id = sourceId + ':' + (seq++);
-    const baseKey = opponent ? cal + '|v|' + normKey(opponent) + '|' + ha : cal + '|' + isoDate(day) + '|' + normKey(title);
+    const kc = opts.calendarBy === 'category' && section ? section : calName;
+    const baseKey = opponent ? kc + '|v|' + normKey(opponent) + '|' + ha : kc + '|' + isoDate(day) + '|' + normKey(title);
     keyCount[baseKey] = (keyCount[baseKey] || 0) + 1;
     const ev = makeEvent({ id: id, key: keyCount[baseKey] > 1 ? baseKey + '|' + keyCount[baseKey] : baseKey, calendar: cal, title: title, day: day,
       start: start, end: start != null ? endMin : null, allDay: start == null, tentative: tentative, guessedEnd: guessedEnd,

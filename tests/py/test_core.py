@@ -36,7 +36,8 @@ class DayNumberTest(unittest.TestCase):
         self.assertEqual(core.hm(420), '07:00')
         self.assertEqual(core.hm12(0), '12:00 AM')
         self.assertEqual(core.hm12(810), '1:30 PM')
-        self.assertEqual([core.hours_text(m) for m in (0, 60, 90, 125)], ['0 hours', '1 hour', '1\u00bd hours', '2h 05m'])
+        self.assertEqual([core.hours_text(m) for m in (0, 60, 90, 125, 45, 1, 1439.6)],
+                         ['0 hours', '1 hour', '1\u00bd hours', '2h 05m', '45 minutes', '1 minute', '24 hours'])
         self.assertEqual(core.plural(1, 'shift'), '1 shift')
         self.assertEqual(core.plural(2, 'person', 'people'), '2 people')
         ev = {'allDay': False, 'start': 1320, 'end': 360, 'day': 1, 'endDay': 2}
@@ -45,6 +46,10 @@ class DayNumberTest(unittest.TestCase):
 
 
 class TextTest(unittest.TestCase):
+    def test_tidy_keeps_dashes(self):
+        self.assertEqual(core.tidy('  Caf\u00e9 \u2013\u00a0quiz\u2009 '), 'Caf\u00e9 \u2013 quiz')
+        self.assertEqual(core.clean('Caf\u00e9 \u2013 quiz'), 'Caf\u00e9 - quiz')
+
     def test_clean(self):
         self.assertEqual(core.clean('  a\u00a0b\u2009c \u2013 d\n\te  '), 'a b c - d e')
         self.assertEqual(core.clean(None), '')
@@ -61,6 +66,7 @@ class TextTest(unittest.TestCase):
         self.assertEqual(core.slug('  Mei-Lin  T\u00e1n & Co. (2nd XV) '), 'mei-lin-tan-co-2nd-xv')
         self.assertEqual(core.slug('!!!'), 'calendar')
         self.assertEqual(len(core.slug('x' * 100)), 60)
+        self.assertEqual(core.slug('x' * 59 + ' y'), 'x' * 59)  # never ends in a hyphen
 
     def test_decode_text(self):
         self.assertEqual(core.decode_text(b'\xef\xbb\xbfhi'), {'text': 'hi', 'encoding': 'UTF-8 (with byte order mark)'})

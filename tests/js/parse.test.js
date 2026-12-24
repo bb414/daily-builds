@@ -48,8 +48,12 @@ describe('parse: one time of day', function () {
     ['', 'late', 'TBC', '25', '7.65', '13pm', '0am', 'Dover', '9-5', '2460'].forEach(function (s) { assert.equal(P.parseTime(s), null, s); });
   });
 
-  it('reads "1230pm" like "930am"', { todo: 'parseTime only reads a run of digits with am or pm when the hour is one digit' }, function () {
-    assert.equal(P.parseTime('1230pm') && P.parseTime('1230pm').min, 750);
+  it('reads "1230pm" like "930am"', function () {
+    assert.equal(P.parseTime('1230pm').min, 750);
+    assert.equal(P.parseTime('1230am').min, 30);
+    assert.equal(P.parseTime('1130pm').min, 1410);
+    assert.equal(P.parseTime('0930pm').min, 1290);
+    assert.equal(P.parseTime('1330pm'), null, 'no hour 13 on a 12-hour clock');
   });
 });
 
@@ -81,18 +85,32 @@ describe('parse: a range of time', function () {
     ['abc', '7', '25-3', '7-3 Dover', 'Mon-Fri', '', 'TBC'].forEach(function (s) { assert.equal(P.parseTimeRange(s), null, s); });
   });
 
-  it('reads a morning start with a bare finish as finishing that afternoon', { todo: 'settleRange only moves a bare finish to the afternoon after a pm start, so "11am-1" lasts 14 hours' }, function () {
+  it('reads a morning start with a bare finish as finishing that afternoon', function () {
     assert.equal(rng('11am-1'), '11:00-13:00');
     assert.equal(rng('10am-2'), '10:00-14:00');
     assert.equal(rng('9.30am-1'), '09:30-13:00');
   });
 
-  it('reads "12-12" as noon to midnight, not a 24-hour shift', { todo: 'a bare 12 finish is not moved to midnight, so "12-12" becomes 12:00 to 12:00 the next day' }, function () {
+  it('reads "12-12" as noon to midnight, not a 24-hour shift', function () {
     assert.equal(rng('12-12'), '12:00-00:00+1');
+    assert.equal(rng('2-12'), '14:00-00:00+1');
+    assert.deepEqual(plain(P.parseTimeRange('2-12').notes), ['read 02:00 as 14:00', 'finish read as midnight']);
+    assert.equal(rng('6-12'), '06:00-12:00');
+    assert.equal(rng('11-12'), '11:00-12:00');
   });
 
-  it('reads a night shift starting at midnight', { todo: 'parseTimeRange only accepts noon or midday as a start word, so "midnight-8am" is not read' }, function () {
+  it('still reads other bare finishes after an am or pm start sensibly', function () {
+    assert.equal(rng('8am-6'), '08:00-18:00');
+    assert.equal(rng('6am-2'), '06:00-14:00');
+    assert.equal(rng('11am-11'), '11:00-23:00');
+    assert.equal(rng('9am-10'), '09:00-10:00');
+    assert.equal(rng('10pm-6'), '22:00-06:00+1');
+  });
+
+  it('reads a night shift starting at midnight', function () {
     assert.equal(rng('midnight-8am'), '00:00-08:00');
+    assert.equal(rng('midnight-6'), '00:00-06:00');
+    assert.equal(rng('midnight-noon'), '00:00-12:00');
   });
 });
 
@@ -227,7 +245,15 @@ describe('parse: day first or month first', function () {
     assert.deepEqual(plain(P.voteOrder([])), { order: 'dmy', sure: false });
     assert.deepEqual(plain(P.voteOrder(['Quiz', '19:30'])), { order: 'dmy', sure: false });
   });
-  it('does not count times like 7.30pm as month-first dates', { todo: 'voteOrder reads "7.30pm" as month 7, day 30, so a UK list with dotted times turns 04/01/2027 into 1 April' }, function () {
+  it('only counts whole dates as votes, never times or shift ranges', function () {
+    assert.deepEqual(plain(P.voteOrder(['9-5', '7-3', '10-12'])), { order: 'dmy', sure: false });
+    assert.deepEqual(plain(P.voteOrder(['13.01.2027'])), { order: 'dmy', sure: true });
+    assert.deepEqual(plain(P.voteOrder(['13-01-2027'])), { order: 'dmy', sure: true });
+    assert.deepEqual(plain(P.voteOrder(['Sat 13/01'])), { order: 'dmy', sure: true });
+    assert.deepEqual(plain(P.voteOrder(['13.01', '04.01'])), { order: 'dmy', sure: false }, 'a dotted pair without a year could be a time');
+  });
+
+  it('does not count times like 7.30pm as month-first dates', function () {
     assert.equal(P.voteOrder(['04/01/2027', '7.30pm', '8.30pm']).order, 'dmy');
     const r = buildText('socials.csv', 'Date,Event,Time\n04/01/2027,Quiz,7.30pm\n11/01/2027,Ceilidh,8.30pm\n18/01/2027,Pub golf,7.30pm\n');
     assert.deepEqual(Array.from(r.events, function (e) { return U.isoDate(e.day); }), ['2027-01-04', '2027-01-11', '2027-01-18']);
@@ -263,11 +289,13 @@ describe('parse: choosing the year', function () {
     assert.equal(P.resolveYear(2, 30, null, { ref: TODAY }), null);
   });
 
-  it('finds the next 29 February when no nearby year has one', { todo: 'resolveYear only tries the years either side of today, so "29 Feb" seen in 2026 has no year' }, function () {
+  it('finds the nearest 29 February when no nearby year has one', function () {
     assert.equal(year(2, 29, 1, { ref: TODAY }), 2028);
+    assert.equal(year(2, 29, null, { ref: D(2029, 6, 1) }), 2028);
+    assert.equal(year(2, 29, null, { ref: D(2028, 1, 10) }), 2028);
   });
 
-  it('keeps reading a list when one row says 29 February with no year', { todo: 'extractList and extractLines read resolveYear(...).y without checking for null, so the whole file fails with a JavaScript error' }, function () {
+  it('keeps reading a list when one row says 29 February with no year', function () {
     const list = buildText('socials.csv', 'Date,Event,Time\nTue 15 Feb,Quiz,19:30\nTue 22 Feb,Ceilidh,20:00\nTue 29 Feb,Social,19:00\nTue 7 Mar,Talk,19:00\n');
     assert.ok(list.events.length >= 3, 'the other rows are still read');
     assert.ok(list.findings.every(function (f) { return !/Cannot read properties/.test(f.detail); }));
@@ -291,11 +319,14 @@ describe('parse: teaching weeks', function () {
   it('refuses backwards, huge or wordy patterns', function () {
     ['11-1', '', 'abc', '1-100', 'reading week'].forEach(function (s) { assert.equal(P.parseWeeks(s), null, s); });
   });
-  it('reads "every week" as all of them', { todo: 'parseWeeks removes the word "week" before it looks for "every week"' }, function () {
+  it('reads "every week" as all of them', function () {
     assert.deepEqual(plain(P.parseWeeks('every week')), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   });
-  it('reads "w1-3" with the w joined on', { todo: 'the "w" prefix is only removed when it stands alone' }, function () {
+  it('reads "w1-3" with the w joined on', function () {
     assert.deepEqual(plain(P.parseWeeks('w1-3')), [1, 2, 3]);
+    assert.deepEqual(plain(P.parseWeeks('W 1-3')), [1, 2, 3]);
+    assert.deepEqual(plain(P.parseWeeks('all weeks')), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    assert.equal(P.parseWeeks('Wednesday'), null, 'a word starting with w is not a week');
   });
 });
 
@@ -334,8 +365,10 @@ describe('parse: context lines', function () {
     assert.deepEqual(plain(P.findContext(['Newcastle 4 Jan'])), {});
   });
 
-  it('does not read an ISO date as a season', { todo: 'findContext reads "2027-01-04" as the season 2027 to 2001' }, function () {
-    const s = P.findContext(['2027-01-04']).season;
-    assert.ok(!s || s.to >= s.from, JSON.stringify(s));
+  it('does not read an ISO date as a season, only consecutive years', function () {
+    assert.equal(P.findContext(['2027-01-04']).season, undefined);
+    assert.equal(P.findContext(['2026/28 season']).season, undefined);
+    assert.deepEqual(plain(P.findContext(['term 2027/28']).season), { from: 2027, to: 2028 });
+    assert.deepEqual(plain(P.findContext(['2026-27']).season), { from: 2026, to: 2027 });
   });
 });

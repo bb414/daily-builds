@@ -57,8 +57,10 @@ function inflateRaw(data, sizeHint) {
     if (type === 0) {
       bitBuf = 0; bitCnt = 0;
       if (pos + 4 > data.length) throw new Error('The compressed data ends too soon.');
-      const len = data[pos] | (data[pos + 1] << 8);
+      const len = data[pos] | (data[pos + 1] << 8), nlen = data[pos + 2] | (data[pos + 3] << 8);
+      if ((len ^ 0xffff) !== nlen) throw new Error('Damaged compressed data.');
       pos += 4;
+      if (pos + len > data.length) throw new Error('The compressed data ends too soon.');
       need(len);
       out.set(data.subarray(pos, pos + len), op); op += len; pos += len;
       continue;
@@ -126,8 +128,7 @@ function crc32(bytes) {
 
 function isZip(b) { return b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && (b[2] === 3 || b[2] === 5) ; }
 
-// Returns [{ name, bytes() }]. Reads the central directory, so a zip with
-// junk in front of it (a self-extractor) still opens.
+// Returns [{ name, bytes() }], read from the central directory at the end.
 function readZip(b) {
   const u32 = function (i) { return (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0; };
   const u16 = function (i) { return b[i] | (b[i + 1] << 8); };

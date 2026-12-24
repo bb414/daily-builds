@@ -30,6 +30,32 @@ _MAX_SEC = int((datetime.datetime(9999, 12, 30, tzinfo=datetime.timezone.utc) - 
 _ICU_ONLY = {'us/pacific-new': 'America/Los_Angeles', 'canada/east-saskatchewan': 'America/Regina'}
 # Intl rejects these although zoneinfo can load them.
 _NOT_INTL = {'factory', 'localtime', 'posixrules'}
+# Names that ICU treats as links to another zone (from Node 22, ICU 78). Asked for
+# "europe/london", Intl answers "Europe/London", so the model writes the proper
+# capitals; asked for a link such as "us/eastern" it answers "America/New_York",
+# which differs by more than case, so the model keeps what was written. Only the
+# spelling resolve_zone_name() returns depends on this, never an offset.
+_ICU_LINKS = frozenset('''
+africa/asmara africa/timbuktu america/argentina/buenos_aires america/argentina/catamarca
+america/argentina/comodrivadavia america/argentina/cordoba america/argentina/jujuy america/argentina/mendoza
+america/atikokan america/atka america/ensenada america/fort_wayne america/indiana/indianapolis
+america/kentucky/louisville america/knox_in america/montreal america/nipigon america/nuuk america/pangnirtung
+america/porto_acre america/rainy_river america/rosario america/santa_isabel america/shiprock
+america/thunder_bay america/virgin america/yellowknife antarctica/south_pole asia/ashkhabad asia/choibalsan
+asia/chongqing asia/chungking asia/dacca asia/harbin asia/ho_chi_minh asia/istanbul asia/kashgar
+asia/kathmandu asia/kolkata asia/macao asia/tel_aviv asia/thimbu asia/ujung_pandang asia/ulan_bator
+asia/yangon atlantic/faroe atlantic/jan_mayen australia/act australia/canberra australia/currie australia/lhi
+australia/nsw australia/north australia/queensland australia/south australia/tasmania australia/victoria
+australia/west australia/yancowinna brazil/acre brazil/denoronha brazil/east brazil/west cet canada/atlantic
+canada/central canada/eastern canada/mountain canada/newfoundland canada/pacific canada/saskatchewan
+canada/yukon chile/continental chile/easterisland cuba eet est egypt eire etc/gmt etc/gmt+0 etc/gmt-0 etc/gmt0
+etc/greenwich etc/uct etc/utc etc/universal etc/zulu europe/belfast europe/kyiv europe/nicosia europe/tiraspol
+europe/uzhgorod europe/zaporozhye gb gb-eire gmt gmt+0 gmt-0 gmt0 greenwich hst hongkong iceland iran israel
+jamaica japan kwajalein libya met mst mexico/bajanorte mexico/bajasur mexico/general nz nz-chat navajo prc
+pacific/chuuk pacific/johnston pacific/kanton pacific/pohnpei pacific/samoa pacific/yap poland portugal roc
+rok singapore turkey uct us/alaska us/aleutian us/arizona us/central us/east-indiana us/eastern us/hawaii
+us/indiana-starke us/michigan us/mountain us/pacific us/samoa universal w-su wet zulu
+'''.split())
 _OFFSET_ID = re.compile('([+\u2212-])([01][0-9]|2[0-3])(?::?([0-5][0-9]))?\\Z')
 
 _EU_STANDARD = {}
@@ -158,6 +184,16 @@ def zone_ok(tz):
     return get_zone(tz) is not None
 
 
+def proper_name(t):
+    """The name with its proper capitals when it differs only in case, as Intl resolves it."""
+    if _OFFSET_ID.match(t) or not have_tzdata():
+        return t
+    canon = _canon().get(t.lower())
+    if not canon or t.lower() in _ICU_LINKS or t.lower() in _ICU_ONLY:
+        return t
+    return canon
+
+
 def offset_at(ms, tz):
     """Minutes to add to UTC to get local wall time (offsetAt in the JS)."""
     if tz == 'UTC' or not tz:
@@ -171,10 +207,20 @@ def offset_at(ms, tz):
 
 
 def wall_to_utc(day, minutes, tz):
+    """Wall-clock time to UTC. A time that happens twice (the hour the clocks go back) is
+    the first of the two, as RFC 5545 says; one that never happens moves forward an hour."""
     guess = day * 86400000 + minutes * 60000
     if tz == 'UTC' or not tz:
         return guess
-    o1 = offset_at(guess - 0, tz)
+    best = None
+    for o in (offset_at(guess - 86400000, tz), offset_at(guess + 86400000, tz)):
+        ms = guess - o * 60000
+        back = utc_to_wall(ms, tz)
+        if back['day'] == day and back['min'] == minutes and (best is None or ms < best):
+            best = ms
+    if best is not None:
+        return best
+    o1 = offset_at(guess, tz)
     ms = guess - o1 * 60000
     o2 = offset_at(ms, tz)
     if o2 != o1:

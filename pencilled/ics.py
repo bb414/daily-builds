@@ -9,9 +9,9 @@ and everything is shown in the chosen time zone.
 from .core import (clean, cp1252_decode, day_num, days_in_month, from_day_num, hash_text, iso_date, nth_weekday,
                    utf8_decode, utf8_encode, valid_date, valid_utf8, weekday)
 from .extract import make_event
-from .jscompat import (INF, JSError, at, exec_, is_nan, jdiv, jmod, js_keys, js_number, js_round, js_str,
+from .jscompat import (INF, JSError, at, exec_, jdiv, jmod, js_keys, js_number, js_round, js_str,
                        json_stringify, jsslice, replace, rx, sort_cmp, split, test, trim, truthy)
-from .zones import offset_at, utc_to_wall, wall_status, wall_to_utc, zone_ok  # noqa: F401 (re-exported)
+from .zones import offset_at, proper_name, utc_to_wall, wall_status, wall_to_utc, zone_ok  # noqa: F401 (re-exported)
 
 WINDOWS_ZONES = {
     'gmt standard time': 'Europe/London', 'greenwich standard time': 'Atlantic/Reykjavik', 'utc': 'UTC',
@@ -40,7 +40,8 @@ def resolve_zone_name(tzid, vtz=None):
     t = replace('^\\/+', t, '')
     t = replace('^.*\\/(?=[A-Za-z_]+\\/[A-Za-z_]+$)', t, '')
     if zone_ok(t):
-        return t
+        # "europe/london" is accepted, but written back with its proper capitals
+        return proper_name(t)
     w = WINDOWS_ZONES.get(t.lower())
     if w:
         return w
@@ -69,21 +70,23 @@ def resolve_zone_name(tzid, vtz=None):
 
 
 # --- reading the file -------------------------------------------------------------
-_SOFT_BREAK = rx('=\\n(?=[^\\n])', 'g')
+_QP_LINE = rx('^[^:]*QUOTED-PRINTABLE[^:]*:', 'i')
 
 
 def unfold_ics(text):
-    t = replace('^\\ufeff', text, '')
-    t = replace('\\r\\n?', t, '\n', 'g')
-    orig = t
-
-    def soft(m):
-        off = m.start()
-        line_start = orig.rfind('\n', 0, off) + 1
-        return '' if test('ENCODING=QUOTED-PRINTABLE', orig[line_start:off], 'i') else m.group(0)
-    # vCalendar quoted-printable soft line breaks
-    t = _SOFT_BREAK.sub(soft, t)
-    return replace('\\n[ \\t]', t, '', 'g').split('\n')
+    raw = replace('\\r\\n?', replace('^\\ufeff', text, ''), '\n', 'g').split('\n')
+    # vCalendar quoted-printable values carry on over lines that end in "="
+    joined = []
+    i = 0
+    while i < len(raw):
+        line = raw[i]
+        if _QP_LINE.search(line):
+            while line.endswith('=') and i + 1 < len(raw):
+                i += 1
+                line = line[:-1] + raw[i]
+        joined.append(line)
+        i += 1
+    return replace('\\n[ \\t]', '\n'.join(joined), '', 'g').split('\n')
 
 
 _HEX2 = rx('^[0-9A-F]{2}$', 'i')
@@ -280,6 +283,8 @@ def vtz_offset_at_wall(obs, day, minutes):
 
 # --- repeating events ----------------------------------------------------------------
 WD_CODES = {'MO': 0, 'TU': 1, 'WE': 2, 'TH': 3, 'FR': 4, 'SA': 5, 'SU': 6}
+_WHOLE = rx('^[+-]?\\d+$')
+_DIGITS = rx('^\\d+$')
 _BYDAY = rx('^([+-]?\\d+)?(MO|TU|WE|TH|FR|SA|SU)$', 'i')
 
 
@@ -298,9 +303,10 @@ def parse_rrule(v):
                     lst.append({'n': js_number(m.group(1)) if m.group(1) else 0, 'wd': WD_CODES[m.group(2).upper()]})
             r['BYDAY'] = lst
         elif k in ('BYMONTH', 'BYMONTHDAY', 'BYSETPOS', 'BYYEARDAY', 'BYWEEKNO'):
-            r[k] = [x for x in (js_number(s) for s in val.split(',')) if not is_nan(x)]
+            r[k] = [int(trim(x)) for x in val.split(',') if _WHOLE.search(trim(x))]
         elif k in ('COUNT', 'INTERVAL'):
-            r[k] = js_number(val)
+            if _DIGITS.search(trim(val)):
+                r[k] = int(trim(val))
         elif k == 'UNTIL':
             r['UNTIL'] = parse_ics_date(val)
         else:
@@ -321,6 +327,7 @@ def parse_vcs_rule(v):
     r['FREQ'] = 'DAILY' if kind == 'D' else 'WEEKLY' if kind == 'W' else 'MONTHLY' if kind[0] == 'M' else 'YEARLY'
     toks = [t for t in split('\\s+', m.group(3)) if t]
     days, nums = [], []
+    ordinal = 0
     for t in toks:
         if test('^#\\d+$', t):
             c = js_number(t[1:])
@@ -328,8 +335,10 @@ def parse_vcs_rule(v):
                 r['COUNT'] = c
         elif test('^\\d{8}T\\d{6}Z?$', t):
             r['UNTIL'] = parse_ics_date(t)
+        elif test('^[1-5][+-]$', t):
+            ordinal = (-1 if t[1] == '-' else 1) * int(t[0])
         elif test('^(MO|TU|WE|TH|FR|SA|SU)$', t, 'i'):
-            days.append({'n': 0, 'wd': WD_CODES[t.upper()]})
+            days.append({'n': ordinal, 'wd': WD_CODES[t.upper()]})
         elif test('^\\d+$', t):
             nums.append(js_number(t))
     if days:
@@ -345,15 +354,25 @@ def _num_sort(lst):
     return sort_cmp(lst, lambda a, b: a - b)
 
 
-def expand_rule(rule, start_day, until_day=None, cap=None):
-    """Expand a rule in local wall time. Returns day numbers (the time of day stays the start's)."""
+def expand_rule(rule, start_day, until_day=None, cap=None, from_day=None):
+    """Expand a rule in local wall time. Returns day numbers (the time of day stays the start's).
+
+    DTSTART is always the first occurrence and counts towards COUNT. Occurrences before
+    from_day are counted but not returned, so an old daily rule still reaches this year.
+    """
     out = []
     limit = cap or 2000
     sp = from_day_num(start_day)
     until_d = rule['UNTIL']['day'] if rule.get('UNTIL') else INF
     stop = min(until_d, until_day if until_day is not None else INF)
     count = rule['COUNT'] if truthy(rule.get('COUNT')) else INF
+    frm = from_day if from_day is not None else -INF
     produced = [0]
+    hit_window = [False]
+    if start_day <= stop:
+        produced[0] = 1
+        if start_day >= frm:
+            out.append(start_day)
     bymonth = rule.get('BYMONTH')
     byday = rule.get('BYDAY')
     bymonthday = rule.get('BYMONTHDAY')
@@ -366,15 +385,17 @@ def expand_rule(rule, start_day, until_day=None, cap=None):
             picked = [at(dlist, p - 1) if p > 0 else at(dlist, n + p) for p in rule['BYSETPOS']]
             dlist = _num_sort([x for x in picked if x is not None])
         for d in dlist:
-            if d < start_day:
+            if d <= start_day:
                 continue
             if d > stop:
+                if d <= until_d:
+                    hit_window[0] = True
                 return False
             if produced[0] >= count or len(out) >= limit:
                 return False
-            if not out or out[-1] != d:
+            produced[0] += 1
+            if d >= frm and (not out or out[-1] != d):
                 out.append(d)
-                produced[0] += 1
         return True
 
     def month_days(y, m):
@@ -464,10 +485,8 @@ def expand_rule(rule, start_day, until_day=None, cap=None):
             y += interval
     else:
         accept([start_day])
-    if not out or out[0] != start_day:
-        if start_day <= stop:
-            out.insert(0, start_day)
-    return {'days': out, 'capped': len(out) >= limit}
+    capped = len(out) >= limit or (hit_window[0] and not truthy(rule.get('COUNT')) and not truthy(rule.get('UNTIL')))
+    return {'days': out, 'capped': capped}
 
 
 _HTMLISH = rx('<\\/?[a-z][^>]*>', 'i')
@@ -519,6 +538,17 @@ def ics_to_events(text, opts=None, source_id=None):
             if d and d['min'] is not None:
                 st['floating'] += 1
             return file_tz or view_tz
+
+        def to_zone_wall(ms, zone, vtz=vtz):
+            """A UTC moment as wall time in the event's own zone, including zones defined in the file."""
+            if zone.startswith('vtz:'):
+                obs = vtz[zone[4:]]
+                first = utc_to_wall(ms, 'UTC')
+                off1 = vtz_offset_at_wall(obs, first['day'], first['min'])
+                w1 = utc_to_wall(ms + off1 * 60000, 'UTC')
+                off2 = vtz_offset_at_wall(obs, w1['day'], w1['min'])
+                return utc_to_wall(ms + off2 * 60000, 'UTC')
+            return utc_to_wall(ms, zone)
 
         def to_utc_ms(day, minutes, zone, vtz=vtz):
             if zone.startswith('vtz:'):
@@ -610,9 +640,9 @@ def ics_to_events(text, opts=None, source_id=None):
                 if rule:
                     u = rule.get('UNTIL')
                     if u and u['utc'] and u['min'] is not None and not all_day:
-                        loc = u if zone.startswith('vtz:') else utc_to_wall(u['day'] * 86400000 + u['min'] * 60000, zone)
+                        loc = to_zone_wall(u['day'] * 86400000 + u['min'] * 60000, zone)
                         rule['UNTIL'] = {'day': loc['day'] - (1 if loc['min'] < start_min else 0)}
-                    ex = expand_rule(rule, s['day'], window_end, 2000)
+                    ex = expand_rule(rule, s['day'], window_end, 2000, opts['ref'] - 731 if opts.get('ref') is not None else None)
                     days = ex['days']
                     if ex['capped']:
                         st['capped'] += 1
@@ -628,7 +658,7 @@ def ics_to_events(text, opts=None, source_id=None):
                     if not d:
                         continue
                     if d['utc'] and d['min'] is not None and not all_day:
-                        w = utc_to_wall(d['day'] * 86400000 + d['min'] * 60000, view_tz if zone.startswith('vtz:') else zone)
+                        w = to_zone_wall(d['day'] * 86400000 + d['min'] * 60000, zone)
                         ex_set[w['day']] = True
                     else:
                         ex_set[d['day']] = True
@@ -639,7 +669,7 @@ def ics_to_events(text, opts=None, source_id=None):
                     continue
                 d = rd['day']
                 if rd['utc'] and rd['min'] is not None and not all_day:
-                    d = utc_to_wall(rd['day'] * 86400000 + rd['min'] * 60000, view_tz if zone.startswith('vtz:') else zone)['day']
+                    d = to_zone_wall(rd['day'] * 86400000 + rd['min'] * 60000, zone)['day']
                 ovs[d] = o
             seen = {}
             _num_sort(days)

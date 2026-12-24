@@ -59,6 +59,12 @@ describe('sheets: CSV', function () {
     assert.equal(r.rows.length, 5);
   });
 
+  it('keeps the dashes and quotes people typed in cells', function () {
+    const r = S.parseCSVTable('Event,Time,Note\nQuiz \u2013 final,9\u20135,\u201cbring a pen\u201d \u2014 or two\n');
+    assert.deepEqual(texts(r.rows)[1], ['Quiz \u2013 final', '9\u20135', '\u201cbring a pen\u201d \u2014 or two']);
+    assert.equal(S.textCell('  a\u00a0\u2013 b ').text, 'a \u2013 b');
+  });
+
   it('drops a byte order mark and tidies cells', function () {
     const r = S.parseCSVTable('\ufeffName ,  Mon\u00a0\nPriya,  E  \n');
     assert.deepEqual(texts(r.rows), [['Name', 'Mon'], ['Priya', 'E']]);
@@ -112,7 +118,7 @@ describe('sheets: pasted text', function () {
 });
 
 describe('sheets: XML', function () {
-  const root = S.parseXML('<?xml version="1.0"?><!DOCTYPE x><root a="1 &amp; 2" b=\'&lt;q&gt;\'><!-- note --><item>&#163;5 &#x20AC;6 &pound; &rsquo; &unknown;</item>' +
+  const root = S.parseXML('<?xml version="1.0"?><!DOCTYPE x><root a="1 &amp; 2" b=\'&lt;q&gt;\'><!-- note --><item>&#163;5 &#x20AC;6 &pound; &rsquo; &unknown; &mdash; &ndash; &constructor;</item>' +
     '<![CDATA[<raw> & stuff]]><empty/><ns:tag ns:attr="v">t</ns:tag><item>two</item></root>');
   const top = root.children[0];
 
@@ -126,7 +132,7 @@ describe('sheets: XML', function () {
   it('decodes named, decimal and hex entities in text and attributes', function () {
     assert.equal(top.attrs.a, '1 & 2');
     assert.equal(top.attrs.b, '<q>');
-    assert.equal(top.children[0].children[0], '\u00a35 \u20ac6 \u00a3 \u2019 &unknown;');
+    assert.equal(top.children[0].children[0], '\u00a35 \u20ac6 \u00a3 \u2019 &unknown; \u2014 \u2013 &constructor;');
   });
 
   it('keeps CDATA exactly as written', function () {
@@ -149,7 +155,7 @@ describe('sheets: Excel number formats and serial dates', function () {
     Object.keys(want).forEach(function (f) { assert.equal(S.classifyFormat(f), want[f], f); });
   });
 
-  it('reads elapsed-hours formats as times', { todo: 'classifyFormat strips [h] as if it were a colour or locale, so "[h]:mm" (hours worked) reads as a plain number' }, function () {
+  it('reads elapsed-hours formats as times', function () {
     assert.equal(S.classifyFormat('[h]:mm'), 'time');
     assert.equal(S.classifyFormat('[hh]:mm'), 'time');
   });
@@ -302,7 +308,7 @@ describe('sheets: workbooks written by other programs', function () {
     assert.deepEqual(texts(sheets[1].rows), [['7', '8'], ['FALSE', '']]);
   });
 
-  it('puts a row without a reference after the row before it', { todo: 'readXLSX numbers a row with no r attribute by its position among <row> elements, so after r="3" it overwrites row 3' }, function () {
+  it('puts a row without a reference after the row before it', function () {
     const f = files.slice();
     f[5] = { name: 'xl/worksheets/sheet1.xml', data: '<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="3"><c r="A3"><v>3</v></c></row><row><c><v>4</v></c></row></sheetData></worksheet>' };
     const r = S.readXLSX(Z.readZip(Z.writeZip(f)))[0].rows;

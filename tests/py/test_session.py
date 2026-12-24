@@ -37,6 +37,7 @@ class SourcesTest(unittest.TestCase):
     def test_calendar_names_from_file_names(self):
         self.assertEqual(session.calendar_name_for({'name': 'rota_final-v2 (3).csv'}), 'Rota')
         self.assertEqual(session.calendar_name_for({'name': 'draft.csv'}), 'Calendar')
+        self.assertEqual(session.calendar_name_for({'name': 'Copy of term card.csv'}), 'Term card')
 
 
 class BuildTest(unittest.TestCase):
@@ -67,6 +68,12 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(len(b2['events']), len(b['events']) - 1)
         moved = [e for e in b2['events'] if e.get('fixed')]
         self.assertEqual(moved[0]['title'], 'v Hollingbury Hawks II (A)')
+        self.assertNotIn('weekday', [f['type'] for f in b2['findings']])  # the moved day is settled
+
+    def test_calendar_summary_uses_the_real_last_day(self):
+        ev = lambda **k: dict({'calendar': 'X', 'status': 'CONFIRMED', 'kind': 'event', 'title': 't', 'allDay': True}, **k)
+        cals = session.summarise_calendars([ev(day=12, endDay=13), ev(day=10, endDay=15), ev(day=20, endDay=21, status='CANCELLED')], 'UTC')
+        self.assertEqual((cals[0]['first'], cals[0]['last'], cals[0]['count']), (10, 14, 2))
 
     def test_project_round_trip(self):
         st, b = build_samples('rota-w-c-4-jan-2027.xlsx', 'fixtures-2nd-xv-pasted.txt')

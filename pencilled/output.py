@@ -9,7 +9,7 @@ from .checks import clock_changes, real_minutes
 from .core import (WD3, day_num, days_in_month, from_day_num, hash_text, hm, hm12, hours_text, iso_date, nth_weekday,
                    pad2, pad4, plural, short_date, uk_date, us_date, weekday)
 from .jscompat import (jceil, jdiv, jfloor, jmod, js_number, js_round, js_str, join, jsslice, nz, num_str, replace,
-                       rx, sort_cmp, split, str_cmp_lt_gt, str_lt, test, to_fixed, truthy)
+                       rx, sort_cmp, split, str_cmp_lt_gt, test, to_fixed, truthy)
 from .zipfiles import write_zip
 from .zones import offset_at, wall_to_utc
 
@@ -130,7 +130,7 @@ def join_repeats(events):
     series = []
     for k in groups:
         lst = sort_cmp(groups[k], lambda a, b: a['day'] - b['day'])
-        # split into runs where gaps are whole weeks no longer than three weeks
+        # split into runs where the gaps are whole weeks, at most four
         run = [lst[0]]
         runs = []
         for i in range(1, len(lst)):
@@ -168,7 +168,9 @@ def _alarm_ok(alarm):
 def vevent_lines(ev, opts, extra=None):
     tz = opts.get('tz') or 'Europe/London'
     L = ['BEGIN:VEVENT']
-    L.append('UID:' + (extra['uid'] if extra and extra.get('uid') else uid_for(ev, opts.get('series'))))
+    override = opts.get('uidOverride')
+    uid = override.get(ev.get('id')) if override else None
+    L.append('UID:' + (extra['uid'] if extra and extra.get('uid') else (uid if truthy(uid) else uid_for(ev, opts.get('series')))))
     L.append('DTSTAMP:' + ics_utc(opts.get('now')))
     if ev.get('allDay'):
         L.append('DTSTART;VALUE=DATE:' + ics_date(ev['day']))
@@ -233,7 +235,7 @@ def to_ics(events, opts=None):
     o.update(opts or {})
     opts = o
     live = sort_cmp([e for e in events if e.get('status') != 'CANCELLED'],
-                    lambda a, b: _by_day_start(a, b) or (-1 if str_lt(a['calendar'], b['calendar']) else 1))
+                    lambda a, b: _by_day_start(a, b) or str_cmp_lt_gt(a['calendar'], b['calendar']))
     L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pencilled in//Schedules to calendars//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH']
     if opts.get('name'):
         L.append('X-WR-CALNAME:' + ics_escape(opts['name']))
@@ -249,7 +251,10 @@ def to_ics(events, opts=None):
         j = join_repeats(live)
         for s in j['series']:
             ev = s['first']
-            uid = hash_text(js_str(opts.get('series') or '') + '|series|' + '|'.join(js_str(m['key']) for m in s['members'])) + '@pencilled-in'
+            # the series keeps its ID when a week is added or dropped, so a fresh copy replaces the old one
+            ident = join([ev.get('calendar'), ev.get('title'), 'all' if ev.get('allDay') else ev.get('start'), WD3[weekday(ev['day'])],
+                          ev.get('location'), ev['day']], '|')
+            uid = hash_text(js_str(opts.get('series') or '') + '|series|' + ident) + '@pencilled-in'
             L += vevent_lines(ev, opts, {'uid': uid, 'rrule': 'FREQ=WEEKLY;COUNT=' + js_str(s['count']), 'exdates': s['exdates'],
                                          'seq': seq_for(ev)})
         for ev in sort_cmp(j['singles'], _by_day_start):
@@ -456,6 +461,8 @@ def person_message(name, events, opts=None):
     opts = opts or {}
     tz = opts.get('tz') or 'Europe/London'
     live = sort_cmp([e for e in events if e.get('status') != 'CANCELLED'], _by_day_start)
+    if not live:
+        return ''
     fn = first_name(name)
     shifts = [e for e in live if e.get('kind') == 'shift']
     if shifts and len(shifts) >= len(live) / 2:

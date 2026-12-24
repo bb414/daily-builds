@@ -19,7 +19,7 @@ const WINDOWS_ZONES = {
   'turkey standard time': 'Europe/Istanbul', 'hong kong standard time': 'Asia/Hong_Kong', 'malay peninsula standard time': 'Asia/Kuala_Lumpur'
 };
 
-const ZONE_CACHE = {};
+const ZONE_CACHE = Object.create(null);
 function zoneOK(tz) {
   if (!tz) return false;
   if (ZONE_CACHE[tz] != null) return !!ZONE_CACHE[tz];
@@ -41,10 +41,19 @@ function offsetAt(ms, tz) {
   const p = partsInZone(ms, tz);
   return Math.round((Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s) - Math.floor(ms / 1000) * 1000) / 60000);
 }
+// Wall-clock time to UTC. A time that happens twice (the hour the clocks go back) is
+// the first of the two, as RFC 5545 says; one that never happens moves forward an hour.
 function wallToUtc(day, min, tz) {
   const guess = day * 86400000 + min * 60000;
   if (tz === 'UTC' || !tz) return guess;
-  const o1 = offsetAt(guess - 0, tz);
+  let best = null;
+  [offsetAt(guess - 86400000, tz), offsetAt(guess + 86400000, tz)].forEach(function (o) {
+    const ms = guess - o * 60000;
+    const back = utcToWall(ms, tz);
+    if (back.day === day && back.min === min && (best == null || ms < best)) best = ms;
+  });
+  if (best != null) return best;
+  const o1 = offsetAt(guess, tz);
   let ms = guess - o1 * 60000;
   const o2 = offsetAt(ms, tz);
   if (o2 !== o1) ms = guess - o2 * 60000;
@@ -69,9 +78,15 @@ function wallStatus(day, min, tz) {
 
 function resolveZoneName(tzid, vtz) {
   if (!tzid) return null;
-  let t = String(tzid).replace(/^"|"$/g, '').replace(/^\/+/, '').replace(/^.*\/(?=[A-Za-z_]+\/[A-Za-z_]+$)/, '');
-  if (zoneOK(t)) return t;
-  const w = WINDOWS_ZONES[t.toLowerCase()];
+  let t = String(tzid).replace(/^"|"$/g, '').replace(/^\/+/, '');
+  // "/mozilla.org/20070129_1/Europe/London" keeps only the zone; "America/Argentina/Buenos_Aires" is a zone already
+  if (!zoneOK(t)) t = t.replace(/^.*\/(?=[A-Za-z_]+\/[A-Za-z_]+$)/, '');
+  if (zoneOK(t)) {
+    // "europe/london" is accepted, but written back with its proper capitals
+    const canon = ZONE_CACHE[t].resolvedOptions().timeZone;
+    return canon && canon.toLowerCase() === t.toLowerCase() ? canon : t;
+  }
+  const w = Object.prototype.hasOwnProperty.call(WINDOWS_ZONES, t.toLowerCase()) ? WINDOWS_ZONES[t.toLowerCase()] : null;
   if (w) return w;
   const m = /\(UTC([+-]\d\d:\d\d)?\)\s*(.*)$/i.exec(t);
   if (m) {
@@ -90,13 +105,17 @@ function resolveZoneName(tzid, vtz) {
 
 // --- reading the file -------------------------------------------------------
 function unfoldICS(text) {
-  let t = text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
-  // vCalendar quoted-printable soft line breaks
-  t = t.replace(/=\n(?=[^\n])/g, function (m, off) {
-    const lineStart = t.lastIndexOf('\n', off - 1) + 1;
-    return /ENCODING=QUOTED-PRINTABLE/i.test(t.slice(lineStart, off)) ? '' : m;
-  });
-  return t.replace(/\n[ \t]/g, '').split('\n');
+  const raw = text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').split('\n');
+  // vCalendar quoted-printable values carry on over lines that end in "="
+  const joined = [];
+  for (let i = 0; i < raw.length; i++) {
+    let line = raw[i];
+    if (/^[^:]*QUOTED-PRINTABLE[^:]*:/i.test(line)) {
+      while (/=$/.test(line) && i + 1 < raw.length) { line = line.slice(0, -1) + raw[++i]; }
+    }
+    joined.push(line);
+  }
+  return joined.join('\n').replace(/\n[ \t]/g, '').split('\n');
 }
 function decodeQP(s, charset) {
   const bytes = [];
@@ -216,8 +235,8 @@ function parseRRule(v) {
     if (e < 0) return;
     const k = part.slice(0, e).toUpperCase(), val = part.slice(e + 1);
     if (k === 'BYDAY') r.BYDAY = val.split(',').map(function (x) { const m = /^([+-]?\d+)?(MO|TU|WE|TH|FR|SA|SU)$/i.exec(x.trim()); return m ? { n: m[1] ? +m[1] : 0, wd: WD_CODES[m[2].toUpperCase()] } : null; }).filter(Boolean);
-    else if (k === 'BYMONTH' || k === 'BYMONTHDAY' || k === 'BYSETPOS' || k === 'BYYEARDAY' || k === 'BYWEEKNO') r[k] = val.split(',').map(Number).filter(function (x) { return !isNaN(x); });
-    else if (k === 'COUNT' || k === 'INTERVAL') r[k] = +val;
+    else if (k === 'BYMONTH' || k === 'BYMONTHDAY' || k === 'BYSETPOS' || k === 'BYYEARDAY' || k === 'BYWEEKNO') r[k] = val.split(',').filter(function (x) { return /^[+-]?\d+$/.test(x.trim()); }).map(function (x) { return parseInt(x, 10); });
+    else if (k === 'COUNT' || k === 'INTERVAL') { if (/^\d+$/.test(val.trim())) r[k] = parseInt(val, 10); }
     else if (k === 'UNTIL') r.UNTIL = parseICSDate(val);
     else r[k] = val.toUpperCase();
   });
@@ -233,10 +252,12 @@ function parseVCSRule(v) {
   r.FREQ = kind === 'D' ? 'DAILY' : kind === 'W' ? 'WEEKLY' : kind[0] === 'M' ? 'MONTHLY' : 'YEARLY';
   const toks = m[3].split(/\s+/).filter(Boolean);
   const days = [], nums = [];
+  let ordinal = 0;
   toks.forEach(function (t) {
     if (/^#\d+$/.test(t)) { const c = +t.slice(1); if (c > 0) r.COUNT = c; }
     else if (/^\d{8}T\d{6}Z?$/.test(t)) r.UNTIL = parseICSDate(t);
-    else if (/^(MO|TU|WE|TH|FR|SA|SU)$/i.test(t)) days.push({ n: 0, wd: WD_CODES[t.toUpperCase()] });
+    else if (/^[1-5][+-]$/.test(t)) ordinal = (t[1] === '-' ? -1 : 1) * +t[0];
+    else if (/^(MO|TU|WE|TH|FR|SA|SU)$/i.test(t)) { days.push({ n: ordinal, wd: WD_CODES[t.toUpperCase()] }); }
     else if (/^\d+$/.test(t)) nums.push(+t);
   });
   if (days.length) r.BYDAY = days;
@@ -246,14 +267,18 @@ function parseVCSRule(v) {
 }
 
 // Expand a rule in local wall time. Returns day numbers (the time of day stays the start's).
-function expandRule(rule, startDay, untilDay, cap) {
+// DTSTART is always the first occurrence and counts towards COUNT. Occurrences before
+// fromDay are counted but not returned, so an old daily rule still reaches this year.
+function expandRule(rule, startDay, untilDay, cap, fromDay) {
   const out = [];
   const limit = cap || 2000;
   const sp = fromDayNum(startDay);
   const untilD = rule.UNTIL ? rule.UNTIL.day : Infinity;
   const stop = Math.min(untilD, untilDay != null ? untilDay : Infinity);
   const count = rule.COUNT || Infinity;
-  let produced = 0;
+  const from = fromDay != null ? fromDay : -Infinity;
+  let produced = 0, hitWindow = false;
+  if (startDay <= stop) { produced = 1; if (startDay >= from) out.push(startDay); }
   function accept(dlist) {
     dlist.sort(function (a, b) { return a - b; });
     if (rule.BYSETPOS) {
@@ -262,10 +287,11 @@ function expandRule(rule, startDay, untilDay, cap) {
     }
     for (let i = 0; i < dlist.length; i++) {
       const d = dlist[i];
-      if (d < startDay) continue;
-      if (d > stop) return false;
+      if (d <= startDay) continue;
+      if (d > stop) { if (d <= untilD) hitWindow = true; return false; }
       if (produced >= count || out.length >= limit) return false;
-      if (!out.length || out[out.length - 1] !== d) { out.push(d); produced++; }
+      produced++;
+      if (d >= from && (!out.length || out[out.length - 1] !== d)) out.push(d);
     }
     return true;
   }
@@ -327,8 +353,7 @@ function expandRule(rule, startDay, untilDay, cap) {
   } else {
     accept([startDay]);
   }
-  if (!out.length || out[0] !== startDay) { if (startDay <= stop) out.unshift(startDay); }
-  return { days: out, capped: out.length >= limit };
+  return { days: out, capped: out.length >= limit || (hitWindow && !rule.COUNT && !rule.UNTIL) };
 }
 
 // Turn the parsed calendar into events in the chosen time zone.
@@ -367,6 +392,18 @@ function icsToEvents(text, opts, sourceId) {
       }
       if (d && d.min != null) floating++;
       return fileTz || viewTz;
+    }
+    // a UTC moment as wall time in the event's own zone, including zones defined in the file
+    function toZoneWall(ms, zone) {
+      if (zone.indexOf('vtz:') === 0) {
+        const obs = vtz[zone.slice(4)];
+        const first = utcToWall(ms, 'UTC');
+        const off1 = vtzOffsetAtWall(obs, first.day, first.min);
+        const w1 = utcToWall(ms + off1 * 60000, 'UTC');
+        const off2 = vtzOffsetAtWall(obs, w1.day, w1.min);
+        return utcToWall(ms + off2 * 60000, 'UTC');
+      }
+      return utcToWall(ms, zone);
     }
     function toUtcMs(day, min, zone) {
       if (zone.indexOf('vtz:') === 0) { const off = vtzOffsetAtWall(vtz[zone.slice(4)], day, min); return day * 86400000 + (min - off) * 60000; }
@@ -429,10 +466,10 @@ function icsToEvents(text, opts, sourceId) {
         const rule = version === '1.0' || /^[DWMY]/.test(rr.value) && !/FREQ=/i.test(rr.value) ? parseVCSRule(rr.value) : parseRRule(rr.value);
         if (rule) {
           if (rule.UNTIL && rule.UNTIL.utc && rule.UNTIL.min != null && !allDay) {
-            const loc = zone.indexOf('vtz:') === 0 ? rule.UNTIL : utcToWall(rule.UNTIL.day * 86400000 + rule.UNTIL.min * 60000, zone);
+            const loc = toZoneWall(rule.UNTIL.day * 86400000 + rule.UNTIL.min * 60000, zone);
             rule.UNTIL = { day: loc.day - (loc.min < startMin ? 1 : 0) };
           }
-          const ex = expandRule(rule, s.day, windowEnd, 2000);
+          const ex = expandRule(rule, s.day, windowEnd, 2000, opts.ref != null ? opts.ref - 731 : null);
           days = ex.days;
           if (ex.capped) capped++;
         }
@@ -443,7 +480,7 @@ function icsToEvents(text, opts, sourceId) {
         p.value.split(',').forEach(function (v) {
           const d = parseICSDate(v);
           if (!d) return;
-          if (d.utc && d.min != null && !allDay) { const w = utcToWall(d.day * 86400000 + d.min * 60000, zone.indexOf('vtz:') === 0 ? viewTz : zone); exSet[w.day] = true; }
+          if (d.utc && d.min != null && !allDay) { const w = toZoneWall(d.day * 86400000 + d.min * 60000, zone); exSet[w.day] = true; }
           else exSet[d.day] = true;
         });
       });
@@ -453,7 +490,7 @@ function icsToEvents(text, opts, sourceId) {
         const rd = parseICSDate(rp.value);
         if (!rd) return;
         let d = rd.day;
-        if (rd.utc && rd.min != null && !allDay) d = utcToWall(rd.day * 86400000 + rd.min * 60000, zone.indexOf('vtz:') === 0 ? viewTz : zone).day;
+        if (rd.utc && rd.min != null && !allDay) d = toZoneWall(rd.day * 86400000 + rd.min * 60000, zone).day;
         ovs[d] = o;
       });
       const seen = {};

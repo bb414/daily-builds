@@ -62,7 +62,9 @@ def run_case(c, today, now):
     st = session.new_state(today)
     st['settings'].update(c.get('settings') or {})
     for inp in c['inputs']:
-        st['sources'].extend(session.sources_from_file(st, inp['name'], load(inp)))
+        for src in session.sources_from_file(st, inp['name'], load(inp)):
+            src['opts'].update(c.get('srcOpts') or {})
+            st['sources'].append(src)
     if c.get('previous'):
         for s in session.sources_from_file(st, c['previous']['name'], load(c['previous'])):
             s['role'] = 'previous'
@@ -175,7 +177,7 @@ def run_units(u):
     results = []
     for s in u['strings']:
         results.append({
-            'clean': core.clean(s), 'slug': core.slug(s), 'hash': core.hash_text(s), 'time': parse.parse_time(s),
+            'clean': core.clean(s), 'tidy': core.tidy(s), 'slug': core.slug(s), 'hash': core.hash_text(s), 'time': parse.parse_time(s),
             'range': parse.parse_time_range(s), 'tbc': parse.is_tbc(s), 'dur': parse.parse_duration(s), 'date': parse.parse_date(s),
             'dateMdy': parse.parse_date(s, 'mdy'), 'norm': parse.norm_date_text(s), 'weeks': parse.parse_weeks(s, 10),
             'wd': parse.weekday_word(s), 'month': parse.month_word(s), 'shift': layout.read_shift_cell(s, legend),
@@ -194,7 +196,8 @@ def run_units(u):
     for x in u['rules']:
         x = x['input']
         rules.append({'input': x, 'rule': ics.parse_rrule(x['rule']),
-                      'days': ics.expand_rule(ics.parse_rrule(x['rule']), x['start'], x['until'], 300)})
+                      'days': ics.expand_rule(ics.parse_rrule(x['rule']), x['start'], x['until'], 300),
+                      'daysFrom': ics.expand_rule(ics.parse_rrule(x['rule']), x['start'], x['until'], 300, x['start'] + 45)})
     zones = []
     for z in u['zones']:
         tz, ms, day, mi = z['tz'], z['ms'], z['day'], z['min']
@@ -202,7 +205,11 @@ def run_units(u):
                       'toWall': ics.utc_to_wall(ms, tz), 'status': ics.wall_status(day, mi, tz), 'ok': ics.zone_ok(tz)})
     clocks = [{'tz': c['tz'], 'y': c['y'], 'changes': checks.clock_changes(c['y'], c['tz']), 'vtimezone': output.vtimezone(c['tz'], c['y'])}
               for c in u['clocks']]
+    around = [{'tz': a['tz'], 'day': a['day'], 'min': a['min'], 'toUtc': ics.wall_to_utc(a['day'], a['min'], a['tz']),
+               'status': ics.wall_status(a['day'], a['min'], a['tz'])} for a in u['around']]
+    zone_names = [{'name': z['name'], 'resolved': ics.resolve_zone_name(z['name'])} for z in u['zoneNames']]
     holidays = [{'y': h['y'], 'region': h['region'], 'days': checks.bank_holidays(h['y'], h['region']), 'easter': checks.easter_sunday(h['y'])}
                 for h in u['holidays']]
     return json.loads(json_stringify({'strings': u['strings'], 'results': results, 'numbers': u['numbers'], 'nums': nums,
-                                      'rules': rules, 'zones': zones, 'clocks': clocks, 'holidays': holidays}))
+                                      'rules': rules, 'zones': zones, 'clocks': clocks, 'around': around, 'zoneNames': zone_names,
+                                      'holidays': holidays}))

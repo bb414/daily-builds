@@ -4,7 +4,7 @@ import datetime
 import unittest
 
 from pencilled import core, output
-from tests.py.support import NOW, build_samples, expand, icalendar, openpyxl, parse_ics, read_xlsx_openpyxl
+from tests.py.support import NOW, build_samples, expand, icalendar, parse_ics, read_xlsx_openpyxl
 
 
 class ICSTest(unittest.TestCase):

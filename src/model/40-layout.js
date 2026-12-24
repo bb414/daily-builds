@@ -56,8 +56,10 @@ function findCodes(rows, lines) {
       const a = cellStr(row[ci]);
       if (!/^[A-Za-z][A-Za-z0-9/]{0,3}$/.test(a)) continue;
       const b = cellStr(row[ci + 1]), c = ci + 2 < row.length ? cellStr(row[ci + 2]) : '';
-      if (parseTimeRange(b) && row.filter(function (x) { return x.text; }).length <= 4) add(a, b, { r: ri, c: ci });
-      else if (c && parseTimeRange(c) && row.filter(function (x) { return x.text; }).length <= 4) add(a, b + ' ' + c, { r: ri, c: ci });
+      // only a short row is a key: "E | 07:00-15:00" or "E | Early | 07:00-15:00", never "Tom | 9-5 | OFF | 10-4"
+      const filled = row.filter(function (x) { return x.text; }).length;
+      if (filled <= 2 && parseTimeRange(b)) add(a, b, { r: ri, c: ci });
+      else if (filled <= 3 && c && /^[A-Za-z][A-Za-z ]+$/.test(b) && !OFF_RE.test(b) && parseTimeRange(c)) add(a, b + ' ' + c, { r: ri, c: ci });
     }
   });
   (lines || []).forEach(function (l, li) {
@@ -102,6 +104,11 @@ function readShiftCell(text, codes) {
       if (k && !k.off) { shifts.push({ start: k.start, end: k.end, label: k.label, code: p.toUpperCase() }); continue; }
       if (shifts.length) { note = clean(note + ' ' + p); continue; }
       return { status: 'unread', reason: /^[A-Za-z]{1,4}\d?$/.test(t) ? 'code "' + t + '" is not in the key' : 'could not read "' + t + '" as a time' , code: /^[A-Za-z]{1,4}\d?$/.test(t) ? up : null };
+    }
+    // "9-5 and 6-8": the second part comes after the first, so 6-8 is the evening
+    const prev = shifts[shifts.length - 1];
+    if (prev && r.start < 720 && !/am|pm|:\d\d|^\s*0/i.test(p) && r.start < prev.end && r.start + 720 >= prev.end && r.end + 720 - r.start <= 1440) {
+      r = { start: r.start + 720, end: r.end + 720 > r.start + 720 ? r.end + 720 : r.end + 1440, openEnd: r.openEnd, notes: r.notes };
     }
     shifts.push({ start: r.start, end: r.end, openEnd: r.openEnd, label: '', notes: r.notes });
   }
@@ -215,7 +222,8 @@ function cellLooks(cell, order) {
   }
   if (isTBC(t)) return 'tbc';
   if (/^(?:h|a|n|home|away|neutral)$/i.test(t)) return 'homeaway';
-  if (/^\d{1,2}(?:[:.]\d{2})?\s*-\s*\d{1,2}(?:[:.]\d{2})?$/.test(t) && parseTimeRange(t)) return 'range';
+  if (/^\d{1,2}\s*-\s*\d{1,2}\s*[,;]/.test(clean(t)) && parseWeeks(t)) return 'weeks';
+  if (/^\d{1,2}(?:[:.]\d{2})?\s*-\s*\d{1,2}(?:[:.]\d{2})?$/.test(clean(t)) && parseTimeRange(t)) return 'range';
   const p = parseDate(t, order);
   if (p && !p.invalid) {
     if (p.weekdayOnly) return 'weekday';

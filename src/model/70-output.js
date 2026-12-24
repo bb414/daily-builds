@@ -84,7 +84,7 @@ function joinRepeats(events) {
   const series = [];
   Object.keys(groups).forEach(function (k) {
     const list = groups[k].sort(function (a, b) { return a.day - b.day; });
-    // split into runs where gaps are whole weeks no longer than three weeks
+    // split into runs where the gaps are whole weeks, at most four
     let run = [list[0]];
     const runs = [];
     for (let i = 1; i < list.length; i++) {
@@ -111,7 +111,7 @@ function joinRepeats(events) {
 function veventLines(ev, opts, extra) {
   const tz = opts.tz || 'Europe/London';
   const L = ['BEGIN:VEVENT'];
-  L.push('UID:' + (extra && extra.uid ? extra.uid : uidFor(ev, opts.series)));
+  L.push('UID:' + (extra && extra.uid ? extra.uid : (opts.uidOverride && opts.uidOverride[ev.id]) || uidFor(ev, opts.series)));
   L.push('DTSTAMP:' + icsUtc(opts.now));
   if (ev.allDay) {
     L.push('DTSTART;VALUE=DATE:' + icsDate(ev.day));
@@ -153,7 +153,7 @@ function veventLines(ev, opts, extra) {
 // opts: { name, tz, now (ms), series, alarm (minutes or null), titlePrefix, join (weekly repeats), cancelled: [events], seqFor: fn }
 function toICS(events, opts) {
   opts = Object.assign({ tz: 'Europe/London', now: Date.UTC(2027, 0, 1, 12, 0, 0) }, opts || {});
-  const live = events.filter(function (e) { return e.status !== 'CANCELLED'; }).slice().sort(function (a, b) { return a.day - b.day || (a.start || 0) - (b.start || 0) || (a.calendar < b.calendar ? -1 : 1); });
+  const live = events.filter(function (e) { return e.status !== 'CANCELLED'; }).slice().sort(function (a, b) { return a.day - b.day || (a.start || 0) - (b.start || 0) || (a.calendar < b.calendar ? -1 : a.calendar > b.calendar ? 1 : 0); });
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pencilled in//Schedules to calendars//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
   if (opts.name) L.push('X-WR-CALNAME:' + icsEscape(opts.name));
   if (opts.tz !== 'UTC') L.push('X-WR-TIMEZONE:' + opts.tz);
@@ -165,7 +165,8 @@ function toICS(events, opts) {
     const j = joinRepeats(live);
     j.series.forEach(function (s) {
       const ev = s.first;
-      const uid = hashText((opts.series || '') + '|series|' + s.members.map(function (m) { return m.key; }).join('|')) + '@pencilled-in';
+      // the series keeps its ID when a week is added or dropped, so a fresh copy replaces the old one
+      const uid = hashText((opts.series || '') + '|series|' + [ev.calendar, ev.title, ev.allDay ? 'all' : ev.start, WD3[weekday(ev.day)], ev.location, ev.day].join('|')) + '@pencilled-in';
       veventLines(ev, opts, { uid: uid, rrule: 'FREQ=WEEKLY;COUNT=' + s.count, exdates: s.exdates, seq: seqFor(ev) }).forEach(function (l) { L.push(l); });
     });
     j.singles.sort(function (a, b) { return a.day - b.day || (a.start || 0) - (b.start || 0); }).forEach(function (ev) { veventLines(ev, opts, { seq: seqFor(ev) }).forEach(function (l) { L.push(l); }); });
@@ -304,6 +305,7 @@ function personMessage(name, events, opts) {
   opts = opts || {};
   const tz = opts.tz || 'Europe/London';
   const live = events.filter(function (e) { return e.status !== 'CANCELLED'; }).sort(function (a, b) { return a.day - b.day || (a.start || 0) - (b.start || 0); });
+  if (!live.length) return '';
   const fn = firstName(name);
   const shifts = live.filter(function (e) { return e.kind === 'shift'; });
   const what = shifts.length && shifts.length >= live.length / 2 ? 'shifts' : live.every(function (e) { return e.kind === 'fixture'; }) ? 'fixtures' : 'dates';

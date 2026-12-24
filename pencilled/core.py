@@ -152,9 +152,12 @@ def duration_minutes(ev):
 
 
 def hours_text(minutes):
-    h, m = jfloor(jdiv(minutes, 60)), js_round(jmod(minutes, 60))
+    total = js_round(minutes)
+    h, m = jfloor(jdiv(total, 60)), jmod(total, 60)
     if not truthy(m):
         return js_str(h) + (' hour' if h == 1 else ' hours')
+    if not truthy(h):
+        return js_str(m) + (' minute' if m == 1 else ' minutes')
     if m == 30:
         return js_str(h) + '\u00bd hours'
     return js_str(h) + 'h ' + pad2(m) + 'm'
@@ -164,12 +167,22 @@ def plural(n, one, many=None):
     return js_str(n) + ' ' + (one if n == 1 else (many or one + 's'))
 
 
+_TIDY_SPACES = rx('[\\u00a0\\u2000-\\u200b\\u202f\\u205f\\u3000]', 'g')
+
+
+def tidy(s):
+    """Display text keeps its own dashes and quotes; only spacing is tidied."""
+    t = '' if s is None or s is UNDEF else js_str(s)
+    return trim(_CLEAN_WS.sub(' ', _TIDY_SPACES.sub(' ', t)))
+
+
 _CLEAN_SPACES = rx('[\\u2000-\\u200b\\u202f\\u205f\\u3000]')
 _CLEAN_DASHES = rx('[\\u2010-\\u2015\\u2212]')
 _CLEAN_WS = rx('\\s+')
 
 
 def clean(s):
+    """Text for reading: dashes become hyphens so "7\u20133" reads like "7-3"."""
     t = '' if s is None or s is UNDEF else js_str(s)
     t = t.replace('\u00a0', ' ')
     t = _CLEAN_SPACES.sub(' ', t)
@@ -210,6 +223,7 @@ def hash_text(s):
 _COMBINING = rx('[\\u0300-\\u036f]', 'g')
 _NON_ALNUM = rx('[^a-z0-9]+', 'g')
 _EDGE_DASHES = rx('^-+|-+$', 'g')
+_TRAILING_DASHES = rx('-+$')
 
 
 def slug(s):
@@ -217,7 +231,7 @@ def slug(s):
     t = _COMBINING.sub('', t).lower()
     t = _NON_ALNUM.sub('-', t)
     t = _EDGE_DASHES.sub('', t)
-    return jsslice(t, 0, 60) or 'calendar'
+    return _TRAILING_DASHES.sub('', jsslice(t, 0, 60)) or 'calendar'
 
 
 # --- bytes to text ------------------------------------------------------------------

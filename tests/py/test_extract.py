@@ -59,15 +59,26 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual((vikings['location'], vikings['notes']), ('Longhill Fields', 'Meet 12:45'))
         self.assertNotIn('No fixture', [e['title'] for e in b['events']])
 
-    def test_29_february_without_a_year_fails_as_the_app_does(self):
+    def test_29_february_without_a_year_goes_to_the_nearest_leap_year(self):
         st, b = build_text('nights.txt', 'Club nights\n12 Jan Quiz 8pm\n29/02 Leap night 7pm\n')
-        self.assertEqual(b['events'], [])
-        self.assertEqual(b['findings'][0]['detail'].split('.')[0], "Cannot read properties of null (reading 'y')")
+        self.assertEqual([core.iso_date(e['day']) for e in b['events']], ['2027-01-12', '2028-02-29'])
+        self.assertEqual(b['events'][1]['key'], 'Club nights|2028-02-29|leap night')
 
     def test_extract_lines_directly(self):
         r = extract.extract_lines(['Sat 6 Feb 2027 v Hove (H) 1pm', 'Bring boots.'], {'ref': TODAY}, 'x')
         self.assertEqual(r['events'][0]['notes'], 'Bring boots.')
-        self.assertEqual(r['events'][0]['key'], 'Fixtures|v|hove|H')
+        # the calendar name came from nowhere the user chose, so it stays out of the key
+        self.assertEqual(r['events'][0]['key'], '|v|hove|H')
+        named = extract.extract_lines(['Sat 6 Feb 2027 v Hove (H) 1pm'], {'ref': TODAY, 'calendarName': 'Hockey', 'homeVenue': 'The Rec'}, 'x')
+        self.assertEqual((named['events'][0]['key'], named['events'][0]['location']), ('Hockey|v|hove|H', 'The Rec'))
+
+    def test_matched_text_is_cut_where_it_was_found(self):
+        r = extract.extract_lines(['Hockey', 'Sat 6 Feb 2027 v hove h 2pm'], {'ref': TODAY}, 'x')
+        self.assertEqual((r['events'][0]['title'], r['events'][0]['homeaway']), ('v hove (H)', 'H'))
+
+    def test_all_day_events_end_the_next_day(self):
+        ev = extract.make_event({'id': 'x', 'key': 'k', 'day': 10, 'allDay': True, 'title': 'Away \u2013 day'})
+        self.assertEqual((ev['endDay'], ev['title']), (11, 'Away \u2013 day'))
 
 
 if __name__ == '__main__':

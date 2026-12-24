@@ -15,7 +15,7 @@ sequence number and a hash of what it looked like. On each run:
 
 Change detection and the change messages use diff_events() and
 change_message() from the model; the files come from to_ics() with its
-seqFor and cancelled options, the same route update_ics() takes.
+seqFor, uidOverride and cancelled options, the same route update_ics() takes.
 """
 
 import json
@@ -150,13 +150,11 @@ def publish(paths, feed_dir, today, tz='Europe/London', region='england-wales', 
             ev['_uid'] = ent['uid']
             cancelled.append(ev)
         evs = list(new.values())
-        text = output.to_ics(evs, dict(opts, name=n, cancelled=cancelled,
+        # every entry keeps the UID it was first published with
+        uids = {e['id']: entries[k]['uid'] for k, e in new.items()}
+        uids.update({ev['id']: ev['_uid'] for ev in cancelled})
+        text = output.to_ics(evs, dict(opts, name=n, cancelled=cancelled, uidOverride=uids,
                                        seqFor=lambda e: e['_seq'] if '_seq' in e else seq_of.get(id(e), 0)))
-        # a cancelled entry keeps the UID it was first published with
-        for ev in cancelled:
-            ours = output.uid_for(ev, opts['series'])
-            if ours != ev['_uid']:
-                text = text.replace('UID:' + ours + '\r\n', 'UID:' + ev['_uid'] + '\r\n')
         write_text(os.path.join(feed_dir, cal_state['file']), text)
         fs['calendars'][n] = {'file': cal_state['file'], 'events': entries}
         report.append((n, cal_state['file'], counts))

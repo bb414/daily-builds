@@ -129,9 +129,12 @@ describe('zip: inflate', function () {
     assert.throws(function () { Z.inflateRaw(Uint8Array.from([0x07, 0x00])); }, /Damaged/);
   });
 
-  it('says so when a stored block ends too soon', { todo: 'a stored block that claims more bytes than are left is padded with zeros instead of failing' }, function () {
+  it('says so when a stored block ends too soon or its length check is wrong', function () {
     const packed = new Uint8Array(zlib.deflateRawSync(Buffer.from('hello world, this is stored data'.repeat(3)), { level: 0 }));
     assert.throws(function () { Z.inflateRaw(packed.subarray(0, 40)); }, /ends too soon/);
+    const bad = packed.slice();
+    bad[3] ^= 0x01;
+    assert.throws(function () { Z.inflateRaw(bad); }, /Damaged/);
   });
 });
 

@@ -30,7 +30,7 @@ function sourcesFromFile(state, name, bytes, depth) {
       if (zipEntry(entries, 'content.xml') && zipEntry(entries, 'mimetype')) { mk({ kind: 'sheet', tables: readODS(entries), how: 'OpenDocument spreadsheet', bytes: bytes }); return out; }
       if (zipEntry(entries, 'word/document.xml')) { mk({ kind: 'error', error: 'This is a Word document. Copy the table out of it and paste it here, or save it from Word as a web page (.htm) and open that.' }); return out; }
       if (depth > 1) { mk({ kind: 'error', error: 'A zip inside a zip inside a zip: unzip it first.' }); return out; }
-      const inner = entries.filter(function (e) { return !/(^|\/)(__MACOSX|\.)/.test(e.name) && SHEET_EXT[fileExt(e.name)]; });
+      const inner = entries.filter(function (e) { return !/(^|\/)(__MACOSX|\.)/.test(e.name) && Object.prototype.hasOwnProperty.call(SHEET_EXT, fileExt(e.name)); });
       if (!inner.length) { mk({ kind: 'error', error: 'This zip has no schedules or calendar files in it.' }); return out; }
       inner.forEach(function (e) {
         let b;
@@ -85,7 +85,7 @@ function bestTable(src, settings) {
 }
 
 function calendarNameFor(src) {
-  const t = clean(stem(src.name).replace(/[-_]+/g, ' ').replace(/\(\d+\)/g, ' ')
+  const t = clean(stem(src.name).replace(/[-_]+/g, ' ').replace(/\(\d+\)/g, ' ').replace(/^(?:\s*copy of\s+)+/i, '')
     .replace(/\b(?:v\d+|final|draft|revised|copy|new|latest|updated|pasted|export|exported|saved|download|downloaded|from email)\b/gi, ''));
   return t ? t[0].toUpperCase() + t.slice(1) : 'Calendar';
 }
@@ -144,7 +144,7 @@ function applyOverride(e, ov) {
   if (!ov) return e;
   if (ov.drop) return null;
   const x = Object.assign({}, e);
-  if (ov.day != null) { const shift = ov.day - e.day; x.day = ov.day; x.endDay = e.endDay + shift; }
+  if (ov.day != null) { const shift = ov.day - e.day; x.day = ov.day; x.endDay = e.endDay + shift; x.movedDay = true; }
   if (ov.end != null) { x.end = ov.end; x.endDay = ov.end <= x.start ? x.day + 1 : x.day; x.openEnd = false; }
   if (ov.title) x.title = ov.title;
   if (ov.calendar) x.calendar = ov.calendar;
@@ -176,23 +176,28 @@ function build(state) {
     if (renames[x.calendar]) x.calendar = renames[x.calendar];
     events.push(x);
   });
+  const fixedIds = Object.create(null);
+  events.forEach(function (e) { if (e.fixed && e.movedDay) fixedIds[e.id] = true; });
   const findings = runChecks(events, issues, { tz: settings.tz, ref: settings.ref, restHours: settings.restHours, region: settings.region, sources: names })
-    .filter(function (f) { return !state.dismissed[f.id]; });
+    .filter(function (f) { return !state.dismissed[f.id]; })
+    // a day that was moved to match its weekday is settled
+    .filter(function (f) { return !(f.type === 'weekday' && f.ids && f.ids.length && f.ids.every(function (id) { return fixedIds[id]; })); });
   const calendars = summariseCalendars(events, settings.tz);
   return { events: events, findings: findings, calendars: calendars, per: per };
 }
 
 function summariseCalendars(events, tz) {
-  const order = [], map = {};
+  const order = [], map = Object.create(null);
   events.forEach(function (e) {
+    if (e.status === 'CANCELLED') return;
     if (!map[e.calendar]) { map[e.calendar] = { name: e.calendar, count: 0, minutes: 0, shifts: 0, first: e.day, last: e.day, kinds: {} }; order.push(e.calendar); }
     const c = map[e.calendar];
-    if (e.status === 'CANCELLED') return;
     c.count++;
     c.kinds[e.kind] = (c.kinds[e.kind] || 0) + 1;
     if (e.kind === 'shift') { c.shifts++; c.minutes += realMinutes(e, tz); }
     if (e.day < c.first) c.first = e.day;
-    if (e.endDay > c.last) c.last = e.day;
+    const lastDay = e.allDay ? Math.max(e.day, e.endDay - 1) : e.endDay;
+    if (lastDay > c.last) c.last = lastDay;
   });
   return order.map(function (n) { return map[n]; });
 }

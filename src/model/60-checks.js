@@ -76,7 +76,8 @@ function clockChanges(y, tz) {
       while (hi - lo > 60000) { const mid = Math.floor((lo + hi) / 2 / 60000) * 60000; if (offsetAt(mid, tz) === prevOff) lo = mid; else hi = mid; }
       const local = utcToWall(hi - 60000, tz);
       const before = { day: local.day, min: local.min + 1 };
-      out.push({ day: before.day, atMin: before.min % 1440, delta: off - prevOff, ms: hi });
+      // a change at local midnight belongs to the day it starts
+      out.push({ day: before.day + Math.floor(before.min / 1440), atMin: before.min % 1440, delta: off - prevOff, ms: hi });
       prevOff = off;
     }
   }
@@ -107,8 +108,8 @@ function runChecks(events, extractionIssues, ctx) {
         title: 'Code \u201c' + it.code + '\u201d has no times', detail: 'Used ' + plural(it.cells.length, 'time') + ' (' + people.slice(0, 4).join(', ') + (people.length > 4 ? ' and others' : '') + ') but the key does not say when it starts and finishes. Give it times, or count it as a day off.',
         cells: it.cells.map(function (c) { return { sourceId: sid, r: c.r, c: c.c }; }), fixes: [{ id: 'code-times', label: 'Set its times' }, { id: 'code-off', label: 'Count as a day off' }] });
     } else if (it.type === 'unread') {
-      out.push({ id: findingId('unread', sid + it.r + ',' + it.c + it.text), type: 'unread', level: 'check', sourceId: sid, calendar: it.calendar,
-        title: 'Could not read \u201c' + it.text + '\u201d', detail: (it.reason ? it.reason[0].toUpperCase() + it.reason.slice(1) + '. ' : '') + 'It is left out. Change it in your file and open it again, or add the event by hand.',
+      out.push({ id: findingId('unread', sid + (it.r != null ? it.r + ',' + it.c : '') + it.text), type: 'unread', level: 'check', sourceId: sid, calendar: it.calendar,
+        title: 'Could not read \u201c' + it.text + '\u201d', detail: (it.reason ? it.reason[0].toUpperCase() + it.reason.slice(1) + '. ' : '') + (it.kept ? 'The entry is kept as an all-day one. Change the time in your file and open it again.' : 'It is left out. Change it in your file and open it again, or add the event by hand.'),
         cells: it.r != null ? [{ sourceId: sid, r: it.r, c: it.c }] : [], fixes: [] });
     } else if (it.type === 'need-week') {
       out.push({ id: findingId('need-week', sid), type: 'need-week', level: 'fix', sourceId: sid, title: 'Which week is this rota for?',
@@ -143,7 +144,7 @@ function runChecks(events, extractionIssues, ctx) {
       out.push({ id: findingId('zone', sid + it.text), type: 'unknown-zone', level: 'check', sourceId: sid, title: 'Unknown time zone \u201c' + it.text + '\u201d',
         detail: 'Times marked with it are read in ' + tz + '. If they look an hour or more out, the file came from somewhere else.', cells: [], fixes: [] });
     } else if (it.type === 'capped') {
-      out.push({ id: findingId('capped', sid), type: 'capped', level: 'note', sourceId: sid, title: 'Endless repeats stopped after three years', detail: plural(it.count, 'repeating event') + ' had no end, so only the next three years are shown.', cells: [], fixes: [] });
+      out.push({ id: findingId('capped', sid), type: 'capped', level: 'note', sourceId: sid, title: 'Repeats with no end shown for three years', detail: (it.count === 1 ? 'One repeating event never stops, so it is' : it.count + ' repeating events never stop, so they are') + ' shown from two years ago to three years ahead.', cells: [], fixes: [] });
     } else if (it.type === 'todos') {
       out.push({ id: findingId('todos', sid), type: 'todos', level: 'note', sourceId: sid, title: plural(it.count, 'to-do item') + ' left out', detail: 'Calendar files can carry tasks as well as events; tasks are not part of this job.', cells: [], fixes: [] });
     } else if (it.type === 'no-dates') {
@@ -190,7 +191,7 @@ function runChecks(events, extractionIssues, ctx) {
         const bStart = b.day * 1440 + b.start;
         if (bStart >= aEnd) {
           // a split shift on one day is not a gap between working days
-          if (j === i + 1 && a.kind === 'shift' && b.kind === 'shift' && b.day > a.endDay) {
+          if (j === i + 1 && a.kind === 'shift' && b.kind === 'shift' && b.day > a.day) {
             const gap = Math.round((wallToUtc(b.day, b.start, tz) - wallToUtc(a.endDay, a.end, tz)) / 60000);
             if (gap > 0 && gap < restMin) {
               out.push({ id: findingId('rest', a.id + b.id), type: 'short-rest', level: 'check', ids: [a.id, b.id], calendar: cal,
@@ -275,7 +276,7 @@ function runChecks(events, extractionIssues, ctx) {
     });
   });
   // --- in the past ----------------------------------------------------------------------
-  const past = live.filter(function (e) { return e.endDay < ctx.ref && e.kind !== 'imported'; });
+  const past = live.filter(function (e) { return (e.allDay ? e.endDay <= ctx.ref : e.endDay < ctx.ref) && e.kind !== 'imported'; });
   if (past.length && past.length < live.length) out.push({ id: findingId('past', past.length), type: 'past', level: 'note', ids: past.map(function (e) { return e.id; }),
     title: plural(past.length, 'event') + ' already over', detail: 'Before today (' + shortDate(ctx.ref, true) + '). They are still included; leave them out under Send if nobody needs them.', cells: [], fixes: [] });
   const cancelled = events.filter(function (e) { return e.status === 'CANCELLED'; });

@@ -172,8 +172,22 @@ describe('layout: one rota cell', function () {
     assert.equal(L.readShiftCell('E', null).status, 'unread');
   });
 
-  it('puts the second part of a split shift after the first', { todo: 'each part is read on its own, so "9-5 and 6-8" gives 06:00-08:00 before the day shift' }, function () {
+  it('puts the second part of a split shift after the first', function () {
     assert.deepEqual(spans('9-5 and 6-8'), ['09:00-17:00', '18:00-20:00']);
+    assert.deepEqual(spans('10-2, 6-10'), ['10:00-14:00', '18:00-22:00']);
+    assert.deepEqual(spans('6-10, 6-10'), ['06:00-10:00', '18:00-22:00']);
+    assert.deepEqual(spans('7-3, 3-11'), ['07:00-15:00', '15:00-23:00'], 'a double shift runs on');
+    assert.deepEqual(spans('9-1 & 2-6'), ['09:00-13:00', '14:00-18:00']);
+  });
+
+  it('leaves split shifts alone when the times are written in full', function () {
+    assert.deepEqual(spans('9am-1pm, 5pm-9pm'), ['09:00-13:00', '17:00-21:00']);
+    assert.deepEqual(spans('07:00-11:00, 16:00-20:00'), ['07:00-11:00', '16:00-20:00']);
+  });
+
+  it('reads a cell written with an en dash', function () {
+    assert.deepEqual(spans('9\u20135'), ['09:00-17:00']);
+    assert.deepEqual(spans('7\u201311, 4\u20138'), ['07:00-11:00', '16:00-20:00']);
   });
 });
 
@@ -242,11 +256,23 @@ describe('layout: headings and cells', function () {
     cases.forEach(function (c) { assert.equal(L.cellLooks(c[0], 'dmy'), c[1], c[0].text); });
   });
 
+  it('takes a list of week ranges for weeks, not a date with a time', function () {
+    assert.equal(L.cellLooks(cell('1-5, 7-11'), 'dmy'), 'weeks');
+    assert.equal(L.cellLooks(cell('3-5; 8-10'), 'dmy'), 'weeks');
+    assert.equal(L.cellLooks(cell('9-5'), 'dmy'), 'range');
+  });
+
+  it('takes a time range written with an en dash for a range, not a date', { todo: 'cells now keep their dashes, but cellLooks only matches "9-5" with a hyphen, so "9\u20135" is read as 9 May and a list with no headings loses its times' }, function () {
+    assert.equal(L.cellLooks(cell('9\u20135'), 'dmy'), 'range');
+    assert.equal(L.cellLooks(cell('10\u20134'), 'dmy'), 'range');
+  });
+
   it('reads header cells as dates, but not shift times', function () {
     assert.deepEqual(plain(L.headerDate({ text: '2027-01-04', kind: 'date', day: 5 }, 'dmy')), { day: 5, wd: null, full: true });
     assert.deepEqual(plain(L.headerDate({ text: '46391', kind: 'number', num: 46391 }, 'dmy')), { day: D(2027, 1, 4), wd: null, full: true, serial: true });
     assert.equal(L.headerDate(cell('9-5'), 'dmy'), null, '9-5 is a shift, not 9 May');
     assert.equal(L.headerDate(cell('4-9'), 'dmy'), null);
+    assert.equal(L.headerDate(cell('9\u20135'), 'dmy'), null, 'nor with an en dash');
     assert.deepEqual(plain(L.headerDate(cell('Mon'), 'dmy')), { wd: 0, dom: null, partial: true });
     assert.deepEqual(plain(L.headerDate(cell('Mon 4'), 'dmy')), { wd: 0, dom: 4, partial: true });
     assert.deepEqual(plain(L.headerDate(cell('Mon 4 Jan'), 'dmy')), { m: 1, d: 4, wd: 0, partial: true });

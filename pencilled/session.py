@@ -144,6 +144,7 @@ def best_table(src, settings):
 def calendar_name_for(src):
     t = replace('[-_]+', stem(src['name']), ' ', 'g')
     t = replace('\\(\\d+\\)', t, ' ', 'g')
+    t = replace('^\\s*copy of\\s+', t, '', 'i')
     t = clean(replace('\\b(?:v\\d+|final|draft|revised|copy|new|latest|updated|pasted|export|exported|saved|download|downloaded|from email)\\b', t, '', 'gi'))
     return t[0].upper() + t[1:] if t else 'Calendar'
 
@@ -226,6 +227,7 @@ def apply_override(e, ov):
         shift = ov['day'] - e['day']
         x['day'] = ov['day']
         x['endDay'] = e['endDay'] + shift
+        x['movedDay'] = True
     if ov.get('end') is not None:
         x['end'] = ov['end']
         x['endDay'] = x['day'] + 1 if ov['end'] <= (x.get('start') or 0) else x['day']
@@ -267,9 +269,12 @@ def build(state):
         if renames.get(x['calendar']):
             x['calendar'] = renames[x['calendar']]
         events.append(x)
+    fixed_ids = {e['id'] for e in events if e.get('fixed') and e.get('movedDay')}
     findings = [f for f in run_checks(events, issues, {'tz': settings.get('tz'), 'ref': settings['ref'], 'restHours': settings.get('restHours'),
                                                      'region': settings.get('region'), 'sources': names})
                 if not state['dismissed'].get(f['id'])]
+    # a day that was moved to match its weekday is settled
+    findings = [f for f in findings if not (f['type'] == 'weekday' and f.get('ids') and all(i in fixed_ids for i in f['ids']))]
     calendars = summarise_calendars(events, settings.get('tz'))
     return {'events': events, 'findings': findings, 'calendars': calendars, 'per': per}
 
@@ -277,13 +282,13 @@ def build(state):
 def summarise_calendars(events, tz):
     order, m = [], {}
     for e in events:
+        if e.get('status') == 'CANCELLED':
+            continue
         cal = e['calendar']
         if not m.get(cal):
             m[cal] = {'name': cal, 'count': 0, 'minutes': 0, 'shifts': 0, 'first': e['day'], 'last': e['day'], 'kinds': {}}
             order.append(cal)
         c = m[cal]
-        if e.get('status') == 'CANCELLED':
-            continue
         c['count'] += 1
         c['kinds'][e['kind']] = c['kinds'].get(e['kind'], 0) + 1
         if e.get('kind') == 'shift':
@@ -291,9 +296,9 @@ def summarise_calendars(events, tz):
             c['minutes'] += real_minutes(e, tz)
         if e['day'] < c['first']:
             c['first'] = e['day']
-        if e['endDay'] > c['last']:
-            # the JS compares endDay but stores day (see the report); kept for parity
-            c['last'] = e['day']
+        last_day = max(e['day'], e['endDay'] - 1) if e.get('allDay') else e['endDay']
+        if last_day > c['last']:
+            c['last'] = last_day
     return [m[n] for n in order]
 
 

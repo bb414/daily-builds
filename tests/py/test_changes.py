@@ -23,6 +23,13 @@ class DiffTest(unittest.TestCase):
                                                'Wed 6 Jan  now 10:00\u201318:00 (was 14:00\u201322:00), now \u201cMiddle shift\u201d (was \u201cLate shift\u201d)'])
         self.assertEqual(changes.change_message('Priya Shah', self.diff['calendars']['Priya Shah']), '')
 
+    def test_uid_override(self):
+        from pencilled import output
+        ev = dict(self.built['events'][0])
+        text = output.to_ics([ev], {'now': NOW, 'uidOverride': {ev['id']: 'kept-' + 'x' * 90 + '@example.invalid'}})
+        self.assertIn('UID:kept-' + 'x' * 66, text)  # a long UID is folded, and still the one asked for
+        self.assertNotIn(output.uid_for(ev), text)
+
     def test_update_file_moves_rather_than_copies(self):
         cal = self.diff['calendars']['Callum Reid']
         text = changes.update_ics(cal, {'tz': 'Europe/London', 'now': NOW, 'alarm': None, 'series': '', 'name': 'Callum Reid'})

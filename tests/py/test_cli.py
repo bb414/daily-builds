@@ -274,9 +274,9 @@ class WatchTest(TempDirTestCase):
                          'Nothing new in %s.\n' % self.path('in'))
         time.sleep(0.01)
         with open(self.path('in', 'rota.csv'), 'w', encoding='utf-8') as f:
-            f.write('Name,Mon 4 Jan 2027,Tue 5 Jan 2027,Wed 6 Jan 2027\nAl,7-3,7-3,off\n')
+            f.write('Name,Mon 4 Jan 2027,Tue 5 Jan 2027,Wed 6 Jan 2027\nAlice,7-3,7-3,off\n')
         os.remove(self.path('in', 'fixtures.txt'))
         _, out, _ = run('watch', self.path('in'), '--out', self.path('out'), '--once', '--today', TODAY)
         self.assertIn('rota.csv (changed): 2 events', out)
         self.assertIn('fixtures.txt was removed', out)
-        self.assertEqual(sorted(os.listdir(self.path('out', 'rota'))), ['al.ics', 'everyone.ics', 'messages.txt'])
+        self.assertEqual(sorted(os.listdir(self.path('out', 'rota'))), ['alice.ics', 'everyone.ics', 'messages.txt'])

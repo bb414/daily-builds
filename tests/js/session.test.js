@@ -30,8 +30,13 @@ describe('session: settings', function () {
     Object.keys(want).forEach(function (n) { assert.equal(S.calendarNameFor({ name: n }), want[n], n); });
   });
 
-  it('drops "Copy of" from a copied file\u2019s name', { todo: 'calendarNameFor removes "copy" but leaves "of", so "Copy of rota (2).xlsx" becomes "Of rota"' }, function () {
+  it('drops "Copy of" from a copied file\u2019s name', function () {
     assert.equal(S.calendarNameFor({ name: 'Copy of rota (2).xlsx' }), 'Rota');
+    assert.equal(S.calendarNameFor({ name: 'copy of Term Card.csv' }), 'Term Card');
+  });
+
+  it('drops "Copy of" from a copy of a copy', { todo: 'only one leading "Copy of" is removed, so "Copy of Copy of rota.xlsx" becomes "Of rota"' }, function () {
+    assert.equal(S.calendarNameFor({ name: 'Copy of Copy of rota.xlsx' }), 'Rota');
   });
 });
 
@@ -101,7 +106,7 @@ describe('session: fixes', function () {
     assert.equal(b.events.filter(function (e) { return e.day === D(2027, 2, 14); }).length, 0);
   });
 
-  it('stops reporting the weekday once the event has been moved', { todo: 'the finding comes from the reading, not the events, so it stays after the fix and still says "kept on the date"' }, function () {
+  it('stops reporting the weekday once the event has been moved', function () {
     const st = sessionWithSamples(['fixtures-2nd-xv-pasted.txt']);
     let b = S.build(st);
     const f = finding(b.findings, 'weekday');
@@ -122,21 +127,22 @@ describe('session: fixes', function () {
   });
 
   it('drops one of a pair of duplicates, and leaves a clash on its own', function () {
+    // names of five letters or more: see extract.test.js for short names in narrow rotas
     const st = S.newState(TODAY);
-    S.sourcesFromText(st, 'a.csv', 'Name,04/01/2027,05/01/2027,06/01/2027\nAnna,9-5,9-5,OFF\nBen,9-5,OFF,9-5\nCara,OFF,9-5,9-5\n').forEach(function (s) { st.sources.push(s); });
-    S.sourcesFromText(st, 'b.csv', 'Name,04/01/2027,05/01/2027,06/01/2027\nAnna,12-8,9-5,OFF\n').forEach(function (s) { st.sources.push(s); });
+    S.sourcesFromText(st, 'a.csv', 'Name,04/01/2027,05/01/2027,06/01/2027\nAnnabel,9-5,9-5,OFF\nBenedict,9-5,OFF,9-5\nCaroline,OFF,9-5,9-5\n').forEach(function (s) { st.sources.push(s); });
+    S.sourcesFromText(st, 'b.csv', 'Name,04/01/2027,05/01/2027,06/01/2027\nAnnabel,12-8,9-5,OFF\n').forEach(function (s) { st.sources.push(s); });
     let b = S.build(st);
     assert.deepEqual(findingTypes(b.findings), ['clash', 'duplicate']);
     const dup = finding(b.findings, 'duplicate');
     S.applyFix(st, b, dup, dup.fixes[0].id);
     b = S.build(st);
     assert.deepEqual(findingTypes(b.findings), ['clash']);
-    assert.equal(byCalendar(b.events, 'Anna').length, 3);
+    assert.equal(byCalendar(b.events, 'Annabel').length, 3);
     const clash = finding(b.findings, 'clash');
     S.applyFix(st, b, clash, clash.fixes[0].id);
     b = S.build(st);
     assert.deepEqual(findingTypes(b.findings), []);
-    assert.deepEqual(lines(byCalendar(b.events, 'Anna')), ['Anna|2027-01-04|09:00-17:00|Shift', 'Anna|2027-01-05|09:00-17:00|Shift']);
+    assert.deepEqual(lines(byCalendar(b.events, 'Annabel')), ['Annabel|2027-01-04|09:00-17:00|Shift', 'Annabel|2027-01-05|09:00-17:00|Shift']);
   });
 
   it('leaves out every time-TBC placeholder at once', function () {
@@ -214,6 +220,9 @@ describe('session: options for one file', function () {
     S.setSourceOpt(st, 's1', 'calendarName', 'Consulting Society');
     const b = S.build(st);
     assert.deepEqual(Object.keys(countBy(b.events, 'calendar')), ['Consulting Society']);
+    assert.ok(b.events.every(function (e) { return e.key.indexOf('Consulting Society|') === 0; }), 'a name the user chose is part of the key');
+    const plainRun = S.build(sessionWithSamples(['consulting-society-term-card.csv']));
+    assert.ok(plainRun.events.every(function (e) { return e.key.indexOf('|') === 0; }), 'a name taken from the file name is not');
   });
 
   it('reads numeric dates month first when told', function () {
@@ -336,14 +345,14 @@ describe('session: the files people drop in', function () {
 
   it('picks the sheet with the schedule in a workbook of several', function () {
     const notes = { name: 'Read me', rows: [['How to use this rota'], ['Swap shifts with the manager'], ['Phone 01234 567890']] };
-    const rota = { name: 'Week 1', rows: [['Shop rota'], ['Name', D(2027, 1, 4), D(2027, 1, 5), D(2027, 1, 6)], ['Anna', '9-5', 'OFF', '9-5'], ['Ben', 'OFF', '9-5', '9-5'], ['Cara', '12-8', '12-8', 'OFF']],
+    const rota = { name: 'Week 1', rows: [['Shop rota'], ['Name', D(2027, 1, 4), D(2027, 1, 5), D(2027, 1, 6)], ['Annabel', '9-5', 'OFF', '9-5'], ['Benedict', 'OFF', '9-5', '9-5'], ['Caroline', '12-8', '12-8', 'OFF']],
       types: ['text', 'date', 'date', 'date'] };
     const st = S.newState(TODAY);
     S.sourcesFromFile(st, 'rota.xlsx', M.output.toXLSX([notes, rota])).forEach(function (s) { st.sources.push(s); });
     const b = S.build(st);
     assert.equal(st.sources[0].tableIndex, 1);
-    assert.deepEqual(lines(b.events), ['Anna|2027-01-04|09:00-17:00|Shift', 'Anna|2027-01-06|09:00-17:00|Shift', 'Ben|2027-01-05|09:00-17:00|Shift', 'Ben|2027-01-06|09:00-17:00|Shift',
-      'Cara|2027-01-04|12:00-20:00|Shift', 'Cara|2027-01-05|12:00-20:00|Shift']);
+    assert.deepEqual(lines(b.events), ['Annabel|2027-01-04|09:00-17:00|Shift', 'Annabel|2027-01-06|09:00-17:00|Shift', 'Benedict|2027-01-05|09:00-17:00|Shift', 'Benedict|2027-01-06|09:00-17:00|Shift',
+      'Caroline|2027-01-04|12:00-20:00|Shift', 'Caroline|2027-01-05|12:00-20:00|Shift']);
   });
 
   it('reads UTF-16 text from Excel\u2019s "Unicode text" export', function () {
@@ -382,10 +391,12 @@ describe('session: calendar summaries', function () {
     const cals = S.summariseCalendars(buildSamples(['consulting-society-term-card.csv']).events, 'Europe/London');
     assert.equal(cals.length, 1);
     assert.equal(cals[0].first, D(2027, 1, 12));
-    assert.equal(cals[0].last, D(2027, 3, 27));
+    assert.equal(cals[0].last, D(2027, 3, 28), 'the overnight marathon ends on the Sunday');
+    const aisha = S.summariseCalendars(byCalendar(buildSamples(['rota-w-c-4-jan-2027.xlsx']).events, 'Aisha Begum'), 'Europe/London')[0];
+    assert.deepEqual([aisha.first, aisha.last], [D(2027, 1, 4), D(2027, 1, 8)], 'an all-day entry\u2019s last day is its own day');
   });
 
-  it('keeps the latest day as the last, whatever order the events come in', { todo: 'summariseCalendars sets last to the day of any event whose end is after the current last, which can move it backwards' }, function () {
+  it('keeps the latest day as the last, whatever order the events come in', function () {
     const a = { calendar: 'A', day: D(2027, 1, 10), endDay: D(2027, 1, 11), status: 'CONFIRMED', kind: 'imported', allDay: true };
     const b = { calendar: 'A', day: D(2027, 1, 8), endDay: D(2027, 1, 12), status: 'CONFIRMED', kind: 'imported', allDay: true };
     const cals = S.summariseCalendars([a, b], 'Europe/London');

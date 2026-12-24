@@ -50,7 +50,7 @@ _TIME_SUFFIX = rx('\\s*(?:ko|k\\.o\\.?|kick[- ]?off)$')
 _WS_RUN = rx('\\s+', 'g')
 _TIME_A = rx('^(\\d{1,2})(?:\\s*[:.h]\\s*(\\d{2}))?\\s*(a\\.?m\\.?|p\\.?m\\.?|a|p)?$')
 _TIME_B = rx('^(\\d{2})(\\d{2})(?:\\s*(?:hrs|h|hours))?$')
-_TIME_C = rx('^(\\d)(\\d{2})\\s*(a\\.?m\\.?|p\\.?m\\.?)$')
+_TIME_C = rx('^(\\d{1,2})(\\d{2})\\s*(a\\.?m\\.?|p\\.?m\\.?)$')
 
 
 def parse_time(s):
@@ -97,8 +97,8 @@ def parse_time(s):
     if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
         return {'min': int(m.group(1)) * 60 + int(m.group(2)), 'half': None, 'exact': True}
     m = _TIME_C.search(t)
-    if m and int(m.group(2)) < 60:
-        h = int(m.group(1))
+    if m and int(m.group(2)) < 60 and 1 <= int(m.group(1)) <= 12:
+        h = int(m.group(1)) % 12
         if m.group(3)[0] == 'p':
             h += 12
         return {'min': h * 60 + int(m.group(2)), 'half': 'am' if m.group(3)[0] == 'a' else 'pm', 'exact': True}
@@ -106,7 +106,7 @@ def parse_time(s):
 
 
 OPEN_END_RE = rx('^(?:late|close|closing|finish|end|eod|lates|til close|till close)$')
-_RANGE_SPLIT = rx('^(.*?\\d.*?|noon|midday)\\s*-\\s*(.+)$')
+_RANGE_SPLIT = rx('^(.*?\\d.*?|noon|midday|midnight)\\s*-\\s*(.+)$')
 
 
 def parse_time_range(s):
@@ -144,8 +144,8 @@ def settle_range(a, b):
         else:
             start = as_am
     elif a.get('half') and not b.get('half') and not b.get('exact'):
-        # "7pm-11"
-        if end < 12 * 60 and end + 720 > start and a['half'] == 'pm':
+        # "7pm-11" ends at 23:00; "11am-1" ends at 13:00
+        if end < 12 * 60 and end + 720 > start and (a['half'] == 'pm' or end <= start):
             end += 720
     elif not a.get('half') and not b.get('half') and not (a.get('exact') and b.get('exact')):
         # Shift shorthand with no am or pm: "7-3", "2-10", "9-5", "10-10".
@@ -155,6 +155,9 @@ def settle_range(a, b):
         if not b.get('exact') and end <= start and end < 720 and end + 720 > start:
             end += 720
             notes.append('finish read as ' + hm(end))
+        elif not b.get('exact') and end == 720 and start >= 720:
+            end = 1440
+            notes.append('finish read as midnight')
     if end <= start:
         end += 1440
         notes.append('finishes the next day')
@@ -274,17 +277,18 @@ def parse_date(s, order=None):
     return None
 
 
-_VOTE_RE = rx('^(?:[a-z]+\\.?\\s+)?(\\d{1,2})[/.-](\\d{1,2})(?:[/.-]\\d{2,4})?', 'i')
+_VOTE_RE = rx('^(?:[a-z]+\\.?\\s+)?(\\d{1,2})([/.-])(\\d{1,2})(?:\\2(\\d{2}|\\d{4}))?$', 'i')
 
 
 def vote_order(texts):
     """For a column of numeric dates, decide day/month or month/day from the values."""
     dmy = mdy = 0
     for s in texts:
+        # a whole date, never a time such as 7.30pm or a range such as 9-5
         m = _VOTE_RE.search(clean(s))
-        if not m:
+        if not m or (m.group(2) != '/' and not m.group(4)):
             continue
-        a, b = int(m.group(1)), int(m.group(2))
+        a, b = int(m.group(1)), int(m.group(3))
         if a > 12 and b <= 12:
             dmy += 1
         if b > 12 and a <= 12:
@@ -299,6 +303,9 @@ def resolve_year(mo, d, wd, ctx=None):
     ref = ctx['ref'] if ctx and ctx.get('ref') is not None else day_num(2027, 1, 1)
     ref_y = from_day_num(ref).y
     cands = [y for y in (ref_y - 1, ref_y, ref_y + 1) if valid_date(y, mo, d)]
+    if not cands:
+        # 29 February: the nearest leap years
+        cands = [y for y in (ref_y - 3, ref_y - 2, ref_y + 2, ref_y + 3) if valid_date(y, mo, d)]
     if not cands:
         return None
     # first the year that keeps the dates running on in order; the day of the week only
@@ -321,11 +328,14 @@ def resolve_year(mo, d, wd, ctx=None):
 
 def parse_weeks(s, total=None):
     """"1-5, 7-11", "1,3,5", "wk 1-11", "weeks 1 to 10", "all" -> sorted week numbers."""
-    t = replace('\\b(?:weeks?|wks?|w)\\b\\.?', lower(s), ' ', 'g')
+    n = total or 11
+    t0 = lower(s)
+    if test('^(?:all|all weeks|every week|weekly)$', t0):
+        return list(range(1, int(n) + 1)) if n >= 1 else []
+    t = replace('\\b(?:weeks?|wks?|w)\\.?(?=\\s|\\d|$)', t0, ' ', 'g')
     t = trim(replace('\\s*(?:to|-|\\u2013)\\s*', t, '-', 'g'))
     if not t:
         return None
-    n = total or 11
     if test('^(?:all|every week|weekly)$', t):
         return list(range(1, int(n) + 1)) if n >= 1 else []
     if test('^odd$', t) or test('^even$', t):
@@ -358,7 +368,7 @@ def parse_weeks(s, total=None):
 
 _WEEK_OF = rx('(?:w\\/c|w\\.c\\.?|wc|week commencing|week beginning|week starting|w\\/b|week of)\\s*:?\\s*(.+)$')
 _WEEK1 = rx('week\\s*1\\s*(?:begins|starts|commences|is|=|:)?\\s*(?:on\\s*)?(.+)$')
-_SEASON_A = rx('(?:season|term|year)\\s*(\\d{4})\\s*[/-]\\s*(\\d{2,4})')
+_SEASON_A = rx('(?:season|term|year)\\s*(\\d{4})\\s*[/-]\\s*(\\d{2,4})\\b')
 _SEASON_B = rx('\\b(20\\d\\d)\\s*[/-]\\s*(\\d{2})\\b')
 _YEAR = rx('\\b(20\\d\\d)\\b')
 
@@ -388,8 +398,8 @@ def find_context(texts, order=None):
                     ctx['termText'] = s
                     break
         m = _SEASON_A.search(t) or _SEASON_B.search(t)
-        if m and ctx.get('season') is None:
-            ctx['season'] = {'from': int(m.group(1)), 'to': full_year(m.group(2))}
+        if m and ctx.get('season') is None and full_year(m.group(2)) == int(m.group(1)) + 1:
+            ctx['season'] = {'from': int(m.group(1)), 'to': int(m.group(1)) + 1}
         m = _YEAR.search(t)
         if m and ctx.get('year') is None:
             ctx['year'] = int(m.group(1))
