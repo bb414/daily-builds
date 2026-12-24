@@ -346,7 +346,7 @@ button.chip { width: 100%; text-align: left; background: none; cursor: pointer; 
 @media (max-width: 860px) {
   .bar-in { padding: 0 14px; gap: 12px; flex-wrap: wrap; min-height: 0; }
   .mark { min-height: 44px; }
-  .where { display: none; }
+  .where { order: 4; flex-basis: 100%; font-size: 13px; padding: 2px 0 6px; white-space: normal; }
   .views { flex-basis: 100%; order: 3; margin: 0 -14px; padding: 0 8px; border-top: 1px solid var(--rule); }
   main { padding: 0 14px 30px; }
   .intro { grid-template-columns: 1fr; }
@@ -359,7 +359,9 @@ button.chip { width: 100%; text-align: left; background: none; cursor: pointer; 
   .who-card .who-pick { display: grid; }
   .week-nav { grid-column: 1; padding-left: 0; }
   .months { padding-left: 0; grid-template-columns: 1fr; }
-  .check-cols, .send-cols, .hours-out { grid-template-columns: 1fr; gap: 24px; }
+  .check-cols, .send-cols, .hours-out { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .btn-small { min-height: 44px; }
+  .people-head { flex-wrap: wrap; gap: 4px; }
   .side { position: static; border-left: 0; border-top: 2px solid var(--ink); padding: 14px 0 0; }
   .dest-opts { grid-template-columns: 1fr; }
   h2 { font-size: 25px; }

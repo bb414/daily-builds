@@ -85,7 +85,12 @@ function drawHours() {
   const b = app.built;
   const H = app.hours;
   const imported = b.events.length && b.events.every(function (e) { return e.kind === 'imported'; });
-  if (!H.by) H.by = imported ? (b.events.some(function (e) { return e.category; }) ? 'category' : 'title') : 'calendar';
+  if (!H.by) {
+    H.by = imported ? (b.events.some(function (e) { return e.category; }) ? 'category' : 'title') : 'calendar';
+    // a long span reads better by month than as a wall of weekly columns
+    const days = b.events.map(function (e) { return e.day; });
+    if (days.length && Math.max.apply(null, days) - Math.min.apply(null, days) > 56) H.period = 'month';
+  }
   const ctl = $('#hours-controls');
   ctl.innerHTML = '';
   const seg = function (label, key, opts) {
@@ -112,7 +117,7 @@ function drawHours() {
     } }, 'Add')), rules));
   const sum = M.changes.hoursSummary(b.events, { tz: app.state.settings.tz, by: H.by, period: H.period, from: H.from, to: H.to, rules: app.state.hoursRules, allDayMinutes: H.allDay });
   $('#hours-title').textContent = sum.grand ? U.hoursText(sum.grand) + ' in ' + U.plural(sum.counted, 'entry', 'entries') : 'No timed entries to count';
-  $('#hours-sub').textContent = sum.grand ? 'Counted in real time, so a shift across the night the clocks change counts its true length. Cancelled entries and ones marked free are left out' + (sum.skippedAllDay ? ', and ' + U.plural(sum.skippedAllDay, 'all-day entry', 'all-day entries') + ' count as nothing unless you say otherwise' : '') + '.' : 'Open a calendar file or a schedule with times to count hours.';
+  $('#hours-sub').textContent = sum.grand ? 'Counted in real time, so a shift across the night the clocks change counts its true length. Cancelled entries and ones marked free are left out' + (sum.skippedAllDay ? ', and ' + U.plural(sum.skippedAllDay, 'all-day entry', 'all-day entries') + (sum.skippedAllDay === 1 ? ' counts' : ' count') + ' as nothing unless you say otherwise' : '') + '.' : 'Open a calendar file or a schedule with times to count hours.';
   const out = $('#hours-out');
   out.innerHTML = '';
   if (!sum.rows.length) return;
