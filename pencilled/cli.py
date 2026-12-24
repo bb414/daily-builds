@@ -530,6 +530,9 @@ def cmd_watch(args, out):
             if watch_scan(args, day, seen, pending, out, settle=True):
                 save()
             out.flush()
+            if getattr(out, 'broken', False):  # nobody is reading any more ("watch ... | head")
+                save()
+                return 0
             time.sleep(args.interval)
     except KeyboardInterrupt:
         save()
@@ -541,8 +544,61 @@ COMMANDS = {'read': cmd_read, 'split': cmd_split, 'batch': cmd_batch, 'publish':
             'check': cmd_check, 'watch': cmd_watch, 'rota': cmd_rota}
 
 
+class QuietOut:
+    """Standard output that goes quiet when the reader goes away ("... | head"): the rest of the
+    output is dropped and the command finishes with the status it would have had."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.broken = False
+
+    def write(self, text):
+        if not self.broken:
+            try:
+                self.stream.write(text)
+            except BrokenPipeError:
+                self.broken = True
+        return len(text)
+
+    def flush(self):
+        if not self.broken:
+            try:
+                self.stream.flush()
+            except BrokenPipeError:
+                self.broken = True
+
+    def __getattr__(self, name):  # encoding, isatty and the rest, as the stream has them
+        return getattr(self.stream, name)
+
+
+def _silence_stdout():
+    """Point standard output at the null device, so nothing more is written to the closed pipe
+    (not even Python's last flush on the way out)."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        os.close(devnull)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 def main(argv=None, out=None):
-    out = out or sys.stdout
+    own = out is None
+    quiet = QuietOut(sys.stdout if own else out)
+    saved = sys.stdout
+    if own:
+        sys.stdout = quiet  # argparse writes --help and --version here
+    try:
+        return _run(argv, quiet)
+    finally:
+        if own:
+            quiet.flush()
+            sys.stdout = saved
+            if quiet.broken:
+                _silence_stdout()
+
+
+def _run(argv, out):
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.command:
@@ -553,6 +609,8 @@ def main(argv=None, out=None):
     except UsageError as err:
         sys.stderr.write('pencilled: %s\n' % err)
         return 2
+    except BrokenPipeError:
+        return 0
     except OSError as err:
         sys.stderr.write('pencilled: %s: %s\n' % (getattr(err, 'filename', '') or '', err.strerror or err))
         return 2

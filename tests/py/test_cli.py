@@ -43,6 +43,19 @@ class ModuleTest(TempDirTestCase):
                            cwd=ROOT, capture_output=True, text=True, env=env)
         self.assertEqual(p.returncode, 2)  # "which week is this rota for?" is a fix
 
+    def test_output_into_a_closed_pipe_is_quiet(self):
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        files = [sample_path('outlook-calendar-export.ics'), sample_path('module-timetable.csv'), sample_path('rota-w-c-4-jan-2027.xlsx')]
+        for argv, status in ((['read', '--json'], 0), (['read'], 0), (['check'], 2)):
+            # as "... | head" does: the reader goes away before the output is all written
+            p = subprocess.Popen([sys.executable, '-m', 'pencilled'] + argv + files + ['--today', TODAY], cwd=ROOT, env=env,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            p.stdout.close()
+            err = p.stderr.read().decode('utf-8', 'replace')
+            p.stderr.close()
+            self.assertEqual(p.wait(), status, argv)
+            self.assertEqual(err, '', argv)
+
     def test_bad_arguments(self):
         self.assertEqual(run('read', sample_path('module-timetable.csv'), '--today', '24/12/2026')[0], 2)
         code, _, err = run('read', sample_path('module-timetable.csv'), '--tz', 'Mars/Olympus')

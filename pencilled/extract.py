@@ -702,14 +702,15 @@ def extract_lines(lines, opts, source_id):
     cal_name = opts.get('calendarName') or opts.get('defaultCalendarName') or 'Fixtures'
     title_line = None
     ref = opts.get('ref')
-    if not opts.get('calendarName'):
-        first = next((x for x in (clean(ln) for ln in lines) if x), '')
-        is_month = test('^([A-Za-z]+)\\s*(\\d{4})?$', first) and month_word(first.split(' ')[0])
-        if first and not is_month and jslen(first) <= 90 and not date_prefix(first.split(' '), order):
-            t = clean(split(':|\\s[\\u2013-]\\s', first)[0])
-            if t and len(t.split(' ')) <= 8:
+    # a first line with no date names the list; a name chosen by you still wins
+    first = next((x for x in (clean(ln) for ln in lines) if x), '')
+    is_month = test('^([A-Za-z]+)\\s*(\\d{4})?$', first) and month_word(first.split(' ')[0])
+    if first and not is_month and jslen(first) <= 90 and not date_prefix(first.split(' '), order):
+        t = clean(split(':|\\s[\\u2013-]\\s', first)[0])
+        if t and len(t.split(' ')) <= 8:
+            title_line = first
+            if not opts.get('calendarName'):
                 cal_name = t
-                title_line = first
     for li, line0 in enumerate(lines):
         line = clean(line0)
         if not line:
@@ -867,4 +868,6 @@ def extract_lines(lines, opts, source_id):
         prev_day = day
     if year_guessed:
         issues.append({'type': 'year-guessed', 'count': year_guessed})
+    if not events and any(clean(ln) for ln in lines):
+        issues.append({'type': 'no-dates', 'text': opts.get('sourceName') or cal_name})
     return {'events': events, 'issues': issues, 'cells': cells, 'order': order, 'allText': all_text}

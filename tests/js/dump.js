@@ -261,6 +261,30 @@ const DOCX_STEWARDS = docx(wP('Stewards \u2013 spring fair') + wTable([
   ['Date', 'Time', 'Who'], ['Sat 13 March 2027', '9-1', 'Ali, Ben'], ['Sat 13 March 2027', '1-5', 'Cat'], ['Sun 14 March 2027', '10-4', 'Ali']]));
 const DOCX_HELPERS = docx(wP('Helpers needed for the whole of the summer open weekend and the evening before it') + wTable([
   ['Date', 'Start', 'Finish', 'Name'], ['Fri 18 June 2027', '17:00', '20:00', 'Dee'], ['Sat 19 June 2027', '09:00', '13:00', 'Eve'], ['Sat 19 June 2027', '13:00', '17:00', 'Dee']]));
+// a calendar full of double bookings: fifty jobs at once make over a thousand clashes, and a clinic is down twice a day
+const CSV_CROWDED = CRLF(['Date,Start,End,Event,Who'].concat(Array.from({ length: 50 }, function (_, i) { return '2027-01-25,09:00,17:00,Job ' + (i + 1) + ',Bea'; }),
+  Array.from({ length: 44 }, function (_, i) {
+  const d = U.isoDate(U.dayNum(2027, 2, 1) + i);
+  return [d + ',09:00,12:00,Clinic,Ann', d + ',10:00,11:00,Call,Ann', d + ',09:00,12:00,Clinic,Ann'].join('\r\n');
+})));
+
+// zone names written with a path in front, and names that are built-in properties
+const ICS_PREFIXED = CRLF([
+  'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Example//Prefixed//EN',
+  'BEGIN:VTIMEZONE', 'TZID:constructor', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0300', 'TZOFFSETTO:+0300', 'END:STANDARD', 'END:VTIMEZONE',
+  'BEGIN:VEVENT', 'UID:ba', 'SUMMARY:Buenos Aires call', 'DTSTART;TZID=/mozilla.org/20070129_1/America/Argentina/Buenos_Aires:20270112T090000', 'DURATION:PT1H', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:knox', 'SUMMARY:Knox call', 'DTSTART;TZID=/softwarestudio.org/Olson_20011030_5/America/Indiana/Knox:20270113T090000', 'DURATION:PT1H', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:custom', 'SUMMARY:Custom path', 'DTSTART;TZID=Custom/Europe/Paris:20270114T090000', 'DURATION:PT1H', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:ctor', 'SUMMARY:Zone named constructor', 'DTSTART;TZID=constructor:20270115T090000', 'DURATION:PT1H', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:tostr', 'SUMMARY:Zone named toString', 'DTSTART;TZID=toString:20270116T090000', 'DURATION:PT1H', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:proto', 'SUMMARY:Zone named __proto__', 'DTSTART;TZID=__proto__:20270117T090000', 'DURATION:PT1H', 'END:VEVENT',
+  'END:VCALENDAR'
+]);
+
+// people whose names are written with accents, hyphens, dots and other scripts
+const CSV_NAMES_ROTA = CRLF(['Rota w/c 11 January 2027', 'Name,Mon 11 Jan 2027,Tue 12 Jan 2027,Wed 13 Jan 2027,Thu 14 Jan 2027,Fri 15 Jan 2027',
+  'Zo\u00eb Hart,9-5,9-5,off,9-5,off', 'Mary-Jane Smith,off,9-5,9-5,off,9-5', '\u674e\u660e,9-5,off,off,9-5,9-5', '\u0141ukasz Nowak,off,off,9-5,9-5,off']);
+
 const DOCX_CONTACTS = docx(wTable([['Name', 'Phone'], ['Asha', '07700 900123'], ['Ben', '07700 900456']]) + wP('   '));
 
 function extraCases() {
@@ -341,7 +365,32 @@ function extraCases() {
     { name: 'made-up: your own schedules against each other', inputs: [fromFile('samples/awkward/rota-pasted-from-email.txt'), fromFile('samples/module-timetable.csv'),
       fromFile('samples/fixtures-2nd-xv-pasted.txt')], settings: { me: 'Priya' } },
     { name: 'made-up: your own schedules, all of a calendar file', inputs: [fromFile('samples/outlook-calendar-export.ics'), fromFile('samples/consulting-society-term-card.csv'),
-      fromFile('samples/rota-w-c-4-jan-2027.xlsx')], settings: { me: 'tom okafor' } }
+      fromFile('samples/rota-w-c-4-jan-2027.xlsx')], settings: { me: 'tom okafor' } },
+    { name: 'made-up: a calendar full of double bookings', inputs: [fromText('clinic.csv', CSV_CROWDED)] },
+    { name: 'made-up: left out by hand, then put back', inputs: [fromFile('samples/rota-w-c-4-jan-2027.xlsx')], edits: [
+      ['add', { calendar: 'Priya Shah', title: 'Dentist', day: U.dayNum(2027, 1, 4), start: 480, end: 540 }],
+      ['fix', 'clash', 0],
+      ['remove', 'added:1'],
+      ['add', { calendar: 'Priya Shah', title: 'Training', day: U.dayNum(2027, 1, 6), start: 600, end: 660 }],
+      ['edit', 's1:3', { drop: true }],
+      ['edit', 's1:12', { drop: true }]
+    ] },
+    { name: 'made-up: left out, then all put back', inputs: [fromFile('samples/rota-w-c-4-jan-2027.xlsx')], edits: [
+      ['add', { calendar: 'Priya Shah', title: 'Dentist', day: U.dayNum(2027, 1, 4), start: 480, end: 540 }],
+      ['fix', 'clash', 0],
+      ['edit', 's1:3', { drop: true }],
+      ['fix', 'left-out', 0],
+      ['add', { calendar: 'Tom Okafor', title: 'Cover', day: U.dayNum(2027, 1, 7), start: 600, end: 660 }]
+    ] },
+    { name: 'made-up: fixtures with the time to be confirmed left out', inputs: [fromFile('samples/fixtures-2nd-xv-pasted.txt')], fixes: [['tbc', 0]] },
+    { name: 'made-up: names with accents, hyphens and other scripts', inputs: [fromText('names-rota.csv', CSV_NAMES_ROTA), fromFile('samples/module-timetable.csv')],
+      settings: { me: 'zoe hart' } },
+    { name: 'made-up: the same, for a name in another script', inputs: [fromText('names-rota.csv', CSV_NAMES_ROTA), fromFile('samples/module-timetable.csv')],
+      settings: { me: '\u674e\u660e' } },
+    { name: 'made-up: zone names with a path in front', inputs: [fromText('prefixed.ics', ICS_PREFIXED)] },
+    { name: 'made-up: lines with no dates in them', inputs: [fromText('team-notes.txt', 'Team notes\nBring water.\nKit is in the shed, ask Jo for the key.\n'),
+      fromText('blank-lines.txt', '\n \n')] },
+    { name: 'made-up: fixture lines named by you, with a title line', inputs: [fromText('hockey.txt', LINES_FIXTURES)], srcOpts: { calendarName: 'Ladies firsts' } }
   ];
 }
 
@@ -389,6 +438,11 @@ function applyEdits(st, edits) {
     else if (op[0] === 'edit') M.session.editEvent(st, built, op[1], op[2]);
     else if (op[0] === 'revert') M.session.revertEvent(st, built, op[1]);
     else if (op[0] === 'remove') M.session.removeAdded(st, op[1]);
+    else if (op[0] === 'fix') {
+      const f = built.findings.filter(function (x) { return x.type === op[1]; })[0];
+      const fixId = f && (op[2] < 0 ? 'keep' : (f.fixes[op[2]] || {}).id);
+      if (fixId) M.session.applyFix(st, built, f, fixId);
+    }
   });
   return ids;
 }
@@ -610,7 +664,11 @@ function units() {
   });
   // names as people write them, against each other
   const people = ['Priya', 'Priya Shah', 'priya shah', 'PRIYA', ' Priya  Shah ', 'Priya-Shah', 'Dr. Priya Shah', 'Priya Shah-Jones', 'Sam', 'Samira',
-    'Sam Jones', 'Jo', 'Jo Ann', "O'Neil", 'ONeil', 'oneil', 'Zo\u00eb', 'Zoe', '', '   ', '!!', '2nd XV', '2nd', 'Tom Okafor', 'tom'];
+    'Sam Jones', 'Jo', 'Jo Ann', "O'Neil", 'ONeil', 'oneil', 'Zo\u00eb', 'Zoe', 'Zoe\u0308', 'Zo', '', '   ', '!!', '2nd XV', '2nd', 'Tom Okafor', 'tom',
+    '\u674e\u660e', '\u674e\u660e \u738b', 'Jos\u00e9', 'Jos Buttler', '\u0141ukasz', 'Lukasz', '\u00c6gir', 'Stra\u00dfe', 'STRASSE', '\u00c5ngstr\u00f6m',
+    '\u0130nci', 'inci', '\u03a3\u03c9\u03ba\u03c1\u03ac\u03c4\u03b7\u03c2', '\u03c3\u03c9\u03ba\u03c1\u03b1\u03c4\u03b7\u03c3', 'Mary-Jane Smith', 'Mary Jane',
+    'J.R.R. Tolkien', 'J R R Tolkien', 'Nguy\u1ec5n V\u0103n An', 'Nguyen Van An', 'O\u2019Brien', 'OBrien', 'Ana\u00a0Silva', 'Ana Silva', '\ufb01ona', 'Fiona',
+    '\u0661\u0662\u0663', '123', '\u0915\u093f\u0930\u0923', '\ud83d\ude00 Sam', 'Sam\u200b'];
   const names = [];
   people.forEach(function (a) { people.forEach(function (b) { names.push([a, b, M.checks.sameName(a, b)]); }); });
   return { strings: strings, results: res, numbers: numbers, nums: nums, rules: rules, zones: zones, clocks: clocks, around: around,

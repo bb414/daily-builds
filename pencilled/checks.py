@@ -5,10 +5,11 @@ clocks change, bank holidays, copies, and years that look like typos.
 """
 
 import functools
+import unicodedata
 
 from .core import (MONTHS, WEEKDAYS, day_num, from_day_num, hash_text, hm, hours_text, lower, monday_of, nth_weekday,
                    plural, short_date, time_range, valid_date, weekday)
-from .jscompat import UNDEF, jfloor, js_keys, js_round, js_str, join, nz, rx, sort_cmp, truthy
+from .jscompat import UNDEF, jfloor, js_keys, js_round, js_str, join, nz, rx, sort_cmp, trim, truthy
 from .zones import offset_at, utc_to_wall, wall_to_utc
 
 
@@ -159,12 +160,22 @@ def _u(d, k):
     return d[k] if k in d else UNDEF
 
 
-_NOT_NAME = rx('[^a-z0-9 ]+', 'g')
+FINDINGS_CAP = 40
+_ACCENTS = rx('[\\u0300-\\u036f]', 'g')
+_NAME_DOTS = rx('[-.]', 'g')
+_NAME_SPACES = rx('\\s+', 'g')
+
+
+def name_words(s):
+    """A name for matching: accents off, hyphens and dots as spaces, only the letters and digits of any script."""
+    t = _NAME_DOTS.sub(' ', _ACCENTS.sub('', unicodedata.normalize('NFD', lower(s))))
+    t = ''.join(ch for ch in t if ch == ' ' or unicodedata.category(ch)[0] in 'LN')
+    return trim(_NAME_SPACES.sub(' ', t))
 
 
 def same_name(a, b):
     """"Priya" and "Priya Shah" are the same person; "Sam" and "Samira" are not."""
-    x, y = _NOT_NAME.sub('', lower(a)), _NOT_NAME.sub('', lower(b))
+    x, y = name_words(a), name_words(b)
     if not x or not y:
         return False
     if x == y:
@@ -183,8 +194,9 @@ def my_events(events, me):
         return e['src'].get('sourceId') if e.get('src') else '?'
     for e in events:
         cals_by_source.setdefault(sid(e), set()).add(e.get('calendar'))
+    # entries added by hand belong to whoever they were added for
     return [e for e in events if e.get('status') != 'CANCELLED'
-            and (same_name(e.get('calendar'), me) or len(cals_by_source[sid(e)]) == 1)]
+            and (same_name(e.get('calendar'), me) or (sid(e) != 'added' and len(cals_by_source[sid(e)]) == 1))]
 
 
 def run_checks(events, extraction_issues, ctx):
@@ -297,6 +309,11 @@ def run_checks(events, extraction_issues, ctx):
                         'detail': 'Nothing in it reads as a date, a day of the week or a calendar entry, so nothing was made from it. '
                         'If it is a schedule, check it has a column of dates, days across the top, or one event per line.',
                         'cells': [], 'fixes': []})
+        elif typ == 'left-out':
+            out.append({'id': finding_id('leftout', it['count']), 'type': 'left-out', 'level': 'note',
+                        'title': plural(it['count'], 'entry', 'entries') + ' left out by you',
+                        'detail': 'They are not in any calendar or count. Put them back if that was a mistake.',
+                        'cells': [], 'fixes': [{'id': 'restore-dropped', 'label': 'Put them all back'}]})
         elif typ == 'no-name':
             row = js_str(it['r'] + 1)
             out.append({'id': finding_id('noname', sid_t + js_str(it['r'])), 'type': 'no-name', 'level': 'check',
@@ -503,4 +520,20 @@ def run_checks(events, extraction_issues, ctx):
                     'ids': [e['id'] for e in cancelled], 'title': plural(len(cancelled), 'event') + ' marked cancelled',
                     'detail': 'They are kept out of the calendars and the hours.', 'cells': [], 'fixes': []})
     rank = {'fix': 0, 'check': 1, 'note': 2}
-    return sort_cmp(out, lambda a, b: rank[a['level']] - rank[b['level']])
+    sort_cmp(out, lambda a, b: rank[a['level']] - rank[b['level']])
+    # a calendar full of double bookings should not bury everything else: at most 40 of a kind
+    seen, kept, extra = {}, [], {}
+    for f in out:
+        seen[f['type']] = seen.get(f['type'], 0) + 1
+        if seen[f['type']] <= FINDINGS_CAP:
+            kept.append(f)
+        else:
+            x = extra.setdefault(f['type'], {'n': 0, 'level': f['level'], 'ids': []})
+            x['n'] += 1
+            x['ids'].extend(f.get('ids') or [])
+    for t, x in extra.items():
+        kept.append({'id': finding_id('more', t + js_str(x['n'])), 'type': 'more', 'level': 'note', 'ids': x['ids'][:2000],
+                     'title': 'And ' + plural(x['n'], 'more finding') + ' like those above',
+                     'detail': 'Only the first ' + js_str(FINDINGS_CAP) + ' of each kind are listed. Fix the ones above, or check the file itself if there are this many.',
+                     'cells': [], 'fixes': []})
+    return kept

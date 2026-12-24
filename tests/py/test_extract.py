@@ -78,6 +78,19 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(r['events'][0]['calendar'], 'Hockey firsts')
         self.assertEqual(r['events'][0]['key'], 'Hockey firsts|v|hove|H')
 
+    def test_a_title_line_under_a_name_you_chose(self):
+        r = extract.extract_lines(['Hockey firsts: spring', 'Sat 6 Feb 2027 v Hove (H) 1pm'], {'ref': TODAY, 'calendarName': 'Ladies firsts'}, 'x')
+        self.assertEqual(r['cells'][0], {'role': 'title'})
+        self.assertEqual(r['events'][0]['calendar'], 'Ladies firsts')
+
+    def test_lines_with_no_dates(self):
+        r = extract.extract_lines(['Team notes', 'Bring water.'], {'ref': TODAY, 'sourceName': 'notes.txt'}, 'x')
+        self.assertEqual((r['events'], r['issues']), ([], [{'type': 'no-dates', 'text': 'notes.txt'}]))
+        self.assertEqual(extract.extract_lines(['Team notes'], {'ref': TODAY}, 'x')['issues'], [{'type': 'no-dates', 'text': 'Team notes'}])
+        self.assertEqual(extract.extract_lines(['', '  '], {'ref': TODAY}, 'x')['issues'], [])
+        _, b = build_text('team-notes.txt', 'Team notes\nBring water.\nKit is in the shed, ask Jo for the key.\n')
+        self.assertEqual([f['title'] for f in b['findings']], ['No dates in team-notes.txt'])
+
     def test_a_time_that_cannot_be_read_keeps_the_entry(self):
         _, b = build_text('quiz.csv', 'Date,Event,Time\n12/01/2027,Quiz,evening\n')
         self.assertTrue(b['events'][0]['allDay'])

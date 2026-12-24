@@ -168,7 +168,7 @@ def read_source(src, settings):
     o = src.get('opts') or {}
     base = {'ref': settings['ref'], 'includeLeave': settings.get('includeLeave'), 'defaultMinutes': settings.get('defaultMinutes'),
             'openEndMinutes': settings.get('openEndMinutes'), 'startAtMeet': settings.get('startAtMeet'),
-            'calendarName': o.get('calendarName'), 'defaultCalendarName': calendar_name_for(src), 'order': o.get('order'),
+            'calendarName': o.get('calendarName'), 'defaultCalendarName': calendar_name_for(src), 'sourceName': src.get('name'), 'order': o.get('order'),
             'weekStart': o.get('weekStart'), 'termStart': o.get('termStart'), 'termWeeks': o.get('termWeeks'),
             'codes': o.get('codes'), 'calendarBy': o.get('calendarBy'), 'homeVenue': o.get('homeVenue'), 'tz': settings.get('tz')}
     kind = src.get('kind')
@@ -310,10 +310,9 @@ def added_events(state):
 
 def add_event(state, a):
     state['added'] = state.get('added') or []
-    n = 0
-    for x in state['added']:
-        n = max(n, x['n'])
-    n += 1
+    # numbers are never reused, so a fix made to a removed entry cannot land on a new one
+    n = max([state.get('addedNext') or 1, 1] + [x['n'] + 1 for x in state['added']])
+    state['addedNext'] = n + 1
     item = {'n': n}
     item.update(a)
     state['added'].append(item)
@@ -378,6 +377,10 @@ def build(state):
         if renames.get(x['calendar']):
             x['calendar'] = renames[x['calendar']]
         events.append(x)
+    # entries left out by hand can all be put back from Check
+    dropped = len([k for k, v in state['overrides'].items() if _dropped(v)])
+    if dropped:
+        issues.append({'type': 'left-out', 'count': dropped})
     fixed_ids = {e['id'] for e in events if e.get('fixed') and e.get('movedDay')}
     findings = [f for f in run_checks(events, issues, {'tz': settings.get('tz'), 'ref': settings['ref'], 'restHours': settings.get('restHours'),
                                                      'region': settings.get('region'), 'sources': names, 'me': settings.get('me')})
@@ -462,6 +465,15 @@ def apply_fix(state, built, finding, fix_id):
         return
     if fix_id == 'code-off' and finding.get('sourceId'):
         set_code(state, finding['sourceId'], finding.get('code'), {'off': True})
+        return
+    if fix_id == 'restore-dropped':
+        for k in [k for k, v in state['overrides'].items() if _dropped(v)]:
+            del state['overrides'][k]
+
+
+def _dropped(ov):
+    """state.overrides[k] && state.overrides[k].drop, as the JS tests it."""
+    return truthy(ov) and isinstance(ov, dict) and truthy(ov.get('drop'))
 
 
 def source_by_id(state, sid):
@@ -538,7 +550,7 @@ def to_project(state):
         sources.append(o)
     return json_stringify({'app': 'pencilled-in', 'version': 1, 'settings': state['settings'], 'overrides': state['overrides'],
                            'dismissed': state['dismissed'], 'hoursRules': state['hoursRules'], 'sent': state.get('sent'),
-                           'added': state.get('added') or [], 'sources': sources}, 1)
+                           'added': state.get('added') or [], 'addedNext': state.get('addedNext') or 1, 'sources': sources}, 1)
 
 
 def from_project(text, today=None):
@@ -556,6 +568,7 @@ def from_project(text, today=None):
     st['hoursRules'] = j.get('hoursRules') or []
     st['sent'] = j.get('sent') or None
     st['added'] = j.get('added') or []
+    st['addedNext'] = j.get('addedNext') or 1
     for s in j.get('sources') or []:
         if s.get('b64'):
             made = sources_from_file(st, s['name'], base64_decode(s['b64']))

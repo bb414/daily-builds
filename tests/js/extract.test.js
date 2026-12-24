@@ -412,15 +412,20 @@ describe('extract: the open day rota typed into Word', function () {
     assert.deepEqual(lines(M.session.build(st).events), ['Club fixtures|2027-01-09|14:00-16:00|v Hawks (H)', 'Club fixtures|2027-01-16|14:30-16:30|v Vikings (A)']);
   });
 
-  it('says when a document of text has no dates in it', { todo: 'a Word document or text file read as lines that yields no events raises no finding at all; tables get "No dates in ..."' }, function () {
+  it('says when a document of text has no dates in it', function () {
     const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const para = function (t) { return '<w:p><w:r><w:t xml:space="preserve">' + t + '</w:t></w:r></w:p>'; };
     const doc = M.zip.writeZip([{ name: '[Content_Types].xml', data: '<Types/>' }, { name: 'word/document.xml', data: '<w:document ' + W + '><w:body>' +
       para('Minutes of the meeting') + para('Next meeting to be arranged.') + '</w:body></w:document>' }]);
     const st = M.session.newState(TODAY);
     M.session.sourcesFromFile(st, 'minutes.docx', doc).forEach(function (s) { st.sources.push(s); });
-    assert.deepEqual(findingTypes(M.session.build(st).findings), ['no-dates']);
-    assert.deepEqual(findingTypes(buildText('notes.txt', 'Minutes of the meeting\nNext meeting to be arranged.\n').findings), ['no-dates']);
+    const f = M.session.build(st).findings;
+    assert.deepEqual(findingTypes(f), ['no-dates']);
+    assert.equal(f[0].title, 'No dates in minutes.docx');
+    const t = buildText('notes.txt', 'Minutes of the meeting\nNext meeting to be arranged.\n');
+    assert.deepEqual(findingTypes(t.findings), ['no-dates']);
+    assert.equal(t.findings[0].title, 'No dates in notes.txt');
+    assert.deepEqual(findingTypes(buildText('fixtures.txt', 'Club fixtures\nSat 9 Jan v Hawks (H) 2pm\n').findings).indexOf('no-dates'), -1, 'not when something was read');
   });
 });
 
@@ -595,6 +600,12 @@ describe('extract: made-up fixture lines', function () {
     const r = buildText('fixtures.txt', 'Club fixtures\nJANUARY 2027\nSat 9 v Hollingbury (H) 2pm\nSat 16 v Saltdean (A) 2.30pm\nFEBRUARY\nSat 6 v Pirates (A) 2pm\n');
     assert.deepEqual(Array.from(r.events, function (e) { return U.isoDate(e.day); }), ['2027-01-09', '2027-01-16', '2027-02-06']);
     assert.equal(r.events[0].calendar, 'Club fixtures');
+  });
+
+  it('still knows the title line when the calendar name was chosen, and does not make it a category', function () {
+    const r = buildText('fx.txt', 'Club fixtures\nSat 9 Jan v Hawks (H) 2pm\nSat 16 Jan v Rovers (A) 2pm\n', {}, { calendarName: 'Our team' });
+    assert.deepEqual(plain(perOf(r).cells[0]), { role: 'title' });
+    assert.deepEqual(Array.from(r.events, function (e) { return e.calendar + '|' + e.category + '|' + e.key; }), ['Our team||Our team|v|hawks|H', 'Our team||Our team|v|rovers|A']);
   });
 
   it('makes a calendar per section when asked, with the fixture length chosen', function () {

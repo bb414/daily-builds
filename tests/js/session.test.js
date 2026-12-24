@@ -138,13 +138,17 @@ describe('session: fixes', function () {
     const dup = finding(b.findings, 'duplicate');
     S.applyFix(st, b, dup, dup.fixes[0].id);
     b = S.build(st);
-    assert.deepEqual(findingTypes(b.findings), ['clash']);
+    assert.deepEqual(findingTypes(b.findings), ['clash', 'left-out']);
     assert.equal(byCalendar(b.events, 'Annabel').length, 3);
     const clash = finding(b.findings, 'clash');
     S.applyFix(st, b, clash, clash.fixes[0].id);
     b = S.build(st);
-    assert.deepEqual(findingTypes(b.findings), []);
+    assert.deepEqual(findingTypes(b.findings), ['left-out'], 'only the note that two entries were left out');
+    assert.equal(finding(b.findings, 'left-out').title, '2 entries left out by you');
     assert.deepEqual(lines(byCalendar(b.events, 'Annabel')), ['Annabel|2027-01-04|09:00-17:00|Shift', 'Annabel|2027-01-05|09:00-17:00|Shift']);
+    S.applyFix(st, b, finding(b.findings, 'left-out'), 'restore-dropped');
+    b = S.build(st);
+    assert.deepEqual(findingTypes(b.findings), ['clash', 'duplicate'], 'both are back');
   });
 
   it('leaves out every time-TBC placeholder at once', function () {
@@ -312,15 +316,27 @@ describe('session: changes made by hand', function () {
     assert.equal(Object.keys(st.overrides).length, 1, 'only the dropped entry is still overridden');
   });
 
-  it('puts back an entry that was left out by hand', { todo: 'revertEvent looks the entry up among the built events, where a dropped one no longer is, so a drop cannot be undone' }, function () {
+  it('notes entries left out by hand and puts them all back with its fix', function () {
     const st = fresh();
     let b = S.build(st);
-    const thu = find(b, 'Priya Shah', D(2027, 1, 7));
-    S.editEvent(st, b, thu.id, { drop: true });
+    assert.equal(finding(b.findings, 'left-out'), undefined);
+    S.editEvent(st, b, find(b, 'Priya Shah', D(2027, 1, 7)).id, { drop: true });
     b = S.build(st);
-    S.revertEvent(st, b, thu.id);
+    const one = finding(b.findings, 'left-out');
+    assert.deepEqual([one.level, one.title, one.detail], ['note', '1 entry left out by you', 'They are not in any calendar or count. Put them back if that was a mistake.']);
+    assert.deepEqual(plain(one.fixes), [{ id: 'restore-dropped', label: 'Put them all back' }]);
+    S.editEvent(st, b, find(b, 'Tom Okafor', D(2027, 1, 4)).id, { drop: true });
+    S.applyFix(st, b, finding(b.findings, 'tbc'), 'drop-all');
+    S.editEvent(st, b, find(b, 'Mei Lin Tan', D(2027, 1, 4)).id, { title: 'Middle (till)' });
     b = S.build(st);
+    assert.equal(finding(b.findings, 'left-out').title, '3 entries left out by you', 'left out by hand or by a fix alike');
+    assert.equal(b.events.length, 44 + 12 - 3);
+    S.applyFix(st, b, finding(b.findings, 'left-out'), 'restore-dropped');
+    b = S.build(st);
+    assert.equal(b.events.length, 44 + 12);
     assert.ok(find(b, 'Priya Shah', D(2027, 1, 7)));
+    assert.equal(finding(b.findings, 'left-out'), undefined);
+    assert.equal(find(b, 'Mei Lin Tan', D(2027, 1, 4)).title, 'Middle (till)', 'other hand changes stay');
   });
 
   it('changes and removes entries added by hand', function () {
@@ -336,7 +352,10 @@ describe('session: changes made by hand', function () {
     S.removeAdded(st, b2);
     b = S.build(st);
     assert.deepEqual(Array.from(b.events.filter(function (e) { return e.byHand; }), function (e) { return e.id; }), ['added:1']);
-    assert.equal(S.addEvent(st, { calendar: 'X', title: 'Y', day: D(2027, 1, 12), allDay: true }), 'added:2', 'numbers carry on from the highest left');
+    assert.equal(S.addEvent(st, { calendar: 'X', title: 'Y', day: D(2027, 1, 12), allDay: true }), 'added:3', 'a removed number is never used again');
+    S.removeAdded(st, 'added:3');
+    assert.equal(S.addEvent(st, { calendar: 'X', title: 'Z', day: D(2027, 1, 12), allDay: true }), 'added:4');
+    assert.equal(st.addedNext, 5);
   });
 
   it('keeps every hand change in the project file', function () {
@@ -353,6 +372,19 @@ describe('session: changes made by hand', function () {
     assert.deepEqual(plain(again.added), plain(st.added));
     assert.deepEqual(plain(again.overrides), plain(st.overrides));
     assert.equal(S.addEvent(again, { calendar: 'X', title: 'Y', day: D(2027, 1, 12), allDay: true }), 'added:2');
+  });
+
+  it('keeps the next number for added entries in the project file, so a removed one is not reused after reopening', function () {
+    const st = fresh();
+    S.addEvent(st, { calendar: 'Priya Shah', title: 'A', day: D(2027, 1, 10), allDay: true });
+    S.addEvent(st, { calendar: 'Priya Shah', title: 'B', day: D(2027, 1, 11), allDay: true });
+    S.removeAdded(st, 'added:2');
+    const text = S.toProject(st);
+    assert.equal(JSON.parse(text).addedNext, 3);
+    const again = S.fromProject(text, TODAY);
+    assert.equal(again.addedNext, 3);
+    assert.equal(S.addEvent(again, { calendar: 'Priya Shah', title: 'C', day: D(2027, 1, 12), allDay: true }), 'added:3');
+    assert.equal(S.fromProject(JSON.stringify({ app: 'pencilled-in', version: 1, sources: [] }), TODAY).addedNext, 1, 'an older project file starts at 1');
   });
 });
 

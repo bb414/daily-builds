@@ -334,12 +334,24 @@ describe('ics: time zones', function () {
     assert.equal(I.resolveZoneName('AMERICA/NEW_YORK'), 'America/New_York');
   });
 
-  it('does not stumble over a zone named like a built-in property', { todo: 'readVTimezones still builds a plain object, so resolveZoneName finds Object() under vtz["constructor"], returns "vtz:constructor" and vtzOffsetAtWall throws "obs.forEach is not a function"' }, function () {
+  it('does not stumble over a zone named like a built-in property', function () {
     const t = cal([vevent(['UID:p', 'SUMMARY:Odd', 'DTSTART;TZID=constructor:20270105T100000', 'DTEND;TZID=constructor:20270105T110000'])]);
     let r;
     assert.doesNotThrow(function () { r = read(t); });
     assert.deepEqual(whens(r), ['2027-01-05 10:00-11:00']);
+    assert.deepEqual(plain(r.issues), [{ type: 'unknown-zone', text: 'constructor' }]);
     assert.equal(I.resolveZoneName('toString'), null);
+    assert.equal(I.resolveZoneName('hasOwnProperty', {}), null);
+  });
+
+  it('resolves zone names behind a publisher prefix, three-part names included', function () {
+    assert.equal(I.resolveZoneName('/softwarestudio.org/Olson_20011030_5/America/Argentina/Buenos_Aires'), 'America/Argentina/Buenos_Aires');
+    assert.equal(I.resolveZoneName('/citadel.org/20190914_1/America/Indiana/Indianapolis'), 'America/Indiana/Indianapolis');
+    assert.equal(I.resolveZoneName('America/Argentina/Buenos_Aires'), 'America/Argentina/Buenos_Aires');
+    assert.equal(I.resolveZoneName('/mozilla.org/20050126_1/Europe/London'), 'Europe/London');
+    const r = read(cal([vevent(['UID:ba', 'SUMMARY:Call', 'DTSTART;TZID=/softwarestudio.org/Olson_20011030_5/America/Argentina/Buenos_Aires:20270115T090000', 'DURATION:PT1H'])]));
+    assert.deepEqual(whens(r), ['2027-01-15 12:00-13:00'], '09:00 in Buenos Aires (UTC-3) is noon in London in winter');
+    assert.deepEqual(plain(r.issues), []);
   });
 
   it('resolves zone names', function () {

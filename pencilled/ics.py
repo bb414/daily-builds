@@ -40,7 +40,13 @@ def resolve_zone_name(tzid, vtz=None):
     t = replace('^\\/+', t, '')
     # "/mozilla.org/20070129_1/Europe/London" keeps only the zone; "America/Argentina/Buenos_Aires" is a zone already
     if not zone_ok(t):
-        t = replace('^.*\\/(?=[A-Za-z_]+\\/[A-Za-z_]+$)', t, '')
+        # drop leading parts one at a time until what is left is a zone
+        parts = t.split('/')
+        for i in range(1, len(parts) - 1):
+            tail = '/'.join(parts[i:])
+            if zone_ok(tail):
+                t = tail
+                break
     if zone_ok(t):
         # "europe/london" is accepted, but written back with its proper capitals
         return proper_name(t)
@@ -66,7 +72,7 @@ def resolve_zone_name(tzid, vtz=None):
             return 'America/Los_Angeles'
         if not m.group(1):
             return 'UTC'
-    if vtz is not None and vtz.get(js_str(tzid)) is not None:
+    if isinstance(vtz, dict) and isinstance(vtz.get(js_str(tzid)), list):
         return 'vtz:' + js_str(tzid)
     return None
 
@@ -535,7 +541,9 @@ def ics_to_events(text, opts=None, source_id=None):
                 z = resolve_zone_name(tzid, vtz)
                 if z:
                     return z
-                unknown_zones[js_str(tzid)] = True
+                # the JS keeps these in a plain object, where "__proto__" never becomes a key
+                if js_str(tzid) != '__proto__':
+                    unknown_zones[js_str(tzid)] = True
                 return file_tz or view_tz
             if d and d['min'] is not None:
                 st['floating'] += 1

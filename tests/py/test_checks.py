@@ -54,6 +54,17 @@ class FindingsTest(unittest.TestCase):
         long_week = [f for f in b['findings'] if f['type'] == 'long-week'][0]
         self.assertEqual(long_week['title'], 'Ann: 72 hours in the week of Mon 4 Jan')  # 5 x 14 hours, and the 2 that clash
 
+    def test_at_most_forty_of_a_kind(self):
+        rows = ['Date,Start,End,Event,Who'] + ['2027-01-25,09:00,17:00,Job %d,Bea' % (i + 1) for i in range(50)]
+        _, b = build_text('jobs.csv', '\n'.join(rows) + '\n')
+        types = [f['type'] for f in b['findings']]
+        self.assertEqual(types.count('clash'), 40)
+        more = [f for f in b['findings'] if f['type'] == 'more']
+        self.assertEqual(len(more), 1)
+        self.assertEqual(more[0]['title'], 'And 1185 more findings like those above')  # 50 x 49 / 2 = 1225 clashes in all
+        self.assertEqual((more[0]['level'], len(more[0]['ids'])), ('note', 2000))
+        self.assertEqual(types[-1], 'more')
+
     def test_rest_check_can_be_turned_off(self):
         _, b = build_samples('rota-w-c-4-jan-2027.xlsx', restHours=0)
         self.assertNotIn('short-rest', [f['type'] for f in b['findings']])
@@ -73,6 +84,24 @@ class FindingsTest(unittest.TestCase):
 
 
 class MineTest(unittest.TestCase):
+    def test_names_in_any_script(self):
+        self.assertEqual(checks.name_words(' Dr. Zo\u00eb  Hart-Smith '), 'dr zoe hart smith')
+        self.assertTrue(checks.same_name('Zo\u00eb', 'Zoe'))
+        self.assertTrue(checks.same_name('Zoe\u0308 Hart', 'zoe'))  # the accent written as a separate mark
+        self.assertFalse(checks.same_name('Zo\u00eb', 'Zo'))
+        self.assertTrue(checks.same_name('Priya-Shah', 'Priya Shah'))
+        self.assertTrue(checks.same_name('\u674e\u660e', '\u674e\u660e'))
+        self.assertTrue(checks.same_name('\u0141ukasz Nowak', '\u0142ukasz'))
+        self.assertFalse(checks.same_name('\u0141ukasz', 'Lukasz'))  # a letter of its own, not an accent
+
+    def test_entries_added_by_hand_belong_to_whoever_they_were_added_for(self):
+        st, b = build_samples('rota-w-c-4-jan-2027.xlsx', me='Priya')
+        from pencilled import session
+        session.add_event(st, {'calendar': 'Tom Okafor', 'title': 'Dentist', 'day': b['events'][0]['day'], 'start': 600, 'end': 660})
+        b = session.build(st)
+        self.assertNotIn('my-clash', [f['type'] for f in b['findings']])
+        self.assertNotIn('added:1', [e['id'] for e in checks.my_events(b['events'], 'Priya')])
+
     def test_same_name(self):
         self.assertTrue(checks.same_name('Priya', 'Priya Shah'))
         self.assertTrue(checks.same_name('priya shah', ' Priya  Shah '))

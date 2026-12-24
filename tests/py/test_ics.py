@@ -40,6 +40,12 @@ class ReadingTest(unittest.TestCase):
         self.assertEqual(ics.resolve_zone_name('America/Argentina/Buenos_Aires'), 'America/Argentina/Buenos_Aires')
         self.assertEqual(ics.resolve_zone_name('/mozilla.org/20070129_1/Europe/London'), 'Europe/London')
         self.assertEqual(ics.resolve_zone_name('Custom/Europe/Paris'), 'Europe/Paris')
+        self.assertEqual(ics.resolve_zone_name('/mozilla.org/20070129_1/America/Argentina/Buenos_Aires'), 'America/Argentina/Buenos_Aires')
+        self.assertEqual(ics.resolve_zone_name('/softwarestudio.org/Olson_20011030_5/America/Indiana/Knox'), 'America/Indiana/Knox')
+        # a zone defined in the file is used only when it really is one
+        self.assertEqual(ics.resolve_zone_name('Shop Time', {'Shop Time': []}), 'vtz:Shop Time')
+        self.assertIsNone(ics.resolve_zone_name('Shop Time', {'Shop Time': {'not': 'a zone'}}))
+        self.assertIsNone(ics.resolve_zone_name('constructor', {}))
 
     def test_dates_durations_and_zones(self):
         self.assertEqual(ics.parse_ics_date('20270104T070000Z'), {'day': 20822, 'min': 420, 'utc': True})

@@ -353,6 +353,24 @@ describe('checks: findings about the events', function () {
     assert.equal(c[0].title, '1 event marked cancelled');
   });
 
+  it('lists at most 40 findings of a kind, then one note for the rest', function () {
+    const evs = [];
+    for (let k = 0; k < 45; k++) {
+      evs.push(ev({ day: mon + k, start: 600, end: 700, calendar: 'Cy', title: 'Meeting', kind: 'event' }));
+      evs.push(ev({ day: mon + k, start: 660, end: 720, calendar: 'Cy', title: 'Call', kind: 'event' }));
+    }
+    const f = check(evs, [], { region: 'none' });
+    assert.deepEqual(countBy(f, 'type'), { clash: 40, more: 1 });
+    const more = f[f.length - 1];
+    assert.equal(more.type, 'more');
+    assert.equal(more.level, 'note');
+    assert.equal(more.title, 'And 5 more findings like those above');
+    assert.equal(more.detail, 'Only the first 40 of each kind are listed. Fix the ones above, or check the file itself if there are this many.');
+    assert.equal(more.ids.length, 10, 'the entries behind the five not listed');
+    assert.equal(f.filter(function (x) { return x.type === 'clash'; })[39].detail, 'Fri 12 Feb 10:00\u201311:40 Meeting overlaps Fri 12 Feb 11:00\u201312:00 Call.', 'the first forty in date order');
+    assert.deepEqual(countBy(check(evs.slice(0, 80), [], { region: 'none' }), 'type'), { clash: 40 }, 'exactly forty need no note');
+  });
+
   it('finds the rest gap and the unknown code in the sample rota, and nothing more', function () {
     const { buildSamples } = require('./helpers.js');
     const r = buildSamples(['rota-w-c-4-jan-2027.xlsx']);
@@ -396,6 +414,18 @@ describe('checks: one person across their schedules', function () {
     assert.equal(C.sameName('', ''), false);
   });
 
+  it('folds accents and joins hyphens and initials, in any script', function () {
+    assert.equal(C.sameName('Zo\u00eb', 'Zoe Smith'), true);
+    assert.equal(C.sameName('\u00c9lodie', 'elodie'), true);
+    assert.equal(C.sameName('Ren\u00e9e', 'Renee Dupont'), true);
+    assert.equal(C.sameName('Ann-Marie', 'Ann Marie'), true);
+    assert.equal(C.sameName('J.P. Morgan', 'j p morgan'), true);
+    assert.equal(C.sameName('\u041e\u043b\u044f', '\u041e\u043b\u044f \u0418\u0432\u0430\u043d\u043e\u0432\u0430'), true, 'Cyrillic');
+    assert.equal(C.sameName('\u738b\u82b3', '\u738b\u82b3'), true, 'Chinese');
+    assert.equal(C.sameName('\u738b\u82b3', '\u674e\u82b3'), false);
+    assert.equal(C.sameName('Zoe', 'Zoey'), false);
+  });
+
   it('picks out your own rota rows and every schedule that is a calendar of its own', function () {
     const r = buildSamples(SAMPLES3);
     const mine = C.myEvents(r.events, 'Priya');
@@ -404,6 +434,17 @@ describe('checks: one person across their schedules', function () {
     assert.equal(C.myEvents(r.events, 'Ellie').filter(function (e) { return e.calendar === 'Priya'; }).length, 0);
     const cancelled = Array.from(r.events, function (e, i) { return i === 0 ? Object.assign({}, e, { status: 'CANCELLED' }) : e; });
     assert.equal(C.myEvents(cancelled, 'Priya').length, 68, 'cancelled entries are not yours to attend');
+  });
+
+  it('counts entries added by hand as yours only when they were added for you', function () {
+    const st = require('./helpers.js').sessionWithSamples(['rota-w-c-4-jan-2027.xlsx']);
+    M.session.addEvent(st, { calendar: 'Tom Okafor', title: 'Dentist', day: D(2027, 1, 12), start: 600, end: 660 });
+    const onlyTom = C.myEvents(M.session.build(st).events, 'Priya');
+    assert.equal(onlyTom.filter(function (e) { return e.byHand; }).length, 0, 'one calendar among the added entries does not make them yours');
+    M.session.addEvent(st, { calendar: 'Priya Shah', title: 'Dentist', day: D(2027, 1, 12), start: 600, end: 660 });
+    const mine = C.myEvents(M.session.build(st).events, 'Priya');
+    assert.deepEqual(Array.from(mine.filter(function (e) { return e.byHand; }), function (e) { return e.calendar + ' ' + e.title; }), ['Priya Shah Dentist']);
+    assert.equal(mine.length, 6);
   });
 
   it('finds the three times Priya\u2019s rota, lectures and fixtures overlap', function () {

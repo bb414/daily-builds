@@ -70,6 +70,13 @@ def apply_edits(st, edits):
             session.revert_event(st, built, op[1])
         elif op[0] == 'remove':
             session.remove_added(st, op[1])
+        elif op[0] == 'fix':
+            f = next((x for x in built['findings'] if x['type'] == op[1]), None)
+            fix_id = None
+            if f:
+                fix_id = 'keep' if op[2] < 0 else (f['fixes'][op[2]]['id'] if 0 <= op[2] < len(f['fixes']) else None)
+            if fix_id:
+                session.apply_fix(st, built, f, fix_id)
     return ids
 
 

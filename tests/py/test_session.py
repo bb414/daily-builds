@@ -136,8 +136,38 @@ class BuildTest(unittest.TestCase):
         # what was added is kept in the project file, with its number
         st2 = session.from_project(session.to_project(st), TODAY)
         self.assertEqual(st2['added'], st['added'])
-        self.assertEqual(session.add_event(st2, {'calendar': 'X', 'title': 'Y', 'day': day}), 'added:2')
+        # numbers are never used twice, so a fix made to a removed entry cannot land on a new one
+        self.assertEqual(st2['addedNext'], 3)
+        self.assertEqual(session.add_event(st2, {'calendar': 'X', 'title': 'Y', 'day': day}), 'added:3')
         self.assertIn('"added": [', session.to_project(st))
+
+    def test_left_out_entries_can_all_be_put_back(self):
+        st, b = build_samples('rota-w-c-4-jan-2027.xlsx')
+        session.edit_event(st, b, 's1:3', {'drop': True})
+        session.edit_event(st, b, 's1:12', {'drop': True})
+        b = session.build(st)
+        note = [f for f in b['findings'] if f['type'] == 'left-out'][0]
+        self.assertEqual((note['level'], note['title'], note['fixes']),
+                         ('note', '2 entries left out by you', [{'id': 'restore-dropped', 'label': 'Put them all back'}]))
+        self.assertEqual(len(b['events']), 42)
+        session.edit_event(st, b, 's1:0', {'start': 480})
+        session.apply_fix(st, b, note, 'restore-dropped')
+        self.assertEqual(list(st['overrides'].values()), [{'start': 480, 'byHand': True}])  # changes that are not leaving out stay
+        b = session.build(st)
+        self.assertEqual(len(b['events']), 44)
+        self.assertNotIn('left-out', [f['type'] for f in b['findings']])
+
+    def test_a_removed_entry_number_is_not_used_again(self):
+        st, b = build_samples('rota-w-c-4-jan-2027.xlsx')
+        day = b['events'][0]['day']
+        self.assertEqual(session.add_event(st, {'calendar': 'Priya Shah', 'title': 'Dentist', 'day': day, 'start': 480, 'end': 540}), 'added:1')
+        b = session.build(st)
+        clash = [f for f in b['findings'] if f['type'] == 'clash'][0]
+        session.apply_fix(st, b, clash, clash['fixes'][0]['id'])  # leave the dentist out
+        session.remove_added(st, 'added:1')
+        self.assertEqual(session.add_event(st, {'calendar': 'Tom Okafor', 'title': 'Lunch', 'day': day, 'start': 720, 'end': 780}), 'added:2')
+        b = session.build(st)
+        self.assertIn('added:2', [e['id'] for e in b['events']])
 
     def test_settings_have_a_name_for_you(self):
         self.assertEqual(session.default_settings(TODAY)['me'], '')
