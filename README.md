@@ -116,9 +116,9 @@ python -m pencilled rota rota.xlsx --out rota-checked.xlsx                  # th
 
 | Part | Language | About |
 |---|---|---|
-| `app/index.html`, built from `src/` | HTML, CSS, JavaScript | The whole tool in one file: the model (reading, checking, writing files; 3,900 lines in `src/model/`) and the page (2,200 lines in `src/ui/`). |
-| `pencilled/` | Python, standard library | The same model, line for line, plus the command line: folders, living feeds, a watched folder, hours reports, the rota out (7,900 lines, of which about 800 make JavaScript's rules about rounding, regular expressions and time zones exact in Python). |
-| `tests/js/`, `tests/py/` | JavaScript (Node's test runner), Python (unittest) | About 600 JavaScript tests and 180 Python tests (7,600 lines), including a parity test that runs both models on every sample and dozens of made-up awkward cases and compares every event, finding and byte of every file. |
+| `app/index.html`, built from `src/` | HTML, CSS, JavaScript | The whole tool in one file: the model (reading, checking, writing files; 4,000 lines in `src/model/`) and the page (2,300 lines in `src/ui/`). |
+| `pencilled/` | Python, standard library | The same model, line for line, plus the command line: folders, living feeds, a watched folder, hours reports, the rota out (8,100 lines, of which about 850 make JavaScript's rules about rounding, regular expressions and time zones exact in Python). |
+| `tests/js/`, `tests/py/` | JavaScript (Node's test runner), Python (unittest) | About 630 JavaScript tests, 200 Python tests and 16 browser tests (8,500 lines), including a parity test that runs both models on every sample and dozens of made-up awkward cases and compares every event, finding and byte of every file. |
 | `samples/make_samples.py`, `tools/` | Python, JavaScript | The seeded generator for the invented samples, the build step that inlines everything into one page, and the screenshot script. |
 
 ## How it works
