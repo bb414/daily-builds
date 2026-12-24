@@ -47,7 +47,7 @@ a { color: var(--ink); }
 /* --- the bar ----------------------------------------------------------------- */
 .bar { position: sticky; top: 0; z-index: 20; background: var(--page); border-bottom: 2px solid var(--ink); }
 .bar-in { max-width: 1240px; margin: 0 auto; padding: 0 28px; display: flex; align-items: stretch; gap: 28px; min-height: 58px; }
-.mark { display: flex; align-items: center; font: 800 21px/1 var(--head); white-space: nowrap; }
+.mark { display: flex; align-items: center; font: 800 23px/1 var(--head); white-space: nowrap; letter-spacing: -0.02em; }
 .mark-word { position: relative; padding: 2px 2px; }
 .mark-word::after { content: ''; position: absolute; left: -2px; right: -6px; bottom: -3px; height: 3px; border-top: 2px dashed var(--graphite); }
 .views { display: flex; align-items: stretch; flex: 1; min-width: 0; }
@@ -92,7 +92,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 28px 40px; }
 
 /* --- the opening ------------------------------------------------------------------- */
 .intro { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 40px; align-items: end; padding: 0 0 14px; }
-.lede { font: 800 25px/1.16 var(--head); max-width: 34ch; }
+.lede { font: 800 27px/1.14 var(--head); max-width: 32ch; letter-spacing: -0.015em; }
 .opener { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; align-items: center; max-width: 470px; }
 .opener-note { flex-basis: 100%; font-size: 13.5px; color: var(--ink-soft); text-align: right; line-height: 1.4; }
 .paste-panel { grid-column: 1 / -1; border-top: 2px solid var(--ink); padding-top: 14px; display: grid; gap: 8px; transform-origin: top right; }
@@ -123,7 +123,9 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 28px 40px; }
 .grid { border-collapse: collapse; table-layout: fixed; width: 100%; min-width: 640px; }
 .grid col.name { width: var(--namecol); }
 .grid th, .grid td { border-bottom: 1px solid var(--rule); padding: 0; height: 35px; text-align: left; font-weight: 400; vertical-align: middle; }
-.grid thead th { font: 600 14px/1.2 var(--head); padding: 10px 10px 8px; border-bottom: 2px solid var(--ink); height: auto; }
+.grid thead th { font: 600 14px/1.2 var(--head); padding: 10px 10px 8px; border-bottom: 2px solid var(--ink); height: auto; background: var(--ink); color: var(--page); }
+.grid thead th small { color: rgba(207, 233, 229, 0.75) !important; }
+.grid thead th + th { border-left-color: rgba(207, 233, 229, 0.25); }
 .grid thead th small { display: block; font: 500 12px var(--body); color: var(--ink-soft); }
 .grid td + td, .grid th + th { border-left: 1px solid var(--rule); }
 .grid .cell, .grid .who { display: flex; align-items: center; width: 100%; height: 35px; padding: 0 10px; border: 0; background: none; text-align: left; cursor: pointer; font-size: 15px; position: relative; z-index: 1; }
@@ -137,7 +139,8 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 28px 40px; }
 .grid tr.skip td, .grid tr.title td { color: var(--ink-soft); font-size: 13.5px; }
 .grid .cell small { color: var(--ink-soft); font-size: 11.5px; margin-left: 6px; }
 .rows { border-collapse: collapse; width: 100%; min-width: 620px; }
-.rows th { font: 600 13.5px var(--head); text-align: left; padding: 9px 10px 7px; border-bottom: 2px solid var(--ink); }
+.rows th { font: 600 13.5px var(--head); text-align: left; padding: 9px 10px 7px; border-bottom: 2px solid var(--ink); background: var(--ink); color: var(--page); }
+.rows th small { color: rgba(207, 233, 229, 0.75) !important; }
 .rows th small { display: block; font: 500 11.5px var(--body); color: var(--ink-soft); }
 .rows td { padding: 7px 10px; border-bottom: 1px solid var(--rule); font-size: 14.5px; vertical-align: top; }
 .rows tr.ev { cursor: pointer; }
