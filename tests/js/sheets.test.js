@@ -3,7 +3,8 @@
 // lines for pasted text, the small XML reader, Excel number formats and serial
 // dates, the sample rota workbook, workbooks written by the model itself and
 // by hand (inline strings, 1904 dates, phonetic runs, hidden sheets), the
-// OpenDocument timetable with its merged cells, and tables in saved web pages.
+// OpenDocument timetable with its merged cells, Word documents (tables with
+// merged cells, and paragraphs as lines), and tables in saved web pages.
 'use strict';
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
@@ -384,6 +385,54 @@ describe('sheets: OpenDocument spreadsheets', function () {
 
   it('says plainly when a zip is not a spreadsheet', function () {
     assert.throws(function () { S.readODS(Z.readZip(Z.writeZip([{ name: 'a.txt', data: 'x' }]))); }, /not a spreadsheet/);
+  });
+});
+
+describe('sheets: Word documents', function () {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const para = function (t) { return '<w:p><w:r><w:t xml:space="preserve">' + t + '</w:t></w:r></w:p>'; };
+  const tc = function (t, pr) { return '<w:tc>' + (pr ? '<w:tcPr>' + pr + '</w:tcPr>' : '') + para(t) + '</w:tc>'; };
+  function docx(body) {
+    return Z.writeZip([{ name: '[Content_Types].xml', data: '<Types/>' }, { name: 'word/document.xml', data: '<?xml version="1.0"?><w:document ' + W + '><w:body>' + body + '<w:sectPr/></w:body></w:document>' }]);
+  }
+  function read(body) { return S.readDOCX(Z.readZip(docx(body))); }
+
+  it('reads the open day rota: its paragraphs as lines and its table with dates merged down', function () {
+    const doc = S.readDOCX(Z.readZip(sample('open-day-volunteers.docx')));
+    assert.deepEqual(plain(doc.lines), ['Open day volunteers: Consulting Society stall', 'Thank you for helping! Please arrive ten minutes early.', 'Swaps: tell Hana by Thursday.', 'Lunch is provided on both days.']);
+    assert.equal(doc.tables.length, 1);
+    const t = doc.tables[0];
+    assert.equal(t.name, 'Table 1');
+    assert.deepEqual(plain(t.merges), [{ r1: 1, c1: 0, r2: 3, c2: 0 }, { r1: 4, c1: 0, r2: 5, c2: 0 }]);
+    assert.deepEqual(texts(t.rows), [['Date', 'Time', 'Who', 'Where'], ['Sat 6 March 2027', '09:30-12:00', 'Hana, Olu', 'Stall A, main hall'],
+      ['Sat 6 March 2027', '12:00-14:30', 'Marcus & Freya', 'Stall A, main hall'], ['Sat 6 March 2027', '14:30-17:00', 'Priya', 'Stall A, main hall'],
+      ['Sun 7 March 2027', '10:00-13:00', 'Olu and Marcus', 'Campus tours, meet at reception'], ['Sun 7 March 2027', '13:00-16:00', 'Hana, Freya, Priya', 'Campus tours, meet at reception']]);
+    assert.deepEqual(plain(t.rows[1][0].span), { rows: 3, cols: 1 });
+    assert.equal(t.rows[2][0].merged, true);
+    assert.equal(t.rows[1][0].merged, undefined);
+  });
+
+  it('joins runs, turns tabs and line breaks into spaces, and leaves out deleted text and field codes', function () {
+    const doc = read('<w:p><w:r><w:t>Sat 9 Jan v Hawks (H) KO</w:t></w:r><w:r><w:tab/><w:t>2pm</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>Sat 16 Jan v Vikings (A)</w:t></w:r><w:del><w:r><w:delText>KO 1pm</w:delText></w:r></w:del><w:r><w:t xml:space="preserve"> KO 2.30pm</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:fldChar/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r><w:r><w:t>Sat 23 Jan</w:t><w:br/><w:t>KO 3pm</w:t></w:r></w:p>');
+    assert.deepEqual(plain(doc.lines), ['Sat 9 Jan v Hawks (H) KO 2pm', 'Sat 16 Jan v Vikings (A) KO 2.30pm', 'Sat 23 Jan KO 3pm']);
+    assert.deepEqual(plain(doc.tables), []);
+  });
+
+  it('spreads a cell across the columns it spans, and keeps tables apart', function () {
+    const doc = read(para('Rota') + '<w:tbl><w:tr>' + tc('Name') + tc('Mon') + tc('Tue') + tc('Wed') + '</w:tr><w:tr>' + tc('Annabel') + tc('Training', '<w:gridSpan w:val="2"/>') + tc('9-5') + '</w:tr></w:tbl>' +
+      para('Between') + '<w:tbl><w:tr>' + tc('a') + tc('b') + '</w:tr><w:tr>' + tc('c') + tc('d') + '</w:tr></w:tbl>');
+    assert.equal(doc.tables.length, 2);
+    assert.deepEqual(Array.from(doc.tables, function (t) { return t.name; }), ['Table 1', 'Table 2']);
+    assert.deepEqual(texts(doc.tables[0].rows), [['Name', 'Mon', 'Tue', 'Wed'], ['Annabel', 'Training', 'Training', '9-5']]);
+    assert.equal(doc.tables[0].rows[1][2].merged, true);
+    assert.deepEqual(plain(doc.tables[0].merges), [{ r1: 1, c1: 1, r2: 1, c2: 2 }]);
+    assert.deepEqual(plain(doc.lines), ['Rota', 'Between']);
+  });
+
+  it('says plainly when a zip is not a Word document', function () {
+    assert.throws(function () { S.readDOCX(Z.readZip(Z.writeZip([{ name: 'a.txt', data: 'x' }]))); }, /not a Word document/);
   });
 });
 

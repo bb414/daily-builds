@@ -4,11 +4,12 @@
 // 2022 and the Coronation of 2023), Easter Sunday for many years, the London
 // clock changes of 2026 and 2027, and every kind of finding, each made from a
 // small invented table or set of events so it is clear when it should appear
-// and when it should not.
+// and when it should not, including one person's rota checked against their
+// own timetable and fixtures.
 'use strict';
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { M, U, D, TODAY, plain, ev, buildText, python, finding, findingTypes } = require('./helpers.js');
+const { M, U, D, TODAY, plain, ev, buildText, python, finding, findingTypes, countBy } = require('./helpers.js');
 
 const C = M.checks;
 const L = 'Europe/London';
@@ -241,6 +242,8 @@ describe('checks: findings about the events', function () {
     assert.equal(f[0].gap, 540);
     assert.match(f[0].detail, /^From Mon 4 Jan 22:00 to Tue 5 Jan 07:00\./);
     assert.deepEqual(plain(check(evs, [], { restHours: 8 })), []);
+    assert.deepEqual(plain(check(evs, [], { restHours: 0 })), [], 'no rest check at all');
+    assert.deepEqual(findingTypes(check(evs, [], { restHours: null })), ['short-rest'], 'no setting means 11 hours');
     assert.deepEqual(findingTypes(check(evs, [], { restHours: 12 })), ['short-rest']);
   });
 
@@ -373,5 +376,60 @@ describe('checks: findings about the events', function () {
     const b2 = finding(nodates.findings, 'bank-holiday');
     assert.equal(b2.title, '6 events on bank holidays');
     assert.match(b2.detail, /Boxing Day \(substitute day\) \(Mon 28 Dec\), New Year\u2019s Day \(Fri 1 Jan\)/);
+  });
+});
+
+describe('checks: one person across their schedules', function () {
+  const { buildSamples } = require('./helpers.js');
+  const SAMPLES3 = ['awkward/rota-pasted-from-email.txt', 'module-timetable.csv', 'fixtures-2nd-xv-pasted.txt'];
+
+  it('knows a first name and a full name for the same person', function () {
+    assert.equal(C.sameName('Priya', 'Priya Shah'), true);
+    assert.equal(C.sameName('priya shah', 'Priya'), true);
+    assert.equal(C.sameName('Priya Shah', 'PRIYA SHAH'), true);
+    assert.equal(C.sameName('Mei Lin', 'Mei Lin Tan'), true);
+    assert.equal(C.sameName('Tom O\u2019Brien', 'tom obrien'), true);
+    assert.equal(C.sameName('Sam', 'Samira'), false);
+    assert.equal(C.sameName('Priya', 'Priyanka'), false);
+    assert.equal(C.sameName('Priya Shah', 'Priya Patel'), false);
+    assert.equal(C.sameName('', 'Priya'), false);
+    assert.equal(C.sameName('', ''), false);
+  });
+
+  it('picks out your own rota rows and every schedule that is a calendar of its own', function () {
+    const r = buildSamples(SAMPLES3);
+    const mine = C.myEvents(r.events, 'Priya');
+    assert.deepEqual(countBy(mine, 'calendar'), { Priya: 5, 'Module timetable': 52, 'Fenwick Vale RFC 2nd XV': 12 });
+    assert.deepEqual(plain(C.myEvents(r.events, '')), []);
+    assert.equal(C.myEvents(r.events, 'Ellie').filter(function (e) { return e.calendar === 'Priya'; }).length, 0);
+    const cancelled = Array.from(r.events, function (e, i) { return i === 0 ? Object.assign({}, e, { status: 'CANCELLED' }) : e; });
+    assert.equal(C.myEvents(cancelled, 'Priya').length, 68, 'cancelled entries are not yours to attend');
+  });
+
+  it('finds the three times Priya\u2019s rota, lectures and fixtures overlap', function () {
+    const r = buildSamples(SAMPLES3, { me: 'Priya' });
+    const mc = r.findings.filter(function (f) { return f.type === 'my-clash'; });
+    assert.deepEqual(Array.from(mc, function (f) { return f.title; }), ['Your Mon 11 Jan: two schedules at once', 'Your Tue 12 Jan: two schedules at once', 'Your Sat 16 Jan: two schedules at once']);
+    assert.deepEqual(Array.from(mc, function (f) { return f.detail; }), [
+      'Shift 07:00\u201315:00 (rota-pasted-from-email.txt) overlaps BMN204 Marketing Analytics: Lecture 10:00\u201311:00 (module-timetable.csv).',
+      'Shift 07:00\u201315:00 (rota-pasted-from-email.txt) overlaps LAW215 Company Law: Lecture 09:00\u201311:00 (module-timetable.csv).',
+      'Shift 07:00\u201315:00 (rota-pasted-from-email.txt) overlaps v Saltdean Vikings (A) 14:00\u201316:00 (fixtures-2nd-xv-pasted.txt).']);
+    assert.ok(mc.every(function (f) { return f.level === 'check' && f.calendar === 'Priya' && f.ids.length === 2 && f.cells.length === 2 && f.fixes.length === 0; }));
+    assert.deepEqual(plain(mc[0].cells), [{ sourceId: 's1', r: 3, c: 1 }, { sourceId: 's2', r: 2, c: 0 }]);
+    assert.ok(/^mine:[0-9a-z]{13}$/.test(mc[0].id));
+  });
+
+  it('finds nobody\u2019s clashes when nobody is named, and someone else\u2019s when they are', function () {
+    assert.equal(buildSamples(SAMPLES3).findings.filter(function (f) { return f.type === 'my-clash'; }).length, 0);
+    const ellie = buildSamples(SAMPLES3, { me: 'Ellie' }).findings.filter(function (f) { return f.type === 'my-clash'; });
+    assert.deepEqual(Array.from(ellie, function (f) { return f.title; }), ['Your Tue 12 Jan: two schedules at once', 'Your Fri 15 Jan: two schedules at once', 'Your Sat 16 Jan: two schedules at once']);
+  });
+
+  it('does not count two entries from the same schedule, or all-day entries, as your clash', function () {
+    const a = ev({ day: D(2027, 1, 4), start: 540, end: 1020, calendar: 'Priya', src: { sourceId: 'rota', r: 1, c: 1 } });
+    const b = ev({ day: D(2027, 1, 4), start: 600, end: 660, calendar: 'Priya', title: 'Call', kind: 'event', src: { sourceId: 'rota', r: 2, c: 1 } });
+    const c = ev({ day: D(2027, 1, 4), allDay: true, calendar: 'Football', title: 'Tournament', kind: 'event', src: { sourceId: 'fx', r: 1, c: 0 } });
+    const f = check([a, b, c], [], { me: 'Priya', region: 'none' });
+    assert.deepEqual(findingTypes(f), ['clash'], 'the ordinary clash within one calendar, but no my-clash');
   });
 });

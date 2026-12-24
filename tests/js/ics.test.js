@@ -334,7 +334,7 @@ describe('ics: time zones', function () {
     assert.equal(I.resolveZoneName('AMERICA/NEW_YORK'), 'America/New_York');
   });
 
-  it('does not stumble over a zone named like a built-in property', { todo: 'ZONE_CACHE is a plain object, so TZID=constructor finds Object() in it and resolveZoneName throws' }, function () {
+  it('does not stumble over a zone named like a built-in property', { todo: 'readVTimezones still builds a plain object, so resolveZoneName finds Object() under vtz["constructor"], returns "vtz:constructor" and vtzOffsetAtWall throws "obs.forEach is not a function"' }, function () {
     const t = cal([vevent(['UID:p', 'SUMMARY:Odd', 'DTSTART;TZID=constructor:20270105T100000', 'DTEND;TZID=constructor:20270105T110000'])]);
     let r;
     assert.doesNotThrow(function () { r = read(t); });
@@ -436,10 +436,10 @@ describe('ics: repeats, exceptions and odd events', function () {
     assert.deepEqual(plain(ended.issues), []);
   });
 
-  it('words the note for one endless repeat in the singular', { todo: 'the new wording gives "1 repeating event never stop, so they are shown"' }, function () {
+  it('words the note for one endless repeat in the singular', function () {
     const r = read(cal([vevent(['UID:w', 'SUMMARY:Weekly', 'DTSTART:20270104T090000Z', 'RRULE:FREQ=WEEKLY'])]));
     const f = M.checks.runChecks(r.events, [Object.assign({ sourceId: 's1' }, r.issues[0])], { tz: L, ref: TODAY, region: 'none' }).filter(function (x) { return x.type === 'capped'; })[0];
-    assert.match(f.detail, /^1 repeating event never stops, so it is shown/);
+    assert.equal(f.detail, 'One repeating event never stops, so it is shown from two years ago to three years ahead.');
   });
 
   it('still shows this year\u2019s occurrences of a daily event that began years ago', function () {

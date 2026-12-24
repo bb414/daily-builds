@@ -229,6 +229,40 @@ const CSV_WEEKS = CRLF(['Module,Day,Start,End,Weeks', 'Stats,Monday,10:00,11:00,
 
 function utf16(text) { return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]); }
 
+// Word documents written by hand: paragraphs, tables with merged cells, deleted text and fields.
+function docx(body) {
+  return M.zip.writeZip([{ name: '[Content_Types].xml', data: '<Types/>' }, { name: 'word/document.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + body + '<w:sectPr/></w:body></w:document>' }]);
+}
+function wP(t) { return '<w:p><w:r><w:t xml:space="preserve">' + t + '</w:t></w:r></w:p>'; }
+function wTC(t, pr) { return '<w:tc>' + (pr ? '<w:tcPr>' + pr + '</w:tcPr>' : '') + (Array.isArray(t) ? t.map(wP).join('') : t.indexOf('<w:') === 0 ? t : wP(t)) + '</w:tc>'; }
+function wTR(cells) { return '<w:tr>' + cells.map(function (c) { return Array.isArray(c) ? wTC(c[0], c[1]) : wTC(c); }).join('') + '</w:tr>'; }
+function wTable(rows) { return '<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/></w:tblPr>' + rows.map(wTR).join('') + '</w:tbl>'; }
+
+const DOCX_ROTA = docx(wP('Bar rota \u2013 w/c 11 January 2027') + wP('Swaps go through Dan.') + wTable([
+  ['Name', 'Mon 11 Jan', 'Tue 12 Jan', 'Wed 13 Jan', 'Thu 14 Jan', 'Fri 15 Jan'],
+  ['Dan', 'E', ['Holiday', '<w:gridSpan w:val="2"/>'], 'L', 'off'],
+  ['Zoe', ['Training 10-4', '<w:vMerge w:val="restart"/>'], '5-11', 'E', ['E', '<w:gridSpan w:val="0"/>'], '9-5'],
+  ['Kofi', ['', '<w:vMerge/>'], '<w:p><w:del><w:r><w:delText>9-5</w:delText></w:r></w:del><w:ins><w:r><w:t>10-6</w:t></w:r></w:ins></w:p>',
+    '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> MERGEFIELD shift </w:instrText></w:r><w:r><w:t>L</w:t></w:r></w:p>', [['2-10', 'cover'], '<w:gridSpan/>'], 'E'],
+  ['Mo', 'E', ['L', '<w:vMerge/>'], 'E', 'E', 'L'],
+  ['E', '07:00-15:00'],
+  ['L', 'Late', '15:00-23:00']
+]) + '<w:sdt><w:sdtContent>' + wP('Printed 1 Jan') + '</w:sdtContent></w:sdt>');
+
+const DOCX_LINES = docx(wP('Netball firsts \u2013 spring fixtures') + wP('') +
+  '<w:p><w:r><w:t>Sat 16 Jan 2027</w:t></w:r><w:r><w:tab/><w:t>v Riverside (H)</w:t></w:r><w:r><w:tab/><w:t>2pm</w:t></w:r></w:p>' +
+  '<w:p><w:r><w:t>Sat 23 Jan 2027 v Hove Park (A) 1.30pm</w:t></w:r><w:r><w:br/><w:t>Meet at the station</w:t></w:r></w:p>' +
+  '<w:p><w:del><w:r><w:delText>Sat 30 Jan 2027 v Old Town (H) 2pm</w:delText></w:r></w:del></w:p>' +
+  wTable([['Captain', 'Phone'], ['Asha', '07700 900123']]) +
+  '<w:sdt><w:sdtContent>' + wP('Sat 6 Feb 2027 v Lewes (H) 2pm') + '</w:sdtContent></w:sdt>' + wP('Teas: Jo &amp; Sam'));
+
+const DOCX_STEWARDS = docx(wP('Stewards \u2013 spring fair') + wTable([
+  ['Date', 'Time', 'Who'], ['Sat 13 March 2027', '9-1', 'Ali, Ben'], ['Sat 13 March 2027', '1-5', 'Cat'], ['Sun 14 March 2027', '10-4', 'Ali']]));
+const DOCX_HELPERS = docx(wP('Helpers needed for the whole of the summer open weekend and the evening before it') + wTable([
+  ['Date', 'Start', 'Finish', 'Name'], ['Fri 18 June 2027', '17:00', '20:00', 'Dee'], ['Sat 19 June 2027', '09:00', '13:00', 'Eve'], ['Sat 19 June 2027', '13:00', '17:00', 'Dee']]));
+const DOCX_CONTACTS = docx(wTable([['Name', 'Phone'], ['Asha', '07700 900123'], ['Ben', '07700 900456']]) + wP('   '));
+
 function extraCases() {
   const zipSchedules = M.zip.writeZip([
     { name: 'term/consulting-society-term-card.csv', data: fs.readFileSync(path.join(ROOT, 'samples/consulting-society-term-card.csv')) },
@@ -274,7 +308,40 @@ function extraCases() {
     { name: 'made-up: timetable grid with a mid-week start', inputs: [fromText('timetable.csv', CSV_TIMETABLE_GRID)], srcOpts: { termStart: U.dayNum(2027, 1, 20) } },
     { name: 'made-up: a hand-written Excel file', inputs: [fromBytes('Copy of jobs (2).xlsx', handXlsx())] },
     { name: 'made-up: damaged compressed data', inputs: [fromBytes('bad-length.xlsx', badDeflateZip(false, false)),
-      fromBytes('short.xlsx', badDeflateZip(true, true)), fromBytes('fine.xlsx', badDeflateZip(true, false))] }
+      fromBytes('short.xlsx', badDeflateZip(true, true)), fromBytes('fine.xlsx', badDeflateZip(true, false))] },
+    { name: 'made-up: a Word rota with merged cells', inputs: [fromBytes('bar-rota.docx', DOCX_ROTA)] },
+    { name: 'made-up: a Word fixture list in paragraphs', inputs: [fromBytes('netball.docx', DOCX_LINES)] },
+    { name: 'made-up: Word lists with no titles of their own', inputs: [fromBytes('stewards.docx', DOCX_STEWARDS), fromBytes('helpers.docx', DOCX_HELPERS),
+      fromBytes('contacts.docx', DOCX_CONTACTS), fromBytes('packs.zip', M.zip.writeZip([{ name: 'packs/stewards.docx', data: DOCX_STEWARDS }]))] },
+    { name: 'made-up: shop rota with the rest check off', inputs: [fromText('shop-rota.csv', CSV_GRID)], settings: { restHours: 0 } },
+    { name: 'made-up: added and changed by hand', inputs: [fromFile('samples/rota-w-c-4-jan-2027.xlsx'), fromFile('samples/fixtures-2nd-xv-pasted.txt')],
+      settings: { me: 'Priya Shah' }, edits: [
+        ['add', { calendar: 'Priya Shah', title: 'Training', day: U.dayNum(2027, 1, 6), start: 600, end: 720, location: 'Room 2', kind: 'shift' }],
+        ['add', { calendar: 'Tom Okafor', title: 'Night cover', day: U.dayNum(2027, 1, 7), start: 1320, end: 360, kind: 'shift' }],
+        ['add', { calendar: 'Fenwick Vale RFC 2nd XV', title: 'Kit wash', day: U.dayNum(2027, 1, 10), allDay: true, notes: 'Bring bags' }],
+        ['add', { calendar: 'Priya Shah', title: 'Dentist', day: U.dayNum(2027, 1, 4), start: 480, end: 540 }],
+        ['add', { calendar: 'Ruth Adeyemi', title: 'No time yet', day: U.dayNum(2027, 1, 7) }],
+        ['edit', 's1:0', { start: 480, end: 960 }],
+        ['edit', 's1:2', { allDay: true }],
+        ['edit', 's1:5', { location: 'Back office', title: 'Late (cover)' }],
+        ['edit', 's1:8', { end: 960 }],
+        ['edit', 's1:9', { start: 900 }],
+        ['edit', 's1:10', { day: U.dayNum(2027, 1, 11), start: 1380, end: 120 }],
+        ['edit', 's1:22', { start: 540, end: 1020, calendar: 'Aisha Begum' }],
+        ['edit', 'added:1', { start: 660, end: 780, byHand: true, location: 'Room 3' }],
+        ['edit', 'added:3', { title: 'Kit wash and dry' }],
+        ['edit', 's2:2', { start: 870 }],
+        ['edit', 's2:4', { location: '' }],
+        ['edit', 'nobody:1', { start: 600 }],
+        ['revert', 's1:5'],
+        ['revert', 'added:2'],
+        ['remove', 'added:4'],
+        ['add', { calendar: 'Priya Shah', title: 'Late swap', day: U.dayNum(2027, 1, 10), start: 840, end: 1320, kind: 'shift' }]
+      ] },
+    { name: 'made-up: your own schedules against each other', inputs: [fromFile('samples/awkward/rota-pasted-from-email.txt'), fromFile('samples/module-timetable.csv'),
+      fromFile('samples/fixtures-2nd-xv-pasted.txt')], settings: { me: 'Priya' } },
+    { name: 'made-up: your own schedules, all of a calendar file', inputs: [fromFile('samples/outlook-calendar-export.ics'), fromFile('samples/consulting-society-term-card.csv'),
+      fromFile('samples/rota-w-c-4-jan-2027.xlsx')], settings: { me: 'tom okafor' } }
   ];
 }
 
@@ -313,6 +380,34 @@ function summarisePer(p) {
   return o;
 }
 
+// edits: [['add', entry] | ['edit', id, changes] | ['revert', id] | ['remove', id]], each on a fresh build
+function applyEdits(st, edits) {
+  const ids = [];
+  edits.forEach(function (op) {
+    const built = M.session.build(st);
+    if (op[0] === 'add') ids.push(M.session.addEvent(st, op[1]));
+    else if (op[0] === 'edit') M.session.editEvent(st, built, op[1], op[2]);
+    else if (op[0] === 'revert') M.session.revertEvent(st, built, op[1]);
+    else if (op[0] === 'remove') M.session.removeAdded(st, op[1]);
+  });
+  return ids;
+}
+
+// the rota back out, as the Check view saves it: the first grid's people, its codes and the entries added by hand
+function rotaOut(st, b) {
+  const src = st.sources.filter(function (x) { const r = b.per[x.id]; return x.role !== 'previous' && r && (r.layout === 'grid-people' || r.layout === 'grid-dates'); })[0];
+  if (!src) return null;
+  const r = b.per[src.id];
+  const evs = b.events.filter(function (e) { return e.src && (e.src.sourceId === src.id || e.src.sourceId === 'added') && e.status !== 'CANCELLED'; });
+  const order = [];
+  r.events.forEach(function (e) { if (order.indexOf(e.calendar) < 0) order.push(e.calendar); });
+  evs.forEach(function (e) { if (order.indexOf(e.calendar) < 0) order.push(e.calendar); });
+  const sheet = M.output.rotaSheet(evs, { calendars: order, codes: r.codes, tz: st.settings.tz, title: 'Checked rota' });
+  const grid = sheet.grid;
+  delete sheet.grid;
+  return { grid: grid, sheet: sheet, csv: M.output.toCSV(sheet.rows), xlsx: U.base64Encode(M.output.toXLSX([sheet])) };
+}
+
 // fixes: [[finding type, index of the fix to apply, or -1 to dismiss it]], each on a fresh build
 function applyFixes(st, fixes) {
   fixes.forEach(function (fx) {
@@ -336,6 +431,7 @@ function run(c) {
     M.session.sourcesFromFile(st, p.name, p.bytes).forEach(function (s) { s.role = 'previous'; st.sources.push(s); });
   }
   if (c.fixes) applyFixes(st, c.fixes);
+  const addedIds = c.edits ? applyEdits(st, c.edits) : null;
   const b = M.session.build(st);
   const s = st.settings;
   const events = b.events;
@@ -355,8 +451,18 @@ function run(c) {
     timesheet: M.changes.timesheetRows(events, { tz: s.tz }),
     xlsx: U.base64Encode(M.output.toXLSX([M.output.eventsSheet(events, s.tz)])),
     snapshot: M.session.snapshot(events),
-    project: M.session.toProject(st)
+    project: M.session.toProject(st),
+    rota: rotaOut(st, b),
+    rotaAll: M.output.rotaRows(events, { tz: s.tz }),
+    rotaWindow: M.output.rotaRows(events, { tz: s.tz, from: TODAY + 12, to: TODAY + 15, calendars: [] }),
+    mine: s.me ? M.checks.myEvents(events, s.me).map(function (e) { return e.id; }) : null
   };
+  if (c.edits) {
+    out.addedIds = addedIds;
+    out.added = st.added;
+    const again = M.session.build(M.session.fromProject(out.project, TODAY));
+    out.reloaded = { events: again.events, findings: again.findings };
+  }
   b.calendars.forEach(function (cal) {
     const evs = events.filter(function (e) { return e.calendar === cal.name; });
     out.ics[cal.name] = M.output.toICS(evs, { name: cal.name, tz: s.tz, now: NOW, alarm: s.alarm, titlePrefix: s.titlePrefix, join: s.join,
@@ -494,18 +600,25 @@ function units() {
   // zone names as people type them: canonical names, links and three-part names, in other cases
   const zoneNames = [];
   Intl.supportedValuesOf('timeZone').concat(['GB', 'US/Eastern', 'Europe/Kyiv', 'Asia/Kolkata', 'Etc/UTC', 'GMT', 'UTC', 'Europe/Belfast',
-    'America/Argentina/Buenos_Aires', 'America/Indiana/Knox', 'Asia/Calcutta', 'Etc/GMT+5', '+0100', '+01:00', 'US/Pacific-New', 'Zulu'])
+    'America/Argentina/Buenos_Aires', 'America/Indiana/Knox', 'Asia/Calcutta', 'Etc/GMT+5', '+0100', '+01:00', 'US/Pacific-New', 'Zulu',
+    '/mozilla.org/20070129_1/Europe/London', '/mozilla.org/20070129_1/America/Argentina/Buenos_Aires', '/softwarestudio.org/Olson_20011030_5/America/Indiana/Knox',
+    '"Europe/Paris"', 'Custom/Europe/Paris', 'constructor', '__proto__', 'toString'])
     .forEach(function (n) { [n, n.toLowerCase(), n.toUpperCase()].forEach(function (v) { zoneNames.push({ name: v, resolved: M.ics.resolveZoneName(v) }); }); });
   const holidays = [];
   for (let y = 2018; y <= 2032; y++) ['england-wales', 'scotland', 'northern-ireland'].forEach(function (reg) {
     holidays.push({ y: y, region: reg, days: M.checks.bankHolidays(y, reg), easter: M.checks.easterSunday(y) });
   });
+  // names as people write them, against each other
+  const people = ['Priya', 'Priya Shah', 'priya shah', 'PRIYA', ' Priya  Shah ', 'Priya-Shah', 'Dr. Priya Shah', 'Priya Shah-Jones', 'Sam', 'Samira',
+    'Sam Jones', 'Jo', 'Jo Ann', "O'Neil", 'ONeil', 'oneil', 'Zo\u00eb', 'Zoe', '', '   ', '!!', '2nd XV', '2nd', 'Tom Okafor', 'tom'];
+  const names = [];
+  people.forEach(function (a) { people.forEach(function (b) { names.push([a, b, M.checks.sameName(a, b)]); }); });
   return { strings: strings, results: res, numbers: numbers, nums: nums, rules: rules, zones: zones, clocks: clocks, around: around,
-    zoneNames: zoneNames, holidays: holidays };
+    zoneNames: zoneNames, holidays: holidays, names: names };
 }
 
 const result = { today: TODAY, now: NOW, units: units(), cases: cases().map(function (c) {
   return { name: c.name, inputs: c.inputs, previous: c.previous || null, settings: c.settings || {}, srcOpts: c.srcOpts || null,
-    fixes: c.fixes || null, out: run(c) };
+    fixes: c.fixes || null, edits: c.edits || null, out: run(c) };
 }) };
 process.stdout.write(JSON.stringify(result));

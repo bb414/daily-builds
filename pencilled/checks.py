@@ -8,7 +8,7 @@ import functools
 
 from .core import (MONTHS, WEEKDAYS, day_num, from_day_num, hash_text, hm, hours_text, lower, monday_of, nth_weekday,
                    plural, short_date, time_range, valid_date, weekday)
-from .jscompat import UNDEF, jfloor, js_keys, js_round, js_str, join, nz, sort_cmp, truthy
+from .jscompat import UNDEF, jfloor, js_keys, js_round, js_str, join, nz, rx, sort_cmp, truthy
 from .zones import offset_at, utc_to_wall, wall_to_utc
 
 
@@ -159,8 +159,36 @@ def _u(d, k):
     return d[k] if k in d else UNDEF
 
 
+_NOT_NAME = rx('[^a-z0-9 ]+', 'g')
+
+
+def same_name(a, b):
+    """"Priya" and "Priya Shah" are the same person; "Sam" and "Samira" are not."""
+    x, y = _NOT_NAME.sub('', lower(a)), _NOT_NAME.sub('', lower(b))
+    if not x or not y:
+        return False
+    if x == y:
+        return True
+    return x.startswith(y + ' ') or y.startswith(x + ' ')
+
+
+def my_events(events, me):
+    """Everything that is yours: your own rows in rotas and lists with several people, and the whole of
+    any schedule that is a calendar of its own (your timetable, your team's fixtures, a term card)."""
+    if not truthy(me):
+        return []
+    cals_by_source = {}
+
+    def sid(e):
+        return e['src'].get('sourceId') if e.get('src') else '?'
+    for e in events:
+        cals_by_source.setdefault(sid(e), set()).add(e.get('calendar'))
+    return [e for e in events if e.get('status') != 'CANCELLED'
+            and (same_name(e.get('calendar'), me) or len(cals_by_source[sid(e)]) == 1)]
+
+
 def run_checks(events, extraction_issues, ctx):
-    """ctx: {'tz', 'ref', 'restHours', 'region', 'sources': {id: name}}."""
+    """ctx: {'tz', 'ref', 'restHours', 'region', 'sources': {id: name}, 'me'}."""
     out = []
     tz = ctx.get('tz') or 'Europe/London'
 
@@ -193,7 +221,8 @@ def run_checks(events, extraction_issues, ctx):
                 f['calendar'] = it['calendar']
             f.update({'title': 'Could not read \u201c' + js_str(_u(it, 'text')) + '\u201d',
                       'detail': ((reason[0].upper() + reason[1:] + '. ') if reason else '')
-                      + 'It is left out. Change it in your file and open it again, or add the event by hand.',
+                      + ('The entry is kept as an all-day one. Change the time in your file and open it again.' if truthy(it.get('kept'))
+                         else 'It is left out. Change it in your file and open it again, or add the event by hand.'),
                       'cells': [cell] if it.get('r') is not None else [], 'fixes': []})
             out.append(f)
         elif typ == 'need-week':
@@ -253,7 +282,9 @@ def run_checks(events, extraction_issues, ctx):
         elif typ == 'capped':
             out.append({'id': finding_id('capped', sid_t), 'type': 'capped', 'level': 'note', 'sourceId': sid,
                         'title': 'Repeats with no end shown for three years',
-                        'detail': plural(it['count'], 'repeating event') + ' never stop, so they are shown from two years ago to three years ahead.',
+                        'detail': ('One repeating event never stops, so it is' if it['count'] == 1
+                                   else js_str(it['count']) + ' repeating events never stop, so they are')
+                        + ' shown from two years ago to three years ahead.',
                         'cells': [], 'fixes': []})
         elif typ == 'todos':
             out.append({'id': finding_id('todos', sid_t), 'type': 'todos', 'level': 'note', 'sourceId': sid,
@@ -310,7 +341,7 @@ def run_checks(events, extraction_issues, ctx):
     by_cal = {}
     for e in live:
         by_cal.setdefault(e['calendar'], []).append(e)
-    rest_min = (ctx.get('restHours') or 11) * 60
+    rest_min = 0 if ctx.get('restHours') == 0 and not isinstance(ctx.get('restHours'), bool) else (ctx.get('restHours') or 11) * 60
     long_shifts = []
     for cal in js_keys(by_cal):
         lst = sort_cmp([e for e in by_cal[cal] if not e.get('allDay')],
@@ -377,6 +408,24 @@ def run_checks(events, extraction_issues, ctx):
                     'title': plural(len(long_shifts), 'shift') + ' longer than 12 hours',
                     'detail': '; '.join(e['calendar'] + ' ' + short_date(e['day']) + ' ' + time_range(e) for e in long_shifts[:3])
                     + '. Worth checking these are not typos.', 'cells': _cells(long_shifts), 'fixes': []})
+    # --- your own schedules against each other ------------------------------------------------
+    if truthy(ctx.get('me')):
+        mine = sort_cmp([e for e in my_events(events, ctx['me']) if not e.get('allDay')],
+                        lambda a, b: (a['day'] - b['day']) or (nz(a['start']) - nz(b['start'])))
+        for i, a in enumerate(mine):
+            a_end = a['endDay'] * 1440 + nz(a['end'])
+            for j in range(i + 1, len(mine)):
+                b = mine[j]
+                if b['day'] * 1440 + nz(b['start']) >= a_end:
+                    break
+                if not a.get('src') or not b.get('src') or a['src'].get('sourceId') == b['src'].get('sourceId'):
+                    continue
+                out.append({'id': finding_id('mine', a['id'] + b['id']), 'type': 'my-clash', 'level': 'check',
+                            'ids': [a['id'], b['id']], 'calendar': ctx['me'],
+                            'title': 'Your ' + short_date(a['day']) + ': two schedules at once',
+                            'detail': a['title'] + ' ' + time_range(a) + ' (' + js_str(src_name(a['src'].get('sourceId'))) + ') overlaps '
+                            + b['title'] + ' ' + time_range(b) + ' (' + js_str(src_name(b['src'].get('sourceId'))) + ').',
+                            'cells': _cells([a, b]), 'fixes': []})
     # --- the night the clocks change --------------------------------------------------------
     years = list(dict.fromkeys(from_day_num(e['day']).y for e in live))
     changes = []

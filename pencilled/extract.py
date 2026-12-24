@@ -256,7 +256,7 @@ def extract_list(rows, an, opts, source_id):
     else:
         calendar_by = 'none'
     default_cal = opts.get('calendarName') or opts.get('defaultCalendarName') or 'Calendar'
-    key_cal = opts.get('calendarName') or ''
+    key_cal = default_cal
     if opts.get('termStart') is not None:
         term_start = monday_of(opts['termStart'])
     else:
@@ -394,7 +394,7 @@ def extract_list(rows, an, opts, source_id):
                         start = tt['min']
                     else:
                         issues.append({'type': 'unread', 'r': r, 'c': col.get('range'), 'text': range_cell['text'],
-                                       'reason': 'could not read "' + range_cell['text'] + '" as a time, so it is an all-day entry'})
+                                       'kept': True, 'reason': 'could not read "' + range_cell['text'] + '" as a time'})
         if start is None and (start_cell.get('text') or start_cell['kind'] in ('time', 'number')):
             if start_cell['kind'] == 'time':
                 start = start_cell['min']
@@ -474,7 +474,8 @@ def extract_list(rows, an, opts, source_id):
         if title and get('subtitle').get('text') and not opponent:
             title = title + ': ' + get('subtitle')['text']
         if not title:
-            title = (get('subtitle').get('text') or get('category').get('text') or section or get('location').get('text') or 'Event')
+            title = (get('subtitle').get('text') or get('category').get('text') or section or opts.get('titleFallback')
+                     or get('location').get('text') or 'Event')
         status_text = lower(get('status').get('text'))
         status = 'TENTATIVE' if tentative else 'CONFIRMED'
         if test('cancel', status_text):
@@ -647,7 +648,7 @@ def extract_timetable(rows, an, opts, source_id):
             for w in wl:
                 eid = source_id + ':' + str(seq)
                 seq += 1
-                base_key = (opts.get('calendarName') or '') + '|' + norm_key(text) + '|' + WD3[dc['w']] + '|' + hm(sl['start']) + '|w' + str(w)
+                base_key = cal_name + '|' + norm_key(text) + '|' + WD3[dc['w']] + '|' + hm(sl['start']) + '|w' + str(w)
                 key_count[base_key] = key_count.get(base_key, 0) + 1
                 ev = make_event({'id': eid, 'key': base_key + '|' + str(key_count[base_key]) if key_count[base_key] > 1 else base_key,
                                  'calendar': cal_name, 'title': text, 'day': ts + (w - 1) * 7 + dc['w'], 'start': sl['start'],
@@ -699,8 +700,8 @@ def extract_lines(lines, opts, source_id):
     last = None
     key_count = {}
     cal_name = opts.get('calendarName') or opts.get('defaultCalendarName') or 'Fixtures'
+    title_line = None
     ref = opts.get('ref')
-    key_cal = opts.get('calendarName') or ''
     if not opts.get('calendarName'):
         first = next((x for x in (clean(ln) for ln in lines) if x), '')
         is_month = test('^([A-Za-z]+)\\s*(\\d{4})?$', first) and month_word(first.split(' ')[0])
@@ -708,10 +709,13 @@ def extract_lines(lines, opts, source_id):
             t = clean(split(':|\\s[\\u2013-]\\s', first)[0])
             if t and len(t.split(' ')) <= 8:
                 cal_name = t
-                key_cal = t
+                title_line = first
     for li, line0 in enumerate(lines):
         line = clean(line0)
         if not line:
+            continue
+        if title_line and line == title_line and not cells:
+            cells[li] = {'role': 'title'}
             continue
         words = line.split(' ')
         dp = date_prefix(words, order)
@@ -842,7 +846,7 @@ def extract_lines(lines, opts, source_id):
         notes = ('Meet ' + hm(meet)) if meet is not None else ''
         cal = section if (opts.get('calendarBy') == 'category' and section) else cal_name
         # a name taken from the file name stays out of the key, so renaming the file keeps the IDs
-        kc = section if (opts.get('calendarBy') == 'category' and section) else key_cal
+        kc = section if (opts.get('calendarBy') == 'category' and section) else cal_name
         eid = source_id + ':' + str(seq)
         seq += 1
         base_key = (kc + '|v|' + norm_key(opponent) + '|' + ha) if opponent else (kc + '|' + iso_date(day) + '|' + norm_key(title))

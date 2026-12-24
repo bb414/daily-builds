@@ -508,6 +508,95 @@ def read_ods(entries):
     return sheets
 
 
+# --- Word documents ------------------------------------------------------------------------
+# Rotas and fixture lists are often typed into Word. Tables come out as grids
+# (gridSpan and vMerge become merged cells); the paragraphs come out as lines.
+def _run_text(node):
+    out = []
+
+    def walk(n):
+        for k in n['children']:
+            if isinstance(k, str):
+                continue
+            ln = local_name(k['name'])
+            if ln == 't':
+                out.append(text_of(k))
+            elif ln in ('tab', 'br', 'cr'):
+                out.append(' ')
+            elif ln in ('delText', 'instrText', 'del'):
+                continue
+            else:
+                walk(k)
+    walk(node)
+    return ''.join(out)
+
+
+def _grid_span(pr):
+    g = kid(pr, 'gridSpan') if pr else None
+    if not g:
+        return 1
+    n = attr_number(g['attrs'].get('w:val'))
+    if not truthy(n):
+        return 1
+    return int(n) if isinstance(n, float) and n.is_integer() else n
+
+
+def read_docx(entries):
+    e = zip_entry(entries, 'word/document.xml')
+    if not e:
+        raise JSError('This looks like a zip, but not a Word document.')
+    x = parse_xml(utf8_decode(e['bytes']()))
+    bodies = find_all(x, 'body')
+    body = bodies[0] if bodies else x
+    tables, lines = [], []
+    for n in body['children']:
+        if isinstance(n, str):
+            continue
+        ln = local_name(n['name'])
+        if ln == 'p':
+            lines.append(_run_text(n))
+            continue
+        if ln != 'tbl':
+            for p in find_all(n, 'p'):
+                lines.append(_run_text(p))
+            continue
+        rows, merges = [], []
+        v_open = {}
+        for ri, tr in enumerate(kids(n, 'tr')):
+            row = []
+            for tc in kids(tr, 'tc'):
+                pr = kid(tc, 'tcPr')
+                span = _grid_span(pr)
+                vm = kid(pr, 'vMerge') if pr else None
+                text = ' '.join(_run_text(p) for p in kids(tc, 'p'))
+                c0 = len(row)
+                restart = vm is not None and vm['attrs'].get('w:val') == 'restart'
+                if vm is not None and not restart and v_open.get(c0) is not None:
+                    merges[v_open[c0]]['r2'] = ri
+                    k = 0
+                    while k < span:
+                        row.append(blank_cell())
+                        k += 1
+                    continue
+                if restart:
+                    merges.append({'r1': ri, 'c1': c0, 'r2': ri, 'c2': c0 + span - 1})
+                    v_open[c0] = len(merges) - 1
+                else:
+                    v_open.pop(c0, None)
+                    if span > 1:
+                        merges.append({'r1': ri, 'c1': c0, 'r2': ri, 'c2': c0 + span - 1})
+                row.append(text_cell(text))
+                k = 1
+                while k < span:
+                    row.append(blank_cell())
+                    k += 1
+            rows.append(row)
+        max_c = max([len(r) for r in rows] + [0])
+        if rows:
+            tables.append({'name': 'Table ' + str(len(tables) + 1), 'rows': finish_grid(rows, max_c, merges), 'merges': merges})
+    return {'tables': tables, 'lines': lines}
+
+
 # --- tables inside a saved web page --------------------------------------------------------
 _TAG_RE = rx('<(\\/?)(table|tr|td|th|br|p|div|li|caption)\\b([^>]*)>', 'gi')
 _ANY_TAG = rx('<[^>]+>', 'g')

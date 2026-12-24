@@ -5,8 +5,9 @@
 // holiday, the ST code missing from the key, the pasted rota's weekday names
 // under a w/c line, the fixture list and its saved web page, the term card,
 // the module timetable expanded from the week 1 date, the timetable grid with
-// merged and continuing cells, a file that is not a schedule and a rota whose
-// columns only name weekdays.
+// merged and continuing cells, the open day volunteers typed into a Word
+// table, a file that is not a schedule and a rota whose columns only name
+// weekdays.
 'use strict';
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
@@ -131,6 +132,7 @@ describe('extract: the fixture list pasted as text', function () {
 
   it('makes 12 events in a calendar named from the title line', function () {
     assert.equal(evs.length, 12);
+    assert.deepEqual(plain(perOf(r).cells[0]), { role: 'title' }, 'the title line is marked as the title');
     assert.ok(evs.every(function (e) { return e.calendar === 'Fenwick Vale RFC 2nd XV'; }));
     assert.equal(perOf(r).layout, 'lines');
   });
@@ -320,7 +322,7 @@ describe('extract: the module timetable', function () {
     assert.equal(U.hm(e.start) + '-' + U.hm(e.end), '09:00-11:00');
     assert.equal(e.location, 'Fulton 104');
     assert.equal(e.notes, 'Staff: Prof Ilori');
-    assert.equal(e.key, '|law215 company law lecture|Tue|09:00|w1', 'the calendar name comes from the file name, so it stays out of the key');
+    assert.equal(e.key, 'Module timetable|law215 company law lecture|Tue|09:00|w1', 'the calendar name is part of the key, so two files never share keys');
   });
 
   it('counts teaching weeks from the Monday when week 1 is said to start mid-week', function () {
@@ -378,6 +380,50 @@ describe('extract: the timetable grid', function () {
   });
 });
 
+describe('extract: the open day rota typed into Word', function () {
+  const r = buildSamples(['open-day-volunteers.docx']);
+
+  it('reads the table as a list, one calendar per volunteer', function () {
+    assert.equal(r.state.sources[0].kind, 'sheet');
+    assert.equal(r.state.sources[0].how, 'tables in a Word document');
+    assert.equal(perOf(r).layout, 'list');
+    assert.equal(r.events.length, 10);
+    assert.deepEqual(countBy(r.events, 'calendar'), { Hana: 2, Olu: 2, Marcus: 2, Freya: 2, Priya: 2 });
+    assert.deepEqual(findingTypes(r.findings), []);
+  });
+
+  it('carries the merged date down and names the entries from the first paragraph', function () {
+    assert.deepEqual(lines(r.events), ['Hana|2027-03-06|09:30-12:00|Open day volunteers', 'Olu|2027-03-06|09:30-12:00|Open day volunteers',
+      'Marcus|2027-03-06|12:00-14:30|Open day volunteers', 'Freya|2027-03-06|12:00-14:30|Open day volunteers', 'Priya|2027-03-06|14:30-17:00|Open day volunteers',
+      'Olu|2027-03-07|10:00-13:00|Open day volunteers', 'Marcus|2027-03-07|10:00-13:00|Open day volunteers', 'Hana|2027-03-07|13:00-16:00|Open day volunteers',
+      'Freya|2027-03-07|13:00-16:00|Open day volunteers', 'Priya|2027-03-07|13:00-16:00|Open day volunteers']);
+    assert.deepEqual(Array.from(new Set(Array.from(r.events, function (e) { return e.location; }))), ['Stall A, main hall', 'Campus tours, meet at reception']);
+    assert.equal(r.events[0].key, 'Hana|2027-03-06|open day volunteers');
+  });
+
+  it('reads a Word document with no table as lines', function () {
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const para = function (t) { return '<w:p><w:r><w:t xml:space="preserve">' + t + '</w:t></w:r></w:p>'; };
+    const doc = M.zip.writeZip([{ name: '[Content_Types].xml', data: '<Types/>' }, { name: 'word/document.xml', data: '<w:document ' + W + '><w:body>' +
+      para('Club fixtures') + para('Sat 9 Jan v Hawks (H) KO 2pm') + para('Sat 16 Jan v Vikings (A) KO 2.30pm') + '</w:body></w:document>' }]);
+    const st = M.session.newState(TODAY);
+    M.session.sourcesFromFile(st, 'fixtures.docx', doc).forEach(function (s) { st.sources.push(s); });
+    assert.equal(st.sources[0].how, 'lines of a Word document');
+    assert.deepEqual(lines(M.session.build(st).events), ['Club fixtures|2027-01-09|14:00-16:00|v Hawks (H)', 'Club fixtures|2027-01-16|14:30-16:30|v Vikings (A)']);
+  });
+
+  it('says when a document of text has no dates in it', { todo: 'a Word document or text file read as lines that yields no events raises no finding at all; tables get "No dates in ..."' }, function () {
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const para = function (t) { return '<w:p><w:r><w:t xml:space="preserve">' + t + '</w:t></w:r></w:p>'; };
+    const doc = M.zip.writeZip([{ name: '[Content_Types].xml', data: '<Types/>' }, { name: 'word/document.xml', data: '<w:document ' + W + '><w:body>' +
+      para('Minutes of the meeting') + para('Next meeting to be arranged.') + '</w:body></w:document>' }]);
+    const st = M.session.newState(TODAY);
+    M.session.sourcesFromFile(st, 'minutes.docx', doc).forEach(function (s) { st.sources.push(s); });
+    assert.deepEqual(findingTypes(M.session.build(st).findings), ['no-dates']);
+    assert.deepEqual(findingTypes(buildText('notes.txt', 'Minutes of the meeting\nNext meeting to be arranged.\n').findings), ['no-dates']);
+  });
+});
+
 describe('extract: files that need help', function () {
   it('finds nothing in a price list and says it has no dates', function () {
     const r = buildSamples(['awkward/not-a-schedule.csv']);
@@ -417,7 +463,7 @@ describe('extract: made-up rotas', function () {
     assert.deepEqual(Array.from(byCalendar(r.events, 'Benedict'), function (e) { return U.isoDate(e.day); }), ['2027-01-05', '2027-01-06', '2027-01-11']);
   });
 
-  it('reads everyone in a narrow rota, short names included', { todo: 'findCodes takes a row like "Tom | 10-6 | ... " with four or fewer filled cells for a key, and extractGrid now skips key rows, so Tom, Sam, Anna or Ben vanish without a finding' }, function () {
+  it('reads everyone in a narrow rota, short names included', function () {
     const three = buildText('weekend.csv', 'Name,Fri 8 Jan,Sat 9 Jan,Sun 10 Jan\nTom,9-5,OFF,10-4\nSam,OFF,9-5,10-4\nPriya,12-8,12-8,OFF\nAisha,9-5,9-5,9-5\n');
     assert.deepEqual(Object.keys(countBy(three.events, 'calendar')), ['Tom', 'Sam', 'Priya', 'Aisha']);
     const week = buildText('week.csv', 'Name,Mon 4 Jan,Tue 5 Jan,Wed 6 Jan,Thu 7 Jan,Fri 8 Jan,Sat 9 Jan,Sun 10 Jan\nPriya,9-5,9-5,9-5,,9-5,,\nSam,,,,,9-5,10-4,\nTom,10-6,,10-6,,,,\n');
@@ -465,11 +511,11 @@ describe('extract: made-up lists', function () {
     const unread = r.findings.filter(function (f) { return f.type === 'unread'; });
     assert.equal(unread.length, 2);
     assert.equal(unread[0].title, 'Could not read \u201cStall 10-2\u201d');
-    assert.match(unread[0].detail, /^Could not read "Stall 10-2" as a time, so it is an all-day entry\./);
+    assert.equal(unread[0].detail, 'Could not read "Stall 10-2" as a time. The entry is kept as an all-day one. Change the time in your file and open it again.');
     assert.deepEqual(plain(unread[0].cells), [{ sourceId: 's1', r: 1, c: 1 }]);
   });
 
-  it('does not say an entry kept as all day is left out', { todo: 'runChecks adds "It is left out." to every unread finding, but this entry is kept as an all-day event' }, function () {
+  it('does not say an entry kept as all day is left out', function () {
     const r = buildText('volunteers.csv', 'Date,Shift,Who\n09/01/2027,Stall 10-2,Annie\n16/01/2027,Stall 10-2,Bethan\n23/01/2027,10-2,Carys\n');
     assert.doesNotMatch(finding(r.findings, 'unread').detail, /left out/);
   });
@@ -522,7 +568,7 @@ describe('extract: made-up lists', function () {
     assert.deepEqual(Array.from(r.events, function (e) { return U.hm(e.start) + '-' + U.hm(e.end); }), ['09:00-17:00', '10:00-16:00', '07:00-11:00']);
   });
 
-  it('reads times written with en dashes in a list without headings', { todo: 'the cells keep their en dashes, cellLooks takes "9\u20135" for 9 May, and the column is ignored, so the events become all day' }, function () {
+  it('reads times written with en dashes in a list without headings', function () {
     const r = buildText('socials.txt', '13 Jan\tQuiz\t9\u20135\n20 Jan\tCeilidh\t10\u20134\n27 Jan\tSocial\t7\u201311\n');
     assert.deepEqual(Array.from(r.events, function (e) { return e.allDay ? 'all day' : U.hm(e.start) + '-' + U.hm(e.end); }), ['09:00-17:00', '10:00-16:00', '07:00-11:00']);
   });

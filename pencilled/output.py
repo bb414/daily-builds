@@ -442,6 +442,80 @@ def events_sheet(events, tz=None):
             'widths': [18, 16, 8, 8, 8, 8, 30, 24, 14, 11, 40]}
 
 
+# --- the rota back out, corrected ---------------------------------------------------------
+# People down the side, days across, one cell each: the code where the times still match
+# it, the times where they do not, the leave word for leave. Built from the checked entries,
+# so fixes and hand changes are in it. opts: {'calendars' (in order), 'from', 'to', 'codes', 'tz'}
+def rota_rows(events, opts=None):
+    opts = opts or {}
+    tz = opts.get('tz') or 'Europe/London'
+    live = [e for e in events if e.get('status') != 'CANCELLED']
+    days = [e['day'] for e in live]
+    if not days:
+        return {'header': [], 'rows': [], 'days': []}
+    frm = opts['from'] if opts.get('from') is not None else min(days)
+    to = min(opts['to'] if opts.get('to') is not None else max(days), frm + 34)
+    span = []
+    d = frm
+    while d <= to:
+        span.append(d)
+        d += 1
+    order = opts.get('calendars') if truthy(opts.get('calendars')) else list(dict.fromkeys(e['calendar'] for e in live))
+    codes = opts.get('codes') if truthy(opts.get('codes')) else {}
+
+    def code_for(e):
+        k = e.get('code')
+        c = codes.get(k) if truthy(k) else None
+        if not truthy(c):
+            return None
+        cs, ce = c.get('start'), c.get('end')
+        if not _is_num(ce) or cs != e.get('start') or not _is_num(cs):
+            return None
+        if jmod(ce, 1440) == e.get('end') and (e['endDay'] > e['day']) == (ce >= 1440):
+            return k
+        return None
+    rows = []
+    for name in order:
+        mine = [e for e in live if e['calendar'] == name]
+        mins = 0
+        cells = []
+        for d in span:
+            today = sort_cmp([e for e in mine if e['day'] == d], lambda a, b: (a.get('start') or 0) - (b.get('start') or 0))
+            if not today:
+                cells.append('')
+                continue
+            bits = []
+            for e in today:
+                if e.get('allDay'):
+                    bits.append(e['title'])
+                    continue
+                mins += real_minutes(e, tz)
+                bits.append(code_for(e) or hm(e['start']) + '-' + hm(e['end']))
+            cells.append(', '.join(bits))
+        rows.append({'name': name, 'cells': cells, 'minutes': mins})
+    header = ['Name'] + [short_date(d) for d in span] + ['Hours']
+    return {'header': header, 'rows': rows, 'days': span}
+
+
+def rota_sheet(events, opts=None):
+    g = rota_rows(events, opts)
+    out = []
+    if opts and truthy(opts.get('title')):
+        out.append([opts['title']])
+    out.append(g['header'])
+    for r in g['rows']:
+        out.append([r['name']] + r['cells'] + [jdiv(js_round(r['minutes'] / 60 * 100), 100)])
+    codes = (opts.get('codes') if opts and truthy(opts.get('codes')) else None) or {}
+    keys = [k for k in codes if truthy(codes[k]) and not truthy(codes[k].get('off')) and codes[k].get('start') is not None]
+    if keys:
+        out.append([])
+        for k in keys:
+            c = codes[k]
+            out.append([k + ' = ' + ((c['label'] + ', ') if truthy(c.get('label')) else '') + hm(c['start']) + '-' + hm(jmod(nz(c.get('end')), 1440))])
+    types = ['text'] + ['text' for _d in g['days']] + ['number']
+    return {'name': 'Rota', 'rows': out, 'types': types, 'widths': [20] + [13 for _d in g['days']] + [8], 'grid': g}
+
+
 # --- a message each person can be sent ----------------------------------------------------
 _NOT_A_PERSON = rx('^(?:row \\d+|calendar|fixtures|timetable|not assigned)$', 'i')
 _TEAMISH = rx('\\b(?:xv|xi|team|squad|1st|2nd|3rd|u\\d+s?|under|vets|ladies|men|women|club)\\b', 'i')

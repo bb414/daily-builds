@@ -7,6 +7,7 @@
   hours    hours worked or booked, from schedules or calendar files
   check    the findings only, with an exit status for scripts
   watch    split each schedule dropped into a folder, as it arrives
+  rota     the rota back out as a spreadsheet, as checked
 """
 
 import argparse
@@ -17,11 +18,11 @@ import sys
 import textwrap
 import time
 
-from . import core, jobs, report, session, zones
+from . import core, jobs, output, report, session, zones
 from .jscompat import json_stringify
 
 REGIONS = ['england-wales', 'scotland', 'northern-ireland', 'none']
-FILES_HELP = 'schedules or calendar files: .xlsx, .ods, .csv, .txt, .html, .ics, .vcs, or a .zip of them'
+FILES_HELP = 'schedules or calendar files: .xlsx, .ods, .docx, .csv, .txt, .html, .ics, .vcs, or a .zip of them'
 FOLDER_HELP = 'a folder of such files'
 WATCH_STATE = '.pencilled-watch.json'
 
@@ -80,6 +81,10 @@ def build_parser():
     writing.add_argument('--alarm', type=_alarm, default=60, metavar='MIN',
                          help='a reminder this many minutes before each event, or "none" (default: 60)')
     writing.add_argument('--prefix', default='', metavar='TEXT', help='text put in front of every event title, such as "Shop: "')
+    mine = argparse.ArgumentParser(add_help=False)
+    mine.add_argument('--me', default='', metavar='NAME',
+                      help='your name as the schedules write it ("Priya" finds "Priya Shah" too): your own rows, and every '
+                           'schedule that is a calendar of its own, are checked against each other for times that overlap')
 
     p = argparse.ArgumentParser(
         prog='python -m pencilled',
@@ -89,7 +94,7 @@ def build_parser():
                'The reading and checking are the same as in the Pencilled in web page.')
     sub = p.add_subparsers(dest='command', metavar='COMMAND')
 
-    sp = sub.add_parser('read', parents=[common], help='show how each file was read, the calendars and the findings',
+    sp = sub.add_parser('read', parents=[common, mine], help='show how each file was read, the calendars and the findings',
                         description='Show how each file was read, the calendars found in it and anything worth checking.')
     sp.add_argument('files', nargs='+', metavar='FILE', help=FILES_HELP)
     sp.add_argument('--json', action='store_true', help='print the events, findings and calendars as JSON instead')
@@ -143,7 +148,7 @@ def build_parser():
     sp.add_argument('--csv', metavar='OUT', help='also write the table as CSV')
     sp.add_argument('--html', metavar='OUT', help='also write a report page')
 
-    sp = sub.add_parser('check', parents=[common], help='print the findings, with an exit status for scripts',
+    sp = sub.add_parser('check', parents=[common, mine], help='print the findings, with an exit status for scripts',
                         description='Print the findings. Exit status: 0 when there is nothing to fix or check, 1 when '
                                     'something needs checking (or anything at all, with --strict), 2 when something '
                                     'needs fixing or a file could not be read.')
@@ -159,6 +164,20 @@ def build_parser():
     sp.add_argument('--interval', type=_seconds, default=5.0, metavar='SECONDS', help='how often to look (default: 5)')
     sp.add_argument('--once', action='store_true', help='deal with what is there now and stop')
     sp.add_argument('--join-repeats', action='store_true', help='write events that repeat weekly as one repeating event')
+
+    sp = sub.add_parser('rota', parents=[common], help='write the rota back out as a spreadsheet, as checked',
+                        description='Write the first rota among the files (people down the side and days across, or the '
+                                    'other way round) back out as a spreadsheet: one row per person, one column per day, '
+                                    'the code where the times still match the key, the times where they do not, the leave '
+                                    'word for leave, and the hours. Up to 35 days are shown, from the first day of the rota '
+                                    'or from --from.')
+    sp.add_argument('files', nargs='+', metavar='FILE', help=FILES_HELP)
+    sp.add_argument('--out', metavar='OUT.xlsx', help='write the rota as an .xlsx workbook')
+    sp.add_argument('--csv', metavar='OUT.csv', help='write the rota as CSV')
+    sp.add_argument('--title', metavar='TEXT',
+                    help='the line above the table (default: the rota\'s own heading and the day it was checked); "" for none')
+    sp.add_argument('--from', dest='day_from', type=_date, metavar='YYYY-MM-DD', help='the first day to show')
+    sp.add_argument('--to', dest='day_to', type=_date, metavar='YYYY-MM-DD', help='the last day to show')
     return p
 
 
@@ -232,8 +251,23 @@ def _state_for(args, files):
     today = _settings(args)
     st = jobs.make_state(today, args.tz, args.region, getattr(args, 'alarm', 60), getattr(args, 'prefix', ''),
                          getattr(args, 'join_repeats', False))
+    st['settings']['me'] = (getattr(args, 'me', '') or '').strip()
     missing = jobs.add_files(st, files)
     return st, missing
+
+
+def print_mine(st, built, out):
+    """Which calendars count as yours with --me, so a clash that was not found can be explained."""
+    me = st['settings'].get('me')
+    if not me:
+        return
+    from . import checks
+    names = list(dict.fromkeys(e['calendar'] for e in checks.my_events(built['events'], me)))
+    if names:
+        out.write(_wrap('Yours (--me %s): %s.' % (me, ', '.join(names)), '') + '\n\n')
+    else:
+        out.write(_wrap('Yours (--me %s): nothing. No calendar is called that, and every schedule has more than one '
+                        'calendar in it.' % me, '') + '\n\n')
 
 
 def cmd_read(args, out):
@@ -247,6 +281,7 @@ def cmd_read(args, out):
     out.write('\n')
     print_calendars(built['calendars'], out)
     out.write('\n')
+    print_mine(st, built, out)
     print_findings(built['findings'], out)
     return 0
 
@@ -372,6 +407,37 @@ def cmd_check(args, out):
     return 0
 
 
+def cmd_rota(args, out):
+    if not args.out and not args.csv:
+        raise UsageError('Say where to write the rota: --out rota.xlsx, --csv rota.csv, or both.')
+    st, missing = _state_for(args, args.files)
+    if missing and len(missing) == len(args.files):
+        raise UsageError('None of the files could be opened.')
+    built = session.build(st)
+    sheet, src = jobs.rota(st, built, args.title, args.day_from, args.day_to)
+    for p, msg in missing:
+        out.write('skipped %s: %s\n' % (p, msg))
+    for name, what in jobs.unreadable(st):
+        out.write('skipped %s: %s\n' % (name, what))
+    if not sheet:
+        raise UsageError('None of these files is a rota with people and days: "rota" writes one of those back out. '
+                         'Run "read" on them to see how each was read.')
+    grid = sheet.pop('grid')
+    days = grid['days']
+    what = '%s, %s' % (core.plural(len(grid['rows']), 'person', 'people'),
+                       (core.short_date(days[0]) + ' to ' + core.short_date(days[-1], True)) if days else 'no days')
+    if args.out:
+        jobs.write_bytes(args.out, output.to_xlsx([sheet]))
+        out.write('wrote %s (%s, from %s)\n' % (args.out, what, src['name']))
+    if args.csv:
+        jobs.write_text(args.csv, output.to_csv(sheet['rows']))
+        out.write('wrote %s (%s, from %s)\n' % (args.csv, what, src['name']))
+    n = len(built['findings'])
+    if n:
+        out.write('%s: run "check" on the same files to see %s.\n' % (core.plural(n, 'finding'), 'it' if n == 1 else 'them'))
+    return 0
+
+
 def _signature(path):
     st = os.stat(path)
     return [st.st_mtime_ns, st.st_size]
@@ -472,7 +538,7 @@ def cmd_watch(args, out):
 
 
 COMMANDS = {'read': cmd_read, 'split': cmd_split, 'batch': cmd_batch, 'publish': cmd_publish, 'hours': cmd_hours,
-            'check': cmd_check, 'watch': cmd_watch}
+            'check': cmd_check, 'watch': cmd_watch, 'rota': cmd_rota}
 
 
 def main(argv=None, out=None):

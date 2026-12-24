@@ -262,7 +262,7 @@ describe('layout: headings and cells', function () {
     assert.equal(L.cellLooks(cell('9-5'), 'dmy'), 'range');
   });
 
-  it('takes a time range written with an en dash for a range, not a date', { todo: 'cells now keep their dashes, but cellLooks only matches "9-5" with a hyphen, so "9\u20135" is read as 9 May and a list with no headings loses its times' }, function () {
+  it('takes a time range written with an en dash for a range, not a date', function () {
     assert.equal(L.cellLooks(cell('9\u20135'), 'dmy'), 'range');
     assert.equal(L.cellLooks(cell('10\u20134'), 'dmy'), 'range');
   });

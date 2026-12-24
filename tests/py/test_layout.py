@@ -31,6 +31,29 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual({k: (v['start'], v['end'], v['label']) for k, v in codes.items()},
                          {'E': (420, 900, 'Early'), 'L': (840, 1320, 'Late'), 'M': (600, 1080, 'Middle')})
 
+    def test_a_key_spread_over_cells_is_only_a_short_row(self):
+        tc = sheets.text_cell
+        # "E | 07:00-15:00" and "L | Late | 14:00-22:00" are keys; a row of shifts with the same look is not
+        rows = [[tc('E'), tc('07:00-15:00')], [tc('L'), tc('Late'), tc('14:00-22:00')],
+                [tc('QUIZ'), tc('19:00-21:00'), tc('Bar')], [tc('X'), tc('off'), tc('9-5')],
+                [tc('Ann'), tc('E'), tc('9-5'), tc('9-5')]]
+        codes = layout.find_codes(rows)
+        self.assertEqual(sorted(codes), ['E', 'L'])
+        self.assertEqual((codes['L']['label'], codes['L']['start']), ('Late', 840))
+
+    def test_a_second_part_after_the_first_is_the_evening(self):
+        times = lambda t: [(s['start'], s['end']) for s in layout.read_shift_cell(t, {})['shifts']]
+        self.assertEqual(times('9-5 and 6-8'), [(540, 1020), (1080, 1200)])
+        # written with minutes, am or pm, or a leading nought, the second part is as written
+        self.assertEqual(times('9-5, 06:00-08:00'), [(540, 1020), (360, 480)])
+        self.assertEqual(times('9-5, 6am-8am'), [(540, 1020), (360, 480)])
+        # a part already in the afternoon is never moved on twelve hours
+        self.assertEqual(times('10-14, 13-15'), [(600, 840), (780, 900)])
+
+    def test_cells_with_en_dashes(self):
+        self.assertEqual(layout.cell_looks(sheets.text_cell('9\u20135'), 'dmy'), 'range')
+        self.assertEqual(layout.cell_looks(sheets.text_cell('1\u20135, 7\u201310'), 'dmy'), 'weeks')
+
     def test_shift_cells(self):
         codes = {'E': {'start': 420, 'end': 900, 'label': 'Early'}, 'L': {'start': 840, 'end': 1320, 'label': 'Late'}}
         self.assertEqual(layout.read_shift_cell('off', codes), {'status': 'off'})

@@ -1,15 +1,16 @@
 // Files out (src/model/70-output.js): the structure of the .ics (CRLF line
 // ends, no line over 75 octets, folding that never splits a character, text
 // escaping, VTIMEZONE only for timed events, all-day ends, reminders only when
-// asked, UIDs that stay the same between runs and when a file is renamed, UTC
-// output), weekly repeats joined with RRULE and EXDATE, a round trip back
-// through the model's own reader and through Python's icalendar, the Google
-// and Outlook CSV layouts, the .xlsx read back with the model's reader, and
-// the message each person is sent.
+// asked, UIDs that stay the same between runs, and for a rota when its file is
+// renamed, UTC output), weekly repeats joined with RRULE and EXDATE, a round
+// trip back through the model's own reader and through Python's icalendar, the
+// Google and Outlook CSV layouts, the .xlsx read back with the model's reader,
+// the checked rota written back out as a grid, and the message each person is
+// sent.
 'use strict';
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { M, U, D, TODAY, plain, ev, buildSamples, sample, python, byCalendar, lines } = require('./helpers.js');
+const { M, U, D, TODAY, plain, ev, buildSamples, sample, python, byCalendar, lines, findingTypes } = require('./helpers.js');
 
 const O = M.output;
 const L = 'Europe/London';
@@ -213,11 +214,14 @@ describe('output: stable UIDs', function () {
     assert.deepEqual(uids(O.toICS(termNamed('consulting-society-term-card-final-v2.csv'), {})), base);
   });
 
-  it('keeps the term card\u2019s UIDs when the file is renamed altogether', function () {
-    assert.deepEqual(uids(O.toICS(termNamed('spring-term-events.csv'), {})), uids(O.toICS(term.events, {})));
+  it('gives new UIDs when a list file is renamed altogether, since the calendar is named after the file', function () {
+    const renamed = uids(O.toICS(termNamed('spring-term-events.csv'), {})), base = uids(O.toICS(term.events, {}));
+    assert.equal(renamed.length, base.length);
+    assert.ok(renamed.every(function (u, i) { return u !== base[i]; }));
+    assert.ok(termNamed('spring-term-events.csv').every(function (e) { return e.key.indexOf('Spring term events|') === 0; }));
   });
 
-  it('gives events from two different files their own UIDs', { todo: 'a calendar name from the file name is now left out of list keys, so the 1st and 2nd XV home games against the same side, or two societies\u2019 socials on the same day, share a UID and one replaces the other' }, function () {
+  it('gives events from two different files their own UIDs', function () {
     const st = M.session.newState(TODAY);
     M.session.sourcesFromText(st, 'first-xv.csv', 'Date,Opponents,H/A,KO\n09/01/2027,Hawks,H,14:00\n16/01/2027,Vikings,A,14:00\n23/01/2027,Rovers,H,14:00\n').forEach(function (s) { st.sources.push(s); });
     M.session.sourcesFromText(st, 'second-xv.csv', 'Date,Opponents,H/A,KO\n09/01/2027,Hawks,H,12:00\n16/01/2027,Pirates,A,12:00\n23/01/2027,Rovers,A,12:00\n').forEach(function (s) { st.sources.push(s); });
@@ -445,6 +449,79 @@ describe('output: spreadsheets', function () {
   it('writes a workbook that opens as a zip with the parts Excel needs', function () {
     const names = Array.from(M.zip.readZip(O.toXLSX([O.eventsSheet(priya, L)])), function (e) { return e.name; });
     assert.deepEqual(names, ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml', 'xl/worksheets/sheet1.xml']);
+  });
+});
+
+describe('output: the checked rota written back out', function () {
+  const codes = rota.built.per.s1.codes;
+
+  it('lays the week out person by person, with codes where the times still match', function () {
+    const g = O.rotaRows(rota.events, { codes: codes });
+    assert.deepEqual(plain(g.header), ['Name', 'Mon 4 Jan', 'Tue 5 Jan', 'Wed 6 Jan', 'Thu 7 Jan', 'Fri 8 Jan', 'Sat 9 Jan', 'Sun 10 Jan', 'Hours']);
+    assert.deepEqual(Array.from(g.days, U.isoDate), ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10']);
+    const row = function (name) { const r = g.rows.filter(function (x) { return x.name === name; })[0]; return Array.from(r.cells).concat([r.minutes / 60]); };
+    assert.deepEqual(row('Priya Shah'), ['E', 'E', '', 'M', 'L', 'E', '', 40]);
+    assert.deepEqual(row('Tom Okafor'), ['L', 'L', 'M', '', 'E', 'L', '10:00-16:00', 46]);
+    assert.deepEqual(row('Mei Lin Tan'), ['M', '', 'E', 'E', '12:00-20:00', 'M', '', 40]);
+    assert.deepEqual(row('Callum Reid'), ['', 'M', 'L', 'L', '', '07:00-11:00, 16:00-20:00', 'M', 40]);
+    assert.deepEqual(row('Aisha Begum'), ['Holiday', 'Holiday', 'Holiday', 'Holiday', 'Holiday', '', '', 0]);
+    assert.deepEqual(row('Ellie Hart'), ['', 'L', 'L', '', 'M', 'L', '', 32], 'the unknown ST made no entry');
+    assert.deepEqual(row('Ruth Adeyemi'), ['08:00-16:00', '08:00-16:00', '08:00-16:00', '', '08:00-16:00', '', '', 32]);
+    assert.deepEqual(Array.from(g.rows, function (x) { return x.name; }), ['Priya Shah', 'Tom Okafor', 'Mei Lin Tan', 'Callum Reid', 'Aisha Begum', 'Jakub Novak', 'Ellie Hart', 'Sam Wright', 'Ruth Adeyemi']);
+  });
+
+  it('writes times instead of a code once the times have been changed, and adds codes given later', function () {
+    const st = M.session.newState(TODAY);
+    M.session.sourcesFromFile(st, 'rota.xlsx', sample('rota-w-c-4-jan-2027.xlsx')).forEach(function (s) { st.sources.push(s); });
+    M.session.setCode(st, 's1', 'ST', { start: 360, end: 840, label: 'Stocktake' });
+    let b = M.session.build(st);
+    M.session.editEvent(st, b, b.events.filter(function (e) { return e.calendar === 'Tom Okafor' && e.day === D(2027, 1, 4); })[0].id, { start: 840, end: 1260 });
+    b = M.session.build(st);
+    const g = O.rotaRows(b.events, { codes: b.per.s1.codes });
+    const row = function (name) { const r = g.rows.filter(function (x) { return x.name === name; })[0]; return Array.from(r.cells).concat([r.minutes / 60]); };
+    assert.deepEqual(row('Tom Okafor'), ['14:00-21:00', 'L', 'M', '', 'E', 'L', '10:00-16:00', 45]);
+    assert.deepEqual(row('Ellie Hart'), ['', 'L', 'L', 'ST', 'M', 'L', '', 40]);
+    const sheet = O.rotaSheet(b.events, { codes: b.per.s1.codes });
+    assert.deepEqual(plain(sheet.rows.slice(-5)), [[], ['E = Early, 07:00-15:00'], ['M = Middle, 10:00-18:00'], ['L = Late, 14:00-22:00'], ['ST = Stocktake, 06:00-14:00']]);
+  });
+
+  it('keeps a night code only where the night really runs to the next morning', function () {
+    const nights = [ev({ day: D(2027, 1, 4), start: 1320, end: 1860, code: 'N', calendar: 'Nia' }), ev({ day: D(2027, 1, 5), start: 1320, end: 1800, code: 'N', calendar: 'Nia' })];
+    assert.deepEqual(plain(O.rotaRows(nights, { codes: { N: { start: 1320, end: 1860, label: 'Night' } } }).rows[0].cells), ['N', '22:00-06:00']);
+  });
+
+  it('chooses the people, the days and at most five weeks', function () {
+    const g = O.rotaRows(rota.events, { codes: codes, calendars: ['Sam Wright', 'Priya Shah'], from: D(2027, 1, 8), to: D(2027, 1, 9) });
+    assert.deepEqual(plain(g.header), ['Name', 'Fri 8 Jan', 'Sat 9 Jan', 'Hours']);
+    assert.deepEqual(Array.from(g.rows, function (x) { return x.name + ' ' + Array.from(x.cells).join(',') + ' ' + x.minutes; }), ['Sam Wright 16:00-21:00,09:00-17:00 780', 'Priya Shah L,E 960']);
+    assert.equal(O.rotaRows(rota.events, { from: D(2027, 1, 1), to: D(2027, 3, 1) }).days.length, 35);
+    assert.deepEqual(plain(O.rotaRows([], {})), { header: [], rows: [], days: [] });
+    assert.equal(O.rotaRows([Object.assign({}, priya[0], { status: 'CANCELLED' })], {}).rows.length, 0);
+  });
+
+  it('makes a sheet with a title, the grid, the hours and the key under it', function () {
+    const sheet = O.rotaSheet(rota.events, { codes: codes, title: 'Bramblewick Sweets: staff rota' });
+    assert.equal(sheet.name, 'Rota');
+    assert.deepEqual(plain(sheet.rows[0]), ['Bramblewick Sweets: staff rota']);
+    assert.deepEqual(plain(sheet.rows[1]), ['Name', 'Mon 4 Jan', 'Tue 5 Jan', 'Wed 6 Jan', 'Thu 7 Jan', 'Fri 8 Jan', 'Sat 9 Jan', 'Sun 10 Jan', 'Hours']);
+    assert.deepEqual(plain(sheet.rows[2]), ['Priya Shah', 'E', 'E', '', 'M', 'L', 'E', '', 40]);
+    assert.deepEqual(plain(sheet.rows.slice(11)), [[], ['E = Early, 07:00-15:00'], ['M = Middle, 10:00-18:00'], ['L = Late, 14:00-22:00']]);
+    assert.deepEqual(plain(sheet.types), ['text', 'text', 'text', 'text', 'text', 'text', 'text', 'text', 'number']);
+    assert.deepEqual(plain(sheet.widths), [20, 13, 13, 13, 13, 13, 13, 13, 8]);
+    assert.equal(O.rotaSheet(rota.events, {}).rows[0][0], 'Name', 'no title, no key');
+    assert.equal(O.rotaSheet(rota.events, { codes: { X: { off: true } } }).rows.length, 10, 'a day-off code has no times to list');
+  });
+
+  it('writes a workbook that reads back as the same 44 entries', function () {
+    const bytes = O.toXLSX([O.rotaSheet(rota.events, { codes: codes, title: 'Bramblewick Sweets: staff rota' })]);
+    const back = M.sheets.readXLSX(M.zip.readZip(bytes))[0];
+    assert.equal(back.rows[2][8].kind, 'number');
+    assert.equal(back.rows[2][8].num, 40);
+    const st = M.session.newState(TODAY);
+    M.session.sourcesFromFile(st, 'rota-checked.xlsx', bytes).forEach(function (s) { st.sources.push(s); });
+    const b = M.session.build(st);
+    assert.deepEqual(lines(b.events).sort(), lines(rota.events).sort());
+    assert.deepEqual(findingTypes(b.findings), ['short-rest'], 'only Priya\u2019s rest gap; the unknown code is gone');
   });
 });
 

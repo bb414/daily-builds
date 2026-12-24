@@ -64,6 +64,40 @@ class SpreadsheetTest(unittest.TestCase):
         self.assertEqual(sheets.decode_entities('&eacute;&#233;&#xE9;&bogus;'), '\u00e9\u00e9\u00e9&bogus;')
 
 
+class WordTest(unittest.TestCase):
+    def doc(self, body):
+        return zipfiles.read_zip(zipfiles.write_zip([{'name': 'word/document.xml', 'data': '<w:document><w:body>' + body + '</w:body></w:document>'}]))
+
+    def test_tables_with_merged_cells(self):
+        tc = lambda t, pr='': '<w:tc>' + ('<w:tcPr>' + pr + '</w:tcPr>' if pr else '') + '<w:p><w:r><w:t>' + t + '</w:t></w:r></w:p></w:tc>'
+        body = ('<w:tbl><w:tr>' + tc('Name') + tc('Mon') + tc('Tue') + tc('Wed') + '</w:tr>'
+                '<w:tr>' + tc('Ann') + tc('Holiday', '<w:gridSpan w:val="2"/>') + tc('E') + '</w:tr>'
+                '<w:tr>' + tc('Bo') + tc('Training', '<w:vMerge w:val="restart"/>') + tc('E') + tc('L') + '</w:tr>'
+                '<w:tr>' + tc('Cy') + tc('', '<w:vMerge/>') + tc('L') + tc('E') + '</w:tr></w:tbl>')
+        d = sheets.read_docx(self.doc(body))
+        rows = d['tables'][0]['rows']
+        self.assertEqual(d['tables'][0]['name'], 'Table 1')
+        self.assertEqual([[c['text'] for c in r] for r in rows],
+                         [['Name', 'Mon', 'Tue', 'Wed'], ['Ann', 'Holiday', 'Holiday', 'E'], ['Bo', 'Training', 'E', 'L'], ['Cy', 'Training', 'L', 'E']])
+        self.assertEqual(rows[1][1]['span'], {'rows': 1, 'cols': 2})
+        self.assertTrue(rows[1][2]['merged'])
+        self.assertEqual(rows[2][1]['span'], {'rows': 2, 'cols': 1})
+        self.assertTrue(rows[3][1]['merged'])
+        self.assertEqual(d['lines'], [])
+
+    def test_paragraphs_become_lines(self):
+        body = ('<w:p><w:r><w:t>Sat 16 Jan</w:t></w:r><w:r><w:tab/><w:t>v Riverside</w:t><w:br/><w:t>2pm</w:t></w:r></w:p>'
+                '<w:p><w:del><w:r><w:delText>Sat 23 Jan</w:delText></w:r></w:del><w:ins><w:r><w:t>Sun 24 Jan</w:t></w:r></w:ins></w:p>'
+                '<w:p><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:t>Teas</w:t></w:r></w:p>'
+                '<w:sdt><w:sdtContent><w:p><w:r><w:t>In a box</w:t></w:r></w:p></w:sdtContent></w:sdt>')
+        self.assertEqual(sheets.read_docx(self.doc(body))['lines'], ['Sat 16 Jan v Riverside 2pm', 'Sun 24 Jan', 'Teas', 'In a box'])
+
+    def test_not_a_word_document(self):
+        from pencilled.jscompat import JSError
+        with self.assertRaises(JSError):
+            sheets.read_docx(zipfiles.read_zip(zipfiles.write_zip([{'name': 'other.xml', 'data': '<x/>'}])))
+
+
 class WebAndPastedTest(unittest.TestCase):
     def test_html_tables_with_spans(self):
         tables = sheets.read_html_tables(sample_bytes('awkward/fixtures-saved-web-page.html').decode('utf-8'))

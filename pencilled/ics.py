@@ -38,7 +38,9 @@ def resolve_zone_name(tzid, vtz=None):
         return None
     t = replace('^"|"$', js_str(tzid), '', 'g')
     t = replace('^\\/+', t, '')
-    t = replace('^.*\\/(?=[A-Za-z_]+\\/[A-Za-z_]+$)', t, '')
+    # "/mozilla.org/20070129_1/Europe/London" keeps only the zone; "America/Argentina/Buenos_Aires" is a zone already
+    if not zone_ok(t):
+        t = replace('^.*\\/(?=[A-Za-z_]+\\/[A-Za-z_]+$)', t, '')
     if zone_ok(t):
         # "europe/london" is accepted, but written back with its proper capitals
         return proper_name(t)

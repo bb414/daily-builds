@@ -5,7 +5,8 @@ made-up inputs), the events, findings, calendars, every .ics, the CSVs,
 the hours, the person messages, the changes and the .xlsx bytes, followed by
 a few thousand generated inputs pushed through the small readers (times,
 dates, shift cells, repeat rules, time-zone offsets, wall times either side
-of every clock change, zone-name spellings, bank holidays). The same inputs go through the Python package here and the two
+of every clock change, zone-name spellings, bank holidays, names against
+names). The same inputs go through the Python package here and the two
 are compared field by field; a failure names the first place they differ.
 """
 
@@ -60,7 +61,7 @@ class ParityTest(unittest.TestCase):
     def test_small_readers_match_on_generated_inputs(self):
         u = self.dump['units']
         py = run_units(u)
-        for section in ('results', 'nums', 'rules', 'zones', 'clocks', 'around', 'zoneNames', 'holidays'):
+        for section in ('results', 'nums', 'rules', 'zones', 'clocks', 'around', 'zoneNames', 'holidays', 'names'):
             self.assertEqual(len(u[section]), len(py[section]), section)
             for i, (a, b) in enumerate(zip(u[section], py[section])):
                 diff = first_difference(a, b, '%s[%d]' % (section, i))

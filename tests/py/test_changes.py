@@ -15,12 +15,13 @@ class DiffTest(unittest.TestCase):
     def test_counts(self):
         self.assertEqual(self.diff['counts'], {'added': 3, 'removed': 0, 'changed': 4, 'same': 37, 'people': 6})
         tom = self.diff['calendars']['Tom Okafor']['changed'][0]
-        self.assertEqual(tom['what'], ['time', 'title'])
+        # a shift's title comes from its code, so the new code is not news in itself: the times say it
+        self.assertEqual(tom['what'], ['time'])
 
     def test_messages(self):
         msg = changes.change_message('Tom Okafor', self.diff['calendars']['Tom Okafor'])
         self.assertEqual(msg.split('\n')[:2], ['Hi Tom, one change to your calendar:',
-                                               'Wed 6 Jan  now 10:00\u201318:00 (was 14:00\u201322:00), now \u201cMiddle shift\u201d (was \u201cLate shift\u201d)'])
+                                               'Wed 6 Jan  Middle shift: now 10:00\u201318:00 (was 14:00\u201322:00)'])
         self.assertEqual(changes.change_message('Priya Shah', self.diff['calendars']['Priya Shah']), '')
 
     def test_uid_override(self):

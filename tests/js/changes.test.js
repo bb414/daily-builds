@@ -45,19 +45,19 @@ describe('changes: the draft rota against the final one', function () {
       return { added: Array.from(x.added, function (e) { return U.isoDate(e.day) + ' ' + U.hm(e.start) + '-' + U.hm(e.end); }),
         changed: Array.from(x.changed, function (c) { return U.isoDate(c.to.day) + ' ' + Array.from(c.what).join('+'); }), removed: x.removed.length };
     };
-    assert.deepEqual(what('Tom Okafor'), { added: [], changed: ['2027-01-06 time+title'], removed: 0 });
-    assert.deepEqual(what('Mei Lin Tan'), { added: [], changed: ['2027-01-08 time+title'], removed: 0 });
-    assert.deepEqual(what('Callum Reid'), { added: ['2027-01-09 16:00-20:00'], changed: ['2027-01-09 time+title'], removed: 0 });
+    assert.deepEqual(what('Tom Okafor'), { added: [], changed: ['2027-01-06 time'], removed: 0 }, 'a new code is not a new title');
+    assert.deepEqual(what('Mei Lin Tan'), { added: [], changed: ['2027-01-08 time'], removed: 0 });
+    assert.deepEqual(what('Callum Reid'), { added: ['2027-01-09 16:00-20:00'], changed: ['2027-01-09 time'], removed: 0 });
     assert.deepEqual(what('Jakub Novak'), { added: ['2027-01-10 10:00-16:00'], changed: [], removed: 0 });
     assert.deepEqual(what('Sam Wright'), { added: ['2027-01-08 16:00-21:00'], changed: [], removed: 0 });
-    assert.deepEqual(what('Ellie Hart'), { added: [], changed: ['2027-01-06 time+title'], removed: 0 });
+    assert.deepEqual(what('Ellie Hart'), { added: [], changed: ['2027-01-06 time'], removed: 0 });
     assert.equal(d.calendars['Priya Shah'].same.length, 5);
     assert.equal(d.calendars['Aisha Begum'].same.length, 5);
   });
 
   it('describes a change in words', function () {
     const tom = d.calendars['Tom Okafor'].changed[0];
-    assert.equal(C.changeLine(tom), 'Wed 6 Jan  now 10:00\u201318:00 (was 14:00\u201322:00), now \u201cMiddle shift\u201d (was \u201cLate shift\u201d)');
+    assert.equal(C.changeLine(tom), 'Wed 6 Jan  Middle shift: now 10:00\u201318:00 (was 14:00\u201322:00)');
   });
 
   it('turns it round: from final back to draft the new shifts are removals', function () {
@@ -68,7 +68,7 @@ describe('changes: the draft rota against the final one', function () {
 
   it('writes the messages', function () {
     assert.equal(C.changeMessage('Callum Reid', d.calendars['Callum Reid']), 'Hi Callum, 2 changes to your calendar:\n' +
-      'Sat 9 Jan  now 07:00\u201311:00 (was 14:00\u201322:00), now \u201cShift\u201d (was \u201cLate shift\u201d)\nSat 9 Jan  new: 16:00\u201320:00 Shift\n' +
+      'Sat 9 Jan  Shift: now 07:00\u201311:00 (was 14:00\u201322:00)\nSat 9 Jan  new: 16:00\u201320:00 Shift\n' +
       'The attached file moves the entries in your calendar; it does not add copies.');
     assert.equal(C.changeMessage('Tom Okafor', d.calendars['Tom Okafor']).split('\n')[0], 'Hi Tom, one change to your calendar:');
     const back = C.diffEvents(r.built.events, r.previous.events);
@@ -154,6 +154,15 @@ describe('changes: other kinds of change', function () {
     const d = C.diffEvents(r.built.events, renamed);
     assert.deepEqual(plain(d.counts), { added: 0, removed: 0, changed: 0, same: 44, people: 0 });
     assert.equal(d.calendars['Priya S.'].same.length, 5);
+  });
+
+  it('ignores a new title between two shifts, but not between other events', function () {
+    const a = ev({ day: D(2027, 1, 4), start: 420, end: 900, key: 'k1', calendar: 'A', title: 'Early shift', code: 'E' });
+    const recoded = Object.assign({}, a, { title: 'Shift', code: '' });
+    assert.deepEqual(plain(C.diffEvents([a], [recoded]).counts), { added: 0, removed: 0, changed: 0, same: 1, people: 0 }, 'the same times written as 7-3 instead of E');
+    const quiz = ev({ day: D(2027, 1, 4), start: 1140, end: 1260, key: 'k2', calendar: 'Soc', title: 'Quiz', kind: 'event' });
+    const d = C.diffEvents([quiz], [Object.assign({}, quiz, { title: 'Quiz night' })]);
+    assert.deepEqual(plain(d.calendars.Soc.changed[0].what), ['title']);
   });
 
   it('leaves cancelled events out and tells apart two events with the same key', function () {

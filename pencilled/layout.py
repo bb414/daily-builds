@@ -8,7 +8,7 @@
 """
 
 from .core import clean, day_num, from_day_num, lower, weekday
-from .jscompat import at, jslen, jsslice, nz, replace, replace_first, rx, sort_cmp, test, trim
+from .jscompat import at, jslen, nz, replace, replace_first, rx, sort_cmp, test, trim
 from .parse import (find_context, is_tbc, parse_date, parse_duration, parse_time, parse_time_range, parse_weeks,
                     resolve_year, vote_order, weekday_word)
 from .sheets import blank_cell, serial_to_cell
@@ -92,9 +92,9 @@ def find_codes(rows, lines=None):
             b = cell_str(row[ci + 1])
             c = cell_str(row[ci + 2]) if ci + 2 < len(row) else ''
             filled = len([x for x in row if x and x.get('text')])
-            if parse_time_range(b) and filled <= 4:
+            if filled <= 2 and parse_time_range(b):
                 add(a, b, {'r': ri, 'c': ci})
-            elif c and parse_time_range(c) and filled <= 4:
+            elif filled <= 3 and c and _LEGEND_WORD.search(b) and not OFF_RE.search(b) and parse_time_range(c):
                 add(a, b + ' ' + c, {'r': ri, 'c': ci})
             ci += 1
     for li, line in enumerate(lines or []):
@@ -108,7 +108,8 @@ _CODE_JOIN = rx('\\s*[/+&,]\\s*')
 _PIECES = rx('\\s*(?:,|&|\\+|\\band\\b|\\s\\/\\s|;|\\n)\\s*', 'i')
 _RANGE_NOTE = rx('^(.*?\\d[\\d:.]*\\s*(?:am|pm)?\\s*(?:-|\\u2013|to|till|until)\\s*(?:\\d[\\d:.]*\\s*(?:am|pm)?|late|close))\\b\\s*(.*)$', 'i')
 _SHORT_CODE = rx('^[A-Za-z]{1,4}\\d?$')
-_HALF_GIVEN = rx('am|pm|:\\d\\d|^0', 'i')
+_HALF_GIVEN = rx('am|pm|:\\d\\d|^\\s*0', 'i')
+_LEGEND_WORD = rx('^[A-Za-z][A-Za-z ]+$')
 
 
 def read_shift_cell(text, codes):
@@ -159,7 +160,7 @@ def read_shift_cell(text, codes):
                     'code': up if short else None}
         # "9-5 and 6-8": the second part comes after the first, so 6-8 is the evening
         prev = shifts[-1] if shifts else None
-        if prev and not _HALF_GIVEN.search(jsslice(trim(p), 0, 3)):
+        if prev and r['start'] < 720 and not _HALF_GIVEN.search(p):
             pe, rs, re_ = nz(prev.get('end')), r['start'], nz(r['end'])
             if rs < pe and rs + 720 >= pe and re_ + 720 - rs <= 1440:
                 r = {'start': rs + 720, 'end': re_ + 720 if re_ + 720 > rs + 720 else re_ + 1440, 'openEnd': r['openEnd'], 'notes': r['notes']}
@@ -311,9 +312,9 @@ def cell_looks(cell, order):
         return 'tbc'
     if _HOMEAWAY.search(t):
         return 'homeaway'
-    if test('^\\d{1,2}\\s*-\\s*\\d{1,2}\\s*[,;]', t) and parse_weeks(t):
+    if test('^\\d{1,2}\\s*-\\s*\\d{1,2}\\s*[,;]', clean(t)) and parse_weeks(t):
         return 'weeks'
-    if _SHIFTISH.search(t) and parse_time_range(t):
+    if _SHIFTISH.search(clean(t)) and parse_time_range(t):
         return 'range'
     p = parse_date(t, order)
     if p and not p.get('invalid'):

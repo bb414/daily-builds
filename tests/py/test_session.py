@@ -26,13 +26,23 @@ class SourcesTest(unittest.TestCase):
             self.assertEqual(s['kind'], 'error')
             self.assertTrue(s['error'].startswith(start), s['error'])
         docx = zipfiles.write_zip([{'name': 'word/document.xml', 'data': '<w:document/>'}])
-        self.assertTrue(self.sources('x.docx', docx)[0]['error'].startswith('This is a Word document'))
+        self.assertEqual(self.sources('x.docx', docx)[0]['error'], 'This Word document has no tables or text with dates in it.')
 
     def test_zips_of_schedules(self):
         z = zipfiles.write_zip([{'name': 'a/term.csv', 'data': sample_bytes('consulting-society-term-card.csv')},
                                 {'name': '__MACOSX/a/._term.csv', 'data': 'junk'}, {'name': 'notes.pdf', 'data': '%PDF'}])
         srcs = self.sources('term.zip', z)
         self.assertEqual([(s['name'], s['fromZip']) for s in srcs], [('term.csv', 'term.zip')])
+
+    def test_word_documents(self):
+        s = self.sources('open-day-volunteers.docx', sample_bytes('open-day-volunteers.docx'))[0]
+        self.assertEqual((s['kind'], s['how'], len(s['tables'])), ('sheet', 'tables in a Word document', 1))
+        self.assertEqual(s['docLines'][0], 'Open day volunteers: Consulting Society stall')
+        body = ('<w:p><w:r><w:t>Hockey fixtures</w:t></w:r></w:p><w:p><w:r><w:t>Sat 6 Feb 2027 v Hove (H) 1pm</w:t></w:r></w:p>'
+                '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Captain</w:t></w:r></w:p></w:tc></w:tr></w:tbl>')
+        doc = zipfiles.write_zip([{'name': 'word/document.xml', 'data': '<w:document><w:body>' + body + '</w:body></w:document>'}])
+        s = self.sources('hockey.docx', doc)[0]
+        self.assertEqual((s['kind'], s['how'], s['lines']), ('lines', 'lines of a Word document', ['Hockey fixtures', 'Sat 6 Feb 2027 v Hove (H) 1pm']))
 
     def test_calendar_names_from_file_names(self):
         self.assertEqual(session.calendar_name_for({'name': 'rota_final-v2 (3).csv'}), 'Rota')
@@ -85,6 +95,53 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(st2['nextId'], 3)
         with self.assertRaises(Exception):
             session.from_project('{"app": "something else"}')
+
+    def test_a_word_list_names_its_entries_from_its_first_line(self):
+        _, b = build_samples('open-day-volunteers.docx')
+        self.assertEqual({e['title'] for e in b['events']}, {'Open day volunteers'})
+        self.assertEqual(len(b['events']), 10)
+
+    def test_changes_by_hand(self):
+        st, b = build_samples('rota-w-c-4-jan-2027.xlsx', 'fixtures-2nd-xv-pasted.txt')
+        day = b['events'][0]['day']
+        new_id = session.add_event(st, {'calendar': 'Priya Shah', 'title': 'Training', 'day': day + 2, 'start': 600, 'end': 720, 'kind': 'shift'})
+        self.assertEqual(new_id, 'added:1')
+        self.assertEqual(session.add_event(st, {'calendar': 'Tom Okafor', 'title': 'Night cover', 'day': day + 3, 'start': 1320, 'end': 360}), 'added:2')
+        b = session.build(st)
+        added = {e['id']: e for e in b['events'] if e['src']['sourceId'] == 'added'}
+        self.assertEqual((added['added:1']['key'], added['added:1']['byHand'], added['added:1']['end']), ('added|1', True, 720))
+        self.assertEqual(added['added:2']['endDay'], day + 4)  # through the night
+        # an entry from a file: the time changed by hand, so it is timed and settled from now on
+        tbc = [e for e in b['events'] if e.get('tentative')][0]
+        session.edit_event(st, b, tbc['id'], {'start': 870})
+        session.edit_event(st, b, 's1:0', {'start': 480, 'end': 960, 'location': 'Till 2'})
+        session.edit_event(st, b, 's1:1', {'allDay': True})
+        session.edit_event(st, b, 'added:1', {'start': 660, 'byHand': False})
+        session.edit_event(st, b, 'nobody:1', {'start': 1})
+        self.assertEqual(st['overrides']['s1#' + b['events'][0]['key']], {'start': 480, 'end': 960, 'location': 'Till 2', 'byHand': True})
+        self.assertEqual(st['added'][0]['start'], 660)
+        b = session.build(st)
+        ev = {e['id']: e for e in b['events']}
+        self.assertEqual((ev['s1:0']['start'], ev['s1:0']['end'], ev['s1:0']['location'], ev['s1:0']['byHand']), (480, 960, 'Till 2', True))
+        self.assertEqual((ev['s1:1']['allDay'], ev['s1:1']['start'], ev['s1:1']['endDay'] - ev['s1:1']['day']), (True, None, 1))
+        self.assertEqual((ev[tbc['id']]['start'], ev[tbc['id']]['end'], ev[tbc['id']]['allDay'], ev[tbc['id']]['tentative']), (870, 930, False, False))
+        self.assertEqual(ev['added:1']['start'], 660)
+        # back as the file has it, and an added entry taken out again
+        session.revert_event(st, b, 's1:0')
+        session.remove_added(st, 'added:2')
+        b = session.build(st)
+        ev = {e['id']: e for e in b['events']}
+        self.assertEqual((ev['s1:0']['start'], ev['s1:0'].get('byHand')), (420, None))
+        self.assertNotIn('added:2', ev)
+        # what was added is kept in the project file, with its number
+        st2 = session.from_project(session.to_project(st), TODAY)
+        self.assertEqual(st2['added'], st['added'])
+        self.assertEqual(session.add_event(st2, {'calendar': 'X', 'title': 'Y', 'day': day}), 'added:2')
+        self.assertIn('"added": [', session.to_project(st))
+
+    def test_settings_have_a_name_for_you(self):
+        self.assertEqual(session.default_settings(TODAY)['me'], '')
+        self.assertEqual(session.new_state(TODAY)['added'], [])
 
     def test_snapshot_for_next_time(self):
         st, b = build_samples('awkward/rota-no-dates.csv')

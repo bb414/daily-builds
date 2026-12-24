@@ -36,6 +36,11 @@ class ReadingTest(unittest.TestCase):
         with self.assertRaisesRegex(JSError, 'no BEGIN:VCALENDAR'):
             ics.parse_ics('hello')
 
+    def test_zone_names_with_a_prefix_and_in_three_parts(self):
+        self.assertEqual(ics.resolve_zone_name('America/Argentina/Buenos_Aires'), 'America/Argentina/Buenos_Aires')
+        self.assertEqual(ics.resolve_zone_name('/mozilla.org/20070129_1/Europe/London'), 'Europe/London')
+        self.assertEqual(ics.resolve_zone_name('Custom/Europe/Paris'), 'Europe/Paris')
+
     def test_dates_durations_and_zones(self):
         self.assertEqual(ics.parse_ics_date('20270104T070000Z'), {'day': 20822, 'min': 420, 'utc': True})
         self.assertEqual(ics.parse_ics_date('20270104'), {'day': 20822, 'min': None, 'utc': False})

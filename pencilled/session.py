@@ -8,26 +8,26 @@ import json
 from .changes import live_only  # noqa: F401 (kept beside the session helpers)
 from .checks import real_minutes, run_checks
 from .core import base64_decode, base64_encode, base_name, clean, day_num, decode_text, file_ext, stem
-from .extract import extract_grid, extract_lines, extract_list, extract_timetable
+from .extract import extract_grid, extract_lines, extract_list, extract_timetable, make_event
 from .ics import ics_to_events
-from .jscompat import JSError, err_message, js_number, js_str, json_stringify, jsslice, replace, rx, split, test
+from .jscompat import UNDEF, JSError, err_message, jmod, js_number, js_str, json_stringify, jsslice, replace, rx, split, test, truthy
 from .layout import analyse_table, find_codes, transpose
-from .sheets import decode_entities, read_html_tables, read_ods, read_pasted_text, read_xlsx
+from .sheets import decode_entities, read_docx, read_html_tables, read_ods, read_pasted_text, read_xlsx
 from .zipfiles import is_zip, read_zip, zip_entry
 
 
 def default_settings(today=None):
     return {'tz': 'Europe/London', 'ref': today if today is not None else day_num(2027, 1, 1), 'restHours': 11,
             'region': 'england-wales', 'includeLeave': True, 'alarm': 60, 'titlePrefix': '', 'join': False, 'series': '',
-            'startAtMeet': False, 'defaultMinutes': {'fixture': 120, 'event': 120, 'class': 60}, 'openEndMinutes': 240}
+            'startAtMeet': False, 'me': '', 'defaultMinutes': {'fixture': 120, 'event': 120, 'class': 60}, 'openEndMinutes': 240}
 
 
 def new_state(today=None):
     return {'sources': [], 'settings': default_settings(today), 'overrides': {}, 'dismissed': {}, 'previous': None,
-            'sent': None, 'hoursRules': [], 'nextId': 1}
+            'sent': None, 'hoursRules': [], 'added': [], 'nextId': 1}
 
 
-SHEET_EXT = {'csv', 'tsv', 'txt', 'text', 'xlsx', 'xlsm', 'ods', 'html', 'htm', 'ics', 'ical', 'ifb', 'vcs', 'zip', 'json',
+SHEET_EXT = {'csv', 'tsv', 'txt', 'text', 'xlsx', 'xlsm', 'ods', 'docx', 'html', 'htm', 'ics', 'ical', 'ifb', 'vcs', 'zip', 'json',
              'tab', 'prn'}
 
 
@@ -62,7 +62,21 @@ def sources_from_file(state, name, data, depth=0):
                 mk({'kind': 'sheet', 'tables': read_ods(entries), 'how': 'OpenDocument spreadsheet', 'bytes': data})
                 return out
             if zip_entry(entries, 'word/document.xml'):
-                mk({'kind': 'error', 'error': 'This is a Word document. Copy the table out of it and paste it here, or save it from Word as a web page (.htm) and open that.'})
+                # a Word document: its tables if they hold a schedule, otherwise its lines of text
+                doc = read_docx(entries)
+                lines = [ln for ln in doc['lines'] if clean(ln)]
+                st = {'ref': state['settings']['ref'] if state.get('settings') else None}
+                useful = []
+                for t in doc['tables']:
+                    an = analyse_table(t, st)
+                    if an['pick'] and an['pick']['score'] >= 0.5:
+                        useful.append(t)
+                if useful:
+                    mk({'kind': 'sheet', 'tables': useful, 'how': 'tables in a Word document', 'bytes': data, 'docLines': lines})
+                elif lines:
+                    mk({'kind': 'lines', 'lines': doc['lines'], 'how': 'lines of a Word document', 'bytes': data})
+                else:
+                    mk({'kind': 'error', 'error': 'This Word document has no tables or text with dates in it.'})
                 return out
             if depth > 1:
                 mk({'kind': 'error', 'error': 'A zip inside a zip inside a zip: unzip it first.'})
@@ -144,7 +158,7 @@ def best_table(src, settings):
 def calendar_name_for(src):
     t = replace('[-_]+', stem(src['name']), ' ', 'g')
     t = replace('\\(\\d+\\)', t, ' ', 'g')
-    t = replace('^\\s*copy of\\s+', t, '', 'i')
+    t = replace('^(?:\\s*copy of\\s+)+', t, '', 'i')
     t = clean(replace('\\b(?:v\\d+|final|draft|revised|copy|new|latest|updated|pasted|export|exported|saved|download|downloaded|from email)\\b', t, '', 'gi'))
     return t[0].upper() + t[1:] if t else 'Calendar'
 
@@ -182,6 +196,9 @@ def read_source(src, settings):
     # text lined up with spaces and no headings is usually a list of lines (a fixture list copied from a page)
     if not o.get('layout') and src.get('how') == 'columns lined up with spaces' and layout == 'list' and an['pick'] and an['pick']['header'] < 0:
         layout = 'lines'
+    # a Word document's first line ("Open day volunteers: ...") names entries that have no title of their own
+    if src.get('docLines'):
+        base['titleFallback'] = jsslice(clean(split(':|\\s[\\u2013-]\\s', src['docLines'][0])[0]), 0, 60)
     if layout == 'grid-people':
         r = extract_grid(table['rows'], an, base, src['id'])
     elif layout == 'grid-dates':
@@ -228,16 +245,106 @@ def apply_override(e, ov):
         x['day'] = ov['day']
         x['endDay'] = e['endDay'] + shift
         x['movedDay'] = True
-    if ov.get('end') is not None:
-        x['end'] = ov['end']
-        x['endDay'] = x['day'] + 1 if ov['end'] <= (x.get('start') or 0) else x['day']
+    if ov.get('allDay') is True:
+        x['allDay'] = True
+        x['start'] = None
+        x['end'] = None
+        x['endDay'] = x['day'] + 1
+        x['tentative'] = False
+    elif ov.get('start') is not None:
+        # a time set by hand: the entry is timed and certain from now on
+        x['allDay'] = False
+        x['tentative'] = False
+        x['guessedEnd'] = False
         x['openEnd'] = False
-    if ov.get('title'):
+        x['start'] = ov['start']
+        end = ov['end'] if ov.get('end') is not None else (e['end'] if e.get('end') is not None else ov['start'] + 60)
+        x['end'] = jmod(end, 1440)
+        x['endDay'] = x['day'] + 1 if end <= ov['start'] else x['day']
+        if x.get('status') == 'TENTATIVE':
+            x['status'] = 'CONFIRMED'
+    elif ov.get('end') is not None and x.get('start') is not None:
+        x['end'] = ov['end']
+        x['endDay'] = x['day'] + 1 if ov['end'] <= x['start'] else x['day']
+        x['openEnd'] = False
+    if truthy(ov.get('title')):
         x['title'] = ov['title']
-    if ov.get('calendar'):
+    if ov.get('location') is not None:
+        x['location'] = ov['location']
+    if truthy(ov.get('calendar')):
         x['calendar'] = ov['calendar']
     x['fixed'] = True
+    if truthy(ov.get('byHand')):
+        x['byHand'] = True
     return x
+
+
+# --- entries added by hand ----------------------------------------------------------------
+# They live in the session (and the project file), keyed so they keep their IDs.
+def _js_le(a, b):
+    """a <= b as JavaScript compares numbers: undefined is NaN, null is 0."""
+    if a is UNDEF or b is UNDEF:
+        return False
+    return (a or 0) <= (b or 0)
+
+
+def added_events(state):
+    out = []
+    for a in state.get('added') or []:
+        all_day = truthy(a.get('allDay'))
+        a_end, a_start = a.get('end', UNDEF), a.get('start', UNDEF)
+        if all_day:
+            end = None
+        elif _js_le(a_end, a_start):
+            end = (a_end or 0) + 1440
+        else:
+            end = None if a_end is UNDEF else a_end
+        ev = make_event({'id': 'added:' + js_str(a.get('n')), 'key': 'added|' + js_str(a.get('n')), 'calendar': a.get('calendar'),
+                         'title': a.get('title'), 'day': a.get('day'), 'start': None if all_day else a.get('start'), 'end': end,
+                         'allDay': all_day, 'location': a.get('location'), 'notes': a.get('notes'), 'kind': a.get('kind') or 'event',
+                         'src': {'sourceId': 'added', 'text': 'added by hand'}})
+        ev['byHand'] = True
+        out.append(ev)
+    return out
+
+
+def add_event(state, a):
+    state['added'] = state.get('added') or []
+    n = 0
+    for x in state['added']:
+        n = max(n, x['n'])
+    n += 1
+    item = {'n': n}
+    item.update(a)
+    state['added'].append(item)
+    return 'added:' + js_str(n)
+
+
+def remove_added(state, eid):
+    state['added'] = [a for a in (state.get('added') or []) if 'added:' + js_str(a.get('n')) != eid]
+
+
+def edit_event(state, built, eid, changes):
+    k = key_of_id(built, eid)
+    if not k:
+        return
+    if k.startswith('added#'):
+        a = next((x for x in (state.get('added') or []) if 'added:' + js_str(x.get('n')) == eid), None)
+        if a:
+            for c in changes:
+                if c != 'byHand':
+                    a[c] = changes[c]
+        return
+    ov = dict(state['overrides'].get(k) or {})
+    ov.update(changes)
+    ov['byHand'] = True
+    state['overrides'][k] = ov
+
+
+def revert_event(state, built, eid):
+    k = key_of_id(built, eid)
+    if k:
+        state['overrides'].pop(k, None)
 
 
 def build(state):
@@ -261,6 +368,8 @@ def build(state):
             issues.append(it)
     renames = settings.get('renames') or {}
     events = []
+    all_events.extend(added_events(state))
+    names['added'] = 'added by hand'
     for e in all_events:
         ov = state['overrides'].get(override_key(e))
         x = apply_override(e, ov)
@@ -271,7 +380,7 @@ def build(state):
         events.append(x)
     fixed_ids = {e['id'] for e in events if e.get('fixed') and e.get('movedDay')}
     findings = [f for f in run_checks(events, issues, {'tz': settings.get('tz'), 'ref': settings['ref'], 'restHours': settings.get('restHours'),
-                                                     'region': settings.get('region'), 'sources': names})
+                                                     'region': settings.get('region'), 'sources': names, 'me': settings.get('me')})
                 if not state['dismissed'].get(f['id'])]
     # a day that was moved to match its weekday is settled
     findings = [f for f in findings if not (f['type'] == 'weekday' and f.get('ids') and all(i in fixed_ids for i in f['ids']))]
@@ -429,7 +538,7 @@ def to_project(state):
         sources.append(o)
     return json_stringify({'app': 'pencilled-in', 'version': 1, 'settings': state['settings'], 'overrides': state['overrides'],
                            'dismissed': state['dismissed'], 'hoursRules': state['hoursRules'], 'sent': state.get('sent'),
-                           'sources': sources}, 1)
+                           'added': state.get('added') or [], 'sources': sources}, 1)
 
 
 def from_project(text, today=None):
@@ -446,6 +555,7 @@ def from_project(text, today=None):
     st['dismissed'] = j.get('dismissed') or {}
     st['hoursRules'] = j.get('hoursRules') or []
     st['sent'] = j.get('sent') or None
+    st['added'] = j.get('added') or []
     for s in j.get('sources') or []:
         if s.get('b64'):
             made = sources_from_file(st, s['name'], base64_decode(s['b64']))

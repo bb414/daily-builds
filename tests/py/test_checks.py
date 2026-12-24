@@ -54,6 +54,49 @@ class FindingsTest(unittest.TestCase):
         long_week = [f for f in b['findings'] if f['type'] == 'long-week'][0]
         self.assertEqual(long_week['title'], 'Ann: 72 hours in the week of Mon 4 Jan')  # 5 x 14 hours, and the 2 that clash
 
+    def test_rest_check_can_be_turned_off(self):
+        _, b = build_samples('rota-w-c-4-jan-2027.xlsx', restHours=0)
+        self.assertNotIn('short-rest', [f['type'] for f in b['findings']])
+        _, b = build_samples('rota-w-c-4-jan-2027.xlsx', restHours=8)
+        self.assertNotIn('short-rest', [f['type'] for f in b['findings']])  # the shortest rest is 9 hours
+
+    def test_unread_times_and_endless_repeats_are_worded_for_what_happened(self):
+        issues = [{'type': 'unread', 'sourceId': 's1', 'r': 2, 'c': 1, 'text': 'evening', 'kept': True, 'reason': 'could not read "evening" as a time'},
+                  {'type': 'unread', 'sourceId': 's1', 'r': 3, 'c': 1, 'text': '??', 'reason': 'no idea'},
+                  {'type': 'capped', 'sourceId': 's1', 'count': 1}, {'type': 'capped', 'sourceId': 's2', 'count': 3}]
+        f = checks.run_checks([], issues, {'tz': 'Europe/London', 'ref': core.day_num(2027, 1, 1)})
+        self.assertEqual(f[0]['detail'], 'Could not read "evening" as a time. The entry is kept as an all-day one. '
+                                         'Change the time in your file and open it again.')
+        self.assertTrue(f[1]['detail'].endswith('It is left out. Change it in your file and open it again, or add the event by hand.'))
+        self.assertEqual(f[2]['detail'], 'One repeating event never stops, so it is shown from two years ago to three years ahead.')
+        self.assertEqual(f[3]['detail'], '3 repeating events never stop, so they are shown from two years ago to three years ahead.')
+
+
+class MineTest(unittest.TestCase):
+    def test_same_name(self):
+        self.assertTrue(checks.same_name('Priya', 'Priya Shah'))
+        self.assertTrue(checks.same_name('priya shah', ' Priya  Shah '))
+        self.assertTrue(checks.same_name("O'Neil", 'ONeil'))
+        self.assertFalse(checks.same_name('Sam', 'Samira'))
+        self.assertFalse(checks.same_name('Priya Shah', 'Priya Patel'))
+        self.assertFalse(checks.same_name('', ''))
+        self.assertFalse(checks.same_name('!!', '??'))
+
+    def test_your_rows_and_your_own_calendars(self):
+        _, b = build_samples('awkward/rota-pasted-from-email.txt', 'module-timetable.csv', 'fixtures-2nd-xv-pasted.txt', me='Priya')
+        mine = checks.my_events(b['events'], 'Priya')
+        self.assertEqual(list(dict.fromkeys(e['calendar'] for e in mine)), ['Priya', 'Module timetable', 'Fenwick Vale RFC 2nd XV'])
+        self.assertEqual(checks.my_events(b['events'], ''), [])
+        clashes = [f for f in b['findings'] if f['type'] == 'my-clash']
+        self.assertEqual([f['title'] for f in clashes], ['Your Mon 11 Jan: two schedules at once', 'Your Tue 12 Jan: two schedules at once',
+                                                         'Your Sat 16 Jan: two schedules at once'])
+        self.assertEqual(clashes[2]['detail'], 'Shift 07:00\u201315:00 (rota-pasted-from-email.txt) overlaps v Saltdean Vikings (A) '
+                                               '14:00\u201316:00 (fixtures-2nd-xv-pasted.txt).')
+        self.assertEqual((clashes[0]['level'], clashes[0]['calendar']), ('check', 'Priya'))
+        # without a name, nobody's schedules are put side by side
+        _, b = build_samples('awkward/rota-pasted-from-email.txt', 'module-timetable.csv', 'fixtures-2nd-xv-pasted.txt')
+        self.assertNotIn('my-clash', [f['type'] for f in b['findings']])
+
     def test_clock_change_and_bank_holiday_notes(self):
         _, b = build_samples('consulting-society-term-card.csv')
         clock = [f for f in b['findings'] if f['type'] == 'clock-change'][0]

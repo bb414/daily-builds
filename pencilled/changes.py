@@ -54,7 +54,8 @@ def diff_events(old_events, new_events):
             what.append('time')
         elif o['day'] != n['day'] and (o.get('start') != n.get('start') or o.get('end') != n.get('end')):
             what.append('time')
-        if o.get('title') != n.get('title'):
+        # a shift's title comes from its code, so a new code is not news in itself
+        if o.get('title') != n.get('title') and not (n.get('kind') == 'shift' and o.get('kind') == 'shift'):
             what.append('title')
         if (o.get('location') or '') != (n.get('location') or ''):
             what.append('place')

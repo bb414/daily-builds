@@ -6,7 +6,7 @@ import base64
 import json
 import os
 
-from pencilled import changes, core, output, session
+from pencilled import changes, checks, core, output, session
 from pencilled.jscompat import json_stringify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -58,6 +58,35 @@ def apply_fixes(st, fixes):
             session.apply_fix(st, built, f, fix_id)
 
 
+def apply_edits(st, edits):
+    ids = []
+    for op in edits:
+        built = session.build(st)
+        if op[0] == 'add':
+            ids.append(session.add_event(st, op[1]))
+        elif op[0] == 'edit':
+            session.edit_event(st, built, op[1], op[2])
+        elif op[0] == 'revert':
+            session.revert_event(st, built, op[1])
+        elif op[0] == 'remove':
+            session.remove_added(st, op[1])
+    return ids
+
+
+def rota_out(st, b):
+    """The rota back out, as the Check view saves it: the first grid's people, its codes and the entries added by hand."""
+    src = next((x for x in st['sources'] if x.get('role') != 'previous' and b['per'].get(x['id'])
+                and b['per'][x['id']]['layout'] in ('grid-people', 'grid-dates')), None)
+    if not src:
+        return None
+    r = b['per'][src['id']]
+    evs = [e for e in b['events'] if e.get('src') and e['src'].get('sourceId') in (src['id'], 'added') and e.get('status') != 'CANCELLED']
+    order = list(dict.fromkeys([e['calendar'] for e in r['events']] + [e['calendar'] for e in evs]))
+    sheet = output.rota_sheet(evs, {'calendars': order, 'codes': r.get('codes'), 'tz': st['settings']['tz'], 'title': 'Checked rota'})
+    grid = sheet.pop('grid')
+    return {'grid': grid, 'sheet': sheet, 'csv': output.to_csv(sheet['rows']), 'xlsx': core.base64_encode(output.to_xlsx([sheet]))}
+
+
 def run_case(c, today, now):
     st = session.new_state(today)
     st['settings'].update(c.get('settings') or {})
@@ -71,6 +100,7 @@ def run_case(c, today, now):
             st['sources'].append(s)
     if c.get('fixes'):
         apply_fixes(st, c['fixes'])
+    added_ids = apply_edits(st, c['edits']) if c.get('edits') else None
     b = session.build(st)
     s = st['settings']
     events = b['events']
@@ -92,7 +122,16 @@ def run_case(c, today, now):
         'xlsx': core.base64_encode(output.to_xlsx([output.events_sheet(events, s['tz'])])),
         'snapshot': session.snapshot(events),
         'project': session.to_project(st),
+        'rota': rota_out(st, b),
+        'rotaAll': output.rota_rows(events, {'tz': s['tz']}),
+        'rotaWindow': output.rota_rows(events, {'tz': s['tz'], 'from': today + 12, 'to': today + 15, 'calendars': []}),
+        'mine': [e['id'] for e in checks.my_events(events, s['me'])] if s.get('me') else None,
     }
+    if c.get('edits'):
+        out['addedIds'] = added_ids
+        out['added'] = st['added']
+        again = session.build(session.from_project(out['project'], today))
+        out['reloaded'] = {'events': again['events'], 'findings': again['findings']}
     for cal in b['calendars']:
         evs = [e for e in events if e['calendar'] == cal['name']]
         out['ics'][cal['name']] = output.to_ics(evs, {'name': cal['name'], 'tz': s['tz'], 'now': now, 'alarm': s['alarm'],
@@ -210,6 +249,7 @@ def run_units(u):
     zone_names = [{'name': z['name'], 'resolved': ics.resolve_zone_name(z['name'])} for z in u['zoneNames']]
     holidays = [{'y': h['y'], 'region': h['region'], 'days': checks.bank_holidays(h['y'], h['region']), 'easter': checks.easter_sunday(h['y'])}
                 for h in u['holidays']]
+    names = [[a, b, checks.same_name(a, b)] for a, b, _same in u['names']]
     return json.loads(json_stringify({'strings': u['strings'], 'results': results, 'numbers': u['numbers'], 'nums': nums,
                                       'rules': rules, 'zones': zones, 'clocks': clocks, 'around': around, 'zoneNames': zone_names,
-                                      'holidays': holidays}))
+                                      'holidays': holidays, 'names': names}))

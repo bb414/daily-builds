@@ -11,7 +11,7 @@ import os
 import re
 
 from . import changes, checks, core, output, session
-from .jscompat import err_message
+from .jscompat import err_message, jslen
 
 LAYOUT_WORDS = {
     'grid-people': 'a rota with people down the side and days across',
@@ -224,7 +224,7 @@ def merge_sources(st, replace_covered=False):
     events = [merged[k] for k in order]
     events.sort(key=functools.cmp_to_key(lambda a, b: (a['day'] - b['day']) or ((a.get('start') or 0) - (b.get('start') or 0))))
     findings = checks.run_checks(events, issues, {'tz': settings['tz'], 'ref': settings['ref'], 'restHours': settings['restHours'],
-                                                  'region': settings['region'], 'sources': names})
+                                                  'region': settings['region'], 'sources': names, 'me': settings.get('me')})
     return {'events': events, 'findings': findings, 'calendars': session.summarise_calendars(events, settings['tz']),
             'per': per, 'replaced': replaced}
 
@@ -270,6 +270,58 @@ def hours(st, by='calendar', period='week', day_from=None, day_to=None, rules=No
     if count_leave:
         opts['countLeave'] = True
     return built, changes.hours_summary(built['events'], opts)
+
+
+# --- the rota back out, with every fix in it ---------------------------------------------------
+def series_label(st, built):
+    """What the schedules are called, as the web page's title for them: the heading of a rota,
+    the one calendar of a list, or the file name."""
+    src = next((s for s in st['sources'] if s.get('role') != 'previous' and s.get('kind') != 'error'), None)
+    if not src:
+        return 'Calendars'
+    r = built['per'].get(src['id'])
+    if r and r.get('cells') and r['layout'] in ('grid-people', 'grid-dates'):
+        keys = [k for k, c in r['cells'].items() if isinstance(c, dict) and c.get('role') == 'title']
+        tables = src.get('tables') or []
+        ti = src.get('tableIndex') or 0
+        t = tables[ti] if 0 <= ti < len(tables) else None
+        if keys and t:
+            rr, cc = (int(x) for x in str(keys[0]).split(','))
+            row = t['rows'][rr] if rr < len(t['rows']) else None
+            text = row[cc]['text'] if row and cc < len(row) and row[cc] else ''
+            if text and jslen(text) <= 60:
+                return text
+    if r and r['events'] and r['layout'] in ('lines', 'list', 'timetable', 'calendar'):
+        if len({e['calendar'] for e in r['events']}) == 1:
+            return r['events'][0]['calendar']
+    return session.calendar_name_for(src)
+
+
+def rota_source(st, built):
+    """The first schedule read as a rota (people down the side and days across, or the other way round)."""
+    return next((s for s in st['sources'] if s.get('role') != 'previous' and built['per'].get(s['id'])
+                 and built['per'][s['id']]['layout'] in ('grid-people', 'grid-dates')), None)
+
+
+def rota(st, built, title=None, day_from=None, day_to=None):
+    """The checked rota as a sheet: the rota's people in its order, its codes where the times still
+    match them, and the entries added by hand. Returns (sheet, source) or (None, None)."""
+    src = rota_source(st, built)
+    if not src:
+        return None, None
+    r = built['per'][src['id']]
+    evs = [e for e in built['events'] if e.get('src') and e['src'].get('sourceId') in (src['id'], 'added') and e.get('status') != 'CANCELLED']
+    order = list(dict.fromkeys([e['calendar'] for e in r['events']] + [e['calendar'] for e in evs]))
+    opts = {'calendars': order, 'codes': r.get('codes'), 'tz': st['settings']['tz']}
+    if title is None:
+        title = series_label(st, built) + ' (checked ' + core.short_date(st['settings']['ref'], True) + ')'
+    if title:
+        opts['title'] = title
+    if day_from is not None:
+        opts['from'] = day_from
+    if day_to is not None:
+        opts['to'] = day_to
+    return output.rota_sheet(evs, opts), src
 
 
 def sorted_findings(findings):

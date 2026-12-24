@@ -106,6 +106,35 @@ class SpreadsheetOutputTest(unittest.TestCase):
                                    "Students' Union bar", '', 'Confirmed', '\u00a33'])
 
 
+class RotaTest(unittest.TestCase):
+    def test_the_rota_back_out(self):
+        _, b = build_samples('rota-w-c-4-jan-2027.xlsx')
+        codes = b['per']['s1']['codes']
+        evs = [dict(e) for e in b['events']]
+        evs[0].update({'start': 480, 'end': 960})  # changed by hand: no longer the early shift
+        sheet = output.rota_sheet(evs, {'codes': codes, 'tz': 'Europe/London', 'title': 'Shop rota'})
+        rows = sheet['rows']
+        self.assertEqual(rows[0], ['Shop rota'])
+        self.assertEqual(rows[1], ['Name', 'Mon 4 Jan', 'Tue 5 Jan', 'Wed 6 Jan', 'Thu 7 Jan', 'Fri 8 Jan', 'Sat 9 Jan', 'Sun 10 Jan', 'Hours'])
+        self.assertEqual(rows[2], ['Priya Shah', '08:00-16:00', 'E', '', 'M', 'L', 'E', '', 40])
+        self.assertEqual(rows[6][:3], ['Aisha Begum', 'Holiday', 'Holiday'])
+        self.assertEqual(rows[-3:], [['E = Early, 07:00-15:00'], ['M = Middle, 10:00-18:00'], ['L = Late, 14:00-22:00']])
+        self.assertEqual(sheet['types'][-1], 'number')
+        self.assertEqual(sheet['grid']['days'][0], b['events'][0]['day'])
+        wb = read_xlsx_openpyxl(output.to_xlsx([{k: v for k, v in sheet.items() if k != 'grid'}]))
+        if wb is not None:
+            self.assertEqual(wb.worksheets[0]['B3'].value, '08:00-16:00')
+
+    def test_at_most_five_weeks_and_nothing_cancelled(self):
+        ev = lambda day, **k: dict({'calendar': 'Ann', 'day': day, 'endDay': day, 'start': 540, 'end': 1020, 'allDay': False,
+                                    'status': 'CONFIRMED', 'title': 'Shift', 'code': ''}, **k)
+        g = output.rota_rows([ev(100), ev(101, status='CANCELLED'), ev(200)], {'tz': 'UTC'})
+        self.assertEqual(len(g['days']), 35)
+        self.assertEqual(g['rows'][0]['cells'][:2], ['09:00-17:00', ''])
+        self.assertEqual(g['rows'][0]['minutes'], 480)
+        self.assertEqual(output.rota_rows([], {}), {'header': [], 'rows': [], 'days': []})
+
+
 class MessageTest(unittest.TestCase):
     def test_person_message(self):
         _, b = build_samples('rota-w-c-4-jan-2027.xlsx')

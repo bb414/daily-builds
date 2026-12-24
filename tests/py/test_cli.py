@@ -37,7 +37,7 @@ class ModuleTest(TempDirTestCase):
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
         p = subprocess.run([sys.executable, '-m', 'pencilled', '--help'], cwd=ROOT, capture_output=True, text=True, env=env)
         self.assertEqual(p.returncode, 0)
-        for word in ('read', 'split', 'batch', 'publish', 'hours', 'check', 'watch'):
+        for word in ('read', 'split', 'batch', 'publish', 'hours', 'check', 'watch', 'rota'):
             self.assertIn(word, p.stdout)
         p = subprocess.run([sys.executable, '-m', 'pencilled', 'check', sample_path('awkward/rota-no-dates.csv'), '--today', TODAY],
                            cwd=ROOT, capture_output=True, text=True, env=env)
@@ -60,6 +60,25 @@ class ReadTest(TempDirTestCase):
         self.assertIn('5 shifts, 40 hours', out)
         self.assertIn('fix    Code \u201cST\u201d has no times', out)
         self.assertIn('No dates in not-a-schedule.csv', out)
+
+    def test_read_with_me_says_whose_schedules_are_yours(self):
+        files = [sample_path('awkward/rota-pasted-from-email.txt'), sample_path('module-timetable.csv'), sample_path('fixtures-2nd-xv-pasted.txt')]
+        code, out, _ = run('read', *files, '--me', 'Priya', '--today', TODAY)
+        self.assertEqual(code, 0)
+        self.assertIn('Yours (--me Priya): Priya, Module timetable, Fenwick Vale RFC 2nd XV.', out)
+        self.assertIn('check  Your Mon 11 Jan: two schedules at once', out)
+        self.assertIn('(rota-pasted-from-email.txt) overlaps BMN204 Marketing Analytics: Lecture', out)
+        _, out, _ = run('read', *files, '--today', TODAY)
+        self.assertNotIn('two schedules at once', out)
+        self.assertNotIn('Yours', out)
+        _, out, _ = run('read', sample_path('rota-w-c-4-jan-2027.xlsx'), '--me', 'Nobody', '--today', TODAY)
+        self.assertIn('Yours (--me Nobody): nothing.', out)
+
+    def test_read_a_word_document(self):
+        code, out, _ = run('read', sample_path('open-day-volunteers.docx'), '--today', TODAY)
+        self.assertEqual(code, 0)
+        self.assertIn('tables in a Word document, read as one event per row: 10 events', out)
+        self.assertIn('Hana', out)
 
     def test_read_as_json(self):
         code, out, _ = run('read', sample_path('fixtures-2nd-xv-pasted.txt'), '--json', '--today', TODAY)
@@ -102,6 +121,17 @@ class SplitTest(TempDirTestCase):
         self.assertIn('DTSTART:20270112T183000Z', text)
         self.assertNotIn('VTIMEZONE', text)
 
+    def test_a_word_document(self):
+        code, out, _ = run('split', sample_path('open-day-volunteers.docx'), '--out', self.path('vol'), '--today', TODAY)
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(os.listdir(self.path('vol'))),
+                         ['everyone.ics', 'freya.ics', 'hana.ics', 'marcus.ics', 'messages.txt', 'olu.ics', 'priya.ics'])
+        hana = read(self.path('vol', 'hana.ics'))
+        self.assertIn('SUMMARY:Open day volunteers', hana)  # the document's first line names entries with no title
+        self.assertIn('LOCATION:Stall A\\, main hall', hana)
+        if icalendar is not None:
+            self.assertEqual(len(parse_ics(hana).walk('VEVENT')), 2)
+
     def test_same_input_same_bytes(self):
         run('split', sample_path('module-timetable.csv'), '--out', self.path('a'), '--today', TODAY)
         run('split', sample_path('module-timetable.csv'), '--out', self.path('b'), '--today', TODAY)
@@ -117,8 +147,8 @@ class BatchTest(TempDirTestCase):
             shutil.copy(sample_path(n), self.path('term', n))
         with open(self.path('term', 'rota-w-c-11-jan-2027.csv'), 'w', encoding='utf-8') as f:
             f.write('Rota w/c 11/01/27\nName,Mon,Tue,Wed,Thu,Fri\nPriya Shah,7-3,7-3,off,2-10,2-10\nTom Okafor,2-10,2-10,7-3,off,off\n')
-        with open(self.path('term', 'notes.docx'), 'wb') as f:
-            f.write(b'not a schedule')
+        with open(self.path('term', 'notes.pdf'), 'wb') as f:
+            f.write(b'%PDF-1.4 not a schedule')
 
     def test_merged_per_person_with_a_report(self):
         code, out, _ = run('batch', self.path('term'), '--out', self.path('out'), '--today', TODAY)
@@ -258,6 +288,65 @@ class CheckTest(TempDirTestCase):
         code, out, _ = run('check', self.path('scan.pdf'), '--today', TODAY)
         self.assertEqual(code, 2)
         self.assertIn('This is a PDF', out)
+
+    def test_me_finds_your_schedules_at_once(self):
+        files = [sample_path('module-timetable.csv'), sample_path('fixtures-2nd-xv-pasted.txt')]
+        # the timetable and the fixtures are each a calendar of their own, so both are yours, but they never meet
+        code, out, _ = run('check', *files, '--me', 'Priya', '--today', TODAY)
+        self.assertNotIn('two schedules at once', out)
+        rota = self.path('rota.csv')
+        with open(rota, 'w', encoding='utf-8') as f:
+            f.write('Rota w/c 11/01/27\nName,Mon,Tue,Wed\nPriya Shah,9-5,off,off\nTom Okafor,off,9-5,off\n')
+        code, out, _ = run('check', sample_path('module-timetable.csv'), rota, '--me', 'Priya', '--today', TODAY)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.count('two schedules at once'), 1)
+        self.assertIn('Shift 09:00\u201317:00 (rota.csv) overlaps BMN204 Marketing Analytics: Lecture 10:00\u201311:00 (module-timetable.csv).',
+                      ' '.join(out.split()))
+        # Tom's day is not Priya's business
+        code, out, _ = run('check', sample_path('module-timetable.csv'), rota, '--me', 'Tom', '--today', TODAY)
+        self.assertNotIn('Your Mon 11 Jan', out)
+
+
+class RotaTest(TempDirTestCase):
+    def test_xlsx_and_csv(self):
+        code, out, _ = run('rota', sample_path('rota-w-c-4-jan-2027.xlsx'), '--out', self.path('rota.xlsx'), '--csv', self.path('rota.csv'),
+                           '--today', TODAY)
+        self.assertEqual(code, 0)
+        self.assertIn('wrote %s (9 people, Mon 4 Jan to Sun 10 Jan 2027, from rota-w-c-4-jan-2027.xlsx)' % self.path('rota.xlsx'), out)
+        lines = read(self.path('rota.csv')).split('\r\n')
+        self.assertEqual(lines[0], 'Bramblewick Sweets: staff rota (checked Thu 24 Dec 2026)')
+        self.assertEqual(lines[1], 'Name,Mon 4 Jan,Tue 5 Jan,Wed 6 Jan,Thu 7 Jan,Fri 8 Jan,Sat 9 Jan,Sun 10 Jan,Hours')
+        self.assertEqual(lines[2], 'Priya Shah,E,E,,M,L,E,,40')
+        self.assertIn('Callum Reid,,M,L,L,,"07:00-11:00, 16:00-20:00",M,40', lines)
+        self.assertIn('Aisha Begum,Holiday,Holiday,Holiday,Holiday,Holiday,,,0', lines)
+        self.assertIn('"E = Early, 07:00-15:00"', lines)
+        with open(self.path('rota.xlsx'), 'rb') as f:
+            data = f.read()
+        self.assertEqual(data[:2], b'PK')
+        from tests.py.support import read_xlsx_openpyxl
+        wb = read_xlsx_openpyxl(data)
+        if wb is not None:
+            ws = wb.worksheets[0]
+            self.assertEqual(ws.title, 'Rota')
+            self.assertEqual(ws['A3'].value, 'Priya Shah')
+            self.assertEqual(ws['I3'].value, 40)
+
+    def test_title_and_days(self):
+        code, _, _ = run('rota', sample_path('rota-w-c-4-jan-2027.xlsx'), '--csv', self.path('r.csv'), '--title', '',
+                         '--from', '2027-01-08', '--to', '2027-01-09', '--today', TODAY)
+        self.assertEqual(code, 0)
+        lines = read(self.path('r.csv')).split('\r\n')
+        self.assertEqual(lines[0], 'Name,Fri 8 Jan,Sat 9 Jan,Hours')
+        self.assertEqual(lines[1], 'Priya Shah,L,E,16')
+
+    def test_needs_a_rota_and_somewhere_to_write(self):
+        code, _, err = run('rota', sample_path('rota-w-c-4-jan-2027.xlsx'), '--today', TODAY)
+        self.assertEqual(code, 2)
+        self.assertIn('Say where to write the rota', err)
+        code, _, err = run('rota', sample_path('module-timetable.csv'), '--out', self.path('x.xlsx'), '--today', TODAY)
+        self.assertEqual(code, 2)
+        self.assertIn('None of these files is a rota', err)
+        self.assertFalse(os.path.exists(self.path('x.xlsx')))
 
 
 class WatchTest(TempDirTestCase):

@@ -67,10 +67,35 @@ class ExtractTest(unittest.TestCase):
     def test_extract_lines_directly(self):
         r = extract.extract_lines(['Sat 6 Feb 2027 v Hove (H) 1pm', 'Bring boots.'], {'ref': TODAY}, 'x')
         self.assertEqual(r['events'][0]['notes'], 'Bring boots.')
-        # the calendar name came from nowhere the user chose, so it stays out of the key
-        self.assertEqual(r['events'][0]['key'], '|v|hove|H')
+        # the calendar name is in the key, so two files never share IDs
+        self.assertEqual(r['events'][0]['key'], 'Fixtures|v|hove|H')
         named = extract.extract_lines(['Sat 6 Feb 2027 v Hove (H) 1pm'], {'ref': TODAY, 'calendarName': 'Hockey', 'homeVenue': 'The Rec'}, 'x')
         self.assertEqual((named['events'][0]['key'], named['events'][0]['location']), ('Hockey|v|hove|H', 'The Rec'))
+
+    def test_the_title_line_is_marked(self):
+        r = extract.extract_lines(['Hockey firsts: spring', 'Sat 6 Feb 2027 v Hove (H) 1pm'], {'ref': TODAY}, 'x')
+        self.assertEqual(r['cells'][0], {'role': 'title'})
+        self.assertEqual(r['events'][0]['calendar'], 'Hockey firsts')
+        self.assertEqual(r['events'][0]['key'], 'Hockey firsts|v|hove|H')
+
+    def test_a_time_that_cannot_be_read_keeps_the_entry(self):
+        _, b = build_text('quiz.csv', 'Date,Event,Time\n12/01/2027,Quiz,evening\n')
+        self.assertTrue(b['events'][0]['allDay'])
+        f = [f for f in b['findings'] if f['type'] == 'unread'][0]
+        self.assertIn('The entry is kept as an all-day one.', f['detail'])
+
+    def test_lists_from_two_files_never_share_ids(self):
+        text = 'Date,Event,Time\n12/01/2027,Quiz,19:00\n19/01/2027,Quiz,19:00\n'
+        _, a = build_text('quiz.csv', text)
+        _, b = build_text('social.csv', text)
+        self.assertEqual((a['events'][0]['key'], b['events'][0]['key']), ('Quiz|2027-01-12|quiz', 'Social|2027-01-12|quiz'))
+
+    def test_a_title_from_elsewhere_in_the_document(self):
+        from pencilled import layout, sheets
+        rows = [[sheets.text_cell(x) for x in r] for r in [['Date', 'Time', 'Who'], ['Sat 13 March 2027', '9-1', 'Ali']]]
+        an = layout.analyse_table({'rows': rows}, {'ref': TODAY})
+        r = extract.extract_list(rows, an, {'ref': TODAY, 'titleFallback': 'Stewards'}, 'x')
+        self.assertEqual((r['events'][0]['title'], r['events'][0]['calendar']), ('Stewards', 'Ali'))
 
     def test_matched_text_is_cut_where_it_was_found(self):
         r = extract.extract_lines(['Hockey', 'Sat 6 Feb 2027 v hove h 2pm'], {'ref': TODAY}, 'x')
