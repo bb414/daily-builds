@@ -429,12 +429,13 @@ function extractLines(lines, opts, sourceId) {
   let calName = opts.calendarName || opts.defaultCalendarName || 'Fixtures';
   let titleLine = null;
   const ref = opts.ref;
-  if (!opts.calendarName) {
+  {
+    // a first line with no date names the list; a name chosen by you still wins
     const first = lines.map(clean).filter(Boolean)[0] || '';
     const isMonth = /^([A-Za-z]+)\s*(\d{4})?$/.test(first) && monthWord(first.split(' ')[0]);
     if (first && !isMonth && first.length <= 90 && !datePrefix(first.split(' '), order)) {
       const t = clean(first.split(/:|\s[\u2013-]\s/)[0]);
-      if (t && t.split(' ').length <= 8) { calName = t; titleLine = first; }
+      if (t && t.split(' ').length <= 8) { titleLine = first; if (!opts.calendarName) calName = t; }
     }
   }
   lines.forEach(function (line0, li) {
@@ -521,6 +522,7 @@ function extractLines(lines, opts, sourceId) {
     prevDay = day;
   });
   if (yearGuessed) issues.push({ type: 'year-guessed', count: yearGuessed });
+  if (!events.length && lines.some(function (l) { return clean(l); })) issues.push({ type: 'no-dates', text: opts.sourceName || calName });
   return { events: events, issues: issues, cells: cells, order: order, allText: allText };
 }
 

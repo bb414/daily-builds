@@ -104,7 +104,7 @@ function calendarNameFor(src) {
 function readSource(src, settings) {
   const o = src.opts || {};
   const base = { ref: settings.ref, includeLeave: settings.includeLeave, defaultMinutes: settings.defaultMinutes, openEndMinutes: settings.openEndMinutes,
-    startAtMeet: settings.startAtMeet, calendarName: o.calendarName, defaultCalendarName: calendarNameFor(src), order: o.order, weekStart: o.weekStart, termStart: o.termStart,
+    startAtMeet: settings.startAtMeet, calendarName: o.calendarName, defaultCalendarName: calendarNameFor(src), sourceName: src.name, order: o.order, weekStart: o.weekStart, termStart: o.termStart,
     termWeeks: o.termWeeks, codes: o.codes, calendarBy: o.calendarBy, homeVenue: o.homeVenue, tz: settings.tz };
   if (src.kind === 'error' || src.kind === 'project') return { layout: 'none', events: [], issues: [], cells: {} };
   if (src.kind === 'ics') {
@@ -186,7 +186,9 @@ function addedEvents(state) {
 }
 function addEvent(state, a) {
   state.added = state.added || [];
-  const n = state.added.reduce(function (m, x) { return Math.max(m, x.n); }, 0) + 1;
+  // numbers are never reused, so a fix made to a removed entry cannot land on a new one
+  const n = Math.max(state.addedNext || 1, state.added.reduce(function (m, x) { return Math.max(m, x.n + 1); }, 1));
+  state.addedNext = n + 1;
   state.added.push(Object.assign({ n: n }, a));
   return 'added:' + n;
 }
@@ -229,6 +231,9 @@ function build(state) {
     if (renames[x.calendar]) x.calendar = renames[x.calendar];
     events.push(x);
   });
+  // entries left out by hand can all be put back from Check
+  const dropped = Object.keys(state.overrides).filter(function (k) { return state.overrides[k] && state.overrides[k].drop; }).length;
+  if (dropped) issues.push({ type: 'left-out', count: dropped });
   const fixedIds = Object.create(null);
   events.forEach(function (e) { if (e.fixed && e.movedDay) fixedIds[e.id] = true; });
   const findings = runChecks(events, issues, { tz: settings.tz, ref: settings.ref, restHours: settings.restHours, region: settings.region, sources: names, me: settings.me })
@@ -275,6 +280,7 @@ function applyFix(state, built, finding, fixId) {
   m = /^end:(\d+)$/.exec(fixId);
   if (m) { ids.forEach(function (id) { const k = keyOfId(built, id); if (k) state.overrides[k] = Object.assign({}, state.overrides[k], { end: +m[1] }); }); return; }
   if (fixId === 'code-off' && finding.sourceId) { setCode(state, finding.sourceId, finding.code, { off: true }); return; }
+  if (fixId === 'restore-dropped') { Object.keys(state.overrides).forEach(function (k) { if (state.overrides[k] && state.overrides[k].drop) delete state.overrides[k]; }); return; }
 }
 function sourceById(state, id) { return state.sources.filter(function (s) { return s.id === id; })[0]; }
 function setCode(state, sourceId, code, def) {
@@ -312,7 +318,7 @@ function previousEvents(state) {
 function toProject(state) {
   return JSON.stringify({
     app: 'pencilled-in', version: 1,
-    settings: state.settings, overrides: state.overrides, dismissed: state.dismissed, hoursRules: state.hoursRules, sent: state.sent, added: state.added || [],
+    settings: state.settings, overrides: state.overrides, dismissed: state.dismissed, hoursRules: state.hoursRules, sent: state.sent, added: state.added || [], addedNext: state.addedNext || 1,
     sources: state.sources.filter(function (s) { return s.kind !== 'error'; }).map(function (s) {
       const o = { id: s.id, name: s.name, kind: s.kind, opts: s.opts, role: s.role || '', excluded: !!s.excluded, tableIndex: s.tableIndex };
       if (s.bytes) o.b64 = base64Encode(s.bytes); else if (s.text != null) o.text = s.text; else if (s.lines) o.text = s.lines.join('\n');
@@ -326,7 +332,7 @@ function fromProject(text, today) {
   const st = newState(today);
   st.settings = Object.assign(defaultSettings(today), j.settings || {});
   if (today != null) st.settings.ref = today;
-  st.overrides = j.overrides || {}; st.dismissed = j.dismissed || {}; st.hoursRules = j.hoursRules || []; st.sent = j.sent || null; st.added = j.added || [];
+  st.overrides = j.overrides || {}; st.dismissed = j.dismissed || {}; st.hoursRules = j.hoursRules || []; st.sent = j.sent || null; st.added = j.added || []; st.addedNext = j.addedNext || 1;
   (j.sources || []).forEach(function (s) {
     let made;
     if (s.b64) made = sourcesFromFile(st, s.name, base64Decode(s.b64));

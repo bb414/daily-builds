@@ -141,7 +141,10 @@ Nothing in the page is fetched from anywhere: no libraries, fonts or scripts fro
 python3 tools/build_app.py                     # rebuild app/index.html from src/
 node --test tests/js/                          # the JavaScript model, on the built app
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/py -t .   # the companion, the command line and parity
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests/ui/test_ui.py         # the page itself, driven in Chromium (needs Playwright)
 ```
+
+The browser test does the job for real: it opens files, fixes what Check raises, saves calendars and opens them again, edits an entry by hand, and checks the page at phone width, inside a frame, with motion on, with no console errors and no network requests.
 
 The calendar files are also read back with the Python `icalendar` and `recurring-ical-events` packages, and the workbooks with `openpyxl`, when those are installed (they are optional and for the tests only; see `requirements.txt`). To remake the samples: `python3 samples/make_samples.py`. To remake the screenshots: `node tools/screenshots.js` (needs Playwright).
 

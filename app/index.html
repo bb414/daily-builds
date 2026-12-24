@@ -2605,12 +2605,13 @@ function extractLines(lines, opts, sourceId) {
   let calName = opts.calendarName || opts.defaultCalendarName || 'Fixtures';
   let titleLine = null;
   const ref = opts.ref;
-  if (!opts.calendarName) {
+  {
+    // a first line with no date names the list; a name chosen by you still wins
     const first = lines.map(clean).filter(Boolean)[0] || '';
     const isMonth = /^([A-Za-z]+)\s*(\d{4})?$/.test(first) && monthWord(first.split(' ')[0]);
     if (first && !isMonth && first.length <= 90 && !datePrefix(first.split(' '), order)) {
       const t = clean(first.split(/:|\s[\u2013-]\s/)[0]);
-      if (t && t.split(' ').length <= 8) { calName = t; titleLine = first; }
+      if (t && t.split(' ').length <= 8) { titleLine = first; if (!opts.calendarName) calName = t; }
     }
   }
   lines.forEach(function (line0, li) {
@@ -2697,6 +2698,7 @@ function extractLines(lines, opts, sourceId) {
     prevDay = day;
   });
   if (yearGuessed) issues.push({ type: 'year-guessed', count: yearGuessed });
+  if (!events.length && lines.some(function (l) { return clean(l); })) issues.push({ type: 'no-dates', text: opts.sourceName || calName });
   return { events: events, issues: issues, cells: cells, order: order, allText: allText };
 }
 
@@ -2784,7 +2786,10 @@ function resolveZoneName(tzid, vtz) {
   if (!tzid) return null;
   let t = String(tzid).replace(/^"|"$/g, '').replace(/^\/+/, '');
   // "/mozilla.org/20070129_1/Europe/London" keeps only the zone; "America/Argentina/Buenos_Aires" is a zone already
-  if (!zoneOK(t)) t = t.replace(/^.*\/(?=[A-Za-z_]+\/[A-Za-z_]+$)/, '');
+  if (!zoneOK(t)) {
+    const parts = t.split('/');
+    for (let i = 1; i < parts.length - 1; i++) { const tail = parts.slice(i).join('/'); if (zoneOK(tail)) { t = tail; break; } }
+  }
   if (zoneOK(t)) {
     // "europe/london" is accepted, but written back with its proper capitals
     const canon = ZONE_CACHE[t].resolvedOptions().timeZone;
@@ -2803,7 +2808,7 @@ function resolveZoneName(tzid, vtz) {
     if (/pacific time/i.test(m[2])) return 'America/Los_Angeles';
     if (!m[1]) return 'UTC';
   }
-  if (vtz && vtz[tzid]) return 'vtz:' + tzid;
+  if (vtz && Object.prototype.hasOwnProperty.call(vtz, tzid) && Array.isArray(vtz[tzid])) return 'vtz:' + tzid;
   return null;
 }
 
@@ -2899,7 +2904,7 @@ function parseICSDuration(v) {
 // --- time zones defined inside the file (VTIMEZONE) --------------------------
 function parseOffset(v) { const m = /^([+-])(\d\d)(\d\d)/.exec(v || ''); return m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +m[3]) : 0; }
 function readVTimezones(cal) {
-  const out = {};
+  const out = Object.create(null);
   cal.children.filter(function (c) { return c.type === 'VTIMEZONE'; }).forEach(function (vt) {
     const id = (prop(vt, 'TZID') || {}).value;
     if (!id) return;
@@ -3323,8 +3328,11 @@ function realMinutes(ev, tz) {
 function findingId(type, extra) { return type + ':' + hashText(String(extra)); }
 
 // "Priya" and "Priya Shah" are the same person; "Sam" and "Samira" are not.
+function nameWords(s) {
+  return lower(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-.]/g, ' ').replace(/[^\p{L}\p{N} ]+/gu, '').replace(/\s+/g, ' ').trim();
+}
 function sameName(a, b) {
-  const x = lower(a).replace(/[^a-z0-9 ]+/g, ''), y = lower(b).replace(/[^a-z0-9 ]+/g, '');
+  const x = nameWords(a), y = nameWords(b);
   if (!x || !y) return false;
   if (x === y) return true;
   return x.indexOf(y + ' ') === 0 || y.indexOf(x + ' ') === 0;
@@ -3339,7 +3347,8 @@ function myEvents(events, me) {
   return events.filter(function (e) {
     if (e.status === 'CANCELLED') return false;
     const s = e.src ? e.src.sourceId : '?';
-    return sameName(e.calendar, me) || calsBySource[s].size === 1;
+    // entries added by hand belong to whoever they were added for
+    return sameName(e.calendar, me) || (s !== 'added' && calsBySource[s].size === 1);
   });
 }
 
@@ -3401,6 +3410,9 @@ function runChecks(events, extractionIssues, ctx) {
     } else if (it.type === 'no-dates') {
       out.push({ id: findingId('nodates', sid), type: 'no-dates', level: 'check', sourceId: sid, title: 'No dates in ' + it.text,
         detail: 'Nothing in it reads as a date, a day of the week or a calendar entry, so nothing was made from it. If it is a schedule, check it has a column of dates, days across the top, or one event per line.', cells: [], fixes: [] });
+    } else if (it.type === 'left-out') {
+      out.push({ id: findingId('leftout', it.count), type: 'left-out', level: 'note', title: plural(it.count, 'entry', 'entries') + ' left out by you',
+        detail: 'They are not in any calendar or count. Put them back if that was a mistake.', cells: [], fixes: [{ id: 'restore-dropped', label: 'Put them all back' }] });
     } else if (it.type === 'no-name') {
       out.push({ id: findingId('noname', sid + it.r), type: 'no-name', level: 'check', sourceId: sid, title: 'A row of shifts with no name', detail: 'Row ' + (it.r + 1) + ' has shifts but nobody\u2019s name, so they are in a calendar called \u201cRow ' + (it.r + 1) + '\u201d.', cells: [{ sourceId: sid, r: it.r, c: 0 }], fixes: [] });
     }
@@ -3551,7 +3563,19 @@ function runChecks(events, extractionIssues, ctx) {
     title: plural(cancelled.length, 'event') + ' marked cancelled', detail: 'They are kept out of the calendars and the hours.', cells: [], fixes: [] });
   const rank = { fix: 0, check: 1, note: 2 };
   out.sort(function (a, b) { return rank[a.level] - rank[b.level]; });
-  return out;
+  // a calendar full of double bookings should not bury everything else: at most 40 of a kind
+  const CAP = 40;
+  const seen = {}, kept = [], extra = {};
+  out.forEach(function (f) {
+    seen[f.type] = (seen[f.type] || 0) + 1;
+    if (seen[f.type] <= CAP) kept.push(f);
+    else { extra[f.type] = extra[f.type] || { n: 0, level: f.level, ids: [] }; extra[f.type].n++; extra[f.type].ids = extra[f.type].ids.concat(f.ids || []); }
+  });
+  Object.keys(extra).forEach(function (t) {
+    kept.push({ id: findingId('more', t + extra[t].n), type: 'more', level: 'note', ids: extra[t].ids.slice(0, 2000),
+      title: 'And ' + plural(extra[t].n, 'more finding') + ' like those above', detail: 'Only the first ' + CAP + ' of each kind are listed. Fix the ones above, or check the file itself if there are this many.', cells: [], fixes: [] });
+  });
+  return kept;
 }
 
 function cellOf(e) { return e && e.src && e.src.r != null ? { sourceId: e.src.sourceId, r: e.src.r, c: e.src.c } : null; }
@@ -4226,7 +4250,7 @@ function calendarNameFor(src) {
 function readSource(src, settings) {
   const o = src.opts || {};
   const base = { ref: settings.ref, includeLeave: settings.includeLeave, defaultMinutes: settings.defaultMinutes, openEndMinutes: settings.openEndMinutes,
-    startAtMeet: settings.startAtMeet, calendarName: o.calendarName, defaultCalendarName: calendarNameFor(src), order: o.order, weekStart: o.weekStart, termStart: o.termStart,
+    startAtMeet: settings.startAtMeet, calendarName: o.calendarName, defaultCalendarName: calendarNameFor(src), sourceName: src.name, order: o.order, weekStart: o.weekStart, termStart: o.termStart,
     termWeeks: o.termWeeks, codes: o.codes, calendarBy: o.calendarBy, homeVenue: o.homeVenue, tz: settings.tz };
   if (src.kind === 'error' || src.kind === 'project') return { layout: 'none', events: [], issues: [], cells: {} };
   if (src.kind === 'ics') {
@@ -4308,7 +4332,9 @@ function addedEvents(state) {
 }
 function addEvent(state, a) {
   state.added = state.added || [];
-  const n = state.added.reduce(function (m, x) { return Math.max(m, x.n); }, 0) + 1;
+  // numbers are never reused, so a fix made to a removed entry cannot land on a new one
+  const n = Math.max(state.addedNext || 1, state.added.reduce(function (m, x) { return Math.max(m, x.n + 1); }, 1));
+  state.addedNext = n + 1;
   state.added.push(Object.assign({ n: n }, a));
   return 'added:' + n;
 }
@@ -4351,6 +4377,9 @@ function build(state) {
     if (renames[x.calendar]) x.calendar = renames[x.calendar];
     events.push(x);
   });
+  // entries left out by hand can all be put back from Check
+  const dropped = Object.keys(state.overrides).filter(function (k) { return state.overrides[k] && state.overrides[k].drop; }).length;
+  if (dropped) issues.push({ type: 'left-out', count: dropped });
   const fixedIds = Object.create(null);
   events.forEach(function (e) { if (e.fixed && e.movedDay) fixedIds[e.id] = true; });
   const findings = runChecks(events, issues, { tz: settings.tz, ref: settings.ref, restHours: settings.restHours, region: settings.region, sources: names, me: settings.me })
@@ -4397,6 +4426,7 @@ function applyFix(state, built, finding, fixId) {
   m = /^end:(\d+)$/.exec(fixId);
   if (m) { ids.forEach(function (id) { const k = keyOfId(built, id); if (k) state.overrides[k] = Object.assign({}, state.overrides[k], { end: +m[1] }); }); return; }
   if (fixId === 'code-off' && finding.sourceId) { setCode(state, finding.sourceId, finding.code, { off: true }); return; }
+  if (fixId === 'restore-dropped') { Object.keys(state.overrides).forEach(function (k) { if (state.overrides[k] && state.overrides[k].drop) delete state.overrides[k]; }); return; }
 }
 function sourceById(state, id) { return state.sources.filter(function (s) { return s.id === id; })[0]; }
 function setCode(state, sourceId, code, def) {
@@ -4434,7 +4464,7 @@ function previousEvents(state) {
 function toProject(state) {
   return JSON.stringify({
     app: 'pencilled-in', version: 1,
-    settings: state.settings, overrides: state.overrides, dismissed: state.dismissed, hoursRules: state.hoursRules, sent: state.sent, added: state.added || [],
+    settings: state.settings, overrides: state.overrides, dismissed: state.dismissed, hoursRules: state.hoursRules, sent: state.sent, added: state.added || [], addedNext: state.addedNext || 1,
     sources: state.sources.filter(function (s) { return s.kind !== 'error'; }).map(function (s) {
       const o = { id: s.id, name: s.name, kind: s.kind, opts: s.opts, role: s.role || '', excluded: !!s.excluded, tableIndex: s.tableIndex };
       if (s.bytes) o.b64 = base64Encode(s.bytes); else if (s.text != null) o.text = s.text; else if (s.lines) o.text = s.lines.join('\n');
@@ -4448,7 +4478,7 @@ function fromProject(text, today) {
   const st = newState(today);
   st.settings = Object.assign(defaultSettings(today), j.settings || {});
   if (today != null) st.settings.ref = today;
-  st.overrides = j.overrides || {}; st.dismissed = j.dismissed || {}; st.hoursRules = j.hoursRules || []; st.sent = j.sent || null; st.added = j.added || [];
+  st.overrides = j.overrides || {}; st.dismissed = j.dismissed || {}; st.hoursRules = j.hoursRules || []; st.sent = j.sent || null; st.added = j.added || []; st.addedNext = j.addedNext || 1;
   (j.sources || []).forEach(function (s) {
     let made;
     if (s.b64) made = sourcesFromFile(st, s.name, base64Decode(s.b64));
@@ -5780,10 +5810,10 @@ function gridSource() {
 }
 function rotaOpts(src) {
   const r = app.built.per[src.id];
-  const evs = app.built.events.filter(function (e) { return e.src && (e.src.sourceId === src.id || e.src.sourceId === 'added') && e.status !== 'CANCELLED'; });
+  // the people on the rota, with anything added by hand for them; nobody else
   const order = [];
   r.events.forEach(function (e) { if (order.indexOf(e.calendar) < 0) order.push(e.calendar); });
-  evs.forEach(function (e) { if (order.indexOf(e.calendar) < 0) order.push(e.calendar); });
+  const evs = app.built.events.filter(function (e) { return e.src && (e.src.sourceId === src.id || (e.src.sourceId === 'added' && order.indexOf(e.calendar) >= 0)) && e.status !== 'CANCELLED'; });
   return { events: evs, opts: { calendars: order, codes: r.codes, tz: app.state.settings.tz, title: seriesLabel() + ' (checked ' + U.shortDate(realToday(), true) + ')' } };
 }
 function saveRota(src) {

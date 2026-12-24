@@ -80,7 +80,10 @@ function resolveZoneName(tzid, vtz) {
   if (!tzid) return null;
   let t = String(tzid).replace(/^"|"$/g, '').replace(/^\/+/, '');
   // "/mozilla.org/20070129_1/Europe/London" keeps only the zone; "America/Argentina/Buenos_Aires" is a zone already
-  if (!zoneOK(t)) t = t.replace(/^.*\/(?=[A-Za-z_]+\/[A-Za-z_]+$)/, '');
+  if (!zoneOK(t)) {
+    const parts = t.split('/');
+    for (let i = 1; i < parts.length - 1; i++) { const tail = parts.slice(i).join('/'); if (zoneOK(tail)) { t = tail; break; } }
+  }
   if (zoneOK(t)) {
     // "europe/london" is accepted, but written back with its proper capitals
     const canon = ZONE_CACHE[t].resolvedOptions().timeZone;
@@ -99,7 +102,7 @@ function resolveZoneName(tzid, vtz) {
     if (/pacific time/i.test(m[2])) return 'America/Los_Angeles';
     if (!m[1]) return 'UTC';
   }
-  if (vtz && vtz[tzid]) return 'vtz:' + tzid;
+  if (vtz && Object.prototype.hasOwnProperty.call(vtz, tzid) && Array.isArray(vtz[tzid])) return 'vtz:' + tzid;
   return null;
 }
 
@@ -195,7 +198,7 @@ function parseICSDuration(v) {
 // --- time zones defined inside the file (VTIMEZONE) --------------------------
 function parseOffset(v) { const m = /^([+-])(\d\d)(\d\d)/.exec(v || ''); return m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +m[3]) : 0; }
 function readVTimezones(cal) {
-  const out = {};
+  const out = Object.create(null);
   cal.children.filter(function (c) { return c.type === 'VTIMEZONE'; }).forEach(function (vt) {
     const id = (prop(vt, 'TZID') || {}).value;
     if (!id) return;

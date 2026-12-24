@@ -93,8 +93,11 @@ function realMinutes(ev, tz) {
 function findingId(type, extra) { return type + ':' + hashText(String(extra)); }
 
 // "Priya" and "Priya Shah" are the same person; "Sam" and "Samira" are not.
+function nameWords(s) {
+  return lower(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-.]/g, ' ').replace(/[^\p{L}\p{N} ]+/gu, '').replace(/\s+/g, ' ').trim();
+}
 function sameName(a, b) {
-  const x = lower(a).replace(/[^a-z0-9 ]+/g, ''), y = lower(b).replace(/[^a-z0-9 ]+/g, '');
+  const x = nameWords(a), y = nameWords(b);
   if (!x || !y) return false;
   if (x === y) return true;
   return x.indexOf(y + ' ') === 0 || y.indexOf(x + ' ') === 0;
@@ -109,7 +112,8 @@ function myEvents(events, me) {
   return events.filter(function (e) {
     if (e.status === 'CANCELLED') return false;
     const s = e.src ? e.src.sourceId : '?';
-    return sameName(e.calendar, me) || calsBySource[s].size === 1;
+    // entries added by hand belong to whoever they were added for
+    return sameName(e.calendar, me) || (s !== 'added' && calsBySource[s].size === 1);
   });
 }
 
@@ -171,6 +175,9 @@ function runChecks(events, extractionIssues, ctx) {
     } else if (it.type === 'no-dates') {
       out.push({ id: findingId('nodates', sid), type: 'no-dates', level: 'check', sourceId: sid, title: 'No dates in ' + it.text,
         detail: 'Nothing in it reads as a date, a day of the week or a calendar entry, so nothing was made from it. If it is a schedule, check it has a column of dates, days across the top, or one event per line.', cells: [], fixes: [] });
+    } else if (it.type === 'left-out') {
+      out.push({ id: findingId('leftout', it.count), type: 'left-out', level: 'note', title: plural(it.count, 'entry', 'entries') + ' left out by you',
+        detail: 'They are not in any calendar or count. Put them back if that was a mistake.', cells: [], fixes: [{ id: 'restore-dropped', label: 'Put them all back' }] });
     } else if (it.type === 'no-name') {
       out.push({ id: findingId('noname', sid + it.r), type: 'no-name', level: 'check', sourceId: sid, title: 'A row of shifts with no name', detail: 'Row ' + (it.r + 1) + ' has shifts but nobody\u2019s name, so they are in a calendar called \u201cRow ' + (it.r + 1) + '\u201d.', cells: [{ sourceId: sid, r: it.r, c: 0 }], fixes: [] });
     }
@@ -321,7 +328,19 @@ function runChecks(events, extractionIssues, ctx) {
     title: plural(cancelled.length, 'event') + ' marked cancelled', detail: 'They are kept out of the calendars and the hours.', cells: [], fixes: [] });
   const rank = { fix: 0, check: 1, note: 2 };
   out.sort(function (a, b) { return rank[a.level] - rank[b.level]; });
-  return out;
+  // a calendar full of double bookings should not bury everything else: at most 40 of a kind
+  const CAP = 40;
+  const seen = {}, kept = [], extra = {};
+  out.forEach(function (f) {
+    seen[f.type] = (seen[f.type] || 0) + 1;
+    if (seen[f.type] <= CAP) kept.push(f);
+    else { extra[f.type] = extra[f.type] || { n: 0, level: f.level, ids: [] }; extra[f.type].n++; extra[f.type].ids = extra[f.type].ids.concat(f.ids || []); }
+  });
+  Object.keys(extra).forEach(function (t) {
+    kept.push({ id: findingId('more', t + extra[t].n), type: 'more', level: 'note', ids: extra[t].ids.slice(0, 2000),
+      title: 'And ' + plural(extra[t].n, 'more finding') + ' like those above', detail: 'Only the first ' + CAP + ' of each kind are listed. Fix the ones above, or check the file itself if there are this many.', cells: [], fixes: [] });
+  });
+  return kept;
 }
 
 function cellOf(e) { return e && e.src && e.src.r != null ? { sourceId: e.src.sourceId, r: e.src.r, c: e.src.c } : null; }

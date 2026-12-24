@@ -392,10 +392,10 @@ function gridSource() {
 }
 function rotaOpts(src) {
   const r = app.built.per[src.id];
-  const evs = app.built.events.filter(function (e) { return e.src && (e.src.sourceId === src.id || e.src.sourceId === 'added') && e.status !== 'CANCELLED'; });
+  // the people on the rota, with anything added by hand for them; nobody else
   const order = [];
   r.events.forEach(function (e) { if (order.indexOf(e.calendar) < 0) order.push(e.calendar); });
-  evs.forEach(function (e) { if (order.indexOf(e.calendar) < 0) order.push(e.calendar); });
+  const evs = app.built.events.filter(function (e) { return e.src && (e.src.sourceId === src.id || (e.src.sourceId === 'added' && order.indexOf(e.calendar) >= 0)) && e.status !== 'CANCELLED'; });
   return { events: evs, opts: { calendars: order, codes: r.codes, tz: app.state.settings.tz, title: seriesLabel() + ' (checked ' + U.shortDate(realToday(), true) + ')' } };
 }
 function saveRota(src) {
