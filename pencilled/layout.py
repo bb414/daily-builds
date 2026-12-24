@@ -51,7 +51,8 @@ def find_codes(rows, lines=None):
 
     def add(code, rest, where):
         c = replace('[()]', clean(code).upper(), '', 'g')
-        if not _CODE_OK.search(c) or OFF_RE.search(c):
+        # a code the key gives times to is a shift, even one ("O") that would otherwise mean off
+        if not _CODE_OK.search(c) or c == 'OFF':
             return False
         rm = _CODE_RANGE.search(rest)
         if not rm:
@@ -92,6 +93,17 @@ def find_codes(rows, lines=None):
             b = cell_str(row[ci + 1])
             c = cell_str(row[ci + 2]) if ci + 2 < len(row) else ''
             filled = len([x for x in row if x and x.get('text')])
+            # "E | Early | 06:30 | 14:30" and "E | 06:30 | 14:30": the times in cells of their own
+            d = cell_str(row[ci + 3]) if ci + 3 < len(row) else ''
+            ta, tb, tc = parse_time(b), parse_time(c), parse_time(d)
+            if filled <= 3 and ta and tb and not parse_time_range(b):
+                add(a, b + '-' + c, {'r': ri, 'c': ci})
+                ci += 1
+                continue
+            if filled <= 4 and _LEGEND_WORD.search(b) and not OFF_RE.search(b) and tb and tc and not parse_time_range(c):
+                add(a, b + ' ' + c + '-' + d, {'r': ri, 'c': ci})
+                ci += 1
+                continue
             if filled <= 2 and parse_time_range(b):
                 add(a, b, {'r': ri, 'c': ci})
             elif filled <= 3 and c and _LEGEND_WORD.search(b) and not OFF_RE.search(b) and parse_time_range(c):
@@ -236,6 +248,17 @@ def settle_header_dates(hdrs, ctx):
     return {'cols': out, 'needWeek': need_week, 'notes': []}
 
 
+def enough_dates(row, hits):
+    """Three day columns make a header; two do when nothing else but a name heading is in the row."""
+    if len(hits) >= 3:
+        return True
+    if len(hits) < 2:
+        return False
+    cols = {h['c'] for h in hits}
+    others = [c for i, c in enumerate(row) if c and c.get('text') and i not in cols]
+    return len(others) <= 1
+
+
 def dateish_row(row, order):
     hits = []
     for c, cell in enumerate(row):
@@ -355,7 +378,7 @@ def analyse_table(table, opts=None):
     best = None
     for r, row in enumerate(rows[:30]):
         hits = [h for h in dateish_row(row, order) if h['c'] > 0]
-        if len(hits) >= 3 and (not best or len(hits) > len(best['hits'])):
+        if enough_dates(row, hits) and (not best or len(hits) > len(best['hits'])):
             best = {'r': r, 'hits': hits}
     if best:
         score = grid_score(rows, best['r'], [h['c'] for h in best['hits']], codes, False)
@@ -370,7 +393,7 @@ def analyse_table(table, opts=None):
                 n += 1
                 if first_r < 0:
                     first_r = r
-        if n >= 3 and (not best_col or n > best_col['n']):
+        if (n >= 3 or (n == 2 and len(rows) <= 6)) and (not best_col or n > best_col['n']):
             best_col = {'c': c, 'n': n, 'firstR': first_r}
     if best_col and best_col['firstR'] > 0:
         hr = best_col['firstR'] - 1

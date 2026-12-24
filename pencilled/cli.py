@@ -247,12 +247,37 @@ def _settings(args):
     return today
 
 
+SAMPLE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'samples', 'rota-w-c-4-jan-2027.xlsx')
+
+
+def none_opened(missing):
+    """The error when no file named on the command line could be opened, naming each one."""
+    if len(missing) == 1:
+        p, msg = missing[0]
+        text = ('There is no file called "%s" in %s.' % (os.path.basename(p), os.path.dirname(os.path.abspath(p)))
+                if not os.path.lexists(p) else 'Could not open "%s": %s.' % (p, msg))
+    else:
+        text = 'None of the files could be opened:\n' + '\n'.join('  %s: %s' % (p, msg) for p, msg in missing)
+    if any(not os.path.lexists(p) for p, _ in missing) and os.path.isfile(SAMPLE):
+        try:
+            sample = os.path.relpath(SAMPLE)
+        except ValueError:  # another drive, on Windows
+            sample = SAMPLE
+        if sample.startswith(os.pardir):
+            sample = SAMPLE
+        text += ('\nCheck the name and the folder. The examples in the README stand for your own files; to try a '
+                 'command first, give it a sample, such as: python -m pencilled read ' + sample)
+    return text
+
+
 def _state_for(args, files):
     today = _settings(args)
     st = jobs.make_state(today, args.tz, args.region, getattr(args, 'alarm', 60), getattr(args, 'prefix', ''),
                          getattr(args, 'join_repeats', False))
     st['settings']['me'] = (getattr(args, 'me', '') or '').strip()
     missing = jobs.add_files(st, files)
+    if missing and len(missing) == len(files):
+        raise UsageError(none_opened(missing))
     return st, missing
 
 
@@ -283,13 +308,11 @@ def cmd_read(args, out):
     out.write('\n')
     print_mine(st, built, out)
     print_findings(built['findings'], out)
-    return 0
+    return 2 if missing else 0
 
 
 def cmd_split(args, out):
     st, missing = _state_for(args, args.files)
-    if missing and len(missing) == len(args.files):
-        raise UsageError('None of the files could be opened.')
     built = session.build(st)
     written = jobs.split(st, args.out, built)
     for p, msg in missing:
@@ -301,7 +324,7 @@ def cmd_split(args, out):
     n = len(built['findings'])
     if n:
         out.write('%s: run "check" on the same files to see %s.\n' % (core.plural(n, 'finding'), 'it' if n == 1 else 'them'))
-    return 0
+    return 2 if missing else 0
 
 
 def cmd_batch(args, out):
@@ -329,10 +352,13 @@ def cmd_publish(args, out):
     from . import feed
     today = _settings(args)
     res = feed.publish(args.files, args.feed, today, args.tz, args.region, args.alarm, args.prefix)
-    for p, msg in res['missing']:
-        out.write('skipped %s: %s\n' % (p, msg))
-    for name, what in jobs.unreadable(res['state']):
-        out.write('skipped %s: %s\n' % (name, what))
+    if res.get('refused'):
+        if res['missing'] and len(res['missing']) == len(args.files):
+            raise UsageError(none_opened(res['missing']) + '\nNothing was published.')
+        raise UsageError('Nothing was published, because '
+                         + '; '.join('%s could not be read (%s)' % (name, what) for name, what in res['refused'])
+                         + '. Publishing without it would cancel its entries for everyone who subscribes. '
+                         'Fix the file, or leave it off the command.')
     for name, fn, c in res['calendars']:
         bits = ['%d new' % c['new'], '%d changed' % c['changed'], '%d cancelled' % c['cancelled'], '%d unchanged' % c['unchanged']]
         if c['dropped']:
@@ -389,7 +415,8 @@ def cmd_hours(args, out):
         names = ', '.join(os.path.basename(f) for f in args.files)
         jobs.write_text(args.html, report.hours_report(summary, 'Hours from ' + names, note))
         out.write('wrote %s\n' % args.html)
-    return 0
+    # a file that could not be opened or read leaves its hours out, which a script should hear about
+    return 2 if jobs.unreadable(st, missing) else 0
 
 
 def cmd_check(args, out):
@@ -398,7 +425,12 @@ def cmd_check(args, out):
     bad = jobs.unreadable(st, missing)
     for name, why in bad:
         out.write('could not read %s: %s\n' % (name, why))
-    print_findings(built['findings'], out)
+    if bad and not any(s.get('kind') != 'error' for s in st['sources']):
+        out.write('Nothing was checked: none of the files could be read.\n')
+    elif bad and not built['findings']:
+        out.write('Nothing to fix or check in the files that could be read.\n')
+    else:
+        print_findings(built['findings'], out)
     levels = {f['level'] for f in built['findings']}
     if bad or 'fix' in levels:
         return 2
@@ -411,8 +443,6 @@ def cmd_rota(args, out):
     if not args.out and not args.csv:
         raise UsageError('Say where to write the rota: --out rota.xlsx, --csv rota.csv, or both.')
     st, missing = _state_for(args, args.files)
-    if missing and len(missing) == len(args.files):
-        raise UsageError('None of the files could be opened.')
     built = session.build(st)
     sheet, src = jobs.rota(st, built, args.title, args.day_from, args.day_to)
     for p, msg in missing:
@@ -435,7 +465,7 @@ def cmd_rota(args, out):
     n = len(built['findings'])
     if n:
         out.write('%s: run "check" on the same files to see %s.\n' % (core.plural(n, 'finding'), 'it' if n == 1 else 'them'))
-    return 0
+    return 2 if missing else 0
 
 
 def _signature(path):

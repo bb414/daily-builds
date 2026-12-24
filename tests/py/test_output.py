@@ -4,7 +4,7 @@ import datetime
 import unittest
 
 from pencilled import core, output
-from tests.py.support import NOW, build_samples, expand, icalendar, parse_ics, read_xlsx_openpyxl
+from tests.py.support import NOW, build_fixture, build_samples, expand, icalendar, parse_ics, read_xlsx_openpyxl
 
 
 class ICSTest(unittest.TestCase):
@@ -133,6 +133,17 @@ class RotaTest(unittest.TestCase):
         self.assertEqual(g['rows'][0]['cells'][:2], ['09:00-17:00', ''])
         self.assertEqual(g['rows'][0]['minutes'], 480)
         self.assertEqual(output.rota_rows([], {}), {'header': [], 'rows': [], 'days': []})
+
+
+class FirstNameTest(unittest.TestCase):
+    def test_only_people_are_greeted_by_name(self):
+        self.assertEqual(output.first_name('Priya Shah'), 'Priya')
+        self.assertEqual(output.first_name('Ann-Marie Cole'), 'Ann-Marie')
+        for n in ('Westbourne Choir Committee', 'Person 01', 'Mary Ann Lou Smith', 'Fenwick RFC', 'St Anne Church Group', 'Staff rota'):
+            self.assertEqual(output.first_name(n), '', n)
+        _, b = build_fixture('calendars-not-people.csv')
+        evs = [e for e in b['events'] if e['calendar'] == 'Westbourne Choir Committee']
+        self.assertTrue(output.person_message('Westbourne Choir Committee', evs).startswith('Here are the dates for Tue 2 Mar:'))
 
 
 class MessageTest(unittest.TestCase):

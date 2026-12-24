@@ -50,6 +50,17 @@ def make_state(today, tz='Europe/London', region='england-wales', alarm=60, pref
     return st
 
 
+def open_problem(path, err):
+    """Why a file named on the command line could not be opened, in words that say where it was looked for."""
+    if isinstance(err, FileNotFoundError):
+        return 'there is no such file in ' + (os.path.dirname(os.path.abspath(path)) or os.sep)
+    if isinstance(err, IsADirectoryError):
+        return 'it is a folder, not a file (name the files in it, or use batch or watch for a whole folder)'
+    if isinstance(err, PermissionError):
+        return 'you are not allowed to read it'
+    return err.strerror or str(err)
+
+
 def add_files(st, paths):
     """Read files into the state. Returns [(path, message)] for files that could not be opened."""
     missing = []
@@ -58,7 +69,7 @@ def add_files(st, paths):
             with open(p, 'rb') as f:
                 data = f.read()
         except OSError as err:
-            missing.append((p, err.strerror or str(err)))
+            missing.append((p, open_problem(p, err)))
             continue
         for s in session.sources_from_file(st, os.path.basename(p), data):
             s['path'] = p

@@ -52,6 +52,19 @@ def build_samples(*names, previous=None, **settings):
     return st, session.build(st)
 
 
+FIXTURES = os.path.join(ROOT, 'tests', 'fixtures')
+
+
+def build_fixture(name, **settings):
+    """A built session for one of the small made-up files in tests/fixtures."""
+    with open(os.path.join(FIXTURES, name), 'rb') as f:
+        data = f.read()
+    st = session.new_state(TODAY)
+    st['settings'].update(settings)
+    st['sources'].extend(session.sources_from_file(st, name, data))
+    return st, session.build(st)
+
+
 def build_text(name, text, **settings):
     st = session.new_state(TODAY)
     st['settings'].update(settings)

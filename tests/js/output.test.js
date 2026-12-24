@@ -564,4 +564,19 @@ describe('output: messages to send', function () {
     assert.deepEqual(['Priya Shah', 'Mei Lin Tan', 'Sam', 'Fenwick Vale RFC 2nd XV', 'Row 4', 'Not assigned', 'U12s', 'Calendar', 'Ladies 1st XI', 'Timetable'].map(O.firstName),
       ['Priya', 'Mei', 'Sam', '', '', '', '', '', '', '']);
   });
+
+  it('gives no greeting to a calendar that names a group, a place or a number', function () {
+    const none = ['Hove Choral Society', 'Brighton Rock Choir', 'Social Committee', 'Office calendar', 'Shop rota', 'St Mary School', 'Hove Park FC', 'Fenwick Vale RFC',
+      'Work', 'Room 101', 'Year 9', 'Under 14s', 'Vets', 'Sunday League', 'Village Church', 'Book Group', 'Student Union', 'Fixtures', 'Hawks Squad'];
+    none.forEach(function (n) { assert.equal(O.firstName(n), '', n); });
+  });
+
+  it('gives no greeting to a name of more than three words', function () {
+    assert.equal(O.firstName('Mary Ann de la Cruz'), '');
+    assert.equal(O.firstName('Ana Maria Lopez'), 'Ana');
+  });
+
+  it('still greets people with accents and hyphens in their names', function () {
+    assert.deepEqual(['Zo\u00eb Hart', 'Jo Smith-Jones', 'Ruth Adeyemi', 'Callum'].map(O.firstName), ['Zo\u00eb', 'Jo', 'Ruth', 'Callum']);
+  });
 });

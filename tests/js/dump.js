@@ -185,6 +185,37 @@ function handXlsx() {
     { name: 'xl/worksheets/sheet1.xml', data: sheet }
   ]);
 }
+// A cafe rota written in Excel with the key's times in cells of their own, as Excel times: people across, or days down the side.
+function keyTimesXlsx(daysDown) {
+  const serial = function (y, m, d) { return U.dayNum(y, m, d) - U.dayNum(1899, 12, 30); };
+  const t = function (s) { return '<c t="inlineStr"><is><t>' + s + '</t></is></c>'; };
+  const date = function (d) { return '<c s="1"><v>' + serial(2027, 2, d) + '</v></c>'; };
+  const time = function (h, mi) { return '<c s="2"><v>' + ((h * 60 + mi) / 1440) + '</v></c>'; };
+  const people = ['Gina', 'Owen', 'Fran'];
+  const shifts = [['O', 'C', 'OFF'], ['O', 'OFF', 'M'], ['OFF', 'C', 'O'], ['C', 'O', 'M']];
+  const rows = [];
+  if (daysDown) {
+    rows.push([t('Day')].concat(people.map(t)));
+    shifts.forEach(function (s, i) { rows.push([date(15 + i)].concat(s.map(t))); });
+  } else {
+    rows.push([t('Name')].concat(shifts.map(function (_, i) { return date(15 + i); })));
+    people.forEach(function (p, pi) { rows.push([t(p)].concat(shifts.map(function (s) { return t(s[pi]); }))); });
+  }
+  rows.push([]);
+  rows.push([t('Key')]);
+  rows.push([t('O'), t('Open'), time(6, 30), time(14, 30)]);
+  rows.push([t('C'), time(14, 0), time(22, 30)]);
+  rows.push([t('M'), t('Middle'), time(10, 0), time(16, 0)]);
+  const sheet = '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+    rows.map(function (r) { return '<row>' + r.join('') + '</row>'; }).join('') + '</sheetData></worksheet>';
+  return M.zip.writeZip([
+    { name: 'xl/workbook.xml', data: '<workbook xmlns:r="r"><sheets><sheet name="Rota" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', data: '<styleSheet><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="20"/></cellXfs></styleSheet>' },
+    { name: 'xl/worksheets/sheet1.xml', data: sheet }
+  ]);
+}
+
 // A zip whose one entry claims deflate but holds a stored block with a bad length check, or one that is cut short.
 function badDeflateZip(nlenOk, short) {
   const body = 'Date,Event\n2027-01-05,Thing\n';
@@ -390,7 +421,18 @@ function extraCases() {
     { name: 'made-up: zone names with a path in front', inputs: [fromText('prefixed.ics', ICS_PREFIXED)] },
     { name: 'made-up: lines with no dates in them', inputs: [fromText('team-notes.txt', 'Team notes\nBring water.\nKit is in the shed, ask Jo for the key.\n'),
       fromText('blank-lines.txt', '\n \n')] },
-    { name: 'made-up: fixture lines named by you, with a title line', inputs: [fromText('hockey.txt', LINES_FIXTURES)], srcOpts: { calendarName: 'Ladies firsts' } }
+    { name: 'made-up: fixture lines named by you, with a title line', inputs: [fromText('hockey.txt', LINES_FIXTURES)], srcOpts: { calendarName: 'Ladies firsts' } },
+    { name: 'made-up: a key with its times in cells of their own', inputs: [fromFile('tests/fixtures/rota-key-in-cells.csv')] },
+    { name: 'made-up: a key in Excel time cells, people across', inputs: [fromBytes('cafe-key-times.xlsx', keyTimesXlsx(false))] },
+    { name: 'made-up: a key in Excel time cells, days down the side', inputs: [fromBytes('cafe-days-down.xlsx', keyTimesXlsx(true))] },
+    { name: 'made-up: a weekend rota of two days', inputs: [fromFile('tests/fixtures/weekend-rota.csv')] },
+    { name: 'made-up: two dates in a row that is not a header', inputs: [fromFile('tests/fixtures/rota-with-swap-dates.csv')] },
+    { name: 'made-up: two days down the side', inputs: [fromFile('tests/fixtures/two-days-turned.csv')] },
+    { name: 'made-up: a team name merged down the side', inputs: [fromFile('tests/fixtures/team-down-the-side.html')] },
+    { name: 'made-up: venues after the home or away mark, and bare meet times', inputs: [fromFile('tests/fixtures/netball-venues.txt')] },
+    { name: 'made-up: the same, starting at the meet', inputs: [fromFile('tests/fixtures/netball-venues.txt')], settings: { startAtMeet: true } },
+    { name: 'made-up: a day name that disagrees in a rota header', inputs: [fromFile('tests/fixtures/rota-wrong-day-name.csv')] },
+    { name: 'made-up: calendars that are not people', inputs: [fromFile('tests/fixtures/calendars-not-people.csv')] }
   ];
 }
 
@@ -671,8 +713,13 @@ function units() {
     '\u0661\u0662\u0663', '123', '\u0915\u093f\u0930\u0923', '\ud83d\ude00 Sam', 'Sam\u200b'];
   const names = [];
   people.forEach(function (a) { people.forEach(function (b) { names.push([a, b, M.checks.sameName(a, b)]); }); });
+  // calendar names a message might be addressed to
+  const firsts = people.concat(['Westbourne Choir Committee', 'Person 01', 'Mary Ann Lou Smith', 'Mary Ann Smith', 'Fenwick RFC', 'Brighton FC',
+    'Consulting Soc', 'Work calendar', 'Staff rota', 'Year 9 trip', 'Riverside School', 'St Anne Church', 'Youth group', 'Head office', 'Sunday League',
+    'FA Cup', 'Students Union', 'Parents Association', 'Choral Scholars', 'Society', 'Ann-Marie Cole', 'Jo', 'Row 3', 'Not assigned', 'Calendar'])
+    .map(function (n) { return [n, M.output.firstName(n)]; });
   return { strings: strings, results: res, numbers: numbers, nums: nums, rules: rules, zones: zones, clocks: clocks, around: around,
-    zoneNames: zoneNames, holidays: holidays, names: names };
+    zoneNames: zoneNames, holidays: holidays, names: names, firsts: firsts };
 }
 
 const result = { today: TODAY, now: NOW, units: units(), cases: cases().map(function (c) {

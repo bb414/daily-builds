@@ -3,7 +3,7 @@
 import unittest
 
 from pencilled import core, layout, session, sheets
-from tests.py.support import TODAY, sample_bytes
+from tests.py.support import TODAY, build_fixture, sample_bytes
 
 
 def first_table(name):
@@ -40,6 +40,39 @@ class LayoutTest(unittest.TestCase):
         codes = layout.find_codes(rows)
         self.assertEqual(sorted(codes), ['E', 'L'])
         self.assertEqual((codes['L']['label'], codes['L']['start']), ('Late', 840))
+
+    def test_a_key_with_its_times_in_cells_of_their_own(self):
+        tc = sheets.text_cell
+        time = lambda m: {'text': core.hm(m), 'kind': 'time', 'min': m}
+        rows = [[tc('O'), tc('Open'), tc('06:30'), tc('14:30')], [tc('C'), time(840), time(1350)],
+                [tc('M'), tc('Middle'), time(600), time(960)], [tc('OFF'), tc('09:00'), tc('17:00')],
+                [tc('Ann'), tc('Early'), tc('06:30'), tc('14:30'), tc('extra')]]
+        codes = layout.find_codes(rows)
+        # "O" would mean off, but the key gives it times; "OFF" itself never is a shift
+        self.assertEqual({k: (v['start'], v['end'], v['label']) for k, v in codes.items()},
+                         {'O': (390, 870, 'Open'), 'C': (840, 1350, ''), 'M': (600, 960, 'Middle')})
+
+    def test_enough_dates_for_a_header(self):
+        tc = sheets.text_cell
+        hits = lambda *cs: [{'c': c} for c in cs]
+        self.assertTrue(layout.enough_dates([tc('Name'), tc('a'), tc('b'), tc('c')], hits(1, 2, 3)))
+        self.assertTrue(layout.enough_dates([tc('Name'), tc('Sat 6/3'), tc('Sun 7/3')], hits(1, 2)))
+        self.assertFalse(layout.enough_dates([tc('Notes'), tc('Sat 6/3'), tc('Sun 7/3'), tc('shop shut')], hits(1, 2)))
+        self.assertFalse(layout.enough_dates([tc('Name'), tc('Sat 6/3')], hits(1)))
+
+    def test_short_rotas(self):
+        _, b = build_fixture('weekend-rota.csv')
+        self.assertEqual((b['per']['s1']['layout'], len(b['events'])), ('grid-people', 6))
+        _, b = build_fixture('two-days-turned.csv')
+        self.assertEqual((b['per']['s1']['layout'], len(b['events'])), ('grid-dates', 4))
+        # a row of two dates under a wider heading is not a new week
+        _, b = build_fixture('rota-with-swap-dates.csv')
+        self.assertEqual([c['day'] for c in b['per']['s1']['cells'].values() if c.get('role') == 'header'],
+                         [core.day_num(2027, 3, d) for d in (1, 2, 3, 4, 5)])
+
+    def test_the_names_not_a_title_merged_down_the_side(self):
+        _, b = build_fixture('team-down-the-side.html')
+        self.assertEqual(list(dict.fromkeys(e['calendar'] for e in b['events'])), ['Ava Reed', 'Ben Hale', 'Cara Moss', 'Dan Pike', 'Eve Shaw'])
 
     def test_a_second_part_after_the_first_is_the_evening(self):
         times = lambda t: [(s['start'], s['end']) for s in layout.read_shift_cell(t, {})['shifts']]

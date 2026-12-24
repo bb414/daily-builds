@@ -518,7 +518,9 @@ def rota_sheet(events, opts=None):
 
 # --- a message each person can be sent ----------------------------------------------------
 _NOT_A_PERSON = rx('^(?:row \\d+|calendar|fixtures|timetable|not assigned)$', 'i')
-_TEAMISH = rx('\\b(?:xv|xi|team|squad|1st|2nd|3rd|u\\d+s?|under|vets|ladies|men|women|club)\\b', 'i')
+_TEAMISH = rx('\\b(?:xv|xi|team|squad|1st|2nd|3rd|u\\d+s?|under|vets|ladies|men|women|club|rfc|fc|society|soc|choir|choral|committee|'
+             'calendar|timetable|fixtures|rota|school|church|group|work|office|league|cup|union|association)\\b', 'i')
+_HAS_DIGIT = rx('\\d')
 
 
 def first_name(name):
@@ -526,7 +528,7 @@ def first_name(name):
     n = clean(name)
     if _NOT_A_PERSON.search(n):
         return ''
-    if _TEAMISH.search(n):
+    if _TEAMISH.search(n) or _HAS_DIGIT.search(n) or len(split('\\s+', n)) > 3:
         return ''
     return split('\\s+', n)[0]
 

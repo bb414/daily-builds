@@ -175,6 +175,16 @@ describe('checks: findings from reading', function () {
     assert.deepEqual(plain(w[0].ids), ['a']);
   });
 
+  it('only offers to keep the date when a rota heading has the wrong weekday', function () {
+    // moving "Tue 4 Jan" to Tuesday 5 January would pile its shifts onto the next column
+    const h = check([], [{ type: 'weekday', sourceId: 'x', r: 0, c: 2, text: 'Tue 4 Jan', day: D(2027, 1, 4), wd: 1, ids: ['a', 'b'], where: 'header' }]);
+    assert.equal(h.length, 1);
+    assert.equal(h[0].title, '\u201cTue 4 Jan\u201d: the day and the date disagree');
+    assert.equal(h[0].detail, '4 January 2027 is a Monday, not a Tuesday. The columns either side run in order, so the date is most likely right and the shifts stay on it.');
+    assert.deepEqual(plain(h[0].fixes), [{ id: 'keep', label: 'It is Mon 4 Jan' }]);
+    assert.deepEqual(plain(h[0].ids), ['a', 'b']);
+  });
+
   it('says which week and which week 1 it assumed', function () {
     assert.match(finding(f, 'need-week').detail, /week starting Mon 28 Dec 2026/);
     assert.match(finding(f, 'need-term').detail, /started on Mon 28 Dec 2026/);

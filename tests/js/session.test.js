@@ -128,6 +128,19 @@ describe('session: fixes', function () {
     assert.equal(b.events.filter(function (e) { return e.title === 'Committee elections'; })[0].day, D(2027, 3, 3));
   });
 
+  it('keeps the shifts under a rota heading whose weekday is wrong on its date', function () {
+    const st = S.newState(TODAY);
+    S.sourcesFromText(st, 'typo.csv', 'Name,Mon 4 Jan,Tue 5 Jan,Thu 6 Jan,Thu 7 Jan\nAnnabel,9-5,9-5,9-5,9-5\nBenedict,9-5,OFF,9-5,9-5\n').forEach(function (s) { st.sources.push(s); });
+    let b = S.build(st);
+    const f = finding(b.findings, 'weekday');
+    assert.deepEqual(plain(f.fixes), [{ id: 'keep', label: 'It is Wed 6 Jan' }], 'no offer to move Thursday onto the 7th');
+    assert.deepEqual(Array.from(b.events, function (e) { return U.isoDate(e.day); }), ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-04', '2027-01-06', '2027-01-07']);
+    S.applyFix(st, b, f, 'keep');
+    b = S.build(st);
+    assert.equal(finding(b.findings, 'weekday'), undefined);
+    assert.equal(b.events.filter(function (e) { return e.day === D(2027, 1, 6); }).length, 2);
+  });
+
   it('drops one of a pair of duplicates, and leaves a clash on its own', function () {
     // names of five letters or more: see extract.test.js for short names in narrow rotas
     const st = S.newState(TODAY);

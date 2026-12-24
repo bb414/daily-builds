@@ -260,6 +260,10 @@ def run_checks(events, extraction_issues, ctx):
                      {'id': 'keep', 'label': 'Keep ' + short_date(iday)}]
             if other != nearer and abs(other - iday) <= 3:
                 fixes.insert(1, {'id': 'move:' + js_str(other), 'label': 'Move to ' + short_date(other)})
+            # a rota column between two in order has the right date and the wrong day name; moving it would pile it on another column
+            in_header = it.get('where') == 'header'
+            if in_header:
+                fixes = [{'id': 'keep', 'label': 'It is ' + short_date(iday)}]
             ids = it.get('ids') or [e['id'] for e in events if e.get('src') and e['src'].get('sourceId') == sid
                                     and e['src'].get('c') == it.get('c') and e['day'] == iday]
             p = from_day_num(iday)
@@ -267,7 +271,9 @@ def run_checks(events, extraction_issues, ctx):
                         'type': 'weekday', 'level': 'check', 'sourceId': sid, 'ids': ids,
                         'title': '\u201c' + js_str(it['text']) + '\u201d: the day and the date disagree',
                         'detail': js_str(p.d) + ' ' + MONTHS[p.m - 1] + ' ' + js_str(p.y) + ' is a ' + WEEKDAYS[weekday(iday)]
-                        + ', not a ' + WEEKDAYS[wanted] + '. One of them is a typo. It is kept on the date for now.',
+                        + ', not a ' + WEEKDAYS[wanted] + '. '
+                        + ('The columns either side run in order, so the date is most likely right and the shifts stay on it.' if in_header
+                           else 'One of them is a typo. It is kept on the date for now.'),
                         'cells': [{'sourceId': sid, 'r': it['r'], 'c': it['c']}], 'fixes': fixes, 'where': it.get('where')})
         elif typ == 'invalid-date':
             out.append({'id': finding_id('invalid', sid_t + js_str(_u(it, 'r')) + js_str(_u(it, 'text'))),

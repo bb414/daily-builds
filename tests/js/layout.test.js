@@ -2,7 +2,9 @@
 // sample gets and why, the roles given to list columns, what one rota cell
 // says (codes, joined codes, days off, leave words, split shifts, notes after
 // the times, codes missing from the key), the key itself in its single-cell
-// and multi-cell forms, and dates in header rows.
+// and multi-cell forms (times in cells of their own, letters such as O that
+// the key makes a shift), and dates in header rows, two of them being enough
+// for a weekend rota.
 'use strict';
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
@@ -220,9 +222,39 @@ describe('layout: the key to the codes', function () {
     assert.deepEqual(codes.E.where, { line: 0 });
   });
 
-  it('never makes a code of a day-off word or a line without times', function () {
-    const codes = plain(L.findCodes(grid([['H = holiday   OFF = day off'], ['OFF = 9-5'], ['X = 9-5'], ['Q = ask the manager'], ['TOOLONG = 9-5']])));
+  it('never makes a code of OFF itself or of a line without times', function () {
+    const codes = plain(L.findCodes(grid([['H = holiday   OFF = day off'], ['OFF = 9-5'], ['Q = ask the manager'], ['TOOLONG = 9-5'], ['N = 9pm-late']])));
     assert.deepEqual(Object.keys(codes), []);
+  });
+
+  it('lets the key give times to a letter that would otherwise mean a day off', function () {
+    const codes = plain(L.findCodes(grid([['O = Open 06:30-14:30'], ['C = Close 14:00-22:00'], ['X = 9-5'], ['R: Rest 10-2'], ['OFF = 9-5']])));
+    assert.deepEqual(Object.keys(codes), ['O', 'C', 'X', 'R'], 'only the word OFF is refused');
+    assert.deepEqual([codes.O.start, codes.O.end, codes.O.label], [390, 870, 'Open']);
+    assert.deepEqual([codes.X.start, codes.X.end, codes.X.label], [540, 1020, '']);
+    assert.deepEqual([codes.R.start, codes.R.end, codes.R.label], [600, 840, 'Rest']);
+  });
+
+  it('reads O as the key says, and as a day off when there is no key', function () {
+    const codes = L.findCodes(grid([['O = Open 06:30-14:30']]));
+    const o = L.readShiftCell('O', codes);
+    assert.equal(o.status, 'shift');
+    assert.deepEqual([o.shifts[0].start, o.shifts[0].end, o.shifts[0].code, o.shifts[0].label], [390, 870, 'O', 'Open']);
+    assert.equal(L.readShiftCell('O', {}).status, 'off');
+    assert.equal(L.readShiftCell('OFF', codes).status, 'off');
+    assert.equal(L.readShiftCell('o', codes).status, 'shift', 'in any case');
+  });
+
+  it('reads keys whose times sit in cells of their own', function () {
+    const codes = plain(L.findCodes(grid([['E', '06:30', '14:30'], ['L', 'Late', '14:00', '22:30'], ['Priya', 'E', 'L', 'E', 'E'], ['Tom', 'Early', '9-5', 'OFF', '10-4']])));
+    assert.deepEqual(codes, { E: { start: 390, end: 870, label: '', where: { r: 0, c: 0 } }, L: { start: 840, end: 1350, label: 'Late', where: { r: 1, c: 0 } } });
+  });
+
+  it('reads a key from time cells as a spreadsheet stores them', function () {
+    const t = function (min) { return { text: U.hm(min), kind: 'time', min: min }; };
+    const codes = plain(L.findCodes([[cell('M'), cell('Middle'), t(600), t(1080)], [cell('N'), t(1320), t(360)]]));
+    assert.deepEqual([codes.M.start, codes.M.end, codes.M.label], [600, 1080, 'Middle']);
+    assert.deepEqual([codes.N.start, codes.N.end], [1320, 1800], 'a night shift runs past midnight');
   });
 
   it('keeps the first definition of a code', function () {
@@ -301,6 +333,25 @@ describe('layout: headings and cells', function () {
       { weekStartDay: D(2027, 1, 4), ref: TODAY });
     assert.deepEqual(Array.from(s.cols, function (x) { return U.isoDate(x.day); }), ['2027-01-11', '2027-01-12', '2027-01-13']);
     assert.deepEqual(Array.from(s.cols, function (x) { return x.wdMismatch; }), [null, 3, null]);
+  });
+
+  it('takes three dates as a header, and two only when nothing but a name heading is with them', function () {
+    const row = function (arr) { return arr.map(cell); };
+    const two = [{ c: 1 }, { c: 2 }];
+    assert.equal(L.enoughDates(row(['Name', 'Sat 9 Jan', 'Sun 10 Jan']), two), true);
+    assert.equal(L.enoughDates(row(['', 'Sat 9 Jan', 'Sun 10 Jan']), two), true);
+    assert.equal(L.enoughDates(row(['Name', 'Sat 9 Jan', 'Sun 10 Jan', 'Notes']), two), false);
+    assert.equal(L.enoughDates(row(['Name', 'Sat 9 Jan', 'Sun 10 Jan', '', '']), two), true, 'empty cells do not count');
+    assert.equal(L.enoughDates(row(['Name', 'Sat 9 Jan']), [{ c: 1 }]), false);
+    assert.equal(L.enoughDates(row(['Name', 'Fri 8 Jan', 'Sat 9 Jan', 'Sun 10 Jan', 'Notes', 'Total']), [{ c: 1 }, { c: 2 }, { c: 3 }]), true);
+    assert.equal(L.enoughDates([], []), false);
+  });
+
+  it('reads a two-day rota either way round, but not two dates in a busier row', function () {
+    const t = function (rows) { return { rows: rows.map(function (r) { return r.map(cell); }) }; };
+    assert.equal(L.analyseTable(t([['Name', 'Sat 9 Jan', 'Sun 10 Jan'], ['Annabel', '9-5', 'OFF'], ['Benedict', 'OFF', '10-4'], ['Caroline', '12-8', '12-8']]), { ref: TODAY }).layout, 'grid-people');
+    assert.equal(L.analyseTable(t([['Day', 'Annabel', 'Benedict'], ['Sat 9 Jan', '9-5', 'off'], ['Sun 10 Jan', 'off', '10-4']]), { ref: TODAY }).layout, 'grid-dates');
+    assert.notEqual(L.analyseTable(t([['Name', 'Sat 9 Jan', 'Sun 10 Jan', 'Notes'], ['Annabel', '9-5', 'OFF', 'keys'], ['Benedict', 'OFF', '10-4', ''], ['Caroline', '12-8', '12-8', '']]), { ref: TODAY }).layout, 'grid-people');
   });
 
   it('turns a table on its side', function () {

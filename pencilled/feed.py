@@ -23,9 +23,12 @@ import os
 
 from . import changes, core, output, session
 from .jscompat import json_stringify
-from .jobs import add_files, describe_calendar, noon_utc, unique_names, write_text
+from .jobs import add_files, describe_calendar, noon_utc, unique_names, unreadable, write_text
 
 STATE_FILE = 'feed-state.json'
+# the model's message is for an update sent as an attachment; a subscribed feed has none
+ATTACHED_LINE = 'The attached file moves the entries in your calendar; it does not add copies.'
+FEED_LINE = 'Your subscribed calendar updates by itself, so there is nothing to open or import.'
 KEEP_CANCELLED_DAYS = 30
 _SNAPSHOT_KEYS = ('key', 'calendar', 'title', 'day', 'start', 'end', 'endDay', 'allDay', 'location', 'notes', 'category',
                   'tentative', 'status', 'kind', 'uid', 'seq', 'alarm')
@@ -82,10 +85,14 @@ def publish(paths, feed_dir, today, tz='Europe/London', region='england-wales', 
 
     Returns {'calendars': [(name, file, counts)], 'changes': text, 'missing': [...], 'built': ...}.
     """
-    os.makedirs(feed_dir, exist_ok=True)
     st = session.new_state(today)
     st['settings'].update({'tz': tz, 'region': region, 'alarm': alarm, 'titlePrefix': prefix or ''})
     missing = add_files(st, paths)
+    # a file that could not be read would look as if all its entries had gone, and cancel them for everyone
+    bad = unreadable(st, missing)
+    if bad:
+        return {'refused': bad, 'missing': missing, 'state': st, 'calendars': [], 'changes': '', 'built': None, 'summaries': {}}
+    os.makedirs(feed_dir, exist_ok=True)
     built = session.build(st)
     fs = load_state(feed_dir)
     now = noon_utc(today)
@@ -167,7 +174,7 @@ def publish(paths, feed_dir, today, tz='Europe/London', region='england-wales', 
         if d:
             m = changes.change_message(n, d)
             if m:
-                msgs.append('To ' + n + '\n\n' + m)
+                msgs.append('To ' + n + '\n\n' + m.replace(ATTACHED_LINE, FEED_LINE))
     text = ('\n\n' + '-' * 60 + '\n\n').join(msgs) + '\n' if msgs else 'No changes since the last run.\n'
     write_text(os.path.join(feed_dir, 'changes.txt'), text)
     summaries = {c['name']: describe_calendar(c) for c in built['calendars']}

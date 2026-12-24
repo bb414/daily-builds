@@ -3,7 +3,7 @@
 import unittest
 
 from pencilled import core, extract
-from tests.py.support import TODAY, build_samples, build_text
+from tests.py.support import TODAY, build_fixture, build_samples, build_text
 
 
 class MakeEventTest(unittest.TestCase):
@@ -77,6 +77,19 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(r['cells'][0], {'role': 'title'})
         self.assertEqual(r['events'][0]['calendar'], 'Hockey firsts')
         self.assertEqual(r['events'][0]['key'], 'Hockey firsts|v|hove|H')
+
+    def test_venues_after_the_home_or_away_mark(self):
+        _, b = build_fixture('netball-venues.txt')
+        got = [(e['title'], e['location'], e['notes'], core.hm(e['start'])) for e in b['events']]
+        self.assertEqual(got[0], ('v Lewes Larks (H)', 'Riverside Leisure Centre', '', '19:30'))
+        self.assertEqual(got[1][1], 'Withdean Sports Hall, Court 2')
+        # a bare "meet 7.30" before an 8.15pm start is the evening; "meet 19:00" is as written
+        self.assertEqual(got[2], ('v Crawley Comets (A)', 'Hampden Park', 'Meet 19:30', '20:15'))
+        self.assertEqual(got[4][2], 'Meet 13:00')
+        self.assertEqual(got[6][2], 'Meet 19:00')
+        # more than eight words after the mark is not a place, and no opponent means no venue
+        self.assertEqual(got[5][1], '')
+        self.assertEqual(got[7][:2], ('Training at the club', ''))
 
     def test_a_title_line_under_a_name_you_chose(self):
         r = extract.extract_lines(['Hockey firsts: spring', 'Sat 6 Feb 2027 v Hove (H) 1pm'], {'ref': TODAY, 'calendarName': 'Ladies firsts'}, 'x')

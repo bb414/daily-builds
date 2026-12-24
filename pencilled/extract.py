@@ -8,7 +8,7 @@ import unicodedata
 from .core import WD3, clean, day_num, iso_date, hm, lower, monday_of, tidy, valid_date, weekday
 from .jscompat import (at, jdiv, jfloor, jmod, js_keys, js_round, jslen, replace, replace_first, rx, split, test,
                        trim, truthy)
-from .layout import TOTAL_RE, cell_looks, cell_str, dateish_row, find_codes, read_shift_cell, settle_header_dates
+from .layout import TOTAL_RE, cell_looks, cell_str, dateish_row, enough_dates, find_codes, read_shift_cell, settle_header_dates
 from .parse import (find_context, is_tbc, month_word, parse_date, parse_duration, parse_time, parse_time_range,
                     parse_weeks, resolve_year, settle_range, vote_order, weekday_word)
 from .sheets import blank_cell, serial_to_cell
@@ -89,18 +89,20 @@ def extract_grid(rows, an, opts, source_id, map_cell=None):
         first = hdr['cols'][0]['c']
         best, best_n = 0, -1
         for c in range(first):
-            n = 0
+            # the column with the most different names: a merged title repeated down the side does not win
+            seen = set()
             for r in range(hdr['r'] + 1, min(len(rows), hdr['r'] + 40)):
                 cell = at(rows[r], c)
-                if cell_str(cell) and cell_looks(cell, order) == 'text':
-                    n += 1
-            if n > best_n:
-                best_n, best = n, c
+                if cell and cell.get('text') and not cell.get('merged') and cell_looks(cell, order) == 'text':
+                    seen.add(lower(cell['text']))
+            if len(seen) > best_n:
+                best_n, best = len(seen), c
         return best
 
     for r, row in enumerate(rows):
         hits = [h for h in dateish_row(row, order) if h['c'] > 0]
-        if len(hits) >= 3:
+        # two dates make a header only until a wider one has been found
+        if enough_dates(row, hits) and not (header and len(hits) < 3 and len(hits) < len(header['cols'])):
             ctx = find_context(list(ctx_rows), order)
             week_start_day = opts.get('weekStart') if opts.get('weekStart') is not None and not header else None
             cw = ctx.get('weekStart') or (an['context'].get('weekStart') if not header else None)
@@ -684,6 +686,7 @@ _LINE_TBC = rx('\\b(?:time\\s+)?(?:tbc|tba)\\b', 'i')
 _HA_A = rx('\\((h|a|home|away|n)\\)', 'i')
 _HA_B = rx('(?:^|\\s)(h|a)$', 'i')
 _AT_PLACE = rx('\\s@\\s*([^,()]+)$')
+_V_BEFORE = rx('\\b(?:v|vs)\\b', 'i')
 _NO_FIXTURE = rx('^(?:no fixture|no game|no match|bye|free (?:week|weekend))\\b', 'i')
 
 
@@ -769,7 +772,7 @@ def extract_lines(lines, opts, source_id):
             day = day_num(y, p['m'], p['d'])
         rest = replace('^[\\s,:|\\u2013-]+', ' '.join(words[dp['n']:]), '')
         start = end_min = meet = None
-        tentative = False
+        tentative = meet_bare = False
         ha = ''
         location = ''
         m = _MEET.search(rest)
@@ -777,6 +780,7 @@ def extract_lines(lines, opts, source_id):
             tt = parse_time(m.group(1))
             if tt:
                 meet = tt['min']
+                meet_bare = not tt.get('half') and not tt.get('exact')
                 rest = cut_at(rest, m)
         m = _KO_A.search(rest) or _KO_B.search(rest)
         if m:
@@ -809,8 +813,18 @@ def extract_lines(lines, opts, source_id):
                 rest = cut_at(rest, tb)
         m = _HA_A.search(rest) or _HA_B.search(trim(rest))
         if m:
+            # the second pattern is matched on the trimmed text, and its place used in the untrimmed one, as the JS does
             ha = m.group(1)[0].upper()
-            rest = cut_at(rest, m)  # the second pattern is matched on the trimmed text, and cut from it here as the JS does
+            # "v Brighton Belles (A)  Withdean Sports Complex": what follows the mark is the venue
+            after = clean(replace('^[\\s,|\\u2013-]+', rest[m.end():], ''))
+            if after and '@' not in after and _V_BEFORE.search(rest[:m.start()]):
+                if len(after.split(' ')) <= 8:
+                    location = after
+                    rest = rest[:m.start()]
+                else:
+                    rest = cut_at(rest, m)
+            else:
+                rest = cut_at(rest, m)
         padded = ' ' + trim(rest)
         m = _AT_PLACE.search(padded)
         if m:
@@ -844,6 +858,9 @@ def extract_lines(lines, opts, source_id):
             end_min += 1440
         if not location and ha == 'H' and opts.get('homeVenue'):
             location = opts['homeVenue']
+        # "meet 7.30" before an 8.15pm game is half past seven in the evening
+        if meet is not None and meet_bare and start is not None and start >= 720 and meet < 720 and meet + 720 <= start:
+            meet += 720
         notes = ('Meet ' + hm(meet)) if meet is not None else ''
         cal = section if (opts.get('calendarBy') == 'category' and section) else cal_name
         # a name taken from the file name stays out of the key, so renaming the file keeps the IDs

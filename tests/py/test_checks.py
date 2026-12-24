@@ -3,7 +3,7 @@
 import unittest
 
 from pencilled import checks, core
-from tests.py.support import build_samples, build_text
+from tests.py.support import build_fixture, build_samples, build_text
 
 
 class CalendarRulesTest(unittest.TestCase):
@@ -64,6 +64,17 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(more[0]['title'], 'And 1185 more findings like those above')  # 50 x 49 / 2 = 1225 clashes in all
         self.assertEqual((more[0]['level'], len(more[0]['ids'])), ('note', 2000))
         self.assertEqual(types[-1], 'more')
+
+    def test_a_wrong_day_name_in_a_rota_heading_keeps_the_date(self):
+        _, b = build_fixture('rota-wrong-day-name.csv')
+        f = [f for f in b['findings'] if f['type'] == 'weekday'][0]
+        self.assertEqual(f['fixes'], [{'id': 'keep', 'label': 'It is Wed 10 Feb'}])
+        self.assertEqual(f['detail'], '10 February 2027 is a Wednesday, not a Tuesday. The columns either side run in order, '
+                                      'so the date is most likely right and the shifts stay on it.')
+        # in a list, where the day was typed by hand, either could be the typo
+        _, b = build_samples('fixtures-2nd-xv-pasted.txt')
+        f = [f for f in b['findings'] if f['type'] == 'weekday'][0]
+        self.assertEqual(f['fixes'][0]['id'][:5], 'move:')
 
     def test_rest_check_can_be_turned_off(self):
         _, b = build_samples('rota-w-c-4-jan-2027.xlsx', restHours=0)

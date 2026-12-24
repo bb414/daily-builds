@@ -56,6 +56,25 @@ class ModuleTest(TempDirTestCase):
             self.assertEqual(p.wait(), status, argv)
             self.assertEqual(err, '', argv)
 
+    def test_a_file_that_is_not_there_is_named(self):
+        # the README's examples name your own files; run as they stand, they say so and point at a sample
+        for command in (['read'], ['check'], ['split', '--out', self.path('out')], ['hours'], ['rota', '--out', self.path('r.xlsx')]):
+            code, _, err = run(*(command[:1] + ['rota.xlsx'] + command[1:] + ['--today', TODAY]))
+            self.assertEqual(code, 2, command)
+            self.assertIn('There is no file called "rota.xlsx" in %s.' % os.getcwd(), err)
+            self.assertIn('samples', err)
+        code, _, err = run('read', os.path.join(ROOT, 'samples'), '--today', TODAY)
+        self.assertEqual(code, 2)
+        self.assertIn('it is a folder, not a file', err)
+        # one file missing among others: the rest is done, and the status says something was wrong
+        code, out, _ = run('split', sample_path('module-timetable.csv'), self.path('nope.csv'), '--out', self.path('o'), '--today', TODAY)
+        self.assertEqual(code, 2)
+        self.assertIn('skipped %s: there is no such file in' % self.path('nope.csv'), out)
+        self.assertTrue(os.path.isfile(self.path('o', 'module-timetable.ics')))
+        code, out, _ = run('read', sample_path('module-timetable.csv'), self.path('nope.csv'), '--today', TODAY)
+        self.assertEqual(code, 2)
+        self.assertIn('could not be opened: there is no such file in', out)
+
     def test_bad_arguments(self):
         self.assertEqual(run('read', sample_path('module-timetable.csv'), '--today', '24/12/2026')[0], 2)
         code, _, err = run('read', sample_path('module-timetable.csv'), '--tz', 'Mars/Olympus')
@@ -230,6 +249,9 @@ class PublishTest(TempDirTestCase):
         self.assertEqual(second['Callum Reid|2027-01-05|0'], first['Callum Reid|2027-01-05|0'])
         changes_txt = read(self.path('feed', 'changes.txt'))
         self.assertIn('Hi Callum, 2 changes to your calendar:', changes_txt)
+        # people who subscribe have nothing attached: their calendar updates by itself
+        self.assertNotIn('attached', changes_txt)
+        self.assertIn('Your subscribed calendar updates by itself, so there is nothing to open or import.', changes_txt)
         # the same again: nothing moves
         _, out, _ = self.publish('rota-w-c-4-jan-2027.xlsx', '2026-12-29')
         self.assertEqual(self.keyed('callum-reid.ics'), second)
@@ -249,6 +271,21 @@ class PublishTest(TempDirTestCase):
         _, out, _ = self.publish('rota-w-c-4-jan-2027-draft.xlsx', '2027-02-10')
         self.assertIn('1 old cancellation dropped', out)
         self.assertNotIn('Callum Reid|2027-01-09|1', self.keyed('callum-reid.ics'))
+
+    def test_a_file_that_cannot_be_read_publishes_nothing(self):
+        self.publish('rota-w-c-4-jan-2027.xlsx', '2026-12-24')
+        before = {n: read(self.path('feed', n)) for n in os.listdir(self.path('feed'))}
+        # a typing slip in the file name must not cancel everybody's shifts
+        code, _, err = run('publish', sample_path('rota-w-c-4-jan-2027.xlsx'), self.path('rota-w-c-11-jan.xlsx'), '--feed', self.path('feed'),
+                           '--today', '2026-12-25')
+        self.assertEqual(code, 2)
+        self.assertIn('Nothing was published', err)
+        self.assertIn('rota-w-c-11-jan.xlsx could not be read (there is no such file in', err)
+        self.assertEqual({n: read(self.path('feed', n)) for n in os.listdir(self.path('feed'))}, before)
+        code, _, err = run('publish', self.path('nowhere.xlsx'), '--feed', self.path('feed2'), '--today', '2026-12-25')
+        self.assertEqual(code, 2)
+        self.assertIn('There is no file called "nowhere.xlsx"', err)
+        self.assertFalse(os.path.exists(self.path('feed2')))
 
     def test_a_person_who_leaves_keeps_a_file_of_cancellations(self):
         self.publish('rota-w-c-4-jan-2027.xlsx', '2026-12-24')
@@ -280,6 +317,12 @@ class HoursTest(TempDirTestCase):
         self.assertNotIn('<script', page)
         self.assertIn('Fernside Caf\u00e9', page)
 
+    def test_a_missing_file_is_an_error(self):
+        code, out, _ = run('hours', sample_path('module-timetable.csv'), self.path('nope.csv'), '--period', 'total', '--today', TODAY)
+        self.assertEqual(code, 2)
+        self.assertIn('skipped %s: there is no such file in %s' % (self.path('nope.csv'), self.path('').rstrip(os.sep)), out)
+        self.assertIn('Module timetable', out)  # the hours of the files that could be read are still shown
+
     def test_dates_and_all_day(self):
         code, out, _ = run('hours', sample_path('rota-w-c-4-jan-2027.xlsx'), '--from', '2027-01-06', '--to', '2027-01-07',
                            '--period', 'total', '--all-day-hours', '7.5', '--count-leave', '--today', TODAY)
@@ -301,6 +344,21 @@ class CheckTest(TempDirTestCase):
         code, out, _ = run('check', self.path('scan.pdf'), '--today', TODAY)
         self.assertEqual(code, 2)
         self.assertIn('This is a PDF', out)
+
+    def test_files_that_cannot_be_read_are_not_called_clean(self):
+        code, out, _ = run('check', sample_path('awkward/old-phone-export.vcs'), self.path('nope.csv'), '--today', TODAY)
+        self.assertEqual(code, 2)
+        self.assertIn('could not read nope.csv: there is no such file in', out)
+        self.assertIn('Nothing to fix or check in the files that could be read.', out)
+        self.assertNotIn('Nothing to fix or check.\n', out)
+        with open(self.path('scan.pdf'), 'wb') as f:
+            f.write(b'%PDF-1.7')
+        code, out, _ = run('check', self.path('scan.pdf'), '--today', TODAY)
+        self.assertEqual(code, 2)
+        self.assertIn('Nothing was checked: none of the files could be read.', out)
+        code, out, err = run('check', self.path('rota.xlsx'), self.path('timetable.csv'), '--today', TODAY)
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('None of the files could be opened:\n  %s: there is no such file in' % self.path('rota.xlsx'), err)
 
     def test_me_finds_your_schedules_at_once(self):
         files = [sample_path('module-timetable.csv'), sample_path('fixtures-2nd-xv-pasted.txt')]

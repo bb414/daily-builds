@@ -257,6 +257,7 @@ def run_units(u):
     holidays = [{'y': h['y'], 'region': h['region'], 'days': checks.bank_holidays(h['y'], h['region']), 'easter': checks.easter_sunday(h['y'])}
                 for h in u['holidays']]
     names = [[a, b, checks.same_name(a, b)] for a, b, _same in u['names']]
+    firsts = [[n, output.first_name(n)] for n, _first in u['firsts']]
     return json.loads(json_stringify({'strings': u['strings'], 'results': results, 'numbers': u['numbers'], 'nums': nums,
                                       'rules': rules, 'zones': zones, 'clocks': clocks, 'around': around, 'zoneNames': zone_names,
-                                      'holidays': holidays, 'names': names}))
+                                      'holidays': holidays, 'names': names, 'firsts': firsts}))
