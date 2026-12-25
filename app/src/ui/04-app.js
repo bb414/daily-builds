@@ -69,7 +69,7 @@ function resultLine(plan) {
 
 function sheetCaption(plan) {
   if (!plan) return '';
-  if (plan.job === 'poster') return plan.counts.rows + ' x ' + plan.counts.cols + ' sheets, ' + M.PAPER[plan.sheet.paper].label + ' ' + (plan.sheet.landscape ? 'landscape' : 'portrait');
+  if (plan.job === 'poster') return 'the finished poster: ' + plan.counts.rows + ' sheets down, ' + plan.counts.cols + ' across, joins in magenta';
   const side = plan.sides[0];
   const nums = side.items.filter((it) => it.num).map((it) => (it.page < 0 ? 'blank' : it.num));
   const back = S.heroFace === 'back' && plan.sides[1] && plan.sides[1].sheet === 1 ? plan.sides[1] : null;
@@ -101,18 +101,15 @@ async function renderHero(token) {
   const maxH = Math.max(300, Math.min(window.innerHeight * 0.68, 590));
   let ratio = plan.sheet.w / plan.sheet.h;
   let cssW;
-  if (plan.job === 'poster') {
-    const cols = plan.counts.cols; const rows = plan.counts.rows;
-    const tileRatio = plan.sheet.w / plan.sheet.h;
-    ratio = (cols * tileRatio + 0.03 * (cols + 1)) / (rows + 0.03 * (rows + 1));
-  }
+  if (plan.job === 'poster') ratio = plan.counts.widthMm / plan.counts.heightMm;
   cssW = Math.min(bedW - 30, maxH * ratio);
   stack.style.width = Math.round(cssW) + 'px';
+  $('#bedFoot').style.width = Math.round(cssW) + 'px';
   stack.style.aspectRatio = ratio.toFixed(4);
   $('#sheetCap').textContent = sheetCaption(plan);
   if (plan.job === 'poster') {
     stack.classList.add('single');
-    await drawPosterMosaic(front, plan, cssW);
+    await drawPosterAssembled(front, plan, cssW);
   } else {
     await drawSide(front, plan, plan.sides[0], cssW, { token });
     if (hasBack) await drawSide(back, plan, plan.sides[1], cssW, { token });

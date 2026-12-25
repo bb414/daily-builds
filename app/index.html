@@ -37,8 +37,8 @@
   --ease: cubic-bezier(.45, 0, .2, 1);
 }
 * { box-sizing: border-box; }
-html { background: var(--cyan); scroll-behavior: smooth; }
-body { margin: 0; color: var(--ink); font: 400 16px/1.5 var(--sans); background: var(--cyan); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+html { background: var(--cyan); scroll-behavior: smooth; overflow-x: clip; }
+body { margin: 0; color: var(--ink); font: 400 16px/1.5 var(--sans); background: var(--cyan); -webkit-font-smoothing: antialiased; overflow-x: clip; }
 button, input, select { font: inherit; color: inherit; }
 .mono, .sheet-cap, .proof-count, .ticket-name { font-family: var(--mono); }
 h1, h2, h3 { margin: 0; line-height: 1.1; }
@@ -63,7 +63,7 @@ a { color: inherit; }
 /* ---------------------------------------------------------------- the press: the first screen */
 .press { display: grid; grid-template-columns: minmax(0, 7fr) minmax(320px, 5fr); gap: 48px; padding: 34px 112px 54px 40px; align-items: start; }
 .bed { position: relative; padding-top: 8px; }
-.stack { position: relative; width: 100%; aspect-ratio: 1.414 / 1; margin-top: 6px; }
+.stack { position: relative; width: 100%; aspect-ratio: 1.414 / 1; margin: 6px auto 0; }
 .stack .sheet { position: absolute; inset: 0; background: var(--paper); margin: 0; }
 .stack .far { transform: translate(26px, 22px) rotate(2.4deg); background: #e9f2f6; box-shadow: 3px 4px 12px rgba(var(--shadow), .2); }
 .stack .mid { transform: translate(13px, 11px) rotate(1.1deg); background: #f6fafc; box-shadow: 4px 6px 14px rgba(var(--shadow), .24); }
@@ -80,7 +80,7 @@ a { color: inherit; }
 .thumbprint path { fill: none; stroke: var(--magenta); stroke-width: 2.1; stroke-linecap: round; opacity: .42; }
 .drop-hint { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 24px; color: var(--magenta-ink); background: rgba(255, 255, 255, .92); border: 3px dashed var(--magenta); opacity: 0; pointer-events: none; transition: opacity .15s var(--ease-out); }
 body.dragging .drop-hint { opacity: 1; }
-.bed-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 34px; }
+.bed-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 34px auto 0; max-width: 100%; }
 .sheet-cap { font-size: 12.5px; color: var(--cyan-deep); }
 .turn-over { background: none; border: 0; border-bottom: 2px solid var(--ink); padding: 6px 0 3px; font-weight: 650; cursor: pointer; min-height: 40px; }
 .turn-over:hover { border-bottom-color: var(--magenta-ink); }
@@ -319,14 +319,23 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
   .settings { position: static; }
   .crop { display: none; }
 }
+@media (max-width: 900px) {
+  .docket { display: flex; flex-direction: column; }
+  .docket .result { order: 1; } .docket .result-line { order: 2; } .docket .intake { order: 3; }
+  .docket .jobs { order: 4; margin: 30px 0 0; } .docket .sample-note { order: 5; } .docket .status { order: 6; }
+}
 @media (max-width: 560px) {
   .slug { padding: 10px 16px; flex-wrap: wrap; gap: 4px 10px; }
   .slug-text { flex-basis: 100%; order: 3; font-size: 11.5px; }
   .bars { margin-left: auto; }
   .bars i { width: 11px; height: 11px; }
   .press { padding: 16px 14px 34px; }
-  .jobs { grid-template-columns: repeat(2, 1fr); }
-  .job svg { width: 44px; height: 30px; }
+  .jobs { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .job { padding: 6px 5px 7px; }
+  .job svg { width: 36px; height: 25px; margin-bottom: 2px; }
+  .job span { font-size: 13.5px; }
+  .job small { display: none; }
+  .bed-foot { flex-wrap: wrap; gap: 4px 16px; }
   .result { font-size: 38px; }
   .result-line { font-size: 16.5px; }
   .leaf { margin: 0 10px 44px; padding: 22px 16px 26px; }
@@ -386,7 +395,7 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
           <div class="drop-hint" aria-hidden="true">Let go to lay these pages out</div>
         </figure>
       </div>
-      <div class="bed-foot">
+      <div class="bed-foot" id="bedFoot">
         <p class="sheet-cap" id="sheetCap">sheet 1, front</p>
         <button type="button" class="turn-over" id="turnOver" aria-pressed="false">Turn the sheet over</button>
       </div>
@@ -2622,6 +2631,37 @@ function drawMark(ctx, mk, k, H) {
   ctx.restore();
 }
 
+// The finished poster as it will look on the wall: the page at its full size, with the joins
+// between the trimmed sheets marked where they will fall.
+async function drawPosterAssembled(canvas, plan, cssWidth) {
+  const tiles = plan.sides.filter((s) => s.part === 'tile');
+  const first = tiles[0].items[0];
+  const page = S.pages[first.page];
+  const Wp = M.mmToPt(plan.counts.widthMm); const Hp = M.mmToPt(plan.counts.heightMm);
+  const e = first.clip[0];
+  const H = plan.sheet.h;
+  // tile A1 puts poster point (0, top) at (e, H - e): undo that to get poster coordinates
+  const toPoster = M.translate(-e, -(H - e - Hp));
+  const md = M.compose(toPoster, first.md);
+  const m = M.multiply(md, M.displayMatrix(page.w, page.h, page.rotate || 0));
+  const o = M.mmToPt(Number(plan.settings.overlap) || 0);
+  const marks = [];
+  const xs = new Set(); const ys = new Set();
+  tiles.forEach((side) => {
+    const it = side.items[0];
+    const x0 = it.clip[0] - it.md[4];
+    const yTop = it.md[5] - H + it.clip[0] + Hp;
+    if (x0 > 0.5) xs.add(M.round(x0 + o, 2));
+    if (yTop > 0.5) ys.add(M.round(yTop + o, 2));
+  });
+  xs.forEach((x) => marks.push({ t: 'line', x1: x, y1: 0, x2: x, y2: Hp, w: 0, c: 'm', dash: [9, 6] }));
+  ys.forEach((y) => marks.push({ t: 'line', x1: 0, y1: Hp - y, x2: Wp, y2: Hp - y, w: 0, c: 'm', dash: [9, 6] }));
+  const fake = { sheet: { w: Wp, h: Hp }, job: 'poster' };
+  const side = { items: [{ page: first.page, m, md, scale: first.scale, placed: [0, 0, Wp, Hp], clip: null }], marks };
+  await drawSide(canvas, fake, side, cssWidth, {});
+  return Wp / Hp;
+}
+
 // A poster's tiles laid out together with a little space between, as if taped up.
 async function drawPosterMosaic(canvas, plan, cssWidth) {
   const tiles = plan.sides.filter((s) => s.part === 'tile');
@@ -2652,12 +2692,14 @@ async function drawPosterMosaic(canvas, plan, cssWidth) {
 }
 
 // The folded sheets seen from the side, with the page numbers on each leaf.
-function nestDiagram(plan) {
+function nestDiagram(plan, width) {
   if (plan.job !== 'booklet') return null;
   const first = plan.sides.filter((s) => s.section === 1);
   const sheets = first.length / 2;
   if (sheets < 1 || sheets > 8) return null;
-  const rowH = 13; const W = 520; const H = 26 + sheets * rowH * 2 + 14;
+  // drawn at the width it is shown, so the numbers stay readable on a phone
+  const W = Math.max(330, Math.min(520, Math.round(width || 520)));
+  const rowH = 13; const H = 26 + sheets * rowH * 2 + 14;
   const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'How the sheets sit inside each other once folded, with the page numbers on each leaf' });
   const cy = 18 + (H - 18) / 2;
   const num = (it) => (it.page < 0 ? 'blank' : String(it.num));
@@ -2665,8 +2707,8 @@ function nestDiagram(plan) {
   for (let i = 0; i < sheets; i += 1) {
     const front = first[i * 2]; const back = first[i * 2 + 1];
     const spread = (sheets - i) * rowH;
-    const vertex = 46 + i * 6;
-    const x2 = 300 + i * 4;
+    const vertex = 40 + i * 6;
+    const x2 = W - 140 + i * 4;
     svg.appendChild(svgEl('path', { d: 'M' + x2 + ' ' + (cy - spread) + ' L' + vertex + ' ' + cy + ' L' + x2 + ' ' + (cy + spread), fill: 'none', stroke: i === 0 ? '#0f1317' : '#55606a', 'stroke-width': i === 0 ? 2 : 1.3 }));
     // the top leaf carries the front's right-hand page outside and the back's left-hand page inside
     const topOut = rtl ? front.items[0] : front.items[1]; const topIn = rtl ? back.items[1] : back.items[0];
@@ -2677,7 +2719,7 @@ function nestDiagram(plan) {
   }
   const lab = svgEl('text', { x: 0, y: cy + 4, class: 'lab' }); lab.textContent = 'fold';
   svg.appendChild(lab);
-  const cap = svgEl('text', { x: 0, y: 11, class: 'lab' }); cap.textContent = 'Seen from the end once folded: sheet 1 is outermost. Each leaf shows its pages.';
+  const cap = svgEl('text', { x: 0, y: 11, class: 'lab' }); cap.textContent = W < 420 ? 'Folded, seen from the end: sheet 1 outermost' : 'Seen from the end once folded: sheet 1 is outermost. Each leaf shows its pages.';
   svg.appendChild(cap);
   return svg;
 }
@@ -2753,7 +2795,7 @@ function resultLine(plan) {
 
 function sheetCaption(plan) {
   if (!plan) return '';
-  if (plan.job === 'poster') return plan.counts.rows + ' x ' + plan.counts.cols + ' sheets, ' + M.PAPER[plan.sheet.paper].label + ' ' + (plan.sheet.landscape ? 'landscape' : 'portrait');
+  if (plan.job === 'poster') return 'the finished poster: ' + plan.counts.rows + ' sheets down, ' + plan.counts.cols + ' across, joins in magenta';
   const side = plan.sides[0];
   const nums = side.items.filter((it) => it.num).map((it) => (it.page < 0 ? 'blank' : it.num));
   const back = S.heroFace === 'back' && plan.sides[1] && plan.sides[1].sheet === 1 ? plan.sides[1] : null;
@@ -2785,18 +2827,15 @@ async function renderHero(token) {
   const maxH = Math.max(300, Math.min(window.innerHeight * 0.68, 590));
   let ratio = plan.sheet.w / plan.sheet.h;
   let cssW;
-  if (plan.job === 'poster') {
-    const cols = plan.counts.cols; const rows = plan.counts.rows;
-    const tileRatio = plan.sheet.w / plan.sheet.h;
-    ratio = (cols * tileRatio + 0.03 * (cols + 1)) / (rows + 0.03 * (rows + 1));
-  }
+  if (plan.job === 'poster') ratio = plan.counts.widthMm / plan.counts.heightMm;
   cssW = Math.min(bedW - 30, maxH * ratio);
   stack.style.width = Math.round(cssW) + 'px';
+  $('#bedFoot').style.width = Math.round(cssW) + 'px';
   stack.style.aspectRatio = ratio.toFixed(4);
   $('#sheetCap').textContent = sheetCaption(plan);
   if (plan.job === 'poster') {
     stack.classList.add('single');
-    await drawPosterMosaic(front, plan, cssW);
+    await drawPosterAssembled(front, plan, cssW);
   } else {
     await drawSide(front, plan, plan.sides[0], cssW, { token });
     if (hasBack) await drawSide(back, plan, plan.sides[1], cssW, { token });
@@ -3401,7 +3440,7 @@ function renderProofs(token) {
   nest.textContent = '';
   list.textContent = '';
   if (!plan) { $('#proofCount').textContent = ''; return; }
-  const d = nestDiagram(plan);
+  const d = nestDiagram(plan, nest.clientWidth);
   if (d) nest.appendChild(d);
   const bySheet = [];
   plan.sides.forEach((side, i) => {

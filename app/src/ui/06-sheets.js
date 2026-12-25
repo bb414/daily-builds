@@ -198,7 +198,7 @@ function renderProofs(token) {
   nest.textContent = '';
   list.textContent = '';
   if (!plan) { $('#proofCount').textContent = ''; return; }
-  const d = nestDiagram(plan);
+  const d = nestDiagram(plan, nest.clientWidth);
   if (d) nest.appendChild(d);
   const bySheet = [];
   plan.sides.forEach((side, i) => {

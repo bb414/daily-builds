@@ -131,6 +131,37 @@ function drawMark(ctx, mk, k, H) {
   ctx.restore();
 }
 
+// The finished poster as it will look on the wall: the page at its full size, with the joins
+// between the trimmed sheets marked where they will fall.
+async function drawPosterAssembled(canvas, plan, cssWidth) {
+  const tiles = plan.sides.filter((s) => s.part === 'tile');
+  const first = tiles[0].items[0];
+  const page = S.pages[first.page];
+  const Wp = M.mmToPt(plan.counts.widthMm); const Hp = M.mmToPt(plan.counts.heightMm);
+  const e = first.clip[0];
+  const H = plan.sheet.h;
+  // tile A1 puts poster point (0, top) at (e, H - e): undo that to get poster coordinates
+  const toPoster = M.translate(-e, -(H - e - Hp));
+  const md = M.compose(toPoster, first.md);
+  const m = M.multiply(md, M.displayMatrix(page.w, page.h, page.rotate || 0));
+  const o = M.mmToPt(Number(plan.settings.overlap) || 0);
+  const marks = [];
+  const xs = new Set(); const ys = new Set();
+  tiles.forEach((side) => {
+    const it = side.items[0];
+    const x0 = it.clip[0] - it.md[4];
+    const yTop = it.md[5] - H + it.clip[0] + Hp;
+    if (x0 > 0.5) xs.add(M.round(x0 + o, 2));
+    if (yTop > 0.5) ys.add(M.round(yTop + o, 2));
+  });
+  xs.forEach((x) => marks.push({ t: 'line', x1: x, y1: 0, x2: x, y2: Hp, w: 0, c: 'm', dash: [9, 6] }));
+  ys.forEach((y) => marks.push({ t: 'line', x1: 0, y1: Hp - y, x2: Wp, y2: Hp - y, w: 0, c: 'm', dash: [9, 6] }));
+  const fake = { sheet: { w: Wp, h: Hp }, job: 'poster' };
+  const side = { items: [{ page: first.page, m, md, scale: first.scale, placed: [0, 0, Wp, Hp], clip: null }], marks };
+  await drawSide(canvas, fake, side, cssWidth, {});
+  return Wp / Hp;
+}
+
 // A poster's tiles laid out together with a little space between, as if taped up.
 async function drawPosterMosaic(canvas, plan, cssWidth) {
   const tiles = plan.sides.filter((s) => s.part === 'tile');
@@ -161,12 +192,14 @@ async function drawPosterMosaic(canvas, plan, cssWidth) {
 }
 
 // The folded sheets seen from the side, with the page numbers on each leaf.
-function nestDiagram(plan) {
+function nestDiagram(plan, width) {
   if (plan.job !== 'booklet') return null;
   const first = plan.sides.filter((s) => s.section === 1);
   const sheets = first.length / 2;
   if (sheets < 1 || sheets > 8) return null;
-  const rowH = 13; const W = 520; const H = 26 + sheets * rowH * 2 + 14;
+  // drawn at the width it is shown, so the numbers stay readable on a phone
+  const W = Math.max(330, Math.min(520, Math.round(width || 520)));
+  const rowH = 13; const H = 26 + sheets * rowH * 2 + 14;
   const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'How the sheets sit inside each other once folded, with the page numbers on each leaf' });
   const cy = 18 + (H - 18) / 2;
   const num = (it) => (it.page < 0 ? 'blank' : String(it.num));
@@ -174,8 +207,8 @@ function nestDiagram(plan) {
   for (let i = 0; i < sheets; i += 1) {
     const front = first[i * 2]; const back = first[i * 2 + 1];
     const spread = (sheets - i) * rowH;
-    const vertex = 46 + i * 6;
-    const x2 = 300 + i * 4;
+    const vertex = 40 + i * 6;
+    const x2 = W - 140 + i * 4;
     svg.appendChild(svgEl('path', { d: 'M' + x2 + ' ' + (cy - spread) + ' L' + vertex + ' ' + cy + ' L' + x2 + ' ' + (cy + spread), fill: 'none', stroke: i === 0 ? '#0f1317' : '#55606a', 'stroke-width': i === 0 ? 2 : 1.3 }));
     // the top leaf carries the front's right-hand page outside and the back's left-hand page inside
     const topOut = rtl ? front.items[0] : front.items[1]; const topIn = rtl ? back.items[1] : back.items[0];
@@ -186,7 +219,7 @@ function nestDiagram(plan) {
   }
   const lab = svgEl('text', { x: 0, y: cy + 4, class: 'lab' }); lab.textContent = 'fold';
   svg.appendChild(lab);
-  const cap = svgEl('text', { x: 0, y: 11, class: 'lab' }); cap.textContent = 'Seen from the end once folded: sheet 1 is outermost. Each leaf shows its pages.';
+  const cap = svgEl('text', { x: 0, y: 11, class: 'lab' }); cap.textContent = W < 420 ? 'Folded, seen from the end: sheet 1 outermost' : 'Seen from the end once folded: sheet 1 is outermost. Each leaf shows its pages.';
   svg.appendChild(cap);
   return svg;
 }
