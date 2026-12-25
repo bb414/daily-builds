@@ -7,7 +7,7 @@ return {
   HANDOUT_DEFAULTS, HANDOUT_COUNTS, LINES_COUNTS, handoutLayout, handoutPlan,
   POSTER_DEFAULTS, tileName, tileCount, posterSize, posterPlan,
   CARD_DEFAULTS, cardSize, cardGrid, cardsPlan, ticketNumber, numberAnchors, NUMBER_PLACES, numberWidth, numberPanel,
-  JOBS, JOB_NAMES, DEFAULTS, planJob, outputParts, manualSteps, testSheetPlan, jobFile, readJobFile, outputName,
+  JOBS, JOB_NAMES, DEFAULTS, planJob, planEach, outputParts, manualSteps, testSheetPlan, jobFile, readJobFile, outputName,
   sniff, pdfQuickFacts, jpegInfo, pngInfo, orientationTurn, imagePage, safeText, latin1, indexOfAscii,
   writePlan, plural, listNums, crc32, zipStore,
   md5, rc4, AES, decryptPdf, readEncryptInfo,

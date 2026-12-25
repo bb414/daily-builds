@@ -36,9 +36,10 @@ function renderPrinter() {
   $('#reverseBacks').checked = S.printing.reverseBacks;
   $('#turnBacks').checked = S.printing.turnBacks;
   const parts = M.outputParts(plan, { manual, reverseBacks: S.printing.reverseBacks, turnBacks: S.printing.turnBacks });
-  $('#outName').textContent = parts.length > 1 ? parts.map((p) => M.outputName(baseName(), plan, p.key === 'all' ? '' : p.key)).join('\n') : M.outputName(baseName(), plan);
-  const sheets = plan.counts.paperSheets;
-  $('#outWhat').textContent = M.plural(sheets, 'sheet') + ' of ' + M.PAPER[plan.sheet.paper].label + ', ' + (plan.duplex ? (manual ? 'both sides, in two goes' : 'both sides') : 'one side');
+  $('#outName').textContent = S.each ? S.each.map((e) => M.outputName(e.name, e.plan)).join('\n')
+    : (parts.length > 1 ? parts.map((p) => M.outputName(baseName(), plan, p.key === 'all' ? '' : p.key)).join('\n') : M.outputName(baseName(), plan));
+  const sheets = S.each ? S.each.reduce((n, e) => n + e.plan.counts.paperSheets, 0) : plan.counts.paperSheets;
+  $('#outWhat').textContent = (S.each ? M.plural(S.each.length, 'print file') + ' in a zip: ' : '') + M.plural(sheets, 'sheet') + ' of ' + M.PAPER[plan.sheet.paper].label + ', ' + (plan.duplex ? (manual ? 'both sides, in two goes' : 'both sides') : 'one side');
   if (!S.made) { $('#made').textContent = ''; $('#stamp').classList.remove('on'); }
   // what to choose in the print dialog
   const card = $('#dialogCard');
@@ -70,9 +71,10 @@ function renderPrinter() {
   list.forEach((t) => steps.appendChild(el('li', null, [el('span', { html: artFor(t), 'aria-hidden': 'true' }), el('span', { text: t })])));
 }
 
-async function sourcesFor(plan, onStep) {
+async function sourcesFor(plan, onStep, pages) {
+  const list = pages || S.pages;
   const used = {};
-  plan.sides.forEach((s) => s.items.forEach((it) => { if (it.page >= 0) { const p = S.pages[it.page]; (used[p.file] = used[p.file] || new Set()).add(p.index); } }));
+  plan.sides.forEach((s) => s.items.forEach((it) => { if (it.page >= 0) { const p = list[it.page]; (used[p.file] = used[p.file] || new Set()).add(p.index); } }));
   for (const f of Object.keys(used).map(Number)) {
     const rec = S.files[f];
     if (rec.kind === 'raster') await rasterPages(rec, Array.from(used[f]), onStep);
@@ -94,24 +96,33 @@ async function makePrintFile() {
   try {
     const PDFLib = await lib('pdflib');
     await nextFrame();
-    const sources = await sourcesFor(plan, () => { made.textContent = 'Taking pictures of the locked pages...'; });
-    const manual = S.printing.manual && plan.duplex;
-    const parts = M.outputParts(plan, { manual, reverseBacks: S.printing.reverseBacks, turnBacks: S.printing.turnBacks });
+    const jobs = S.each ? S.each.map((e) => ({ plan: e.plan, pages: e.pages, name: e.name })) : [{ plan, pages: S.pages, name: baseName() }];
     const outputs = [];
-    for (const part of parts) {
-      const bytes = await M.writePlan(PDFLib, plan, S.pages, sources, { sides: part.sides, turnSides: part.turnBacks, title: titleText() + ' (' + M.JOB_NAMES[plan.job].toLowerCase() + ')' });
-      // open it again to prove it reads and has every page
-      const check = await PDFLib.PDFDocument.load(bytes);
-      if (check.getPageCount() !== part.sides.length) throw new Error('The print file came out with the wrong number of pages.');
-      outputs.push({ name: M.outputName(baseName(), plan, part.key === 'all' ? '' : part.key), bytes });
+    let sidesDone = 0;
+    const sidesAll = jobs.reduce((n, j) => n + j.plan.sides.length, 0);
+    for (const job of jobs) {
+      const sources = await sourcesFor(job.plan, () => { made.textContent = 'Taking pictures of the locked pages...'; }, job.pages);
+      const manual = S.printing.manual && job.plan.duplex;
+      const parts = M.outputParts(job.plan, { manual, reverseBacks: S.printing.reverseBacks, turnBacks: S.printing.turnBacks });
+      for (const part of parts) {
+        made.textContent = 'Laying out ' + (jobs.length > 1 ? job.name + ', ' : '') + 'printed sides ' + (sidesDone + 1) + ' to ' + Math.min(sidesAll, sidesDone + part.sides.length) + ' of ' + sidesAll + '...';
+        await nextFrame();
+        const bytes = await M.writePlan(PDFLib, job.plan, job.pages, sources, { sides: part.sides, turnSides: part.turnBacks, title: job.name + ' (' + M.JOB_NAMES[job.plan.job].toLowerCase() + ')' });
+        // open it again to prove it reads and has every page
+        const check = await PDFLib.PDFDocument.load(bytes);
+        if (check.getPageCount() !== part.sides.length) throw new Error('The print file came out with the wrong number of pages.');
+        outputs.push({ name: M.outputName(job.name, job.plan, part.key === 'all' ? '' : part.key), bytes });
+        sidesDone += part.sides.length;
+      }
     }
+    const manual = S.printing.manual && plan.duplex;
     if (outputs.length === 1) download(outputs[0].bytes, outputs[0].name, 'application/pdf');
-    else download(M.zipStore(outputs.map((o) => ({ name: o.name, data: o.bytes }))), M.outputName(baseName(), plan).replace(/\.pdf$/, '-to-print.zip'), 'application/zip');
+    else download(M.zipStore(outputs.map((o) => ({ name: o.name, data: o.bytes }))), (S.each ? 'print-files-' + plan.job + '-' + plan.sheet.paper + '.zip' : M.outputName(baseName(), plan).replace(/\.pdf$/, '-to-print.zip')), 'application/zip');
     S.made = outputs;
     const total = outputs.reduce((n, o) => n + o.bytes.length, 0);
     made.textContent = '';
     made.appendChild(el('strong', { text: outputs.length === 1 ? outputs[0].name : outputs.length + ' files in a zip' }));
-    made.appendChild(document.createTextNode(' saved (' + fmtBytes(total) + ', checked: it opens and has all ' + M.plural(plan.sides.length, 'printed side') + '). ' +
+    made.appendChild(document.createTextNode(' saved (' + fmtBytes(total) + ', checked: ' + (outputs.length === 1 ? 'it opens and has' : 'each opens and between them they have') + ' all ' + M.plural(sidesAll, 'printed side') + '). ' +
       (manual ? 'Print the fronts file first, then follow the steps for the backs.' : 'Open it, check the first sheet, then print with the settings below.')));
     const stamp = $('#stamp');
     stamp.classList.remove('on'); void stamp.offsetWidth; stamp.classList.add('on');

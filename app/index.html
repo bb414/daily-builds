@@ -156,6 +156,8 @@ body.dragging .drop-hint { opacity: 1; }
 .files { list-style: none; margin: 0 0 26px; padding: 0; display: grid; gap: 14px; }
 .files li { padding-left: 14px; border-left: 3px solid var(--ink); }
 .files li.bad { border-left-color: var(--magenta); }
+.files li.choice { border-left-color: var(--yellow); }
+.together { display: grid; gap: 0; margin-top: 4px; }
 .files .fname { font-weight: 750; word-break: break-word; }
 .files .fmeta { font: 400 12.5px/1.5 var(--mono); color: var(--grey); }
 .files .fnote { font-size: 14px; margin-top: 3px; }
@@ -230,7 +232,7 @@ body.dragging .drop-hint { opacity: 1; }
 .printer-grid { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 6fr); gap: 48px; align-items: start; }
 .ticket { position: relative; background: var(--yellow-paper); padding: 28px 26px 22px; box-shadow: var(--drop-small); display: grid; gap: 10px; }
 .ticket::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; height: 12px; background: radial-gradient(circle at 6px 6px, var(--paper) 4px, transparent 4.5px) 0 0 / 14px 12px repeat-x; }
-.ticket-name { font-size: 13px; word-break: break-all; }
+.ticket-name { font-size: 13px; word-break: break-all; white-space: pre-line; }
 .ticket-what { font-size: 22px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
 .make { background: var(--magenta); color: #fff; border: 0; padding: 16px 22px; font-weight: 750; font-size: 18px; min-height: 54px; cursor: pointer; box-shadow: var(--drop-small); justify-self: start; transition: transform .16s var(--ease-out), background-color .16s var(--ease-out); }
 .make:hover { background: var(--magenta-ink); transform: translate(-1px, -1px); }
@@ -1713,6 +1715,19 @@ function planJob(job, pages, settings, meta) {
   return plan;
 }
 
+// Each file laid out on its own with the same settings (a module's slide decks, a pile of flyers).
+function planEach(files, job, settings, pageOptions) {
+  const { pages } = pageList(files, pageOptions || {});
+  const out = [];
+  (files || []).forEach((file, f) => {
+    const own = pages.filter((p) => p.file === f);
+    if (!own.length) return;
+    const plan = planJob(job, own, settings, { title: file.name });
+    if (plan) out.push({ file: f, name: file.name, pages: own, plan });
+  });
+  return out;
+}
+
 // Sides in the order they are printed, for the main file or for the parts saved separately.
 function outputParts(plan, opts) {
   opts = opts || {};
@@ -2552,7 +2567,7 @@ return {
   HANDOUT_DEFAULTS, HANDOUT_COUNTS, LINES_COUNTS, handoutLayout, handoutPlan,
   POSTER_DEFAULTS, tileName, tileCount, posterSize, posterPlan,
   CARD_DEFAULTS, cardSize, cardGrid, cardsPlan, ticketNumber, numberAnchors, NUMBER_PLACES, numberWidth, numberPanel,
-  JOBS, JOB_NAMES, DEFAULTS, planJob, outputParts, manualSteps, testSheetPlan, jobFile, readJobFile, outputName,
+  JOBS, JOB_NAMES, DEFAULTS, planJob, planEach, outputParts, manualSteps, testSheetPlan, jobFile, readJobFile, outputName,
   sniff, pdfQuickFacts, jpegInfo, pngInfo, orientationTurn, imagePage, safeText, latin1, indexOfAscii,
   writePlan, plural, listNums, crc32, zipStore,
   md5, rc4, AES, decryptPdf, readEncryptInfo,
@@ -3207,6 +3222,8 @@ function nestDiagram(plan, width) {
 
 // ---------------------------------------------------------------- working out the job again
 S.leftOut = [];
+S.together = true;
+S.each = null;
 
 function modelFiles() {
   return S.files.map((rec) => ({ name: rec.name, kind: rec.kind === 'pdf' ? 'pdf' : 'image', pages: rec.pages }));
@@ -3229,6 +3246,14 @@ function recompute() {
   }
   const order = S.order || pages.map((p) => p.id).filter((id) => S.leftOut.indexOf(id) < 0);
   S.pages = M.applyOrder(pages, order, S.turns);
+  S.each = null;
+  if (!S.together && S.files.length > 1) {
+    // each file on its own: the first one is shown, all of them are saved
+    S.each = M.planEach(modelFiles(), S.job, S.settings[S.job], S.pageOptions);
+    S.pages = S.each.length ? S.each[0].pages : [];
+    S.plan = S.each.length ? S.each[0].plan : null;
+    return;
+  }
   S.plan = S.pages.some((p) => p.kind !== 'blank') ? M.planJob(S.job, S.pages, S.settings[S.job], { title: titleText() }) : null;
 }
 
@@ -3290,8 +3315,8 @@ function sheetCaption(plan) {
 let heroArrived = false;
 async function renderHero(token) {
   const plan = S.plan;
-  $('#result').textContent = plan ? plan.headline : 'Nothing to lay out yet.';
-  $('#resultLine').textContent = resultLine(plan);
+  $('#result').textContent = S.each ? M.plural(S.each.length, 'file') + ', ' + M.plural(S.each.reduce((n, e) => n + e.plan.counts.paperSheets, 0), 'sheet') + ' in all.' : (plan ? plan.headline : 'Nothing to lay out yet.');
+  $('#resultLine').textContent = S.each ? 'Each file is laid out on its own with the same settings, and the print files are saved together in a zip. This is the first: ' + S.each[0].name + ', ' + plan.headline.replace(/\.$/, '').toLowerCase().replace(/^(\d)/, '$1') + '.' : resultLine(plan);
   $('#sampleText').textContent = S.sample ? SAMPLE_NOTES[S.job] : 'Laid out from ' + titleText() + '.';
   $$('#jobs input').forEach((r) => { r.checked = r.value === S.job; });
   const stack = $('#stack');
@@ -3477,6 +3502,18 @@ function renderFiles() {
     }
     ul.appendChild(li);
   });
+  if (S.files.length > 1) {
+    // several files: one job, or one each
+    const choose = (together) => { S.together = together; S.made = null; refresh(false); status(together ? 'The files are laid out together, one after another.' : 'Each file is laid out on its own; the print files are saved in a zip.'); };
+    const group = el('div', { class: 'together', role: 'radiogroup', 'aria-label': 'Several files' }, [
+      el('label', { class: 'check' }, [el('input', { type: 'radio', name: 'together', checked: S.together ? true : null, onchange: () => choose(true) }), el('span', { text: 'Together, as one job, in this order' })]),
+      el('label', { class: 'check' }, [el('input', { type: 'radio', name: 'together', checked: S.together ? null : true, onchange: () => choose(false) }), el('span', { text: 'Each file on its own (a print file each, saved in a zip)' })]),
+    ]);
+    ul.appendChild(el('li', { class: 'choice' }, [el('div', { class: 'fname', text: 'Several files' }), group]));
+    if (S.each) {
+      S.each.forEach((e) => ul.appendChild(el('li', null, [el('div', { class: 'fname', text: e.name }), el('div', { class: 'fmeta', text: e.plan.headline })])));
+    }
+  }
   S.rejected.forEach((r, i) => {
     const li = el('li', { class: 'bad' }, [
       el('div', { class: 'fname', text: r.name }),
@@ -4094,9 +4131,10 @@ function renderPrinter() {
   $('#reverseBacks').checked = S.printing.reverseBacks;
   $('#turnBacks').checked = S.printing.turnBacks;
   const parts = M.outputParts(plan, { manual, reverseBacks: S.printing.reverseBacks, turnBacks: S.printing.turnBacks });
-  $('#outName').textContent = parts.length > 1 ? parts.map((p) => M.outputName(baseName(), plan, p.key === 'all' ? '' : p.key)).join('\n') : M.outputName(baseName(), plan);
-  const sheets = plan.counts.paperSheets;
-  $('#outWhat').textContent = M.plural(sheets, 'sheet') + ' of ' + M.PAPER[plan.sheet.paper].label + ', ' + (plan.duplex ? (manual ? 'both sides, in two goes' : 'both sides') : 'one side');
+  $('#outName').textContent = S.each ? S.each.map((e) => M.outputName(e.name, e.plan)).join('\n')
+    : (parts.length > 1 ? parts.map((p) => M.outputName(baseName(), plan, p.key === 'all' ? '' : p.key)).join('\n') : M.outputName(baseName(), plan));
+  const sheets = S.each ? S.each.reduce((n, e) => n + e.plan.counts.paperSheets, 0) : plan.counts.paperSheets;
+  $('#outWhat').textContent = (S.each ? M.plural(S.each.length, 'print file') + ' in a zip: ' : '') + M.plural(sheets, 'sheet') + ' of ' + M.PAPER[plan.sheet.paper].label + ', ' + (plan.duplex ? (manual ? 'both sides, in two goes' : 'both sides') : 'one side');
   if (!S.made) { $('#made').textContent = ''; $('#stamp').classList.remove('on'); }
   // what to choose in the print dialog
   const card = $('#dialogCard');
@@ -4128,9 +4166,10 @@ function renderPrinter() {
   list.forEach((t) => steps.appendChild(el('li', null, [el('span', { html: artFor(t), 'aria-hidden': 'true' }), el('span', { text: t })])));
 }
 
-async function sourcesFor(plan, onStep) {
+async function sourcesFor(plan, onStep, pages) {
+  const list = pages || S.pages;
   const used = {};
-  plan.sides.forEach((s) => s.items.forEach((it) => { if (it.page >= 0) { const p = S.pages[it.page]; (used[p.file] = used[p.file] || new Set()).add(p.index); } }));
+  plan.sides.forEach((s) => s.items.forEach((it) => { if (it.page >= 0) { const p = list[it.page]; (used[p.file] = used[p.file] || new Set()).add(p.index); } }));
   for (const f of Object.keys(used).map(Number)) {
     const rec = S.files[f];
     if (rec.kind === 'raster') await rasterPages(rec, Array.from(used[f]), onStep);
@@ -4152,24 +4191,33 @@ async function makePrintFile() {
   try {
     const PDFLib = await lib('pdflib');
     await nextFrame();
-    const sources = await sourcesFor(plan, () => { made.textContent = 'Taking pictures of the locked pages...'; });
-    const manual = S.printing.manual && plan.duplex;
-    const parts = M.outputParts(plan, { manual, reverseBacks: S.printing.reverseBacks, turnBacks: S.printing.turnBacks });
+    const jobs = S.each ? S.each.map((e) => ({ plan: e.plan, pages: e.pages, name: e.name })) : [{ plan, pages: S.pages, name: baseName() }];
     const outputs = [];
-    for (const part of parts) {
-      const bytes = await M.writePlan(PDFLib, plan, S.pages, sources, { sides: part.sides, turnSides: part.turnBacks, title: titleText() + ' (' + M.JOB_NAMES[plan.job].toLowerCase() + ')' });
-      // open it again to prove it reads and has every page
-      const check = await PDFLib.PDFDocument.load(bytes);
-      if (check.getPageCount() !== part.sides.length) throw new Error('The print file came out with the wrong number of pages.');
-      outputs.push({ name: M.outputName(baseName(), plan, part.key === 'all' ? '' : part.key), bytes });
+    let sidesDone = 0;
+    const sidesAll = jobs.reduce((n, j) => n + j.plan.sides.length, 0);
+    for (const job of jobs) {
+      const sources = await sourcesFor(job.plan, () => { made.textContent = 'Taking pictures of the locked pages...'; }, job.pages);
+      const manual = S.printing.manual && job.plan.duplex;
+      const parts = M.outputParts(job.plan, { manual, reverseBacks: S.printing.reverseBacks, turnBacks: S.printing.turnBacks });
+      for (const part of parts) {
+        made.textContent = 'Laying out ' + (jobs.length > 1 ? job.name + ', ' : '') + 'printed sides ' + (sidesDone + 1) + ' to ' + Math.min(sidesAll, sidesDone + part.sides.length) + ' of ' + sidesAll + '...';
+        await nextFrame();
+        const bytes = await M.writePlan(PDFLib, job.plan, job.pages, sources, { sides: part.sides, turnSides: part.turnBacks, title: job.name + ' (' + M.JOB_NAMES[job.plan.job].toLowerCase() + ')' });
+        // open it again to prove it reads and has every page
+        const check = await PDFLib.PDFDocument.load(bytes);
+        if (check.getPageCount() !== part.sides.length) throw new Error('The print file came out with the wrong number of pages.');
+        outputs.push({ name: M.outputName(job.name, job.plan, part.key === 'all' ? '' : part.key), bytes });
+        sidesDone += part.sides.length;
+      }
     }
+    const manual = S.printing.manual && plan.duplex;
     if (outputs.length === 1) download(outputs[0].bytes, outputs[0].name, 'application/pdf');
-    else download(M.zipStore(outputs.map((o) => ({ name: o.name, data: o.bytes }))), M.outputName(baseName(), plan).replace(/\.pdf$/, '-to-print.zip'), 'application/zip');
+    else download(M.zipStore(outputs.map((o) => ({ name: o.name, data: o.bytes }))), (S.each ? 'print-files-' + plan.job + '-' + plan.sheet.paper + '.zip' : M.outputName(baseName(), plan).replace(/\.pdf$/, '-to-print.zip')), 'application/zip');
     S.made = outputs;
     const total = outputs.reduce((n, o) => n + o.bytes.length, 0);
     made.textContent = '';
     made.appendChild(el('strong', { text: outputs.length === 1 ? outputs[0].name : outputs.length + ' files in a zip' }));
-    made.appendChild(document.createTextNode(' saved (' + fmtBytes(total) + ', checked: it opens and has all ' + M.plural(plan.sides.length, 'printed side') + '). ' +
+    made.appendChild(document.createTextNode(' saved (' + fmtBytes(total) + ', checked: ' + (outputs.length === 1 ? 'it opens and has' : 'each opens and between them they have') + ' all ' + M.plural(sidesAll, 'printed side') + '). ' +
       (manual ? 'Print the fronts file first, then follow the steps for the backs.' : 'Open it, check the first sheet, then print with the settings below.')));
     const stamp = $('#stamp');
     stamp.classList.remove('on'); void stamp.offsetWidth; stamp.classList.add('on');

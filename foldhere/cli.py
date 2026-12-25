@@ -335,7 +335,45 @@ def prepare_files(args, need_job=True):
         return prepare(paths, args, workdir=tmp, need_job=need_job)
 
 
+def make_each(paths, args):
+    """--each: every file laid out on its own with the same settings, a print file each."""
+    out = Path(args.output) if args.output else Path('.')
+    if out.suffix.lower() == '.pdf':
+        raise UserError('With --each, -o names a folder or a .zip (one print file is made for each file).')
+    made_all = []
+    sheets = 0
+    for path in paths:
+        with tempfile.TemporaryDirectory(prefix='foldhere-') as tmp:
+            run = prepare([path], args, workdir=tmp)
+        print_files(run)
+        if not run.plan:
+            continue
+        say(run.plan['headline'], 2)
+        plan = run.plan
+        manual = run.printing['manual'] and plan['duplex']
+        parts = M.output_parts(plan, {'manual': manual, 'reverseBacks': run.printing['reverseBacks'], 'turnBacks': run.printing['turnBacks']})
+        sources = [r.source() for r in run.good]
+        for part in parts:
+            data = write_plan(plan, run.pages, sources, sides=part['sides'], turn_sides=part['turnBacks'], title=run.title())
+            if len(pypdf.PdfReader(io.BytesIO(data)).pages) != len(part['sides']):
+                raise WriteError('The print file came out with the wrong number of pages.')
+            made_all.append((M.output_name(run.good[0].name, plan, '' if part['key'] == 'all' else part['key']), part['key'], data))
+        sheets += plan['counts']['paperSheets']
+    if not made_all:
+        raise UserError('None of those files could be used, so there is nothing to lay out.', 1)
+    saved = save_outputs(made_all, str(out) if args.output else None, '.', unique=True)
+    say()
+    for p in saved:
+        say('Saved ' + str(p))
+    say('Checked: every print file opens with all its printed sides (' + M.plural(sheets, 'sheet') + ' of paper in all).')
+    return 0
+
+
 def cmd_make(args):
+    if getattr(args, 'each', False):
+        paths, args.job_file = split_job_files(args.files, args.job_file)
+        if len(paths) > 1:
+            return make_each(paths, args)
     run = prepare_files(args)
     print_files(run)
     if not run.plan:
@@ -587,6 +625,7 @@ def build_parser():
 
     p = sub.add_parser('make', help='make the print file')
     p.add_argument('files', nargs='+', metavar='FILE')
+    p.add_argument('--each', action='store_true', help='lay out each file on its own with the same settings (a print file each; -o names a folder or a .zip)')
     add_layout_flags(p)
     add_output_flags(p)
     p.set_defaults(func=cmd_make)

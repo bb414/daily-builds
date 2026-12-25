@@ -6,7 +6,7 @@ from .booklet import (BOOKLET_DEFAULTS, blank_item, booklet_plan, booklet_sequen
                       half_turn_side, line, list_nums, pct, place_item, plural, rect, text)
 from .cards import CARD_DEFAULTS, card_grid, card_size, cards_plan  # noqa: F401
 from .checks import (DEFAULTS, JOB_NAMES, JOBS, blank_checks, job_file, manual_steps, output_name,  # noqa: F401
-                     output_parts, plan_job, read_job_file, test_sheet_plan, text_checks)
+                     output_parts, plan_each, plan_job, read_job_file, test_sheet_plan, text_checks)
 from .files import (crc32, image_page, index_of_ascii, jpeg_info, latin1, orientation_turn, pdf_quick_facts,  # noqa: F401
                     png_info, safe_text, sniff, zip_store)
 from .handout import HANDOUT_COUNTS, HANDOUT_DEFAULTS, LINES_COUNTS, handout_layout, handout_plan  # noqa: F401

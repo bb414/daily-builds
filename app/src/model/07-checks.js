@@ -63,6 +63,19 @@ function planJob(job, pages, settings, meta) {
   return plan;
 }
 
+// Each file laid out on its own with the same settings (a module's slide decks, a pile of flyers).
+function planEach(files, job, settings, pageOptions) {
+  const { pages } = pageList(files, pageOptions || {});
+  const out = [];
+  (files || []).forEach((file, f) => {
+    const own = pages.filter((p) => p.file === f);
+    if (!own.length) return;
+    const plan = planJob(job, own, settings, { title: file.name });
+    if (plan) out.push({ file: f, name: file.name, pages: own, plan });
+  });
+  return out;
+}
+
 // Sides in the order they are printed, for the main file or for the parts saved separately.
 function outputParts(plan, opts) {
   opts = opts || {};

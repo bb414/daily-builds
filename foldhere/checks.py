@@ -72,6 +72,21 @@ def blank_checks(pages, plan):
              ' If that is on purpose, leave ' + ('it' if one else 'them') + '; if not, take ' + ('it' if one else 'them') + ' out in the page strip.'}]
 
 
+def plan_each(files, job, settings=None, page_options=None):
+    """Each file laid out on its own with the same settings (planEach in the app)."""
+    from .pages import page_list
+    pages = page_list(files, page_options or {})['pages']
+    out = []
+    for f, file in enumerate(files or []):
+        own = [p for p in pages if p['file'] == f]
+        if not own:
+            continue
+        plan = plan_job(job, own, settings, {'title': file['name']})
+        if plan:
+            out.append({'file': f, 'name': file['name'], 'pages': own, 'plan': plan})
+    return out
+
+
 def plan_job(job, pages, settings=None, meta=None):
     """Make the plan for a job and add the checks that apply to every job."""
     if not pages:

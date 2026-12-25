@@ -35,6 +35,18 @@ function renderFiles() {
     }
     ul.appendChild(li);
   });
+  if (S.files.length > 1) {
+    // several files: one job, or one each
+    const choose = (together) => { S.together = together; S.made = null; refresh(false); status(together ? 'The files are laid out together, one after another.' : 'Each file is laid out on its own; the print files are saved in a zip.'); };
+    const group = el('div', { class: 'together', role: 'radiogroup', 'aria-label': 'Several files' }, [
+      el('label', { class: 'check' }, [el('input', { type: 'radio', name: 'together', checked: S.together ? true : null, onchange: () => choose(true) }), el('span', { text: 'Together, as one job, in this order' })]),
+      el('label', { class: 'check' }, [el('input', { type: 'radio', name: 'together', checked: S.together ? null : true, onchange: () => choose(false) }), el('span', { text: 'Each file on its own (a print file each, saved in a zip)' })]),
+    ]);
+    ul.appendChild(el('li', { class: 'choice' }, [el('div', { class: 'fname', text: 'Several files' }), group]));
+    if (S.each) {
+      S.each.forEach((e) => ul.appendChild(el('li', null, [el('div', { class: 'fname', text: e.name }), el('div', { class: 'fmeta', text: e.plan.headline })])));
+    }
+  }
   S.rejected.forEach((r, i) => {
     const li = el('li', { class: 'bad' }, [
       el('div', { class: 'fname', text: r.name }),
@@ -142,6 +154,12 @@ function renderStrip(soft) {
   const fresh = key !== stripKey;
   stripKey = key;
   ol.textContent = '';
+  // in a batch each file keeps its own order, so the strip only shows the first one
+  const editable = !S.each;
+  ol.classList.toggle('fixed', !editable);
+  $('#strip').previousElementSibling.textContent = editable ? 'Drag a page to move it, or use its arrows. Everything below follows this order.'
+    : 'Each file keeps its own page order when laid out on its own. These are the pages of ' + (S.each && S.each[0] ? S.each[0].name : 'the first file') + '; choose "Together" to reorder pages.';
+  $('#addBlank').disabled = !editable;
   const n = S.pages.length;
   S.pages.forEach((page, i) => {
     const shown = M.shownSize(page);
@@ -165,7 +183,7 @@ function renderStrip(soft) {
       el('span', { class: 'meta', text: label }),
       tools,
     ]);
-    attachDrag(li, thumb, i);
+    if (editable) attachDrag(li, thumb, i); else tools.hidden = true;
     ol.appendChild(li);
   });
   // pages left out can be put back

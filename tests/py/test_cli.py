@@ -182,3 +182,21 @@ def test_plain_messages_for_mistakes(tmp_path):
     assert no_room.returncode == 1 and "The printer's blank edge is bigger than the paper." in no_room.stderr
     for done in (no_office, missing, no_job, no_room):
         assert 'Traceback' not in done.stderr + done.stdout
+
+
+def test_make_each_writes_a_print_file_for_every_file(tmp_path):
+    out = run_cli('make', SAMPLES / 'operations-lecture-slides.pdf', SAMPLES / 'brackenford-programme.pdf', '--job', 'handout', '--per-sheet', '4', '--each', '-o', tmp_path / 'out')
+    assert out.returncode == 0, out.stdout + out.stderr
+    names = sorted(p.name for p in (tmp_path / 'out').iterdir())
+    assert names == ['brackenford-programme-4-up-A4.pdf', 'operations-lecture-slides-4-up-A4.pdf']
+    assert '5 sheets of paper in all' in out.stdout
+
+
+def test_make_each_into_a_zip_and_refuses_a_single_pdf_name(tmp_path):
+    out = run_cli('make', SAMPLES / 'operations-lecture-slides.pdf', SAMPLES / 'window-poster.pdf', '--job', 'handout', '--each', '-o', tmp_path / 'all.zip')
+    assert out.returncode == 0, out.stdout + out.stderr
+    import zipfile
+    assert sorted(zipfile.ZipFile(tmp_path / 'all.zip').namelist()) == ['operations-lecture-slides-6-up-A4.pdf', 'window-poster-6-up-A4.pdf']
+    bad = run_cli('make', SAMPLES / 'operations-lecture-slides.pdf', SAMPLES / 'window-poster.pdf', '--job', 'handout', '--each', '-o', tmp_path / 'one.pdf')
+    assert bad.returncode != 0
+    assert 'names a folder' in bad.stdout + bad.stderr

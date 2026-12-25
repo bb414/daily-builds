@@ -125,3 +125,18 @@ test('outputName makes a tidy file name', () => {
   assert.equal(M.outputName('???', M.testSheetPlan('A5', false)), 'pages-test-sheet-A5.pdf');
   assert.equal(M.outputName('x'.repeat(80) + '.jpg', M.planJob('poster', pagesOf(1, ...A4), {})).length, 60 + '-poster-A4.pdf'.length);
 });
+
+test('planEach lays out every file on its own with the same settings', async () => {
+  const { readPdf } = require('./helpers');
+  const a = (await readPdf('samples/operations-lecture-slides.pdf')).file;
+  const b = (await readPdf('samples/brackenford-programme.pdf')).file;
+  const M2 = require('./load-model').loadModel();
+  const each = M2.planEach([a, b], 'handout', { perSheet: 4 });
+  assert.equal(each.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(each.map((e) => e.name))), ['operations-lecture-slides.pdf', 'brackenford-programme.pdf']);
+  assert.deepEqual(JSON.parse(JSON.stringify(each.map((e) => e.plan.counts.pages))), [20, 14]);
+  assert.ok(each[1].pages.every((p) => p.file === 1));
+  assert.equal(each[1].plan.headline, M2.planJob('handout', M2.pageList([b]).pages, { perSheet: 4 }).headline);
+  // a file with no pages is skipped rather than planned
+  assert.equal(M2.planEach([a, { name: 'empty.pdf', kind: 'pdf', pages: [] }], 'booklet', {}).length, 1);
+});

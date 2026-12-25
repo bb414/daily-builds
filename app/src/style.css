@@ -144,6 +144,8 @@ body.dragging .drop-hint { opacity: 1; }
 .files { list-style: none; margin: 0 0 26px; padding: 0; display: grid; gap: 14px; }
 .files li { padding-left: 14px; border-left: 3px solid var(--ink); }
 .files li.bad { border-left-color: var(--magenta); }
+.files li.choice { border-left-color: var(--yellow); }
+.together { display: grid; gap: 0; margin-top: 4px; }
 .files .fname { font-weight: 750; word-break: break-word; }
 .files .fmeta { font: 400 12.5px/1.5 var(--mono); color: var(--grey); }
 .files .fnote { font-size: 14px; margin-top: 3px; }
@@ -218,7 +220,7 @@ body.dragging .drop-hint { opacity: 1; }
 .printer-grid { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 6fr); gap: 48px; align-items: start; }
 .ticket { position: relative; background: var(--yellow-paper); padding: 28px 26px 22px; box-shadow: var(--drop-small); display: grid; gap: 10px; }
 .ticket::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; height: 12px; background: radial-gradient(circle at 6px 6px, var(--paper) 4px, transparent 4.5px) 0 0 / 14px 12px repeat-x; }
-.ticket-name { font-size: 13px; word-break: break-all; }
+.ticket-name { font-size: 13px; word-break: break-all; white-space: pre-line; }
 .ticket-what { font-size: 22px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
 .make { background: var(--magenta); color: #fff; border: 0; padding: 16px 22px; font-weight: 750; font-size: 18px; min-height: 54px; cursor: pointer; box-shadow: var(--drop-small); justify-self: start; transition: transform .16s var(--ease-out), background-color .16s var(--ease-out); }
 .make:hover { background: var(--magenta-ink); transform: translate(-1px, -1px); }

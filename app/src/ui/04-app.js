@@ -1,5 +1,7 @@
 // ---------------------------------------------------------------- working out the job again
 S.leftOut = [];
+S.together = true;
+S.each = null;
 
 function modelFiles() {
   return S.files.map((rec) => ({ name: rec.name, kind: rec.kind === 'pdf' ? 'pdf' : 'image', pages: rec.pages }));
@@ -22,6 +24,14 @@ function recompute() {
   }
   const order = S.order || pages.map((p) => p.id).filter((id) => S.leftOut.indexOf(id) < 0);
   S.pages = M.applyOrder(pages, order, S.turns);
+  S.each = null;
+  if (!S.together && S.files.length > 1) {
+    // each file on its own: the first one is shown, all of them are saved
+    S.each = M.planEach(modelFiles(), S.job, S.settings[S.job], S.pageOptions);
+    S.pages = S.each.length ? S.each[0].pages : [];
+    S.plan = S.each.length ? S.each[0].plan : null;
+    return;
+  }
   S.plan = S.pages.some((p) => p.kind !== 'blank') ? M.planJob(S.job, S.pages, S.settings[S.job], { title: titleText() }) : null;
 }
 
@@ -83,8 +93,8 @@ function sheetCaption(plan) {
 let heroArrived = false;
 async function renderHero(token) {
   const plan = S.plan;
-  $('#result').textContent = plan ? plan.headline : 'Nothing to lay out yet.';
-  $('#resultLine').textContent = resultLine(plan);
+  $('#result').textContent = S.each ? M.plural(S.each.length, 'file') + ', ' + M.plural(S.each.reduce((n, e) => n + e.plan.counts.paperSheets, 0), 'sheet') + ' in all.' : (plan ? plan.headline : 'Nothing to lay out yet.');
+  $('#resultLine').textContent = S.each ? 'Each file is laid out on its own with the same settings, and the print files are saved together in a zip. This is the first: ' + S.each[0].name + ', ' + plan.headline.replace(/\.$/, '').toLowerCase().replace(/^(\d)/, '$1') + '.' : resultLine(plan);
   $('#sampleText').textContent = S.sample ? SAMPLE_NOTES[S.job] : 'Laid out from ' + titleText() + '.';
   $$('#jobs input').forEach((r) => { r.checked = r.value === S.job; });
   const stack = $('#stack');
