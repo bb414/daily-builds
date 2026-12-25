@@ -249,7 +249,7 @@ body.dragging .drop-hint { opacity: 1; }
 .made { font-size: 15px; min-height: 1.2em; }
 .made strong { font-weight: 750; }
 .manual-opts { display: grid; gap: 2px; padding-left: 28px; }
-.stamp { position: absolute; right: 16px; top: 18px; border: 3px solid var(--magenta); color: var(--magenta); font-weight: 850; text-transform: uppercase; font-size: 15px; letter-spacing: .04em; padding: 4px 10px; transform: rotate(-7deg); opacity: 0; pointer-events: none; }
+.stamp { position: absolute; right: 22px; top: 106px; border: 3px solid var(--magenta); color: var(--magenta); font-weight: 850; text-transform: uppercase; font-size: 15px; letter-spacing: .04em; padding: 4px 10px; transform: rotate(-7deg); opacity: 0; pointer-events: none; }
 .stamp.on { opacity: .9; animation: stamp .22s var(--ease-out); }
 @keyframes stamp { from { transform: rotate(-7deg) scale(1.18); opacity: 0; } to { transform: rotate(-7deg) scale(1); opacity: .9; } }
 .dialog-card { margin-top: 26px; }
@@ -360,6 +360,7 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
   .collation b { display: none; }
   .steps li { grid-template-columns: 30px 1fr; }
   .steps svg { display: none; }
+  .stamp { top: auto; bottom: 14px; right: 14px; font-size: 13px; }
   .strip { grid-template-columns: repeat(2, 1fr); }
   .pg-tools button { width: 38px; height: 40px; }
   .proof-list { grid-template-columns: 1fr; }
@@ -2604,7 +2605,7 @@ const RECIPES = [
   { id: 'noticeboard-a3', job: 'poster', name: 'Noticeboard poster, A3 from A4 sheets', settings: { size: 'A3' } },
   { id: 'a1-on-a3', job: 'poster', name: 'A1 poster on A3 paper, fewer joins', settings: { size: 'A1', paper: 'A3' } },
   { id: 'business-cards', job: 'cards', name: 'Business or membership cards, 10 to a sheet', settings: { size: 'business' } },
-  { id: 'raffle', job: 'cards', name: 'Raffle tickets with stubs, numbered 1 to 200', settings: { size: 'ticket', backs: 'none', numbered: true, numberCount: 200, numberAt: 'both-ends', cutStack: true } },
+  { id: 'raffle', job: 'cards', name: 'Raffle tickets with stubs, numbered 1 to 200', settings: { size: 'ticket', numbered: true, numberCount: 200, numberAt: 'both-ends', cutStack: true } },
   { id: 'a6-flyers', job: 'cards', name: 'A6 flyers, four to a sheet', settings: { size: 'A6' } },
   { id: 'postcards', job: 'cards', name: 'Postcards with backs, four to a sheet', settings: { size: 'postcard', backs: 'pairs' } },
 ];
@@ -2942,7 +2943,8 @@ async function measurePage(rec, i) {
     const key = Math.round(size * 2) / 2;
     bySize[key] = (bySize[key] || 0) + str.length;
     chars += str.length;
-    if (str.length >= 2 && (smallest === null || size < smallest)) smallest = size;
+    // page numbers and other scraps are not reading text, so the smallest size counts words of four or more letters
+    if (str.length >= 4 && (smallest === null || size < smallest)) smallest = size;
   });
   // the main text size only means something on a page with a fair amount of text
   if (chars >= 150) {
@@ -3342,11 +3344,17 @@ function resultLine(plan) {
     return t;
   }
   if (plan.job === 'handout') {
-    return c.perSide + (c.perSide === 1 ? ' page' : ' pages') + ' to a side' + (plan.settings.lines ? ' with ruled lines for notes' : '') +
+    const noun = / slides? /.test(plan.headline) ? 'slide' : 'page';
+    return c.perSide + ' ' + noun + (c.perSide === 1 ? '' : 's') + ' to a side' + (plan.settings.lines ? ' with ruled lines for notes' : '') +
       (plan.duplex ? ', printed on both sides' : '') + ': ' + M.plural(c.sheets, 'sheet') + ' of paper instead of ' + c.pages + '.';
   }
   if (plan.job === 'poster') {
     return 'Printed on ' + M.plural(c.tiles, 'sheet') + ' of ' + M.PAPER[plan.sheet.paper].label + ' with ' + Math.round(plan.settings.overlap) + ' mm overlaps to glue, plus a key sheet that shows where each one goes.';
+  }
+  if (plan.settings.numbered) {
+    const first = Math.floor(Number(plan.settings.numberFrom) || 0);
+    return M.plural(c.cards, 'ticket') + ', ' + plan.finished + ', numbered ' + M.ticketNumber(first, plan.settings) + ' to ' + M.ticketNumber(first + c.cards - 1, plan.settings) +
+      (plan.settings.cutStack ? '. Cut the stack once and each pile comes out in number order.' : '.');
   }
   return M.plural(c.cards, 'card') + ' ' + plan.finished + (plan.duplex ? ', with each back lined up behind its front' : '') + ', and marks to cut along.';
 }

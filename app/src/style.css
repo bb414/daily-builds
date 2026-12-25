@@ -237,7 +237,7 @@ body.dragging .drop-hint { opacity: 1; }
 .made { font-size: 15px; min-height: 1.2em; }
 .made strong { font-weight: 750; }
 .manual-opts { display: grid; gap: 2px; padding-left: 28px; }
-.stamp { position: absolute; right: 16px; top: 18px; border: 3px solid var(--magenta); color: var(--magenta); font-weight: 850; text-transform: uppercase; font-size: 15px; letter-spacing: .04em; padding: 4px 10px; transform: rotate(-7deg); opacity: 0; pointer-events: none; }
+.stamp { position: absolute; right: 22px; top: 106px; border: 3px solid var(--magenta); color: var(--magenta); font-weight: 850; text-transform: uppercase; font-size: 15px; letter-spacing: .04em; padding: 4px 10px; transform: rotate(-7deg); opacity: 0; pointer-events: none; }
 .stamp.on { opacity: .9; animation: stamp .22s var(--ease-out); }
 @keyframes stamp { from { transform: rotate(-7deg) scale(1.18); opacity: 0; } to { transform: rotate(-7deg) scale(1); opacity: .9; } }
 .dialog-card { margin-top: 26px; }
@@ -348,6 +348,7 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
   .collation b { display: none; }
   .steps li { grid-template-columns: 30px 1fr; }
   .steps svg { display: none; }
+  .stamp { top: auto; bottom: 14px; right: 14px; font-size: 13px; }
   .strip { grid-template-columns: repeat(2, 1fr); }
   .pg-tools button { width: 38px; height: 40px; }
   .proof-list { grid-template-columns: 1fr; }

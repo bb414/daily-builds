@@ -68,11 +68,17 @@ function resultLine(plan) {
     return t;
   }
   if (plan.job === 'handout') {
-    return c.perSide + (c.perSide === 1 ? ' page' : ' pages') + ' to a side' + (plan.settings.lines ? ' with ruled lines for notes' : '') +
+    const noun = / slides? /.test(plan.headline) ? 'slide' : 'page';
+    return c.perSide + ' ' + noun + (c.perSide === 1 ? '' : 's') + ' to a side' + (plan.settings.lines ? ' with ruled lines for notes' : '') +
       (plan.duplex ? ', printed on both sides' : '') + ': ' + M.plural(c.sheets, 'sheet') + ' of paper instead of ' + c.pages + '.';
   }
   if (plan.job === 'poster') {
     return 'Printed on ' + M.plural(c.tiles, 'sheet') + ' of ' + M.PAPER[plan.sheet.paper].label + ' with ' + Math.round(plan.settings.overlap) + ' mm overlaps to glue, plus a key sheet that shows where each one goes.';
+  }
+  if (plan.settings.numbered) {
+    const first = Math.floor(Number(plan.settings.numberFrom) || 0);
+    return M.plural(c.cards, 'ticket') + ', ' + plan.finished + ', numbered ' + M.ticketNumber(first, plan.settings) + ' to ' + M.ticketNumber(first + c.cards - 1, plan.settings) +
+      (plan.settings.cutStack ? '. Cut the stack once and each pile comes out in number order.' : '.');
   }
   return M.plural(c.cards, 'card') + ' ' + plan.finished + (plan.duplex ? ', with each back lined up behind its front' : '') + ', and marks to cut along.';
 }

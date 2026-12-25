@@ -367,7 +367,7 @@ def text_facts(runs):
         key = math_round(size * 2) / 2
         by_size[key] = by_size.get(key, 0) + n
         chars += n
-        if n >= 2 and (smallest is None or size < smallest):
+        if n >= 4 and (smallest is None or size < smallest):  # page numbers are not reading text
             smallest = size
     facts = {}
     # the main text size only means something on a page with a fair amount of text

@@ -160,7 +160,8 @@ async function measurePage(rec, i) {
     const key = Math.round(size * 2) / 2;
     bySize[key] = (bySize[key] || 0) + str.length;
     chars += str.length;
-    if (str.length >= 2 && (smallest === null || size < smallest)) smallest = size;
+    // page numbers and other scraps are not reading text, so the smallest size counts words of four or more letters
+    if (str.length >= 4 && (smallest === null || size < smallest)) smallest = size;
   });
   // the main text size only means something on a page with a fair amount of text
   if (chars >= 150) {
