@@ -134,7 +134,7 @@ function renderStrip(soft) {
   const ol = $('#strip');
   const key = S.pages.map((p) => p.id + '@' + p.rotate).join(',') + '|' + S.files.map((r) => r.id).join(',');
   const flagged = new Set();
-  if (S.plan) S.plan.warnings.forEach((w) => (w.pages || []).forEach((n) => flagged.add(n - 1)));
+  if (S.plan) S.plan.warnings.forEach((w) => { if (w.level !== 'note') (w.pages || []).forEach((n) => flagged.add(n - 1)); });
   if (soft && key === stripKey) {
     $$('.pg-item', ol).forEach((li, i) => li.classList.toggle('flag', flagged.has(i)));
     return;

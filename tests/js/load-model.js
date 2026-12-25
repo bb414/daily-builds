@@ -13,7 +13,7 @@ function context() {
   const start = html.indexOf('/* MODEL START */');
   const end = html.indexOf('/* MODEL END */');
   if (start < 0 || end < 0) throw new Error('model block not found in app/index.html');
-  const sandbox = { console, TextDecoder, TextEncoder, setTimeout, clearTimeout, setImmediate, queueMicrotask };
+  const sandbox = { console, TextDecoder, TextEncoder, setTimeout, clearTimeout, setImmediate, queueMicrotask, crypto: globalThis.crypto };
   vm.createContext(sandbox);
   sandbox.module = { exports: {} };
   sandbox.exports = sandbox.module.exports;

@@ -16,8 +16,19 @@ async function readPdfFile(name, bytes, password) {
   const rec = { id: ++fileSeq, name, bytes, size: bytes.length, kind: 'pdf', notes: [], raster: false, doc: null, jsdoc: null, pages: [] };
   const PDFLib = await lib('pdflib');
   const pdfjs = await lib('pdfjs');
+  // a locked file is unlocked on this device first, so its pages can be copied as they are
+  let libBytes = bytes; let unlocked = null;
+  if (quick.encrypted) {
+    unlocked = await M.decryptPdf(bytes, password || '');
+    if (unlocked.needsPassword) {
+      return { rejected: true, needsPassword: true, name, bytes, size: bytes.length,
+        why: password ? 'That password did not open it. Try again, or ask whoever sent it for an unlocked copy.' : 'This PDF needs a password to open. Type it below to lay it out; it is only used here, on this device.' };
+    }
+    if (unlocked.error && !unlocked.bytes && /printing off|certificate/.test(unlocked.error)) return { rejected: true, name, size: bytes.length, why: unlocked.error };
+    if (unlocked.bytes) libBytes = unlocked.bytes;
+  }
   let doc = null; let libErr = null;
-  try { doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false }); } catch (e) { libErr = e; }
+  try { doc = await PDFLib.PDFDocument.load(libBytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false }); } catch (e) { libErr = e; }
   let jsdoc = null; let jsErr = null;
   try {
     jsdoc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, password: password || '', stopAtErrors: false }).promise;
@@ -26,7 +37,7 @@ async function readPdfFile(name, bytes, password) {
     return { rejected: true, needsPassword: true, name, bytes, size: bytes.length,
       why: password ? 'That password did not open it. Try again, or ask whoever sent it for an unlocked copy.' : 'This PDF needs a password to open. Type it below to lay it out; it is only used here, on this device.' };
   }
-  const usable = doc && !quick.encrypted && doc.getPageCount() > 0;
+  const usable = doc && (!quick.encrypted || (unlocked && unlocked.bytes)) && doc.getPageCount() > 0;
   if (usable) {
     rec.doc = doc;
     rec.pages = doc.getPages().map((p) => ({
@@ -34,6 +45,11 @@ async function readPdfFile(name, bytes, password) {
       rotate: ((p.getRotation().angle % 360) + 360) % 360, facts: {},
     }));
     if (jsdoc && jsdoc.numPages !== rec.pages.length) rec.notes.push({ bad: false, text: 'The file\'s page list and its pages disagree; ' + rec.pages.length + ' pages were found.' });
+    if (unlocked && unlocked.bytes) {
+      rec.notes.push({ bad: false, text: password
+        ? 'Opened with the password you gave (' + unlocked.method + '). The print file is not locked, so keep it as carefully as the original.'
+        : 'This PDF is locked against changes (it opens without a password but forbids editing). It can still be printed, so Fold here opens it just to lay it out: the text stays sharp and searchable.' });
+    }
   } else if (jsdoc && jsdoc.numPages > 0) {
     // locked against changes, or damaged: print from detailed pictures of the pages
     rec.raster = true;

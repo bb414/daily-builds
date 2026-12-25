@@ -230,6 +230,18 @@ def _password_refused(name, data, password):
                     else 'This PDF needs a password to open. Give it with --password to lay it out; it is only used here, on this computer.', True)
 
 
+PRINTING_OFF = ('Whoever made this PDF turned printing off, so Fold here will not lay it out for printing. '
+                'Ask them for a copy that can be printed.')
+
+
+def _printing_allowed(reader):
+    """Bit 3 of /P says whether printing is allowed (the owner's password overrides it)."""
+    try:
+        return bool(int(reader.trailer['/Encrypt'].get_object().get('/P', -1)) & 4)
+    except Exception:  # no readable permissions: printing is not forbidden
+        return True
+
+
 def read_pdf(name, data, password=None, measure=True):
     quick = pdf_quick_facts(data)
     rec = SourceFile(name, len(data), 'pdf')
@@ -251,6 +263,8 @@ def read_pdf(name, data, password=None, measure=True):
             opened = None
         if opened == pypdf.PasswordType.NOT_DECRYPTED:
             return _password_refused(name, data, password)
+        if opened == pypdf.PasswordType.USER_PASSWORD and not _printing_allowed(reader):
+            return rejected(name, len(data), PRINTING_OFF)
         locked = opened is not None and not password
         if opened is None:
             reader = None
