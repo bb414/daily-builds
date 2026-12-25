@@ -140,7 +140,7 @@ function control(scope, f, more) {
     const choices = choicesFn();
     // long choices stack, so none of them wraps on its own
     const long = choices.length > 2 && choices.reduce((n, c) => n + String(c[1]).length, 0) > 24;
-    const group = el('div', { class: 'seg' + (long ? ' stack' : ''), role: 'radiogroup', 'aria-labelledby': id + '-l' });
+    const group = el('div', { class: 'seg' + (long ? ' upright' : ''), role: 'radiogroup', 'aria-labelledby': id + '-l' });
     choices.forEach(([v, text]) => {
       const input = el('input', { type: 'radio', name: id, value: String(v), 'data-k': key });
       input.checked = String(value) === String(v);

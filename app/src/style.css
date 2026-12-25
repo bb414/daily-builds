@@ -181,13 +181,17 @@ body.dragging .drop-hint { opacity: 1; }
 /* sheets */
 .sheets-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 40px; align-items: start; }
 .settings { position: sticky; top: 20px; display: grid; gap: 18px; }
-.settings .field { display: grid; gap: 6px; }
+.settings .field { display: grid; gap: 6px; align-content: start; }
+.settings .seg { align-self: start; }
 .settings .lbl { font-weight: 700; font-size: 14.5px; }
 .settings .help { font-size: 13px; color: var(--grey); line-height: 1.4; }
 .settings select, .settings input[type=number] { width: 100%; border: 1.5px solid var(--ink); background: var(--paper); padding: 8px 10px; min-height: 42px; font-size: 15px; }
 .settings .seg { display: flex; flex-wrap: wrap; gap: 0; }
 .settings .seg label { position: relative; flex: 1 0 auto; text-align: center; border: 1.5px solid var(--ink); margin-left: -1.5px; padding: 8px 10px; min-height: 42px; display: grid; place-items: center; cursor: pointer; font-weight: 650; font-size: 14.5px; }
 .settings .seg label:first-child { margin-left: 0; }
+.settings .seg.upright { flex-direction: column; flex-wrap: nowrap; }
+.settings .seg.upright label { display: flex; align-items: center; flex: none; margin-left: 0; margin-top: -1.5px; text-align: left; padding: 0 12px; height: 42px; min-height: 0; overflow: hidden; }
+.settings .seg.upright label:first-child { margin-top: 0; }
 .settings .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .settings .seg label:has(input:checked) { background: var(--ink); color: #fff; }
 .settings .seg label:has(input:focus-visible) { outline: 3px solid var(--magenta); outline-offset: 2px; z-index: 1; }
