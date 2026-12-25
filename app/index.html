@@ -952,7 +952,10 @@ function halfTurnSide(side, W, H) {
 }
 
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+// "4, 7 and 9", or for a long list "4, 7, 9, 12, 15, 20 and 19 more", always in page order.
 function listNums(nums) {
+  nums = nums.slice().sort((a, b) => a - b);
+  if (nums.length > 8) return nums.slice(0, 6).join(', ') + ' and ' + (nums.length - 6) + ' more';
   if (nums.length <= 1) return nums.join('');
   return nums.slice(0, -1).join(', ') + ' and ' + nums[nums.length - 1];
 }
@@ -1065,6 +1068,7 @@ function bookletPlan(pages, settings) {
   }
   const turned = [];
   sides.forEach((sd) => sd.items.forEach((it) => { if (it.turned) turned.push(it.page + 1); }));
+  turned.sort((a, b) => a - b);
   if (turned.length) {
     decisions.push({ code: 'turned', pages: turned, text: (turned.length === 1 ? 'Page ' + turned[0] + ' is' : 'Pages ' + listNums(turned) + ' are') +
       ' landscape, so ' + (turned.length === 1 ? 'it is' : 'they are') + ' turned a quarter turn to fill ' + (turned.length === 1 ? 'its' : 'their') + ' half of the sheet. Readers turn the booklet to read ' + (turned.length === 1 ? 'it' : 'them') + '.' });
@@ -1107,7 +1111,7 @@ function bookletPlan(pages, settings) {
     job: 'booklet', settings: s, sheet: { w: round(W, 2), h: round(H, 2), paper: s.paper, landscape: true },
     flip, duplex: true, sides, decisions, warnings, steps,
     counts: { pages: n, bookletPages: N, blanks: b, sheets: totalSheets, sections: sections.length, sides: sides.length },
-    headline: plural(n, 'page') + ' fold into ' + plural(totalSheets, 'sheet') + '.',
+    headline: plural(n, 'page') + (n === 1 ? ' folds' : ' fold') + ' into ' + plural(totalSheets, 'sheet') + '.',
     finished: nameSize(W / 2, H),
   };
 }
@@ -2093,19 +2097,14 @@ async function writePlan(PDFLib, plan, pages, sources, opts) {
       list.forEach((pi) => { embeds[pi] = { ref: img.ref, image: true }; });
       continue;
     }
-    const srcPages = list.map((pi) => src.doc.getPage(pages[pi].index));
-    const boxes = list.map((pi) => { const b = pages[pi].box; return { left: b[0], bottom: b[1], right: b[2], top: b[3] }; });
-    let embedded;
-    try {
-      embedded = await out.embedPages(srcPages, boxes);
-    } catch (err) {
-      // a page with no content at all cannot be embedded: it prints as blank
-      embedded = [];
-      for (let k = 0; k < srcPages.length; k += 1) {
-        try { embedded.push((await out.embedPages([srcPages[k]], [boxes[k]]))[0]); } catch (e2) { embedded.push(null); }
-      }
-    }
-    list.forEach((pi, k) => { embeds[pi] = embedded[k] ? { ref: embedded[k].ref, image: false } : null; });
+    // a page with no content at all has nothing to copy: it prints as blank (pdf-lib only
+    // finds out when it saves, so these are left out here)
+    const withContent = list.filter((pi) => !!src.doc.getPage(pages[pi].index).node.Contents());
+    const srcPages = withContent.map((pi) => src.doc.getPage(pages[pi].index));
+    const boxes = withContent.map((pi) => { const b = pages[pi].box; return { left: b[0], bottom: b[1], right: b[2], top: b[3] }; });
+    const embedded = srcPages.length ? await out.embedPages(srcPages, boxes) : [];
+    list.forEach((pi) => { embeds[pi] = null; });
+    withContent.forEach((pi, k) => { embeds[pi] = { ref: embedded[k].ref, image: false }; });
   }
 
   for (const side of sideList) {
@@ -2366,7 +2365,7 @@ async function hash6(pw, salt, udata, rev) {
 
 // Work out the key from the /Encrypt dictionary (as plain values) and the first file ID.
 async function fileKey(enc, id0, password) {
-  const R = enc.R; const V = enc.V;
+  const R = enc.R;
   const O = enc.O; const U = enc.U;
   if (R >= 5) {
     for (const owner of [false, true]) {
@@ -2404,7 +2403,6 @@ async function fileKey(enc, id0, password) {
   else for (let i = 19; i >= 0; i -= 1) up = rc4(ok.map((b) => b ^ i), up);
   key = keyFrom(up);
   if (userOk(key)) return { key, owner: true };
-  void V;
   return null;
 }
 
@@ -2526,7 +2524,7 @@ function rewriteObjects(b, info, fn) {
     const num = Number(m[1]); const gen = Number(m[2]);
     let i = m.index + m[0].length;
     const body = [];
-    let depth = 0; let dictStart = i;
+    let depth = 0;
     let ended = false;
     while (i < s.length) {
       const c = s[i];
@@ -2544,7 +2542,7 @@ function rewriteObjects(b, info, fn) {
         i = e + 1; continue;
       }
       if (depth === 0 && s.startsWith('stream', i) && !/[A-Za-z]/.test(s[i + 6] || '')) {
-        const dictText = body.join('').slice(Math.max(0, 0));
+        const dictText = body.join('');
         let start = i + 6;
         if (s[start] === '\r') start += 1;
         if (s[start] === '\n') start += 1;
@@ -2576,7 +2574,6 @@ function rewriteObjects(b, info, fn) {
       }
       if (depth === 0 && s.startsWith('endobj', i)) { body.push('endobj'); i += 6; ended = true; break; }
       body.push(c); i += 1;
-      void dictStart;
     }
     parts.push(m[0] + body.join(''));
     pos = i;
@@ -2829,6 +2826,9 @@ async function readPdfFile(name, bytes, password) {
   if (jsErr && jsErr.name === 'PasswordException') {
     return { rejected: true, needsPassword: true, name, bytes, size: bytes.length,
       why: password ? 'That password did not open it. Try again, or ask whoever sent it for an unlocked copy.' : 'This PDF needs a password to open. Type it below to lay it out; it is only used here, on this device.' };
+  }
+  if (doc && doc.getPageCount() === 0 && !quick.cutShort && (!jsdoc || jsdoc.numPages === 0)) {
+    return { rejected: true, name, size: bytes.length, why: 'This PDF has no pages in it. It may have been saved before anything was added.' };
   }
   const usable = doc && (!quick.encrypted || (unlocked && unlocked.bytes)) && doc.getPageCount() > 0;
   if (usable) {
@@ -3239,35 +3239,6 @@ async function drawPosterAssembled(canvas, plan, cssWidth) {
   return Wp / Hp;
 }
 
-// A poster's tiles laid out together with a little space between, as if taped up.
-async function drawPosterMosaic(canvas, plan, cssWidth) {
-  const tiles = plan.sides.filter((s) => s.part === 'tile');
-  const { rows, cols } = plan.counts;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const gap = 10 * dpr;
-  const tw = (cssWidth * dpr - gap * (cols + 1)) / cols;
-  const th = tw * (plan.sheet.h / plan.sheet.w);
-  const c = canvas;
-  const work = document.createElement('canvas');
-  work.width = Math.round(cssWidth * dpr); work.height = Math.round(th * rows + gap * (rows + 1));
-  const ctx = work.getContext('2d');
-  const parts = await Promise.all(tiles.map(async (side) => {
-    const t = document.createElement('canvas');
-    await drawSide(t, plan, side, tw / dpr, {});
-    return t;
-  }));
-  parts.forEach((t, i) => {
-    const r = Math.floor(i / cols); const cc = i % cols;
-    const x = gap + cc * (tw + gap); const y = gap + r * (th + gap);
-    ctx.fillStyle = 'rgba(3,52,77,.25)';
-    ctx.fillRect(x + 3 * dpr, y + 4 * dpr, tw, th);
-    ctx.drawImage(t, x, y, tw, th);
-  });
-  c.width = work.width; c.height = work.height;
-  c.getContext('2d').drawImage(work, 0, 0);
-  return work.width / work.height;
-}
-
 // The folded sheets seen from the side, with the page numbers on each leaf.
 function nestDiagram(plan, width) {
   if (plan.job !== 'booklet') return null;
@@ -3384,11 +3355,9 @@ function sheetCaption(plan) {
   if (!plan) return '';
   if (plan.job === 'poster') return 'the finished poster: ' + plan.counts.rows + ' sheets down, ' + plan.counts.cols + ' across, joins in magenta';
   const side = plan.sides[0];
-  const nums = side.items.filter((it) => it.num).map((it) => (it.page < 0 ? 'blank' : it.num));
   const back = S.heroFace === 'back' && plan.sides[1] && plan.sides[1].sheet === 1 ? plan.sides[1] : null;
   const shown = back || side;
   const shownNums = shown.items.filter((it) => it.num).map((it) => (it.page < 0 ? 'blank' : it.num));
-  void nums;
   return 'sheet 1 of ' + plan.counts.paperSheets + ', ' + (back ? 'back' : 'front') + ' / ' + M.PAPER[plan.sheet.paper].label + ' ' + (plan.sheet.landscape ? 'landscape' : 'portrait') +
     (plan.job === 'booklet' && shownNums.length ? ' / pages ' + shownNums.join(' and ') : '');
 }
@@ -3580,11 +3549,9 @@ function renderPages(soft) {
   renderFiles();
   renderFound();
   renderStrip(soft);
-  const real = S.pages.filter((p) => p.kind !== 'blank');
   $('#pagesSub').textContent = S.files.length
     ? M.describePages(S.pages) + ' from ' + (S.files.length === 1 ? 'one file' : S.files.length + ' files') + '.'
     : 'Nothing laid out yet.';
-  void real;
 }
 
 function renderFiles() {
@@ -3643,7 +3610,6 @@ function removeFile(i) {
   S.files.splice(i, 1);
   // page ids carry the file's position, so the page order starts afresh
   S.order = null; S.turns = {}; S.leftOut = [];
-  Object.keys(renderCache).forEach(() => {});
   if (!S.files.length) { loadSample(S.job); return; }
   refresh(false);
 }
@@ -3700,14 +3666,12 @@ async function drawPageThumb(canvas, page, cssH) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const shown = M.shownSize(page);
   const h = cssH * dpr; const w = h * (shown.w / shown.h);
-  const scale = h / shown.h;
   const tiny = { sheet: { w: shown.w, h: shown.h }, job: 'thumb' };
   const fit = M.fitPage(page, [0, 0, shown.w, shown.h], { fit: 'fit' });
   const side = { items: [{ page: 0, m: fit.m, md: fit.md, scale: fit.scale, placed: [0, 0, shown.w, shown.h], clip: null }], marks: [] };
   canvas.style.width = Math.round(w / dpr) + 'px';
   canvas.style.height = Math.round(h / dpr) + 'px';
   await drawSide(canvas, tiny, side, w / dpr, { pages: [page] });
-  void scale;
 }
 
 let stripKey = '';

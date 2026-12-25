@@ -81,11 +81,9 @@ function sheetCaption(plan) {
   if (!plan) return '';
   if (plan.job === 'poster') return 'the finished poster: ' + plan.counts.rows + ' sheets down, ' + plan.counts.cols + ' across, joins in magenta';
   const side = plan.sides[0];
-  const nums = side.items.filter((it) => it.num).map((it) => (it.page < 0 ? 'blank' : it.num));
   const back = S.heroFace === 'back' && plan.sides[1] && plan.sides[1].sheet === 1 ? plan.sides[1] : null;
   const shown = back || side;
   const shownNums = shown.items.filter((it) => it.num).map((it) => (it.page < 0 ? 'blank' : it.num));
-  void nums;
   return 'sheet 1 of ' + plan.counts.paperSheets + ', ' + (back ? 'back' : 'front') + ' / ' + M.PAPER[plan.sheet.paper].label + ' ' + (plan.sheet.landscape ? 'landscape' : 'portrait') +
     (plan.job === 'booklet' && shownNums.length ? ' / pages ' + shownNums.join(' and ') : '');
 }

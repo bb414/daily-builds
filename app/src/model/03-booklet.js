@@ -46,7 +46,10 @@ function halfTurnSide(side, W, H) {
 }
 
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+// "4, 7 and 9", or for a long list "4, 7, 9, 12, 15, 20 and 19 more", always in page order.
 function listNums(nums) {
+  nums = nums.slice().sort((a, b) => a - b);
+  if (nums.length > 8) return nums.slice(0, 6).join(', ') + ' and ' + (nums.length - 6) + ' more';
   if (nums.length <= 1) return nums.join('');
   return nums.slice(0, -1).join(', ') + ' and ' + nums[nums.length - 1];
 }
@@ -159,6 +162,7 @@ function bookletPlan(pages, settings) {
   }
   const turned = [];
   sides.forEach((sd) => sd.items.forEach((it) => { if (it.turned) turned.push(it.page + 1); }));
+  turned.sort((a, b) => a - b);
   if (turned.length) {
     decisions.push({ code: 'turned', pages: turned, text: (turned.length === 1 ? 'Page ' + turned[0] + ' is' : 'Pages ' + listNums(turned) + ' are') +
       ' landscape, so ' + (turned.length === 1 ? 'it is' : 'they are') + ' turned a quarter turn to fill ' + (turned.length === 1 ? 'its' : 'their') + ' half of the sheet. Readers turn the booklet to read ' + (turned.length === 1 ? 'it' : 'them') + '.' });
@@ -201,7 +205,7 @@ function bookletPlan(pages, settings) {
     job: 'booklet', settings: s, sheet: { w: round(W, 2), h: round(H, 2), paper: s.paper, landscape: true },
     flip, duplex: true, sides, decisions, warnings, steps,
     counts: { pages: n, bookletPages: N, blanks: b, sheets: totalSheets, sections: sections.length, sides: sides.length },
-    headline: plural(n, 'page') + ' fold into ' + plural(totalSheets, 'sheet') + '.',
+    headline: plural(n, 'page') + (n === 1 ? ' folds' : ' fold') + ' into ' + plural(totalSheets, 'sheet') + '.',
     finished: nameSize(W / 2, H),
   };
 }

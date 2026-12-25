@@ -77,6 +77,10 @@ def half_turn_side(side, W, H):
 
 
 def list_nums(nums):
+    """'4, 7 and 9', or for a long list '4, 7, 9, 12, 15, 20 and 19 more', always in page order."""
+    nums = sorted(nums)
+    if len(nums) > 8:
+        return ', '.join(js_num(n) for n in nums[:6]) + ' and ' + js_num(len(nums) - 6) + ' more'
     strs = [js_num(n) for n in nums]
     if len(strs) <= 1:
         return ''.join(strs)
@@ -206,7 +210,7 @@ def booklet_plan(pages, settings=None):
                           ('a blank page goes ' if b == 1 else js_num(b) + ' blank pages go ') + where_text + '.'})
     else:
         decisions.append({'code': 'blanks', 'text': plural(n, 'page') + ' is a multiple of four, so no blank pages are needed.'})
-    turned = [it['page'] + 1 for sd in sides for it in sd['items'] if it['turned']]
+    turned = sorted(it['page'] + 1 for sd in sides for it in sd['items'] if it['turned'])
     if turned:
         one = len(turned) == 1
         decisions.append({'code': 'turned', 'pages': turned, 'text': ('Page ' + js_num(turned[0]) + ' is' if one else 'Pages ' + list_nums(turned) + ' are') +
@@ -252,6 +256,6 @@ def booklet_plan(pages, settings=None):
         'job': 'booklet', 'settings': s, 'sheet': {'w': js_round(W, 2), 'h': js_round(H, 2), 'paper': s['paper'], 'landscape': True},
         'flip': flip, 'duplex': True, 'sides': sides, 'decisions': decisions, 'warnings': warnings, 'steps': steps,
         'counts': {'pages': n, 'bookletPages': N, 'blanks': b, 'sheets': total_sheets, 'sections': len(sections), 'sides': len(sides)},
-        'headline': plural(n, 'page') + ' fold into ' + plural(total_sheets, 'sheet') + '.',
+        'headline': plural(n, 'page') + (' folds' if n == 1 else ' fold') + ' into ' + plural(total_sheets, 'sheet') + '.',
         'finished': name_size(W / 2, H),
     }

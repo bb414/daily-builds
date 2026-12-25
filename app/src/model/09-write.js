@@ -42,19 +42,14 @@ async function writePlan(PDFLib, plan, pages, sources, opts) {
       list.forEach((pi) => { embeds[pi] = { ref: img.ref, image: true }; });
       continue;
     }
-    const srcPages = list.map((pi) => src.doc.getPage(pages[pi].index));
-    const boxes = list.map((pi) => { const b = pages[pi].box; return { left: b[0], bottom: b[1], right: b[2], top: b[3] }; });
-    let embedded;
-    try {
-      embedded = await out.embedPages(srcPages, boxes);
-    } catch (err) {
-      // a page with no content at all cannot be embedded: it prints as blank
-      embedded = [];
-      for (let k = 0; k < srcPages.length; k += 1) {
-        try { embedded.push((await out.embedPages([srcPages[k]], [boxes[k]]))[0]); } catch (e2) { embedded.push(null); }
-      }
-    }
-    list.forEach((pi, k) => { embeds[pi] = embedded[k] ? { ref: embedded[k].ref, image: false } : null; });
+    // a page with no content at all has nothing to copy: it prints as blank (pdf-lib only
+    // finds out when it saves, so these are left out here)
+    const withContent = list.filter((pi) => !!src.doc.getPage(pages[pi].index).node.Contents());
+    const srcPages = withContent.map((pi) => src.doc.getPage(pages[pi].index));
+    const boxes = withContent.map((pi) => { const b = pages[pi].box; return { left: b[0], bottom: b[1], right: b[2], top: b[3] }; });
+    const embedded = srcPages.length ? await out.embedPages(srcPages, boxes) : [];
+    list.forEach((pi) => { embeds[pi] = null; });
+    withContent.forEach((pi, k) => { embeds[pi] = { ref: embedded[k].ref, image: false }; });
   }
 
   for (const side of sideList) {

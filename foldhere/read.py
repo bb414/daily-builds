@@ -293,6 +293,8 @@ def read_pdf(name, data, password=None, measure=True):
     else:
         if js_err is not None and 'password' in str(js_err).lower():
             return _password_refused(name, data, password)
+        if reader is not None and not quick['cutShort'] and (jsdoc is None or len(jsdoc) == 0):
+            return rejected(name, len(data), 'This PDF has no pages in it. It may have been saved before anything was added.')
         return rejected(name, len(data), 'This PDF is cut short (it stops part way, probably an interrupted download) and no pages could be rescued. Download it again.'
                         if quick['cutShort'] else 'This PDF is too damaged to open.' + (' It may not have finished downloading.' if lib_err else ''))
     if quick['cutShort']:

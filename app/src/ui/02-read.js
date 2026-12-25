@@ -45,6 +45,9 @@ async function readPdfFile(name, bytes, password) {
     return { rejected: true, needsPassword: true, name, bytes, size: bytes.length,
       why: password ? 'That password did not open it. Try again, or ask whoever sent it for an unlocked copy.' : 'This PDF needs a password to open. Type it below to lay it out; it is only used here, on this device.' };
   }
+  if (doc && doc.getPageCount() === 0 && !quick.cutShort && (!jsdoc || jsdoc.numPages === 0)) {
+    return { rejected: true, name, size: bytes.length, why: 'This PDF has no pages in it. It may have been saved before anything was added.' };
+  }
   const usable = doc && (!quick.encrypted || (unlocked && unlocked.bytes)) && doc.getPageCount() > 0;
   if (usable) {
     rec.doc = doc;

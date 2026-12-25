@@ -11,11 +11,9 @@ function renderPages(soft) {
   renderFiles();
   renderFound();
   renderStrip(soft);
-  const real = S.pages.filter((p) => p.kind !== 'blank');
   $('#pagesSub').textContent = S.files.length
     ? M.describePages(S.pages) + ' from ' + (S.files.length === 1 ? 'one file' : S.files.length + ' files') + '.'
     : 'Nothing laid out yet.';
-  void real;
 }
 
 function renderFiles() {
@@ -74,7 +72,6 @@ function removeFile(i) {
   S.files.splice(i, 1);
   // page ids carry the file's position, so the page order starts afresh
   S.order = null; S.turns = {}; S.leftOut = [];
-  Object.keys(renderCache).forEach(() => {});
   if (!S.files.length) { loadSample(S.job); return; }
   refresh(false);
 }
@@ -131,14 +128,12 @@ async function drawPageThumb(canvas, page, cssH) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const shown = M.shownSize(page);
   const h = cssH * dpr; const w = h * (shown.w / shown.h);
-  const scale = h / shown.h;
   const tiny = { sheet: { w: shown.w, h: shown.h }, job: 'thumb' };
   const fit = M.fitPage(page, [0, 0, shown.w, shown.h], { fit: 'fit' });
   const side = { items: [{ page: 0, m: fit.m, md: fit.md, scale: fit.scale, placed: [0, 0, shown.w, shown.h], clip: null }], marks: [] };
   canvas.style.width = Math.round(w / dpr) + 'px';
   canvas.style.height = Math.round(h / dpr) + 'px';
   await drawSide(canvas, tiny, side, w / dpr, { pages: [page] });
-  void scale;
 }
 
 let stripKey = '';

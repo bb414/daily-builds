@@ -164,7 +164,7 @@ async function hash6(pw, salt, udata, rev) {
 
 // Work out the key from the /Encrypt dictionary (as plain values) and the first file ID.
 async function fileKey(enc, id0, password) {
-  const R = enc.R; const V = enc.V;
+  const R = enc.R;
   const O = enc.O; const U = enc.U;
   if (R >= 5) {
     for (const owner of [false, true]) {
@@ -202,7 +202,6 @@ async function fileKey(enc, id0, password) {
   else for (let i = 19; i >= 0; i -= 1) up = rc4(ok.map((b) => b ^ i), up);
   key = keyFrom(up);
   if (userOk(key)) return { key, owner: true };
-  void V;
   return null;
 }
 
@@ -324,7 +323,7 @@ function rewriteObjects(b, info, fn) {
     const num = Number(m[1]); const gen = Number(m[2]);
     let i = m.index + m[0].length;
     const body = [];
-    let depth = 0; let dictStart = i;
+    let depth = 0;
     let ended = false;
     while (i < s.length) {
       const c = s[i];
@@ -342,7 +341,7 @@ function rewriteObjects(b, info, fn) {
         i = e + 1; continue;
       }
       if (depth === 0 && s.startsWith('stream', i) && !/[A-Za-z]/.test(s[i + 6] || '')) {
-        const dictText = body.join('').slice(Math.max(0, 0));
+        const dictText = body.join('');
         let start = i + 6;
         if (s[start] === '\r') start += 1;
         if (s[start] === '\n') start += 1;
@@ -374,7 +373,6 @@ function rewriteObjects(b, info, fn) {
       }
       if (depth === 0 && s.startsWith('endobj', i)) { body.push('endobj'); i += 6; ended = true; break; }
       body.push(c); i += 1;
-      void dictStart;
     }
     parts.push(m[0] + body.join(''));
     pos = i;

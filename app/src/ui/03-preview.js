@@ -162,35 +162,6 @@ async function drawPosterAssembled(canvas, plan, cssWidth) {
   return Wp / Hp;
 }
 
-// A poster's tiles laid out together with a little space between, as if taped up.
-async function drawPosterMosaic(canvas, plan, cssWidth) {
-  const tiles = plan.sides.filter((s) => s.part === 'tile');
-  const { rows, cols } = plan.counts;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const gap = 10 * dpr;
-  const tw = (cssWidth * dpr - gap * (cols + 1)) / cols;
-  const th = tw * (plan.sheet.h / plan.sheet.w);
-  const c = canvas;
-  const work = document.createElement('canvas');
-  work.width = Math.round(cssWidth * dpr); work.height = Math.round(th * rows + gap * (rows + 1));
-  const ctx = work.getContext('2d');
-  const parts = await Promise.all(tiles.map(async (side) => {
-    const t = document.createElement('canvas');
-    await drawSide(t, plan, side, tw / dpr, {});
-    return t;
-  }));
-  parts.forEach((t, i) => {
-    const r = Math.floor(i / cols); const cc = i % cols;
-    const x = gap + cc * (tw + gap); const y = gap + r * (th + gap);
-    ctx.fillStyle = 'rgba(3,52,77,.25)';
-    ctx.fillRect(x + 3 * dpr, y + 4 * dpr, tw, th);
-    ctx.drawImage(t, x, y, tw, th);
-  });
-  c.width = work.width; c.height = work.height;
-  c.getContext('2d').drawImage(work, 0, 0);
-  return work.width / work.height;
-}
-
 // The folded sheets seen from the side, with the page numbers on each leaf.
 function nestDiagram(plan, width) {
   if (plan.job !== 'booklet') return null;
