@@ -4,7 +4,7 @@
 import re
 
 from .booklet import BOOKLET_DEFAULTS, booklet_plan, half_turn_side, line, list_nums, rect, text
-from .cards import CARD_DEFAULTS, cards_plan
+from .cards import CARD_DEFAULTS, NUMBER_PLACES, cards_plan
 from .handout import HANDOUT_DEFAULTS, handout_plan
 from .poster import POSTER_DEFAULTS, poster_plan
 from .units import PAPER, js_num, js_number, js_or, js_round, js_string, js_typeof, known_paper, sheet_size, truthy
@@ -204,7 +204,9 @@ def read_job_file(obj):
         for k in DEFAULTS[j]:
             if k not in given:
                 continue
-            if k == 'paper' and not known_paper(given[k]):
+            if k == 'numberAt' and given[k] not in NUMBER_PLACES:
+                problems.append('The number position "' + js_string(given[k]) + '" was not understood, so numbers go at the bottom right.')
+            elif k == 'paper' and not known_paper(given[k]):
                 problems.append('The paper size "' + js_string(given[k]) + '" is not one Fold here knows, so ' + JOB_NAMES[j].lower() + ' use A4.')
             elif js_typeof(given[k]) == js_typeof(DEFAULTS[j][k]):
                 clean[k] = given[k]

@@ -61,6 +61,11 @@ const FORMS = {
       ['backs', 'seg', 'Backs', 'Every second page is the back of the card before it.', () => [['auto', 'guess'], ['none', 'no backs'], ['pairs', 'every second page']]],
       ['mode', 'seg', 'Fill the sheet', null, () => [['auto', 'guess'], ['repeat', 'copies of each'], ['sequence', 'each once, in order']]],
       ['copies', 'number', 'Copies', 'Sheets of each card, or how many of each card in order.'],
+      ['numbered', 'check', 'Number each card (raffle and event tickets)'],
+      ['numberCount', 'number', 'How many tickets', '0 fills whole sheets (Copies says how many).', null, 'numbered'],
+      ['numberFrom', 'number', 'First number', null, null, 'numbered'],
+      ['numberAt', 'select', 'Where the number goes', null, () => [['bottom-right', 'bottom right'], ['bottom-left', 'bottom left'], ['top-right', 'top right'], ['top-left', 'top left'], ['both-ends', 'both ends (ticket and stub)']], 'numbered'],
+      ['cutStack', 'check', 'Cut-and-stack order: each pile comes out in number order', null, null, 'numbered'],
     ],
     more: [
       ['widthMm', 'number', 'Custom width (mm)', 'Set both to use your own size; 0 to use the size above.'],
@@ -70,6 +75,10 @@ const FORMS = {
       ['marks', 'check', 'Crop marks'],
       ['edge', 'mm', "Printer's blank edge"],
       ['cutStack', 'check', 'Cut-and-stack order (each pile comes out in order)'],
+      ['numberPrefix', 'text', 'Before the number', 'For example "No. " or "Raffle ".', null, 'numbered'],
+      ['numberDigits', 'select', 'Digits', null, () => [[0, 'as it comes (7)'], [2, 'two (07)'], [3, 'three (007)'], [4, 'four (0007)']], 'numbered'],
+      ['numberSize', 'number', 'Number size (pt)', null, null, 'numbered'],
+      ['numberPanel', 'check', 'White panel behind the number', null, null, 'numbered'],
     ],
   },
 };
@@ -107,12 +116,15 @@ function renderSettings(soft) {
 function settingValue(scope, key) { return scope === 'pages' ? S.pageOptions[key] : S.settings[scope][key]; }
 function setSetting(scope, key, value) {
   if (scope === 'pages') S.pageOptions[key] = value; else S.settings[scope][key] = value;
+  if (key === 'numbered') formJob = null;
   S.made = null;
   scheduleRefresh(false);
 }
 
 function control(scope, f, more) {
-  const [key, kind, label, help, choicesFn] = f;
+  const [key, kind, label, help, choicesFn, when] = f;
+  // fields that only matter once another is ticked stay out of the way until then
+  if (when && !settingValue(scope, when)) return el('div', { hidden: true });
   const id = 'set-' + scope + '-' + key + (more ? '-more' : '');
   const wrap = el('div', { class: 'field', 'data-key': key, 'data-scope': scope });
   const value = settingValue(scope, key);
@@ -159,6 +171,15 @@ function control(scope, f, more) {
     if (helpEl) wrap.appendChild(helpEl);
     return wrap;
   }
+  if (kind === 'text') {
+    const input = el('input', { type: 'text', id, 'data-k': key, maxlength: '24', autocomplete: 'off', 'aria-describedby': help ? id + '-help' : null, style: 'width:100%;border:1.5px solid #0f1317;padding:8px 10px;min-height:42px;font-size:15px' });
+    input.value = String(value);
+    input.addEventListener('change', () => setSetting(scope, key, input.value));
+    wrap.appendChild(el('label', { class: 'lbl', for: id, text: label }));
+    wrap.appendChild(input);
+    if (helpEl) wrap.appendChild(helpEl);
+    return wrap;
+  }
   // numbers and millimetres
   const input = el('input', { type: 'number', id, 'data-k': key, min: '0', step: kind === 'mm' ? (key === 'thickness' ? '0.01' : '0.5') : '1', inputmode: 'decimal', 'aria-describedby': help ? id + '-help' : null });
   input.value = String(value);
@@ -166,6 +187,9 @@ function control(scope, f, more) {
     let v = Number(input.value);
     if (!isFinite(v) || v < 0) v = M.DEFAULTS[scope] ? M.DEFAULTS[scope][key] : 0;
     if (key === 'copies') v = Math.max(1, Math.min(500, Math.round(v)));
+    if (key === 'numberCount') v = Math.min(5000, Math.round(v));
+    if (key === 'numberFrom') v = Math.min(9999999, Math.round(v));
+    if (key === 'numberSize') v = Math.max(5, Math.min(40, v || 11));
     if (key === 'widthMm' || key === 'heightMm') v = Math.min(5000, v);
     if (kind === 'mm') v = Math.min(key === 'overlap' ? 60 : 40, v);
     input.value = String(v);

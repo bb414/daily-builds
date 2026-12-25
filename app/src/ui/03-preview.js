@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------- drawing sheets from the plan
-const PREVIEW_INK = { k: '#0f1317', g: '#7a848d', m: '#df0079', c: '#12a3dc' };
+const PREVIEW_INK = { k: '#0f1317', g: '#7a848d', m: '#df0079', c: '#12a3dc', w: '#ffffff' };
 
 function recForPage(page) { return page && page.file >= 0 ? S.files[page.file] : null; }
 
@@ -62,7 +62,7 @@ async function drawSide(canvas, plan, side, cssWidth, opts) {
         if (!it.num && it.page >= 0 && !it.tile) return;
         const [x, y, w, h] = it.placed;
         const cx = (x + w / 2) * k; const cy = (H - y - h / 2) * k;
-        const label = it.tile ? it.tile : (it.page < 0 ? (it.empty ? '' : String(it.num || '')) : String(it.num));
+        const label = it.tile ? it.tile : (it.ticket !== undefined ? String(it.ticket) : (it.page < 0 ? (it.empty ? '' : String(it.num || '')) : String(it.num)));
         if (!label) return;
         const r = Math.max(9, Math.min(26, Math.min(w, h) * k * 0.13));
         if (it.page < 0) {
@@ -82,7 +82,7 @@ async function drawSide(canvas, plan, side, cssWidth, opts) {
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = it.page < 0 ? '#df0079' : '#fff';
-        ctx.font = '600 ' + Math.round(r * (label.length > 2 ? 0.72 : 0.95)) + "px 'Azeret Mono', monospace";
+        ctx.font = '600 ' + Math.round(r * (label.length > 3 ? 0.55 : (label.length > 2 ? 0.72 : 0.95))) + "px 'Azeret Mono', monospace";
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(label, cx, cy + r * 0.04);

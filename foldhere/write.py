@@ -19,7 +19,7 @@ from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, E
 from .files import safe_text
 from .units import half_turn_matrix, multiply, truthy
 
-INK = {'k': [0, 0, 0], 'g': [0.42, 0.44, 0.47], 'm': [0.894, 0, 0.486], 'c': [0, 0.624, 0.89]}
+INK = {'k': [0, 0, 0], 'g': [0.42, 0.44, 0.47], 'm': [0.894, 0, 0.486], 'c': [0, 0.624, 0.89], 'w': [1, 1, 1]}
 
 # Advance widths (thousandths of the font size) of ASCII 32 to 126, from the Adobe AFM files.
 HELVETICA = [

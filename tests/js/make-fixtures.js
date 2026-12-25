@@ -77,6 +77,10 @@ async function main() {
   add('booklet section below one sheet', [prog], 'booklet', { section: 0.5 });
   add('poster overlap leaves no room', [poster], 'poster', { overlap: 200, paper: 'A5', edge: 5 });
   add('unknown paper falls back to A4', [prog], 'handout', { paper: 'B5' });
+  add('numbered tickets cut and stack both ends', [card], 'cards', { backs: 'none', numbered: true, numberCount: 45, cutStack: true, numberAt: 'both-ends', size: 'ticket' });
+  add('numbered cards with backs top right from 101', [card], 'cards', { numbered: true, numberFrom: 101, numberAt: 'top-right', size: 'A7', numberDigits: 4, numberPrefix: '#' });
+  add('numbered from the programme, no panel, in order', [prog], 'cards', { numbered: true, numberCount: 9, numberPanel: false, numberAt: 'top-left', numberSize: 14 });
+  add('numbered fill two sheets turned cards', [card], 'cards', { backs: 'none', numbered: true, copies: 2, size: 'A6', numberPrefix: '', numberDigits: 0 });
   add('turns given as text', [prog], 'booklet', {}, { order: ['0:0', '0:1', '0:2', '0:3'], turns: { '0:1': '90' } });
   fs.writeFileSync(path.join(ROOT, 'tests', 'fixtures', 'cases.json'), JSON.stringify(cases, null, 1));
   console.log(cases.length + ' cases written');

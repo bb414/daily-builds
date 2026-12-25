@@ -83,6 +83,14 @@ LAYOUT_FLAGS = [
     ('cards', '--mode', {'choices': ['auto', 'repeat', 'sequence']}, 'repeat one card to fill the sheet, or print them in order', 'cards:mode', SAME),
     ('cards', '--copies', {'type': int, 'metavar': 'N'}, 'copies of each card', 'cards:copies', SAME),
     ('cards', '--cut-stack', ON, 'cut-and-stack order', 'cards:cutStack', SAME),
+    ('tickets', '--numbered', ON, 'number each card, for raffle and event tickets', 'cards:numbered', SAME),
+    ('tickets', '--number-count', {'type': int, 'metavar': 'N'}, 'how many tickets (default: fill whole sheets)', 'cards:numberCount', SAME),
+    ('tickets', '--number-from', {'type': int, 'metavar': 'N'}, 'first number (default 1)', 'cards:numberFrom', SAME),
+    ('tickets', '--number-at', {'choices': ['bottom-right', 'bottom-left', 'top-right', 'top-left', 'both-ends']}, 'where the number goes (both-ends: ticket and stub)', 'cards:numberAt', SAME),
+    ('tickets', '--number-prefix', {'metavar': 'TEXT'}, 'text before the number (default "No. ")', 'cards:numberPrefix', SAME),
+    ('tickets', '--number-digits', {'type': int, 'metavar': 'N'}, 'pad numbers with zeros to this many digits (default 3)', 'cards:numberDigits', SAME),
+    ('tickets', '--number-size', {'type': float, 'metavar': 'PT'}, 'size of the number in points (default 11)', 'cards:numberSize', SAME),
+    ('tickets', '--no-number-panel', ON, 'no white panel behind the number', 'cards:numberPanel', False),
 ]
 
 

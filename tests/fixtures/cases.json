@@ -11482,6 +11482,555 @@
   }
  },
  {
+  "name": "numbered tickets cut and stack both ends",
+  "files": [
+   {
+    "name": "case-club-card.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {
+   "backs": "none",
+   "numbered": true,
+   "numberCount": 45,
+   "cutStack": true,
+   "numberAt": "both-ends",
+   "size": "ticket"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "case-club-card.pdf"
+  }
+ },
+ {
+  "name": "numbered cards with backs top right from 101",
+  "files": [
+   {
+    "name": "case-club-card.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {
+   "numbered": true,
+   "numberFrom": 101,
+   "numberAt": "top-right",
+   "size": "A7",
+   "numberDigits": 4,
+   "numberPrefix": "#"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "case-club-card.pdf"
+  }
+ },
+ {
+  "name": "numbered from the programme, no panel, in order",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {
+   "numbered": true,
+   "numberCount": 9,
+   "numberPanel": false,
+   "numberAt": "top-left",
+   "numberSize": 14
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "numbered fill two sheets turned cards",
+  "files": [
+   {
+    "name": "case-club-card.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {
+   "backs": "none",
+   "numbered": true,
+   "copies": 2,
+   "size": "A6",
+   "numberPrefix": "",
+   "numberDigits": 0
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "case-club-card.pdf"
+  }
+ },
+ {
   "name": "turns given as text",
   "files": [
    {

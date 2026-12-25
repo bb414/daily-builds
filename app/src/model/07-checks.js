@@ -152,7 +152,8 @@ function readJobFile(obj) {
     const clean = {};
     Object.keys(DEFAULTS[j]).forEach((k) => {
       if (given[k] === undefined) return;
-      if (k === 'paper' && !PAPER[given[k]]) problems.push('The paper size "' + given[k] + '" is not one Fold here knows, so ' + JOB_NAMES[j].toLowerCase() + ' use A4.');
+      if (k === 'numberAt' && NUMBER_PLACES.indexOf(given[k]) < 0) problems.push('The number position "' + given[k] + '" was not understood, so numbers go at the bottom right.');
+      else if (k === 'paper' && !PAPER[given[k]]) problems.push('The paper size "' + given[k] + '" is not one Fold here knows, so ' + JOB_NAMES[j].toLowerCase() + ' use A4.');
       else if (typeof given[k] === typeof DEFAULTS[j][k]) clean[k] = given[k];
       else problems.push('The setting "' + k + '" for ' + JOB_NAMES[j].toLowerCase() + ' was not understood and is left as usual.');
     });

@@ -2,7 +2,7 @@
 // Uses pdf-lib (passed in, so the same code runs in the page and in Node tests). Each source
 // page becomes a form XObject clipped to its box, placed with the plan's matrix. Nothing is
 // redrawn or turned into pictures, so text stays sharp and searchable.
-const INK = { k: [0, 0, 0], g: [0.42, 0.44, 0.47], m: [0.894, 0, 0.486], c: [0, 0.624, 0.89] };
+const INK = { k: [0, 0, 0], g: [0.42, 0.44, 0.47], m: [0.894, 0, 0.486], c: [0, 0.624, 0.89], w: [1, 1, 1] };
 
 async function writePlan(PDFLib, plan, pages, sources, opts) {
   opts = opts || {};

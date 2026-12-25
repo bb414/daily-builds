@@ -2,15 +2,61 @@
 
 import math
 
-from .booklet import blank_item, line, pct, place_item, plural
+from .booklet import blank_item, line, pct, place_item, plural, rect, text
 from .pages import typical_size
 from .units import (CARD_SIZES, js_floor, js_num, js_number, js_or, js_round, known_paper, math_round, mm_to_pt,
-                    paper_label, pt_to_mm, sheet_size, truthy)
+                    paper_label, pt_to_mm, sheet_size, truthy, apply_to, shown_size)
 
 CARD_DEFAULTS = {
     'paper': 'A4', 'size': 'auto', 'widthMm': 0, 'heightMm': 0, 'backs': 'auto', 'mode': 'auto', 'copies': 1,
     'gap': 0, 'marks': True, 'edge': 5, 'cutStack': False,
+    'numbered': False, 'numberFrom': 1, 'numberCount': 0, 'numberDigits': 3, 'numberPrefix': 'No. ', 'numberAt': 'bottom-right', 'numberSize': 11,
+    'numberPanel': True,
 }
+NUMBER_PLACES = ['bottom-right', 'bottom-left', 'top-right', 'top-left', 'both-ends']
+
+
+def ticket_number(n, s):
+    """A ticket number as printed: 'No. 007'."""
+    digits = max(0, min(8, js_floor(js_or(js_number(s['numberDigits']), 0))))
+    t = js_num(n)
+    while len(t) < digits:
+        t = '0' + t
+    return str(s['numberPrefix'] if truthy(s['numberPrefix']) else '') + t
+
+
+# Roughly how wide a number prints in Helvetica Bold (for the white panel behind it).
+BOLD_WIDTHS = {' ': 278, '.': 278, ',': 278, '-': 333, '#': 556, ':': 333, '/': 278, 'N': 722, 'o': 611}
+
+
+def number_width(string, size):
+    w = 0
+    for ch in string:
+        w += 556 if ch.isdigit() and ch.isascii() else BOLD_WIDTHS.get(ch, 667)
+    return (w * size) / 1000
+
+
+def number_panel(px, py, width, size, align, turned):
+    """The white panel behind a number, on the sheet, for upright or quarter-turned text."""
+    pad = mm_to_pt(1)
+    along0 = -width if align == 'right' else 0
+    if not turned:
+        return rect(px + along0 - pad, py - size * 0.22 - pad, width + 2 * pad, size * 0.95 + 2 * pad, {'c': 'g', 'w': 0.3, 'fill': 'w'})
+    return rect(px - size * 0.73 - pad, py + along0 - pad, size * 0.95 + 2 * pad, width + 2 * pad, {'c': 'g', 'w': 0.3, 'fill': 'w'})
+
+
+def number_anchors(page, it, s):
+    """Where a number goes on a card: points in the card's own (shown page) coordinates."""
+    shown = shown_size(page)
+    inset = mm_to_pt(3) / it['scale']
+    size = js_or(js_number(s['numberSize']), 11) / it['scale']
+    top = shown['h'] - inset - size * 0.75
+    at = s['numberAt'] if s['numberAt'] in NUMBER_PLACES else 'bottom-right'
+    if at == 'both-ends':
+        return [[inset, inset, 'left'], [shown['w'] - inset, inset, 'right']]
+    x = shown['w'] - inset if 'right' in at else inset
+    y = top if 'top' in at else inset
+    return [[x, y, 'right' if 'right' in at else 'left']]
 
 
 def card_size(pages, s):
@@ -99,8 +145,10 @@ def cards_plan(pages, settings=None):
             designs.append({'front': real[i], 'back': real[i + 1] if i + 1 < len(real) else -1})
     else:
         designs = [{'front': i, 'back': -1} for i in real]
-    mode = ('repeat' if len(designs) == 1 else 'sequence') if s['mode'] == 'auto' else s['mode']
+    numbered = truthy(s['numbered'])
+    mode = 'sequence' if numbered else (('repeat' if len(designs) == 1 else 'sequence') if s['mode'] == 'auto' else s['mode'])
     copies = max(1, js_floor(js_or(js_number(s['copies']), 1)))
+    first = js_floor(js_or(js_number(s['numberFrom']), 0))
     grid_w = cols * w + (cols - 1) * gap
     grid_h = rows * h + (rows - 1) * gap
     x0 = (W - grid_w) / 2
@@ -111,7 +159,19 @@ def cards_plan(pages, settings=None):
 
     # sheets: each is a list of design indices by cell (or -1 for empty)
     sheets = []
-    if mode == 'repeat':
+    numbers = []
+    if numbered:
+        # numbered tickets: one slot per ticket, designs taken in turn
+        total = min(5000, js_floor(js_number(s['numberCount']))) if js_number(s['numberCount']) > 0 else count * copies
+        S = max(1, math.ceil(total / count))
+        sheets = [[-1] * count for _ in range(S)]
+        numbers = [[None] * count for _ in range(S)]
+        for i in range(total):
+            si = i % S if truthy(s['cutStack']) else i // count
+            ci = i // S if truthy(s['cutStack']) else i % count
+            sheets[si][ci] = i % len(designs)
+            numbers[si][ci] = first + i
+    elif mode == 'repeat':
         for di in range(len(designs)):
             for _ in range(copies):
                 sheets.append([di] * count)
@@ -175,7 +235,16 @@ def cards_plan(pages, settings=None):
                 front['items'].append(blank_item(cell, {'empty': True}))
                 continue
             d = designs[di]
-            front['items'].append(place_item(d['front'], pages[d['front']], cell, {'turn': 'auto', 'fit': 'fit'}, {'num': d['front'] + 1}))
+            it = place_item(d['front'], pages[d['front']], cell, {'turn': 'auto', 'fit': 'fit'}, {'num': d['front'] + 1})
+            front['items'].append(it)
+            if numbered and numbers[si][i] is not None:
+                it['ticket'] = numbers[si][i]
+                for ax, ay, align in number_anchors(pages[d['front']], it, s):
+                    px, py = apply_to(it['md'], ax, ay)
+                    nsize = js_or(js_number(s['numberSize']), 11)
+                    if truthy(s['numberPanel']):
+                        front['marks'].append(number_panel(px, py, number_width(ticket_number(numbers[si][i], s), nsize), nsize, align, it['turned']))
+                    front['marks'].append(text(px, py, nsize, ticket_number(numbers[si][i], s), {'a': align, 'r': 90 if it['turned'] else 0, 'b': True}))
             if two_sided:
                 # flipping a sheet like a book page swaps left and right, so backs sit in mirrored columns
                 bcell = cell_at(r, cols - 1 - c)
@@ -215,10 +284,17 @@ def cards_plan(pages, settings=None):
         decisions.append({'code': 'backs', 'text': 'Every second page is the back of the card before it. The backs are placed in mirrored columns so they line up when the sheet is turned over.'})
     if mode == 'repeat':
         decisions.append({'code': 'repeat', 'text': 'The card is repeated to fill the sheet.' if len(designs) == 1 else 'Each design fills its own sheet.'})
-    else:
+    elif not numbered:
         room = len(sheets) * count
         decisions.append({'code': 'sequence', 'text': plural(len(designs) * copies, 'card') + ' in order across ' + plural(len(sheets), 'sheet') +
                           (', with ' + js_num(room - filled) + ' spaces left empty' if filled < room else '') + '.'})
+    if numbered and filled:
+        last = first + filled - 1
+        place = ('at both ends of each ticket (the ticket and its stub)' if s['numberAt'] == 'both-ends' else
+                 'at the ' + (s['numberAt'] if s['numberAt'] in NUMBER_PLACES else 'bottom-right').replace('-', ' ', 1) + ' of each ticket')
+        decisions.append({'code': 'numbered', 'text': 'Numbered ' + ticket_number(first, s) + ' to ' + ticket_number(last, s) + ', ' + place + '.'})
+        if not truthy(s['cutStack']) and len(sheets) > 1:
+            warnings.append({'level': 'note', 'code': 'number-order', 'text': 'Turn on cut-and-stack order and, once the stack is cut, each pile runs in number order.'})
     if mode == 'sequence' and truthy(s['cutStack']):
         decisions.append({'code': 'cut-stack', 'text': 'Cut-and-stack order: cut the whole pile at once and each stack comes out in order, ready to put one on top of the next.'})
     bleedy = not truthy(flush) and _ink_near_edge(pages, real, 0.004)
@@ -238,6 +314,7 @@ def cards_plan(pages, settings=None):
         'flip': flip, 'duplex': two_sided, 'sides': sides, 'decisions': decisions, 'warnings': warnings, 'steps': steps,
         'counts': {'pages': len(real), 'perSheet': count, 'sheets': len(sheets), 'cards': filled, 'rows': rows, 'cols': cols, 'designs': len(designs),
                    'widthMm': js_round(pt_to_mm(w), 1), 'heightMm': js_round(pt_to_mm(h), 1)},
-        'headline': js_num(count) + (' card' if count == 1 else ' cards') + ' to a sheet, ' + plural(len(sheets), 'sheet') + '.',
+        'headline': (plural(filled, 'numbered ticket') + ' on ' + plural(len(sheets), 'sheet') + '.') if numbered else
+                    (js_num(count) + (' card' if count == 1 else ' cards') + ' to a sheet, ' + plural(len(sheets), 'sheet') + '.'),
         'finished': size_text,
     }

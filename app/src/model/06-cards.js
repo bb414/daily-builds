@@ -2,7 +2,45 @@
 const CARD_DEFAULTS = {
   paper: 'A4', size: 'auto', widthMm: 0, heightMm: 0, backs: 'auto', mode: 'auto', copies: 1,
   gap: 0, marks: true, edge: 5, cutStack: false,
+  numbered: false, numberFrom: 1, numberCount: 0, numberDigits: 3, numberPrefix: 'No. ', numberAt: 'bottom-right', numberSize: 11, numberPanel: true,
 };
+const NUMBER_PLACES = ['bottom-right', 'bottom-left', 'top-right', 'top-left', 'both-ends'];
+
+// A ticket number as printed: 'No. 007'.
+function ticketNumber(n, s) {
+  const digits = Math.max(0, Math.min(8, Math.floor(Number(s.numberDigits) || 0)));
+  let t = String(n);
+  while (t.length < digits) t = '0' + t;
+  return String(s.numberPrefix || '') + t;
+}
+
+// Roughly how wide a number prints in Helvetica Bold (for the white panel behind it).
+const BOLD_WIDTHS = { ' ': 278, '.': 278, ',': 278, '-': 333, '#': 556, ':': 333, '/': 278, N: 722, o: 611 };
+function numberWidth(str, size) {
+  let w = 0;
+  for (const ch of str) w += /[0-9]/.test(ch) ? 556 : (BOLD_WIDTHS[ch] || 667);
+  return (w * size) / 1000;
+}
+// The white panel behind a number, on the sheet, for upright or quarter-turned text.
+function numberPanel(px, py, width, size, align, turned) {
+  const pad = mmToPt(1);
+  const along0 = align === 'right' ? -width : 0;
+  if (!turned) return rect(px + along0 - pad, py - size * 0.22 - pad, width + 2 * pad, size * 0.95 + 2 * pad, { c: 'g', w: 0.3, fill: 'w' });
+  return rect(px - size * 0.73 - pad, py + along0 - pad, size * 0.95 + 2 * pad, width + 2 * pad, { c: 'g', w: 0.3, fill: 'w' });
+}
+
+// Where a number goes on a card: points in the card's own (shown page) coordinates.
+function numberAnchors(page, it, s) {
+  const shown = shownSize(page);
+  const inset = mmToPt(3) / it.scale;
+  const size = (Number(s.numberSize) || 11) / it.scale;
+  const top = shown.h - inset - size * 0.75;
+  const at = NUMBER_PLACES.indexOf(s.numberAt) >= 0 ? s.numberAt : 'bottom-right';
+  if (at === 'both-ends') return [[inset, inset, 'left'], [shown.w - inset, inset, 'right']];
+  const x = /right/.test(at) ? shown.w - inset : inset;
+  const y = /top/.test(at) ? top : inset;
+  return [[x, y, /right/.test(at) ? 'right' : 'left']];
+}
 
 function cardSize(pages, s) {
   const typical = typicalSize(pages);
@@ -72,14 +110,28 @@ function cardsPlan(pages, settings) {
   const designs = [];
   if (backs === 'pairs') { for (let i = 0; i < real.length; i += 2) designs.push({ front: real[i], back: i + 1 < real.length ? real[i + 1] : -1 }); }
   else real.forEach((i) => designs.push({ front: i, back: -1 }));
-  const mode = s.mode === 'auto' ? (designs.length === 1 ? 'repeat' : 'sequence') : s.mode;
+  const numbered = !!s.numbered;
+  const mode = numbered ? 'sequence' : (s.mode === 'auto' ? (designs.length === 1 ? 'repeat' : 'sequence') : s.mode);
   const copies = Math.max(1, Math.floor(Number(s.copies) || 1));
+  const first = Math.floor(Number(s.numberFrom) || 0);
   const gridW = cols * w + (cols - 1) * gap; const gridH = rows * h + (rows - 1) * gap;
   const x0 = (W - gridW) / 2; const y0 = (H - gridH) / 2;
   const cellAt = (r, c) => [x0 + c * (w + gap), y0 + gridH - (r + 1) * h - r * gap, w, h];
   // sheets: each is a list of design indices by cell (or -1 for empty)
   const sheets = [];
-  if (mode === 'repeat') {
+  const numbers = [];
+  if (numbered) {
+    // numbered tickets: one slot per ticket, designs taken in turn
+    const total = Number(s.numberCount) > 0 ? Math.min(5000, Math.floor(Number(s.numberCount))) : count * copies;
+    const S = Math.max(1, Math.ceil(total / count));
+    for (let i = 0; i < S; i += 1) { const cells = []; const nums = []; for (let j = 0; j < count; j += 1) { cells.push(-1); nums.push(null); } sheets.push(cells); numbers.push(nums); }
+    for (let i = 0; i < total; i += 1) {
+      const si = s.cutStack ? i % S : Math.floor(i / count);
+      const ci = s.cutStack ? Math.floor(i / S) : i % count;
+      sheets[si][ci] = i % designs.length;
+      numbers[si][ci] = first + i;
+    }
+  } else if (mode === 'repeat') {
     designs.forEach((d, di) => { for (let k = 0; k < copies; k += 1) { const cells = []; for (let i = 0; i < count; i += 1) cells.push(di); sheets.push(cells); } });
   } else {
     const slots = [];
@@ -118,7 +170,17 @@ function cardsPlan(pages, settings) {
       if (di < 0) { front.items.push(blankItem(cell, { empty: true })); return; }
       const d = designs[di];
       pagesUsed += 1;
-      front.items.push(placeItem(d.front, pages[d.front], cell, { turn: 'auto', fit: 'fit' }, { num: d.front + 1 }));
+      const it = placeItem(d.front, pages[d.front], cell, { turn: 'auto', fit: 'fit' }, { num: d.front + 1 });
+      front.items.push(it);
+      if (numbered && numbers[si][i] !== null) {
+        it.ticket = numbers[si][i];
+        numberAnchors(pages[d.front], it, s).forEach(([ax, ay, align]) => {
+          const [px, py] = applyTo(it.md, ax, ay);
+          const size = Number(s.numberSize) || 11;
+          if (s.numberPanel) front.marks.push(numberPanel(px, py, numberWidth(ticketNumber(numbers[si][i], s), size), size, align, it.turned));
+          front.marks.push(text(px, py, Number(s.numberSize) || 11, ticketNumber(numbers[si][i], s), { a: align, r: it.turned ? 90 : 0, b: true }));
+        });
+      }
       if (twoSided) {
         // flipping a sheet like a book page swaps left and right, so backs sit in mirrored columns
         const bcell = cellAt(r, cols - 1 - c);
@@ -144,7 +206,12 @@ function cardsPlan(pages, settings) {
   }
   if (twoSided) decisions.push({ code: 'backs', text: 'Every second page is the back of the card before it. The backs are placed in mirrored columns so they line up when the sheet is turned over.' });
   if (mode === 'repeat') decisions.push({ code: 'repeat', text: designs.length === 1 ? 'The card is repeated to fill the sheet.' : 'Each design fills its own sheet.' });
-  else decisions.push({ code: 'sequence', text: plural(designs.length * copies, 'card') + ' in order across ' + plural(sheets.length, 'sheet') + (filled < sheets.length * count ? ', with ' + (sheets.length * count - filled) + ' spaces left empty' : '') + '.' });
+  else if (!numbered) decisions.push({ code: 'sequence', text: plural(designs.length * copies, 'card') + ' in order across ' + plural(sheets.length, 'sheet') + (filled < sheets.length * count ? ', with ' + (sheets.length * count - filled) + ' spaces left empty' : '') + '.' });
+  if (numbered && filled) {
+    const last = first + filled - 1;
+    decisions.push({ code: 'numbered', text: 'Numbered ' + ticketNumber(first, s) + ' to ' + ticketNumber(last, s) + ', ' + (s.numberAt === 'both-ends' ? 'at both ends of each ticket (the ticket and its stub)' : 'at the ' + String(NUMBER_PLACES.indexOf(s.numberAt) >= 0 ? s.numberAt : 'bottom-right').replace('-', ' ') + ' of each ticket') + '.' });
+    if (!s.cutStack && sheets.length > 1) warnings.push({ level: 'note', code: 'number-order', text: 'Turn on cut-and-stack order and, once the stack is cut, each pile runs in number order.' });
+  }
   if (mode === 'sequence' && s.cutStack) decisions.push({ code: 'cut-stack', text: 'Cut-and-stack order: cut the whole pile at once and each stack comes out in order, ready to put one on top of the next.' });
   const bleedy = !flush && real.some((i) => { const ink = (pages[i].facts || {}).ink; return ink && (ink[0] < 0.004 || ink[1] < 0.004 || ink[2] > 0.996 || ink[3] > 0.996); });
   if (bleedy && Number(s.gap) === 0) warnings.push({ level: 'look', code: 'bleed-gap', text: 'The design has colour right up to its edge. With no gap between cards, a cut a hair off shows a sliver of the next card: a 2 mm gap and trimming each card is safer.' });
@@ -160,7 +227,7 @@ function cardsPlan(pages, settings) {
     job: 'cards', settings: s, sheet: { w: round(W, 2), h: round(H, 2), paper: s.paper, landscape: grid.landscape },
     flip, duplex: twoSided, sides, decisions, warnings, steps,
     counts: { pages: real.length, perSheet: count, sheets: sheets.length, cards: filled, rows, cols, designs: designs.length, widthMm: round(ptToMm(w), 1), heightMm: round(ptToMm(h), 1) },
-    headline: count + (count === 1 ? ' card' : ' cards') + ' to a sheet, ' + plural(sheets.length, 'sheet') + '.',
+    headline: numbered ? plural(filled, 'numbered ticket') + ' on ' + plural(sheets.length, 'sheet') + '.' : count + (count === 1 ? ' card' : ' cards') + ' to a sheet, ' + plural(sheets.length, 'sheet') + '.',
     finished: sizeText,
   };
 }
