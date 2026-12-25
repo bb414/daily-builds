@@ -210,6 +210,9 @@ body.dragging .drop-hint { opacity: 1; }
 .settings .seg label:has(input:checked) { background: var(--ink); color: #fff; }
 .settings .seg label:has(input:focus-visible) { outline: 3px solid var(--magenta); outline-offset: 2px; z-index: 1; }
 .settings details { border-top: 1px solid var(--rule); padding-top: 10px; }
+.settings .recipe { padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
+.recipe-tools { display: flex; gap: 14px; flex-wrap: wrap; }
+.link { background: none; border: 0; padding: 4px 0; min-height: 32px; font-size: 14px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--magenta); text-underline-offset: 3px; cursor: pointer; color: var(--ink); }
 .settings summary { cursor: pointer; font-weight: 700; padding: 6px 0; min-height: 36px; }
 .settings details[open] summary { margin-bottom: 10px; }
 .settings details > .field + .field, .settings details > .field + .check, .settings details > .check + .field { margin-top: 12px; }
@@ -2558,6 +2561,44 @@ function rewriteObjects(b, info, fn) {
 function toHex(bytes) { let h = ''; for (let i = 0; i < bytes.length; i += 1) h += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16); return h; }
 function latin1FromBytes(bytes) { let s = ''; const step = 8192; for (let i = 0; i < bytes.length; i += step) s += String.fromCharCode.apply(null, bytes.subarray(i, i + step)); return s; }
 
+// ------------------------------------------------------------------ recipes: starting points for jobs that come round again
+const RECIPES = [
+  { id: 'programme', job: 'booklet', name: 'A5 programme or booklet from A4 pages', settings: {} },
+  { id: 'a4-booklet-on-a3', job: 'booklet', name: 'A4 booklet on A3 paper, text at full size', settings: { paper: 'A3' } },
+  { id: 'cover-on-card', job: 'booklet', name: 'Booklet with the cover printed on card', settings: { cover: 'separate' } },
+  { id: 'paperback', job: 'booklet', name: 'Thick booklet in sections, glued or sewn', settings: { section: 5, creep: true } },
+  { id: 'right-to-left', job: 'booklet', name: 'Booklet that opens from the right', settings: { rtl: true } },
+  { id: 'lecture-notes', job: 'handout', name: 'Lecture slides with room for notes', settings: { perSheet: 3, lines: true } },
+  { id: 'revision', job: 'handout', name: 'Revision sheets, six to a side', settings: { perSheet: 6 } },
+  { id: 'two-up', job: 'handout', name: 'Two to a side, large', settings: { perSheet: 2 } },
+  { id: 'contact-sheet', job: 'handout', name: 'Contact sheet, 16 to a side, one side', settings: { perSheet: 16, sides: 'one' } },
+  { id: 'window-a2', job: 'poster', name: 'Window poster, A2 from A4 sheets', settings: { size: 'A2' } },
+  { id: 'noticeboard-a3', job: 'poster', name: 'Noticeboard poster, A3 from A4 sheets', settings: { size: 'A3' } },
+  { id: 'a1-on-a3', job: 'poster', name: 'A1 poster on A3 paper, fewer joins', settings: { size: 'A1', paper: 'A3' } },
+  { id: 'business-cards', job: 'cards', name: 'Business or membership cards, 10 to a sheet', settings: { size: 'business' } },
+  { id: 'raffle', job: 'cards', name: 'Raffle tickets with stubs, numbered 1 to 200', settings: { size: 'ticket', backs: 'none', numbered: true, numberCount: 200, numberAt: 'both-ends', cutStack: true } },
+  { id: 'a6-flyers', job: 'cards', name: 'A6 flyers, four to a sheet', settings: { size: 'A6' } },
+  { id: 'postcards', job: 'cards', name: 'Postcards with backs, four to a sheet', settings: { size: 'postcard', backs: 'pairs' } },
+];
+
+function recipesFor(job) { return RECIPES.filter((r) => r.job === job); }
+
+// The settings a recipe gives: the usual ones with the recipe's on top.
+function applyRecipe(id) {
+  const r = RECIPES.find((x) => x.id === id);
+  if (!r) return null;
+  return { job: r.job, name: r.name, settings: Object.assign({}, DEFAULTS[r.job], r.settings) };
+}
+
+// A recipe someone kept: only settings this version knows, with names checked like a job file.
+function cleanOwnRecipe(obj) {
+  if (!obj || typeof obj !== 'object' || JOBS.indexOf(obj.job) < 0) return null;
+  const name = String(obj.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!name) return null;
+  const read = readJobFile({ app: 'Fold here', kind: 'print job', version: 1, job: obj.job, settings: { [obj.job]: obj.settings || {} } });
+  return { name, job: obj.job, settings: read.settings[obj.job] };
+}
+
 // ------------------------------------------------------------------ what the rest of the app uses
 return {
   PT_PER_MM, mmToPt, ptToMm, round, PAPER, PAPER_ORDER, POSTER_SIZES, CARD_SIZES, nameSize, sheetSize,
@@ -2571,6 +2612,7 @@ return {
   sniff, pdfQuickFacts, jpegInfo, pngInfo, orientationTurn, imagePage, safeText, latin1, indexOfAscii,
   writePlan, plural, listNums, crc32, zipStore,
   md5, rc4, AES, decryptPdf, readEncryptInfo,
+  RECIPES, recipesFor, applyRecipe, cleanOwnRecipe,
 };
 
 })();
@@ -3621,6 +3663,12 @@ function renderStrip(soft) {
   const fresh = key !== stripKey;
   stripKey = key;
   ol.textContent = '';
+  // in a batch each file keeps its own order, so the strip only shows the first one
+  const editable = !S.each;
+  ol.classList.toggle('fixed', !editable);
+  $('#strip').previousElementSibling.textContent = editable ? 'Drag a page to move it, or use its arrows. Everything below follows this order.'
+    : 'Each file keeps its own page order when laid out on its own. These are the pages of ' + (S.each && S.each[0] ? S.each[0].name : 'the first file') + '; choose "Together" to reorder pages.';
+  $('#addBlank').disabled = !editable;
   const n = S.pages.length;
   S.pages.forEach((page, i) => {
     const shown = M.shownSize(page);
@@ -3644,7 +3692,7 @@ function renderStrip(soft) {
       el('span', { class: 'meta', text: label }),
       tools,
     ]);
-    attachDrag(li, thumb, i);
+    if (editable) attachDrag(li, thumb, i); else tools.hidden = true;
     ol.appendChild(li);
   });
   // pages left out can be put back
@@ -3819,7 +3867,7 @@ const FORMS = {
     main: [
       ['size', 'select', 'Card size', null, () => [['auto', 'the size of your page (or A6)'], ['page', 'exactly the size of your page']].concat(Object.keys(M.CARD_SIZES).map((k) => [k, M.CARD_SIZES[k].label]))],
       ['backs', 'seg', 'Backs', 'Every second page is the back of the card before it.', () => [['auto', 'guess'], ['none', 'no backs'], ['pairs', 'every second page']]],
-      ['mode', 'seg', 'Fill the sheet', null, () => [['auto', 'guess'], ['repeat', 'copies of each'], ['sequence', 'each once, in order']]],
+      ['mode', 'seg', 'Fill the sheet', null, () => [['auto', 'guess'], ['repeat', 'copies of each'], ['sequence', 'each once, in order']], '!numbered'],
       ['copies', 'number', 'Copies', 'Sheets of each card, or how many of each card in order.'],
       ['numbered', 'check', 'Number each card (raffle and event tickets)'],
       ['numberCount', 'number', 'How many tickets', '0 fills whole sheets (Copies says how many).', null, 'numbered'],
@@ -3858,6 +3906,7 @@ function renderSettings(soft) {
   const openMore = !!form.querySelector('details[open]');
   form.textContent = '';
   const spec = FORMS[S.job];
+  form.appendChild(recipeControl());
   spec.main.forEach((f) => form.appendChild(control(S.job, f, false)));
   const det = el('details', null, [el('summary', { text: 'More settings' })]);
   if (openMore) det.open = true;
@@ -3873,10 +3922,76 @@ function renderSettings(soft) {
   syncSettings();
 }
 
+// ---- recipes: built-in starting points and settings kept on this device
+S.recipe = {};
+function ownRecipes() {
+  const list = store.get('recipes');
+  return Array.isArray(list) ? list.map((r) => M.cleanOwnRecipe(r)).filter(Boolean) : [];
+}
+function recipeControl() {
+  const job = S.job;
+  const id = 'set-recipe';
+  const sel = el('select', { id, 'aria-describedby': id + '-help' });
+  sel.appendChild(el('option', { value: '', text: 'the settings below' }));
+  const built = el('optgroup', { label: 'Recipes' });
+  M.recipesFor(job).forEach((r) => built.appendChild(el('option', { value: 'r:' + r.id, text: r.name })));
+  sel.appendChild(built);
+  const own = ownRecipes().map((r, i) => ({ r, i })).filter((x) => x.r.job === job);
+  if (own.length) {
+    const mine = el('optgroup', { label: 'Kept on this device' });
+    own.forEach(({ r, i }) => mine.appendChild(el('option', { value: 'o:' + i, text: r.name })));
+    sel.appendChild(mine);
+  }
+  sel.value = S.recipe[job] || '';
+  if (sel.value !== (S.recipe[job] || '')) sel.value = '';
+  sel.addEventListener('change', () => {
+    const v = sel.value;
+    S.recipe[job] = v;
+    if (v.startsWith('r:')) {
+      const r = M.applyRecipe(v.slice(2));
+      S.settings[job] = r.settings;
+      status('Recipe: ' + r.name + '. Change anything below to suit.');
+    } else if (v.startsWith('o:')) {
+      const r = ownRecipes()[Number(v.slice(2))];
+      if (r) { S.settings[job] = Object.assign({}, r.settings); status('Your recipe "' + r.name + '" is in use.'); }
+    }
+    formJob = null; S.made = null;
+    refresh(false);
+  });
+  const keepName = el('input', { type: 'text', maxlength: '60', placeholder: 'for example: Match programme', 'aria-label': 'Name for these settings', style: 'flex:1;min-width:0;border:1.5px solid #0f1317;padding:8px 10px;min-height:42px;font-size:15px' });
+  const keepRow = el('div', { class: 'keep-row', hidden: true, style: 'display:flex;gap:6px' }, [keepName, el('button', { type: 'button', class: 'quiet', text: 'Keep', onclick: () => {
+    const name = keepName.value.replace(/\s+/g, ' ').trim();
+    if (!name) { keepName.focus(); return; }
+    const list = (store.get('recipes') || []).filter((r) => !(r && r.name === name && r.job === job));
+    list.push({ name, job, settings: S.settings[job] });
+    if (store.set('recipes', list.slice(-30))) {
+      S.recipe[job] = 'o:' + (ownRecipes().length - 1);
+      status('Kept as "' + name + '". It is in the recipe list on this device.');
+    } else status('This browser will not keep settings here (it may be private browsing, or inside a frame). Save the job instead.', true);
+    formJob = null; refresh(true);
+  } })]);
+  keepName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); keepRow.querySelector('button').click(); } });
+  const isOwn = (S.recipe[job] || '').startsWith('o:');
+  const tools = el('div', { class: 'recipe-tools' }, [
+    el('button', { type: 'button', class: 'link', text: 'Keep these settings as a recipe', onclick: () => { keepRow.hidden = false; keepName.focus(); } }),
+    isOwn ? el('button', { type: 'button', class: 'link', text: 'Forget this recipe', onclick: () => {
+      const target = ownRecipes()[Number(S.recipe[job].slice(2))];
+      store.set('recipes', (store.get('recipes') || []).filter((r) => !(r && target && r.name === target.name && r.job === target.job)));
+      S.recipe[job] = ''; formJob = null; refresh(true); status('Recipe forgotten.');
+    } }) : null,
+  ]);
+  return el('div', { class: 'field recipe' }, [
+    el('label', { class: 'lbl', for: id, text: 'Start from' }), sel,
+    el('span', { class: 'help', id: id + '-help', text: 'Recipes set everything below for a common job; you can still change any of it.' }),
+    tools, keepRow,
+  ]);
+}
+
 function settingValue(scope, key) { return scope === 'pages' ? S.pageOptions[key] : S.settings[scope][key]; }
 function setSetting(scope, key, value) {
   if (scope === 'pages') S.pageOptions[key] = value; else S.settings[scope][key] = value;
   if (key === 'numbered') formJob = null;
+  if (scope !== 'pages' && S.recipe[S.job]) { S.recipe[S.job] = ''; const r = $('#set-recipe'); if (r) r.value = ''; }
   S.made = null;
   scheduleRefresh(false);
 }
@@ -3884,7 +3999,7 @@ function setSetting(scope, key, value) {
 function control(scope, f, more) {
   const [key, kind, label, help, choicesFn, when] = f;
   // fields that only matter once another is ticked stay out of the way until then
-  if (when && !settingValue(scope, when)) return el('div', { hidden: true });
+  if (when && (when[0] === '!' ? settingValue(scope, when.slice(1)) : !settingValue(scope, when))) return el('div', { hidden: true });
   const id = 'set-' + scope + '-' + key + (more ? '-more' : '');
   const wrap = el('div', { class: 'field', 'data-key': key, 'data-scope': scope });
   const value = settingValue(scope, key);

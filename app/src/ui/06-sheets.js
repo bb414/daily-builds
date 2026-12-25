@@ -59,7 +59,7 @@ const FORMS = {
     main: [
       ['size', 'select', 'Card size', null, () => [['auto', 'the size of your page (or A6)'], ['page', 'exactly the size of your page']].concat(Object.keys(M.CARD_SIZES).map((k) => [k, M.CARD_SIZES[k].label]))],
       ['backs', 'seg', 'Backs', 'Every second page is the back of the card before it.', () => [['auto', 'guess'], ['none', 'no backs'], ['pairs', 'every second page']]],
-      ['mode', 'seg', 'Fill the sheet', null, () => [['auto', 'guess'], ['repeat', 'copies of each'], ['sequence', 'each once, in order']]],
+      ['mode', 'seg', 'Fill the sheet', null, () => [['auto', 'guess'], ['repeat', 'copies of each'], ['sequence', 'each once, in order']], '!numbered'],
       ['copies', 'number', 'Copies', 'Sheets of each card, or how many of each card in order.'],
       ['numbered', 'check', 'Number each card (raffle and event tickets)'],
       ['numberCount', 'number', 'How many tickets', '0 fills whole sheets (Copies says how many).', null, 'numbered'],
@@ -98,6 +98,7 @@ function renderSettings(soft) {
   const openMore = !!form.querySelector('details[open]');
   form.textContent = '';
   const spec = FORMS[S.job];
+  form.appendChild(recipeControl());
   spec.main.forEach((f) => form.appendChild(control(S.job, f, false)));
   const det = el('details', null, [el('summary', { text: 'More settings' })]);
   if (openMore) det.open = true;
@@ -113,10 +114,76 @@ function renderSettings(soft) {
   syncSettings();
 }
 
+// ---- recipes: built-in starting points and settings kept on this device
+S.recipe = {};
+function ownRecipes() {
+  const list = store.get('recipes');
+  return Array.isArray(list) ? list.map((r) => M.cleanOwnRecipe(r)).filter(Boolean) : [];
+}
+function recipeControl() {
+  const job = S.job;
+  const id = 'set-recipe';
+  const sel = el('select', { id, 'aria-describedby': id + '-help' });
+  sel.appendChild(el('option', { value: '', text: 'the settings below' }));
+  const built = el('optgroup', { label: 'Recipes' });
+  M.recipesFor(job).forEach((r) => built.appendChild(el('option', { value: 'r:' + r.id, text: r.name })));
+  sel.appendChild(built);
+  const own = ownRecipes().map((r, i) => ({ r, i })).filter((x) => x.r.job === job);
+  if (own.length) {
+    const mine = el('optgroup', { label: 'Kept on this device' });
+    own.forEach(({ r, i }) => mine.appendChild(el('option', { value: 'o:' + i, text: r.name })));
+    sel.appendChild(mine);
+  }
+  sel.value = S.recipe[job] || '';
+  if (sel.value !== (S.recipe[job] || '')) sel.value = '';
+  sel.addEventListener('change', () => {
+    const v = sel.value;
+    S.recipe[job] = v;
+    if (v.startsWith('r:')) {
+      const r = M.applyRecipe(v.slice(2));
+      S.settings[job] = r.settings;
+      status('Recipe: ' + r.name + '. Change anything below to suit.');
+    } else if (v.startsWith('o:')) {
+      const r = ownRecipes()[Number(v.slice(2))];
+      if (r) { S.settings[job] = Object.assign({}, r.settings); status('Your recipe "' + r.name + '" is in use.'); }
+    }
+    formJob = null; S.made = null;
+    refresh(false);
+  });
+  const keepName = el('input', { type: 'text', maxlength: '60', placeholder: 'for example: Match programme', 'aria-label': 'Name for these settings', style: 'flex:1;min-width:0;border:1.5px solid #0f1317;padding:8px 10px;min-height:42px;font-size:15px' });
+  const keepRow = el('div', { class: 'keep-row', hidden: true, style: 'display:flex;gap:6px' }, [keepName, el('button', { type: 'button', class: 'quiet', text: 'Keep', onclick: () => {
+    const name = keepName.value.replace(/\s+/g, ' ').trim();
+    if (!name) { keepName.focus(); return; }
+    const list = (store.get('recipes') || []).filter((r) => !(r && r.name === name && r.job === job));
+    list.push({ name, job, settings: S.settings[job] });
+    if (store.set('recipes', list.slice(-30))) {
+      S.recipe[job] = 'o:' + (ownRecipes().length - 1);
+      status('Kept as "' + name + '". It is in the recipe list on this device.');
+    } else status('This browser will not keep settings here (it may be private browsing, or inside a frame). Save the job instead.', true);
+    formJob = null; refresh(true);
+  } })]);
+  keepName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); keepRow.querySelector('button').click(); } });
+  const isOwn = (S.recipe[job] || '').startsWith('o:');
+  const tools = el('div', { class: 'recipe-tools' }, [
+    el('button', { type: 'button', class: 'link', text: 'Keep these settings as a recipe', onclick: () => { keepRow.hidden = false; keepName.focus(); } }),
+    isOwn ? el('button', { type: 'button', class: 'link', text: 'Forget this recipe', onclick: () => {
+      const target = ownRecipes()[Number(S.recipe[job].slice(2))];
+      store.set('recipes', (store.get('recipes') || []).filter((r) => !(r && target && r.name === target.name && r.job === target.job)));
+      S.recipe[job] = ''; formJob = null; refresh(true); status('Recipe forgotten.');
+    } }) : null,
+  ]);
+  return el('div', { class: 'field recipe' }, [
+    el('label', { class: 'lbl', for: id, text: 'Start from' }), sel,
+    el('span', { class: 'help', id: id + '-help', text: 'Recipes set everything below for a common job; you can still change any of it.' }),
+    tools, keepRow,
+  ]);
+}
+
 function settingValue(scope, key) { return scope === 'pages' ? S.pageOptions[key] : S.settings[scope][key]; }
 function setSetting(scope, key, value) {
   if (scope === 'pages') S.pageOptions[key] = value; else S.settings[scope][key] = value;
   if (key === 'numbered') formJob = null;
+  if (scope !== 'pages' && S.recipe[S.job]) { S.recipe[S.job] = ''; const r = $('#set-recipe'); if (r) r.value = ''; }
   S.made = null;
   scheduleRefresh(false);
 }
@@ -124,7 +191,7 @@ function setSetting(scope, key, value) {
 function control(scope, f, more) {
   const [key, kind, label, help, choicesFn, when] = f;
   // fields that only matter once another is ticked stay out of the way until then
-  if (when && !settingValue(scope, when)) return el('div', { hidden: true });
+  if (when && (when[0] === '!' ? settingValue(scope, when.slice(1)) : !settingValue(scope, when))) return el('div', { hidden: true });
   const id = 'set-' + scope + '-' + key + (more ? '-more' : '');
   const wrap = el('div', { class: 'field', 'data-key': key, 'data-scope': scope });
   const value = settingValue(scope, key);

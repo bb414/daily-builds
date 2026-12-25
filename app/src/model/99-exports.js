@@ -11,4 +11,5 @@ return {
   sniff, pdfQuickFacts, jpegInfo, pngInfo, orientationTurn, imagePage, safeText, latin1, indexOfAscii,
   writePlan, plural, listNums, crc32, zipStore,
   md5, rc4, AES, decryptPdf, readEncryptInfo,
+  RECIPES, recipesFor, applyRecipe, cleanOwnRecipe,
 };

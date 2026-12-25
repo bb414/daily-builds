@@ -198,6 +198,9 @@ body.dragging .drop-hint { opacity: 1; }
 .settings .seg label:has(input:checked) { background: var(--ink); color: #fff; }
 .settings .seg label:has(input:focus-visible) { outline: 3px solid var(--magenta); outline-offset: 2px; z-index: 1; }
 .settings details { border-top: 1px solid var(--rule); padding-top: 10px; }
+.settings .recipe { padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
+.recipe-tools { display: flex; gap: 14px; flex-wrap: wrap; }
+.link { background: none; border: 0; padding: 4px 0; min-height: 32px; font-size: 14px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--magenta); text-underline-offset: 3px; cursor: pointer; color: var(--ink); }
 .settings summary { cursor: pointer; font-weight: 700; padding: 6px 0; min-height: 36px; }
 .settings details[open] summary { margin-bottom: 10px; }
 .settings details > .field + .field, .settings details > .field + .check, .settings details > .check + .field { margin-top: 12px; }

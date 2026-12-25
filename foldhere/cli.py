@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pypdf
 
+from .recipes import apply_recipe, recipes_for
 from . import __version__
 from . import model as M
 from .poster import PlanError
@@ -98,6 +99,7 @@ def add_layout_flags(p):
     p.add_argument('--job', choices=sorted(JOB_WORDS), metavar='JOB', help='what to make: booklet, handout, poster or cards')
     p.add_argument('--job-file', metavar='SAVED.foldhere.json', help='settings saved from the app (its page order is used when the files match)')
     p.add_argument('--password', help='password for a locked PDF (only used on this computer)')
+    p.add_argument('--recipe', metavar='NAME', help='start from a recipe (python -m foldhere recipes lists them); flags change it further')
     groups = {}
     for group, flag, options, text, _, _ in LAYOUT_FLAGS:
         if group not in groups:
@@ -180,7 +182,14 @@ def prepare(paths, args, job=None, saved=None, workdir=None, need_job=True):
     run = Job()
     if saved is None and getattr(args, 'job_file', None):
         saved = load_job_file(args.job_file)
-    job = JOB_WORDS.get(job or getattr(args, 'job', None) or '') or (saved['job'] if saved else None)
+    recipe = None
+    if getattr(args, 'recipe', None):
+        recipe = apply_recipe(args.recipe)
+        if recipe is None:
+            raise UserError('There is no recipe called "' + args.recipe + '". python -m foldhere recipes lists them.')
+    job = JOB_WORDS.get(job or getattr(args, 'job', None) or '') or (recipe['job'] if recipe else None) or (saved['job'] if saved else None)
+    if recipe and recipe['job'] != job:
+        raise UserError('The recipe "' + args.recipe + '" is for ' + M.JOB_NAMES[recipe['job']].lower() + ', not ' + M.JOB_NAMES[job].lower() + '.')
     if not job:
         if need_job:
             raise UserError('Choose a layout with --job booklet, handout, poster or cards, or give a saved job with --job-file.')
@@ -221,7 +230,9 @@ def prepare(paths, args, job=None, saved=None, workdir=None, need_job=True):
             names = ', '.join(str(f.get('name')) for f in saved['files'] if isinstance(f, dict)) or 'other files'
             run.notes.append('The page order in the job file is for ' + names + ', so only its settings are used.')
     run.pages = M.arrange(listed['pages'], order, turns if isinstance(turns, dict) else {}, left_out)
-    base = saved['settings'][job] if saved else {}
+    base = recipe['settings'] if recipe else (saved['settings'][job] if saved else {})
+    if recipe:
+        run.notes.append('Recipe: ' + recipe['name'] + '.')
     settings, ignored = settings_from_flags(args, job, base)
     if ignored:
         run.notes.append(', '.join(ignored) + (' does' if len(ignored) == 1 else ' do') + ' not apply to ' + M.JOB_NAMES[job].lower() + ', so ' +
@@ -366,6 +377,16 @@ def make_each(paths, args):
     for p in saved:
         say('Saved ' + str(p))
     say('Checked: every print file opens with all its printed sides (' + M.plural(sheets, 'sheet') + ' of paper in all).')
+    return 0
+
+
+def cmd_recipes(args):
+    for job in M.JOBS:
+        say(M.JOB_NAMES[job] + ':')
+        for r in recipes_for(job):
+            say(r['id'].ljust(18) + r['name'], 2)
+    say()
+    say('Use one with --recipe NAME, for example: python -m foldhere make tickets.pdf --recipe raffle --number-count 300')
     return 0
 
 
@@ -663,6 +684,9 @@ def build_parser():
     p.add_argument('--copies', type=int, default=1)
     p.add_argument('--dry-run', action='store_true', help='show the command without printing')
     p.set_defaults(func=cmd_print)
+
+    p = sub.add_parser('recipes', help='list the recipes: starting points for jobs that come round again')
+    p.set_defaults(func=cmd_recipes)
 
     p = sub.add_parser('test-sheet', help='a two-sheet test that shows which edge your printer flips on')
     p.add_argument('--paper', choices=PAPER_ORDER, default='A4')
