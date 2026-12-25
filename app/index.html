@@ -3857,7 +3857,9 @@ function control(scope, f, more) {
   }
   if (kind === 'seg') {
     const choices = choicesFn();
-    const group = el('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': id + '-l' });
+    // long choices stack, so none of them wraps on its own
+    const long = choices.length > 2 && choices.reduce((n, c) => n + String(c[1]).length, 0) > 24;
+    const group = el('div', { class: 'seg' + (long ? ' stack' : ''), role: 'radiogroup', 'aria-labelledby': id + '-l' });
     choices.forEach(([v, text]) => {
       const input = el('input', { type: 'radio', name: id, value: String(v), 'data-k': key });
       input.checked = String(value) === String(v);
@@ -3950,7 +3952,7 @@ function renderProofs(token) {
     if (!g) { g = { sheet: key, sides: [] }; bySheet.push(g); }
     g.sides.push(i);
   });
-  $('#proofCount').textContent = M.plural(bySheet.length, 'sheet') + ', ' + M.plural(plan.sides.length, 'printed side');
+  $('#proofCount').textContent = M.plural(bySheet.length, 'sheet') + ', ' + M.plural(plan.sides.length, 'printed side') + (plan.sides.some((sd) => sd.items.some((it) => it.ticket !== undefined)) ? '; circles show ticket numbers' : '');
   $('#sheetsSub').textContent = plan.job === 'poster'
     ? 'The key sheet first, then every sheet of the poster as it comes out of the printer.'
     : 'Every sheet as it comes out of the printer' + (plan.duplex ? ', front and back.' : '.');
