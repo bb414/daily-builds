@@ -206,7 +206,7 @@ def booklet_plan(pages, settings=None):
                       no_turn_word(name_size(W / 2, H)) + ').'})
     if b > 0:
         where_text = 'before the back cover' if where == 'before-back' else ('inside the front cover' if where == 'after-cover' else 'at the end')
-        decisions.append({'code': 'blanks', 'text': plural(n, 'page') + ' make a ' + js_num(N) + '-page booklet, so ' +
+        decisions.append({'code': 'blanks', 'text': plural(n, 'page') + (' makes a ' if n == 1 else ' make a ') + js_num(N) + '-page booklet, so ' +
                           ('a blank page goes ' if b == 1 else js_num(b) + ' blank pages go ') + where_text + '.'})
     else:
         decisions.append({'code': 'blanks', 'text': plural(n, 'page') + ' is a multiple of four, so no blank pages are needed.'})
@@ -225,13 +225,13 @@ def booklet_plan(pages, settings=None):
     if per > 12 and len(sections) == 1:
         warnings.append({'level': 'fix' if per > 20 else 'look', 'code': 'thick', 'text': plural(per, 'sheet') +
                          ' folded together is thick: ordinary 80 gsm paper folds neatly up to about 12 sheets, and a long-arm stapler reaches through about 20.' +
-                         ' Choose sections of 4 to 8 sheets under "More settings" to bind it like a paperback, or print it as two booklets.'})
+                         ' Printing it in sections of 4 to 8 sheets lets you bind it like a paperback, or print it as two booklets.'})
     if truthy(s['creep']):
         decisions.append({'code': 'creep', 'text': 'Pages on inner sheets move up to ' + js_num(js_round(pt_to_mm(max_creep), 1)) +
                           ' mm towards the fold (into their inner margin), so the outer margins match once the edges are trimmed.'})
     elif per >= 8:
         warnings.append({'level': 'note', 'code': 'creep-hint', 'text': 'With ' + js_num(per) +
-                         ' sheets folded together, the inner pages stick out a little at the open edge. If you will trim that edge, turn on "Allow for paper thickness".'})
+                         " sheets folded together, the inner pages stick out a little at the open edge. If you will trim that edge, allow for the paper's thickness (creep)."})
     if any(sd['part'] == 'cover' for sd in sides):
         decisions.append({'code': 'cover', 'text': 'The cover sheet (pages 1, 2, ' + js_num(N - 1) + ' and ' + js_num(N) + ') is saved as its own file so you can print it on card.'})
     if truthy(s['rtl']):

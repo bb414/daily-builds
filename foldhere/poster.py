@@ -220,7 +220,24 @@ def poster_sheets(page, idx, s, size, best, e, o, real, decisions, warnings):
                       plural(tiles, 'sheet') + ' of ' + label + ' (' + js_num(rows) + ' down, ' + js_num(cols) + ' across, ' + way + ') with ' +
                       js_num(math_round(pt_to_mm(o))) + ' mm overlaps to glue.'})
     if len(real) > 1:
-        decisions.append({'code': 'one-page', 'text': 'A poster is made from one page; the other ' + js_num(len(real) - 1) + ' are left out. Choose a different page under "Which page".'})
+        decisions.append({'code': 'one-page', 'text': 'A poster is made from one page; the other ' + js_num(len(real) - 1) + ' are left out. Choose which page to enlarge if it is not the first.'})
+    # a last column or row holding only a thin strip: a slightly smaller poster saves those sheets
+    strip_w = size['w'] - ((cols - 1) * (pw - o) + o) if cols > 1 else None
+    strip_h = size['h'] - ((rows - 1) * (ph - o) + o) if rows > 1 else None
+    k_fit = 1
+    if strip_w is not None and strip_w < mm_to_pt(30):
+        k_fit = min(k_fit, ((cols - 1) * (pw - o) + o) / size['w'])
+    if strip_h is not None and strip_h < mm_to_pt(30):
+        k_fit = min(k_fit, ((rows - 1) * (ph - o) + o) / size['h'])
+    if k_fit < 1 and k_fit >= 0.85:
+        nw = size['w'] * k_fit * 0.999
+        nh = size['h'] * k_fit * 0.999
+        fewer = tile_count(nw, pw, o) * tile_count(nh, ph, o)
+        thin = strip_w if strip_w is not None and strip_w < mm_to_pt(30) else strip_h
+        if fewer < tiles:
+            warnings.append({'level': 'note', 'code': 'sliver', 'text': 'The last ' + ('column' if thin == strip_w else 'row') + ' of sheets carries only a ' +
+                             js_num(math_round(pt_to_mm(thin))) + ' mm strip. A poster ' + js_num(math.ceil((1 - k_fit) * 100)) + '% smaller (' +
+                             js_num(math.floor(pt_to_mm(nw))) + ' mm wide) would need ' + js_num(fewer) + ' sheets instead of ' + js_num(tiles) + '.'})
     if tiles > 24:
         warnings.append({'level': 'look', 'code': 'many-sheets', 'text': js_num(tiles) + ' sheets is a lot to line up. A3 paper, or a smaller size, would need fewer.'})
     steps = [

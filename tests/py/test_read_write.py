@@ -71,7 +71,7 @@ def test_programme_facts_are_measured():
         assert [i + 1 for i, p in enumerate(slides.pages) if p['facts'].get('blank')] == [12]
     scan = read(AWKWARD / 'scanned-letter-sideways.pdf')
     assert scan.pages[0]['rotate'] == 270 and scan.pages[0]['facts']['imgPx'] == [1240, 1754]   # measured as shown
-    assert [w['code'] for w in lay_out(scan, 'poster', {'size': 'A1'})[0]['warnings']] == ['low-res']
+    assert [w['code'] for w in lay_out(scan, 'poster', {'size': 'A1'})[0]['warnings']] == ['low-res', 'sliver']
 
 
 def test_locked_handbook_is_opened_and_stays_text():

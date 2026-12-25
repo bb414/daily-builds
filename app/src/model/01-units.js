@@ -62,6 +62,8 @@ function nameSize(w, h) {
     if (near(w, sh, tol) && near(h, sw, tol)) return name + (sw < sh ? ' landscape' : '');
   }
   const ratio = w / h;
+  // slides are made at screen sizes; a photo of the same shape fitted to A4 is not a slide
+  if (h > 600) return Math.round(ptToMm(w)) + ' x ' + Math.round(ptToMm(h)) + ' mm';
   if (w > h && near(ratio, 16 / 9, 0.012)) return '16:9 slide';
   if (w > h && near(ratio, 16 / 10, 0.012)) return '16:10 slide';
   if (w > h && near(ratio, 4 / 3, 0.012)) return '4:3 slide';

@@ -222,6 +222,9 @@ def name_size(w, h):
         if near(w, sh, tol) and near(h, sw, tol):
             return name + (' landscape' if sw < sh else '')
     ratio = w / h
+    # slides are made at screen sizes; a photo of the same shape fitted to A4 is not a slide
+    if h > 600:
+        return js_num(math_round(pt_to_mm(w))) + ' x ' + js_num(math_round(pt_to_mm(h))) + ' mm'
     if w > h and near(ratio, 16 / 9, 0.012):
         return '16:9 slide'
     if w > h and near(ratio, 16 / 10, 0.012):

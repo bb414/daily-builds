@@ -184,7 +184,7 @@ test('posters from pictures warn when the picture will look blocky or soft', () 
   const dpi = (settings) => {
     const p = M.posterPlan([photo], settings);
     assert.equal(p.counts.dpi, Math.round(1600 / (p.counts.widthMm / 25.4)));
-    return [p.counts.dpi, p.warnings.map((w) => w.level + ':' + w.code).concat(p.decisions.filter((d) => d.code === 'res').map((d) => d.code))];
+    return [p.counts.dpi, p.warnings.filter((w) => w.code !== 'sliver').map((w) => w.level + ':' + w.code).concat(p.decisions.filter((d) => d.code === 'res').map((d) => d.code))];
   };
   same(dpi({ size: 'A1' }), [51, ['fix:low-res']]);
   same(dpi({ size: 'A3' }), [103, ['look:soft']]);

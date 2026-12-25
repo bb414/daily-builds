@@ -163,7 +163,20 @@ function posterSheets(page, idx, s, size, best, e, o, real, decisions, warnings)
   }
   decisions.push({ code: 'poster', text: 'Page ' + (idx + 1) + ' is enlarged ' + round(size.k, 2) + ' times to ' + Math.round(ptToMm(size.w)) + ' x ' + Math.round(ptToMm(size.h)) + ' mm, on ' +
     plural(tiles, 'sheet') + ' of ' + PAPER[s.paper].label + ' (' + rows + ' down, ' + cols + ' across, ' + (landscape ? 'landscape' : 'portrait') + ') with ' + Math.round(ptToMm(o)) + ' mm overlaps to glue.' });
-  if (real.length > 1) decisions.push({ code: 'one-page', text: 'A poster is made from one page; the other ' + (real.length - 1) + ' are left out. Choose a different page under "Which page".' });
+  if (real.length > 1) decisions.push({ code: 'one-page', text: 'A poster is made from one page; the other ' + (real.length - 1) + ' are left out. Choose which page to enlarge if it is not the first.' });
+  // a last column or row holding only a thin strip: a slightly smaller poster saves those sheets
+  const stripW = cols > 1 ? size.w - ((cols - 1) * (pw - o) + o) : null;
+  const stripH = rows > 1 ? size.h - ((rows - 1) * (ph - o) + o) : null;
+  let kFit = 1;
+  if (stripW !== null && stripW < mmToPt(30)) kFit = Math.min(kFit, ((cols - 1) * (pw - o) + o) / size.w);
+  if (stripH !== null && stripH < mmToPt(30)) kFit = Math.min(kFit, ((rows - 1) * (ph - o) + o) / size.h);
+  if (kFit < 1 && kFit >= 0.85) {
+    const nw = size.w * kFit * 0.999; const nh = size.h * kFit * 0.999;
+    const fewer = tileCount(nw, pw, o) * tileCount(nh, ph, o);
+    const thin = stripW !== null && stripW < mmToPt(30) ? stripW : stripH;
+    if (fewer < tiles) warnings.push({ level: 'note', code: 'sliver', text: 'The last ' + (thin === stripW ? 'column' : 'row') + ' of sheets carries only a ' + Math.round(ptToMm(thin)) + ' mm strip. A poster ' + Math.ceil((1 - kFit) * 100) + '% smaller (' +
+      Math.floor(ptToMm(nw)) + ' mm wide) would need ' + fewer + ' sheets instead of ' + tiles + '.' });
+  }
   if (tiles > 24) warnings.push({ level: 'look', code: 'many-sheets', text: tiles + ' sheets is a lot to line up. A3 paper, or a smaller size, would need fewer.' });
   const steps = [
     'Print at actual size (100%) on one side only.',

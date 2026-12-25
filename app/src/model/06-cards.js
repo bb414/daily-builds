@@ -29,16 +29,27 @@ function numberPanel(px, py, width, size, align, turned) {
   return rect(px - size * 0.73 - pad, py + along0 - pad, size * 0.95 + 2 * pad, width + 2 * pad, { c: 'g', w: 0.3, fill: 'w' });
 }
 
-// Where a number goes on a card: points in the card's own (shown page) coordinates.
-function numberAnchors(page, it, s) {
-  const shown = shownSize(page);
-  const inset = mmToPt(3) / it.scale;
+function invert(m) {
+  const det = m[0] * m[3] - m[1] * m[2];
+  return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
+}
+
+// Where a number goes: a corner (or both ends) of the ticket's whole slot, the way up the
+// design reads, inset far enough to miss the printer's blank edge. Points are in the
+// design's own (shown page) coordinates, so they turn with a turned design.
+function numberAnchors(page, it, s, insetMm) {
+  const inv = invert(it.md);
+  const [cx, cy, cw, ch] = it.cell;
+  const corners = [[cx, cy], [cx + cw, cy], [cx, cy + ch], [cx + cw, cy + ch]].map(([x, y]) => applyTo(inv, x, y));
+  const x0 = Math.min.apply(null, corners.map((c) => c[0])); const x1 = Math.max.apply(null, corners.map((c) => c[0]));
+  const y0 = Math.min.apply(null, corners.map((c) => c[1])); const y1 = Math.max.apply(null, corners.map((c) => c[1]));
+  const inset = mmToPt(insetMm || 3) / it.scale;
   const size = (Number(s.numberSize) || 11) / it.scale;
-  const top = shown.h - inset - size * 0.75;
+  const top = y1 - inset - size * 0.75;
   const at = NUMBER_PLACES.indexOf(s.numberAt) >= 0 ? s.numberAt : 'bottom-right';
-  if (at === 'both-ends') return [[inset, inset, 'left'], [shown.w - inset, inset, 'right']];
-  const x = /right/.test(at) ? shown.w - inset : inset;
-  const y = /top/.test(at) ? top : inset;
+  if (at === 'both-ends') return [[x0 + inset, y0 + inset, 'left'], [x1 - inset, y0 + inset, 'right']];
+  const x = /right/.test(at) ? x1 - inset : x0 + inset;
+  const y = /top/.test(at) ? top : y0 + inset;
   return [[x, y, /right/.test(at) ? 'right' : 'left']];
 }
 
@@ -174,12 +185,20 @@ function cardsPlan(pages, settings) {
       front.items.push(it);
       if (numbered && numbers[si][i] !== null) {
         it.ticket = numbers[si][i];
-        numberAnchors(pages[d.front], it, s).forEach(([ax, ay, align]) => {
+        // on sheets filled edge to edge, keep numbers clear of the printer's blank edge
+        const insetMm = flush ? Math.max(3, (Number(s.edge) || 0) + 1.5) : 3;
+        numberAnchors(pages[d.front], it, s, insetMm).forEach(([ax, ay, align]) => {
           const [px, py] = applyTo(it.md, ax, ay);
           const size = Number(s.numberSize) || 11;
           if (s.numberPanel) front.marks.push(numberPanel(px, py, numberWidth(ticketNumber(numbers[si][i], s), size), size, align, it.turned));
           front.marks.push(text(px, py, Number(s.numberSize) || 11, ticketNumber(numbers[si][i], s), { a: align, r: it.turned ? 90 : 0, b: true }));
         });
+        // a ticket and its stub: where the design leaves room at the ends, a dashed line shows where to tear or cut
+        if (s.numberAt === 'both-ends') {
+          const [px, py, pw, ph] = it.placed; const [cx, cy, cw, ch] = it.cell;
+          if (!it.turned && px - cx >= mmToPt(12)) { front.marks.push(line(px, cy, px, cy + ch, { c: 'g', w: 0.4, dash: [2, 2] })); front.marks.push(line(px + pw, cy, px + pw, cy + ch, { c: 'g', w: 0.4, dash: [2, 2] })); }
+          if (it.turned && py - cy >= mmToPt(12)) { front.marks.push(line(cx, py, cx + cw, py, { c: 'g', w: 0.4, dash: [2, 2] })); front.marks.push(line(cx, py + ph, cx + cw, py + ph, { c: 'g', w: 0.4, dash: [2, 2] })); }
+        }
       }
       if (twoSided) {
         // flipping a sheet like a book page swaps left and right, so backs sit in mirrored columns
@@ -196,13 +215,17 @@ function cardsPlan(pages, settings) {
   const named = size.why === 'page' ? 'the size of the page, ' + sizeText : (size.why === 'custom' ? sizeText : (CARD_SIZES[size.why] ? CARD_SIZES[size.why].label : sizeText));
   if (!shrunk) decisions.push({ code: 'card-grid', text: count + ' cards to a sheet (' + rows + ' down, ' + cols + ' across on ' + (grid.landscape ? 'landscape' : 'portrait') + ' ' + PAPER[s.paper].label + '), each ' + named + (grid.turn ? ', turned to fit more' : '') + '.' });
   if (flush) {
-    decisions.push({ code: 'flush', text: 'These fill the sheet edge to edge, so the cuts run through the middle. The ' + Math.round(Number(s.edge) || 0) + ' mm the printer leaves blank at the paper\'s edge falls in each card\'s outer margin.' });
+    decisions.push({ code: 'flush', text: 'These fill the sheet edge to edge, so the cuts run through the middle. The ' + Math.round(Number(s.edge) || 0) + ' mm the printer leaves blank at the paper\'s edge falls on the outer edge of the cards round the outside, so keep anything important that far in from a card\'s edge.' });
     const edgeInk = real.some((i) => { const ink = (pages[i].facts || {}).ink; const m = mmToPt(Math.max(0, Number(s.edge) || 0)) / Math.max(w, h); return ink && (ink[0] < m || ink[1] < m || ink[2] > 1 - m || ink[3] > 1 - m); });
-    if (edgeInk) warnings.push({ level: 'look', code: 'flush-edge', text: 'The design has something within ' + Math.round(Number(s.edge) || 0) + ' mm of its edge, which the printer may leave off on the outer cards. Add a 2 mm gap under "More settings" to keep every card whole.' });
+    if (edgeInk) warnings.push({ level: 'look', code: 'flush-edge', text: 'The design has something within ' + Math.round(Number(s.edge) || 0) + ' mm of its edge, which the printer may leave off on the outer cards. A gap of 2 mm or more between cards keeps every card whole, at the cost of fewer to a sheet.' });
   }
   if (!shrunk && Number(s.gap) > 0) {
     const tight = cardGrid(size.w, size.h, Object.assign({}, s, { gap: 0 }));
-    if (tight.count > count) warnings.push({ level: 'look', code: 'gap-costs', text: 'With no gap between cards, ' + tight.count + ' would fit on each sheet instead of ' + count + (tight.flush ? ', edge to edge' : '') + '.' });
+    if (tight.count > count) {
+      const lose = tight.flush && real.some((i) => { const ink = (pages[i].facts || {}).ink; const m = mmToPt(Math.max(0, Number(s.edge) || 0)) / Math.max(tight.w, tight.h); return ink && (ink[0] < m || ink[1] < m || ink[2] > 1 - m || ink[3] > 1 - m); });
+      warnings.push({ level: lose ? 'note' : 'look', code: 'gap-costs', text: 'With no gap between cards, ' + tight.count + ' would fit on each sheet instead of ' + count + (tight.flush ? ', edge to edge' : '') +
+        (lose ? ', but the printer\'s blank edge would cut into the design of the outer cards.' : '.') });
+    }
   }
   if (twoSided) decisions.push({ code: 'backs', text: 'Every second page is the back of the card before it. The backs are placed in mirrored columns so they line up when the sheet is turned over.' });
   if (mode === 'repeat') decisions.push({ code: 'repeat', text: designs.length === 1 ? 'The card is repeated to fill the sheet.' : 'Each design fills its own sheet.' });

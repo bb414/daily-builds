@@ -45,17 +45,30 @@ def number_panel(px, py, width, size, align, turned):
     return rect(px - size * 0.73 - pad, py + along0 - pad, size * 0.95 + 2 * pad, width + 2 * pad, {'c': 'g', 'w': 0.3, 'fill': 'w'})
 
 
-def number_anchors(page, it, s):
-    """Where a number goes on a card: points in the card's own (shown page) coordinates."""
-    shown = shown_size(page)
-    inset = mm_to_pt(3) / it['scale']
+def _invert(m):
+    det = m[0] * m[3] - m[1] * m[2]
+    return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det]
+
+
+def number_anchors(page, it, s, inset_mm=3):
+    """Where a number goes: a corner (or both ends) of the ticket's whole slot, the way up the
+    design reads, inset far enough to miss the printer's blank edge. Points are in the
+    design's own (shown page) coordinates, so they turn with a turned design."""
+    inv = _invert(it['md'])
+    cx, cy, cw, ch = it['cell']
+    corners = [apply_to(inv, x, y) for x, y in ((cx, cy), (cx + cw, cy), (cx, cy + ch), (cx + cw, cy + ch))]
+    x0 = min(c[0] for c in corners)
+    x1 = max(c[0] for c in corners)
+    y0 = min(c[1] for c in corners)
+    y1 = max(c[1] for c in corners)
+    inset = mm_to_pt(js_or(inset_mm, 3)) / it['scale']
     size = js_or(js_number(s['numberSize']), 11) / it['scale']
-    top = shown['h'] - inset - size * 0.75
+    top = y1 - inset - size * 0.75
     at = s['numberAt'] if s['numberAt'] in NUMBER_PLACES else 'bottom-right'
     if at == 'both-ends':
-        return [[inset, inset, 'left'], [shown['w'] - inset, inset, 'right']]
-    x = shown['w'] - inset if 'right' in at else inset
-    y = top if 'top' in at else inset
+        return [[x0 + inset, y0 + inset, 'left'], [x1 - inset, y0 + inset, 'right']]
+    x = x1 - inset if 'right' in at else x0 + inset
+    y = top if 'top' in at else y0 + inset
     return [[x, y, 'right' if 'right' in at else 'left']]
 
 
@@ -239,12 +252,25 @@ def cards_plan(pages, settings=None):
             front['items'].append(it)
             if numbered and numbers[si][i] is not None:
                 it['ticket'] = numbers[si][i]
-                for ax, ay, align in number_anchors(pages[d['front']], it, s):
+                # on sheets filled edge to edge, keep numbers clear of the printer's blank edge
+                inset_mm = max(3, js_or(js_number(s['edge']), 0) + 1.5) if truthy(flush) else 3
+                for ax, ay, align in number_anchors(pages[d['front']], it, s, inset_mm):
                     px, py = apply_to(it['md'], ax, ay)
                     nsize = js_or(js_number(s['numberSize']), 11)
                     if truthy(s['numberPanel']):
                         front['marks'].append(number_panel(px, py, number_width(ticket_number(numbers[si][i], s), nsize), nsize, align, it['turned']))
                     front['marks'].append(text(px, py, nsize, ticket_number(numbers[si][i], s), {'a': align, 'r': 90 if it['turned'] else 0, 'b': True}))
+                # a ticket and its stub: where the design leaves room at the ends, a dashed line shows where to tear or cut
+                if s['numberAt'] == 'both-ends':
+                    px, py, pw, ph = it['placed']
+                    cx, cy, cw, ch = it['cell']
+                    dash = {'c': 'g', 'w': 0.4, 'dash': [2, 2]}
+                    if not it['turned'] and px - cx >= mm_to_pt(12):
+                        front['marks'].append(line(px, cy, px, cy + ch, dash))
+                        front['marks'].append(line(px + pw, cy, px + pw, cy + ch, dash))
+                    if it['turned'] and py - cy >= mm_to_pt(12):
+                        front['marks'].append(line(cx, py, cx + cw, py, dash))
+                        front['marks'].append(line(cx, py + ph, cx + cw, py + ph, dash))
             if two_sided:
                 # flipping a sheet like a book page swaps left and right, so backs sit in mirrored columns
                 bcell = cell_at(r, cols - 1 - c)
@@ -271,15 +297,17 @@ def cards_plan(pages, settings=None):
     if truthy(flush):
         edge_words = js_num(math_round(js_or(js_number(s['edge']), 0)))
         decisions.append({'code': 'flush', 'text': 'These fill the sheet edge to edge, so the cuts run through the middle. The ' + edge_words +
-                          " mm the printer leaves blank at the paper's edge falls in each card's outer margin."})
+                          " mm the printer leaves blank at the paper's edge falls on the outer edge of the cards round the outside, so keep anything important that far in from a card's edge."})
         if _ink_near_edge(pages, real, mm_to_pt(edge_mm) / max(w, h)):
             warnings.append({'level': 'look', 'code': 'flush-edge', 'text': 'The design has something within ' + edge_words +
-                             ' mm of its edge, which the printer may leave off on the outer cards. Add a 2 mm gap under "More settings" to keep every card whole.'})
+                             ' mm of its edge, which the printer may leave off on the outer cards. A gap of 2 mm or more between cards keeps every card whole, at the cost of fewer to a sheet.'})
     if not shrunk and js_number(s['gap']) > 0:
         tight = card_grid(size['w'], size['h'], {**s, 'gap': 0})
         if tight['count'] > count:
-            warnings.append({'level': 'look', 'code': 'gap-costs', 'text': 'With no gap between cards, ' + js_num(tight['count']) + ' would fit on each sheet instead of ' +
-                             js_num(count) + (', edge to edge' if tight['flush'] else '') + '.'})
+            lose = truthy(tight['flush']) and _ink_near_edge(pages, real, mm_to_pt(max(0, js_or(js_number(s['edge']), 0))) / max(tight['w'], tight['h']))
+            warnings.append({'level': 'note' if lose else 'look', 'code': 'gap-costs', 'text': 'With no gap between cards, ' + js_num(tight['count']) + ' would fit on each sheet instead of ' +
+                             js_num(count) + (', edge to edge' if tight['flush'] else '') +
+                             (", but the printer's blank edge would cut into the design of the outer cards." if lose else '.')})
     if two_sided:
         decisions.append({'code': 'backs', 'text': 'Every second page is the back of the card before it. The backs are placed in mirrored columns so they line up when the sheet is turned over.'})
     if mode == 'repeat':

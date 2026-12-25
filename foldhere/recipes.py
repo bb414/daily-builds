@@ -16,7 +16,7 @@ RECIPES = [
     {'id': 'noticeboard-a3', 'job': 'poster', 'name': 'Noticeboard poster, A3 from A4 sheets', 'settings': {'size': 'A3'}},
     {'id': 'a1-on-a3', 'job': 'poster', 'name': 'A1 poster on A3 paper, fewer joins', 'settings': {'size': 'A1', 'paper': 'A3'}},
     {'id': 'business-cards', 'job': 'cards', 'name': 'Business or membership cards, 10 to a sheet', 'settings': {'size': 'business'}},
-    {'id': 'raffle', 'job': 'cards', 'name': 'Raffle tickets with stubs, numbered 1 to 200',
+    {'id': 'raffle', 'job': 'cards', 'name': 'Raffle tickets with stubs, numbered from 1',
      'settings': {'size': 'ticket', 'numbered': True, 'numberCount': 200, 'numberAt': 'both-ends', 'cutStack': True}},
     {'id': 'a6-flyers', 'job': 'cards', 'name': 'A6 flyers, four to a sheet', 'settings': {'size': 'A6'}},
     {'id': 'postcards', 'job': 'cards', 'name': 'Postcards with backs, four to a sheet', 'settings': {'size': 'postcard', 'backs': 'pairs'}},

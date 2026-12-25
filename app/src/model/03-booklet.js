@@ -156,7 +156,7 @@ function bookletPlan(pages, settings) {
     (Math.abs(maxScale - minScale) > 0.02 ? ' to ' + pct(maxScale) : '') + ' to fill half a sheet (' + nameSize(half.w, half.h).replace(/ portrait| landscape/, '') + ').' });
   if (b > 0) {
     const whereText = where === 'before-back' ? 'before the back cover' : (where === 'after-cover' ? 'inside the front cover' : 'at the end');
-    decisions.push({ code: 'blanks', text: plural(n, 'page') + ' make a ' + N + '-page booklet, so ' + (b === 1 ? 'a blank page goes ' : b + ' blank pages go ') + whereText + '.' });
+    decisions.push({ code: 'blanks', text: plural(n, 'page') + (n === 1 ? ' makes a ' : ' make a ') + N + '-page booklet, so ' + (b === 1 ? 'a blank page goes ' : b + ' blank pages go ') + whereText + '.' });
   } else {
     decisions.push({ code: 'blanks', text: plural(n, 'page') + ' is a multiple of four, so no blank pages are needed.' });
   }
@@ -175,12 +175,12 @@ function bookletPlan(pages, settings) {
   }
   if (per > 12 && sections.length === 1) {
     warnings.push({ level: per > 20 ? 'fix' : 'look', code: 'thick', text: plural(per, 'sheet') + ' folded together is thick: ordinary 80 gsm paper folds neatly up to about 12 sheets, and a long-arm stapler reaches through about 20.' +
-      ' Choose sections of 4 to 8 sheets under "More settings" to bind it like a paperback, or print it as two booklets.' });
+      ' Printing it in sections of 4 to 8 sheets lets you bind it like a paperback, or print it as two booklets.' });
   }
   if (s.creep) {
     decisions.push({ code: 'creep', text: 'Pages on inner sheets move up to ' + round(ptToMm(maxCreep), 1) + ' mm towards the fold (into their inner margin), so the outer margins match once the edges are trimmed.' });
   } else if (per >= 8) {
-    warnings.push({ level: 'note', code: 'creep-hint', text: 'With ' + per + ' sheets folded together, the inner pages stick out a little at the open edge. If you will trim that edge, turn on "Allow for paper thickness".' });
+    warnings.push({ level: 'note', code: 'creep-hint', text: 'With ' + per + ' sheets folded together, the inner pages stick out a little at the open edge. If you will trim that edge, allow for the paper\'s thickness (creep).' });
   }
   const coverSeparate = sides.some((sd) => sd.part === 'cover');
   if (coverSeparate) decisions.push({ code: 'cover', text: 'The cover sheet (pages 1, 2, ' + (N - 1) + ' and ' + N + ') is saved as its own file so you can print it on card.' });

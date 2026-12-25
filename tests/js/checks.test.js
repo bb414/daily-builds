@@ -23,7 +23,7 @@ test('printed text size: fix below 6 pt, look below 8 pt, a note otherwise', () 
   const w = M.planJob('booklet', mixed, { fit: 'actual' }).warnings[0];
   same([w.code, w.pages], ['text-small', [6]]);
   assert.match(M.planJob('handout', pagesOf(16, 720, 405, { body: 14 }), { perSheet: 16 }).warnings[0].text, /Fewer pages to a side/);
-  same(codes(M.planJob('poster', pagesOf(1, ...A4, { body: 12 }), {})), []); // big enough, nothing to say
+  same(codes(M.planJob('poster', pagesOf(1, ...A4, { body: 12 }), {})), ['note:sliver']); // text big enough; only the thin last row is worth a word
 });
 
 test('footnotes are flagged when they print below 4.5 pt', () => {
