@@ -92,6 +92,29 @@ function pdfQuickFacts(b) {
   return { size, headAt, version, hasEOF, encrypted, xrefOk, cutShort: !hasEOF };
 }
 
+// A file that stops part way gets the ending it lacks, so what survived can be found again:
+// the half-written object at the end is dropped, then a trailer names the document's catalog
+// and points readers at a cross-reference they must rebuild (the companion does the same).
+function repairCutShort(b) {
+  const s = latin1(b, 0, b.length);
+  const end = s.lastIndexOf('endobj');
+  if (end < 0) return null;
+  const whole = s.slice(0, end + 6);
+  const objs = /(\d+)\s+(\d+)\s+obj\b/g;
+  let m; let max = -1; let root = '';
+  while ((m = objs.exec(whole))) {
+    max = Math.max(max, Number(m[1]));
+    const stop = whole.indexOf('endobj', m.index);
+    if (/\/Type\s*\/Catalog\b/.test(whole.slice(m.index, stop < 0 ? whole.length : stop))) root = ' /Root ' + m[1] + ' ' + m[2] + ' R';
+  }
+  if (max < 0) return null;
+  const tail = '\ntrailer\n<< /Size ' + (max + 1) + root + ' >>\nstartxref\n0\n%%EOF\n';
+  const out = new Uint8Array(end + 6 + tail.length);
+  out.set(b.subarray(0, end + 6));
+  for (let i = 0; i < tail.length; i += 1) out[end + 6 + i] = tail.charCodeAt(i);
+  return out;
+}
+
 // ---- JPEG: size, the camera's turning note (EXIF orientation) and resolution
 function jpegInfo(b) {
   const info = { width: 0, height: 0, orientation: 1, dpi: null, progressive: false, cmyk: false };

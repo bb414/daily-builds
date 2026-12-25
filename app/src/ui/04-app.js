@@ -95,15 +95,36 @@ async function renderHero(token) {
   const plan = S.plan;
   $('#result').textContent = S.each ? M.plural(S.each.length, 'file') + ', ' + M.plural(S.each.reduce((n, e) => n + e.plan.counts.paperSheets, 0), 'sheet') + ' in all.' : (plan ? plan.headline : 'Nothing to lay out yet.');
   $('#resultLine').textContent = S.each ? 'Each file is laid out on its own with the same settings, and the print files are saved together in a zip. This is the first: ' + S.each[0].name + ', ' + plan.headline.replace(/\.$/, '').toLowerCase().replace(/^(\d)/, '$1') + '.' : resultLine(plan);
-  $('#sampleText').textContent = S.sample ? SAMPLE_NOTES[S.job] : 'Laid out from ' + titleText() + '.';
+  $('#sampleText').textContent = S.sample ? SAMPLE_NOTES[S.job] : (S.files.length ? 'Laid out from ' + titleText() + '.' : 'Nothing could be laid out from that.');
+  $('#backToSample').hidden = S.sample;
   $$('#jobs input').forEach((r) => { r.checked = r.value === S.job; });
   const stack = $('#stack');
   const front = $('#heroFront'); const back = $('#heroBack');
-  if (!plan) { stack.classList.add('single'); $('#turnOver').hidden = true; return; }
+  if (!plan) {
+    // nothing usable: an empty sheet waiting for pages, not a picture of the last job
+    stack.classList.add('single'); stack.classList.remove('is-booklet');
+    $('#turnOver').hidden = true;
+    setHeroFace('front');
+    const cssW = Math.min(($('#bed').clientWidth || 600) - 30, 560);
+    stack.style.width = Math.round(cssW) + 'px'; stack.style.aspectRatio = '1.414';
+    $('#bedFoot').style.width = Math.round(cssW) + 'px';
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    front.width = Math.round(cssW * dpr); front.height = Math.round((cssW / 1.414) * dpr);
+    const ctx = front.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, front.width, front.height);
+    ctx.strokeStyle = '#df0079'; ctx.lineWidth = 2 * dpr; ctx.setLineDash([8 * dpr, 6 * dpr]);
+    ctx.strokeRect(24 * dpr, 24 * dpr, front.width - 48 * dpr, front.height - 48 * dpr);
+    ctx.fillStyle = '#b00060'; ctx.font = '700 ' + Math.round(20 * dpr) + "px 'Schibsted Grotesk', sans-serif"; ctx.textAlign = 'center';
+    ctx.fillText('Drop a PDF or photos on this sheet', front.width / 2, front.height / 2);
+    front.setAttribute('aria-label', 'An empty sheet: choose or drop a PDF to lay it out');
+    $('#sheetCap').textContent = '';
+    return;
+  }
   const hasBack = plan.duplex && plan.sides[1] && plan.sides[1].sheet === 1 && plan.sides[1].face === 'back' && plan.job !== 'poster';
   $('#turnOver').hidden = !hasBack;
   if (!hasBack && S.heroFace === 'back') setHeroFace('front');
   const sheets = plan.job === 'poster' ? 1 : plan.counts.paperSheets;
+  stack.classList.toggle('is-booklet', plan.job === 'booklet');
   stack.classList.toggle('single', sheets <= 1);
   stack.classList.toggle('pair', sheets === 2);
   // size the stack so a tall sheet still fits on the first screen
@@ -128,7 +149,7 @@ async function renderHero(token) {
   back.setAttribute('aria-label', hasBack ? plan.sides[1].title : 'No back');
   if (!heroArrived) {
     heroArrived = true;
-    if (!reduceMotion) $$('#stack .sheet').forEach((s) => s.classList.add('arrive'));
+    if (!reduceMotion) { $$('#stack .sheet').forEach((s) => s.classList.add('arrive')); $('#foldLine').classList.add('draw'); }
   }
 }
 

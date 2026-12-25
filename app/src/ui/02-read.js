@@ -29,9 +29,17 @@ async function readPdfFile(name, bytes, password) {
   }
   let doc = null; let libErr = null;
   try { doc = await PDFLib.PDFDocument.load(libBytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false }); } catch (e) { libErr = e; }
+  let viewBytes = bytes;
+  if (quick.cutShort && (!doc || doc.getPageCount() === 0)) {
+    // an interrupted download: give it an ending and try again
+    const fixed = M.repairCutShort(libBytes);
+    if (fixed) {
+      try { const again = await PDFLib.PDFDocument.load(fixed, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false }); if (again.getPageCount() > 0) { doc = again; viewBytes = quick.encrypted ? bytes : fixed; } } catch (e) { libErr = e; }
+    }
+  }
   let jsdoc = null; let jsErr = null;
   try {
-    jsdoc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, password: password || '', stopAtErrors: false }).promise;
+    jsdoc = await pdfjs.getDocument({ data: viewBytes.slice(), isEvalSupported: false, password: password || '', stopAtErrors: false }).promise;
   } catch (e) { jsErr = e; }
   if (jsErr && jsErr.name === 'PasswordException') {
     return { rejected: true, needsPassword: true, name, bytes, size: bytes.length,

@@ -64,6 +64,12 @@ a { color: inherit; }
 .face.back { transform: rotateY(180deg); }
 .face canvas { width: 100%; height: 100%; display: block; }
 .stack.no-back .turn-over { display: none; }
+.fold-line { position: absolute; top: -14px; bottom: -14px; left: 50%; width: 0; border-left: 2px dashed var(--magenta); pointer-events: none; transform-origin: 50% 0; }
+.fold-line span { position: absolute; top: -4px; left: 8px; font: 600 11.5px var(--mono); color: var(--magenta-ink); white-space: nowrap; background: var(--cyan); padding: 0 4px; transform: translateY(-100%); }
+.stack:not(.is-booklet) .fold-line, .turner.over ~ .fold-line { display: none; }
+html.motion .stack:not(.arrived) .fold-line:not(.draw) { clip-path: inset(0 -20px 100% -20px); }
+html.motion .fold-line.draw { animation: drawFold .5s .32s var(--ease-out) both; }
+@keyframes drawFold { from { clip-path: inset(0 -20px 100% -20px); } to { clip-path: inset(0 -20px 0 -20px); } }
 .thumbprint { position: absolute; width: 74px; height: 86px; left: -16px; bottom: -22px; transform: rotate(-24deg); mix-blend-mode: multiply; pointer-events: none; }
 .thumbprint path { fill: none; stroke: var(--magenta); stroke-width: 2.1; stroke-linecap: round; opacity: .42; }
 .drop-hint { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 24px; color: var(--magenta-ink); background: rgba(255, 255, 255, .92); border: 3px dashed var(--magenta); opacity: 0; pointer-events: none; transition: opacity .15s var(--ease-out); }
@@ -271,7 +277,6 @@ body.dragging .drop-hint { opacity: 1; }
 .viewer canvas { width: 100%; height: auto; display: block; box-shadow: var(--drop-small); }
 
 .foot { margin: 0 112px 0 40px; padding: 10px 0 40px; font-size: 13.5px; color: var(--cyan-deep); display: grid; gap: 6px; }
-.foot p:first-child { color: var(--ink); font-size: 14.5px; max-width: 46em; }
 
 /* ---------------------------------------------------------------- motion (only with scripts on and motion allowed) */
 html.motion .stack .top.arrive { animation: settle .56s var(--ease-out) both; }
@@ -343,6 +348,8 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
   .collation b { display: none; }
   .steps li { grid-template-columns: 30px 1fr; }
   .steps svg { display: none; }
+  .strip { grid-template-columns: repeat(2, 1fr); }
+  .pg-tools button { width: 38px; height: 40px; }
   .proof-list { grid-template-columns: 1fr; }
   .viewer { padding: 8px; }
 }

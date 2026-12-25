@@ -56,6 +56,7 @@ function bind() {
   $('#turnOver').addEventListener('click', () => setHeroFace(S.heroFace === 'front' ? 'back' : 'front'));
   $('#awkward').addEventListener('change', (e) => { if (e.target.value) loadAwkward(e.target.value); e.target.value = ''; });
   $('#addBlank').addEventListener('click', addBlankAtEnd);
+  $('#backToSample').addEventListener('click', () => { S.files = []; S.rejected = []; loadSample(S.job); status(''); });
   $('#resetOrder').addEventListener('click', resetOrder);
   $('#showNums').addEventListener('change', () => renderProofs(drawToken));
   $('#make').addEventListener('click', makePrintFile);
