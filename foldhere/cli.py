@@ -411,7 +411,7 @@ def cmd_make(args):
 
 
 def cmd_plan(args):
-    run = prepare_files(args)
+    run = prepare_files(args, need_job=False)
     if not run.plan:
         print_files(run)
         raise UserError('None of those files could be used, so there is nothing to plan.', 1)

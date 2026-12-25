@@ -62,7 +62,8 @@ async function drawSide(canvas, plan, side, cssWidth, opts) {
         if (!it.num && it.page >= 0 && !it.tile) return;
         const [x, y, w, h] = it.placed;
         const cx = (x + w / 2) * k; const cy = (H - y - h / 2) * k;
-        const label = it.tile ? it.tile : (it.ticket !== undefined ? String(it.ticket) : (it.page < 0 ? (it.empty ? '' : String(it.num || '')) : String(it.num)));
+        // your own page numbers (a booklet's added blanks have none)
+        const label = it.tile ? it.tile : (it.ticket !== undefined ? String(it.ticket) : (it.page < 0 ? (it.empty ? '' : ' ') : String(it.page + 1)));
         if (!label) return;
         const r = Math.max(9, Math.min(26, Math.min(w, h) * k * 0.13));
         if (it.page < 0) {
@@ -173,7 +174,7 @@ function nestDiagram(plan, width) {
   const rowH = 13; const H = 26 + sheets * rowH * 2 + 14;
   const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'How the sheets sit inside each other once folded, with the page numbers on each leaf' });
   const cy = 18 + (H - 18) / 2;
-  const num = (it) => (it.page < 0 ? 'blank' : String(it.num));
+  const num = (it) => (it.page < 0 ? 'blank' : String(it.page + 1));
   const rtl = plan.settings.rtl;
   for (let i = 0; i < sheets; i += 1) {
     const front = first[i * 2]; const back = first[i * 2 + 1];

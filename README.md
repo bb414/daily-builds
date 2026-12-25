@@ -19,7 +19,7 @@ It all happens inside one web page on your own device: nothing you open is uploa
 
 ## How to use it on your own files
 
-Open `app/index.html` (double-click it). It opens on an invented sample, already laid out. Pick what you are making (Booklet, Handouts, Poster or Cards), then **Choose a PDF or photos**, or drop them on the sheet.
+Open `app/index.html` (double-click it). It opens on an invented sample, already laid out. **Choose a PDF or photos** (or drop them on the sheet) and pick what you are making: Booklet, Handouts, Poster or Cards. You can switch between them at any time and your pages are laid out again.
 
 | What you can bring | What it does with it |
 |---|---|
@@ -31,7 +31,7 @@ Open `app/index.html` (double-click it). It opens on an invented sample, already
 | Downloads that stopped part way, web pages saved as `.pdf`, Word or PowerPoint files | Rescues what it can from a cut-short download; explains the rest in plain words (for Office files: save as PDF first, or use the companion with LibreOffice) |
 | A saved job (`.foldhere.json`) | Reopens the settings and page order |
 
-In **The pages** you can drag pages into a different order, turn a page, leave one out or add a blank page; several files can be laid out together as one job, or each on its own with a print file each. **The sheets** shows every printed side, front and back, exactly as it will come out, with settings beside it (the few most people need, and **More settings** folded away) and **recipes** for jobs that come round again. **To the printer** gives you:
+The page numbers you see everywhere are your own (a booklet's added blank pages are simply marked "blank"). In **The pages** you can drag pages into a different order, turn a page, leave one out or add a blank page; several files can be laid out together as one job, or each on its own with a print file each. **The sheets** shows every printed side, front and back, exactly as it will come out, with settings beside it (the few most people need, and **More settings** folded away) and **recipes** for jobs that come round again. **To the printer** gives you:
 
 - **the print file** (a PDF, checked by opening it again), or for a printer that cannot print both sides, a fronts file and a backs file in a zip;
 - **the print dialog settings** to choose (actual size, the paper, the edge to flip on), with where to find them in Chrome, Edge, Adobe Reader and Preview on a Mac;
@@ -43,10 +43,10 @@ In **The pages** you can drag pages into a different order, turn a page, leave o
 
 The samples in `samples/` are invented and made by `tools/make_samples.py`.
 
-- **A 14-page matchday programme** (`brackenford-programme.pdf`, A4, with a landscape fixtures table on page 9) becomes **4 sheets of A4**: each page printed at 68% to fill half a sheet (A5), two blank pages placed before the back cover so the back stays the back, and page 9 turned a quarter turn. It warns that the 9.5 pt text on the sponsors page prints at about 6.5 pt, readable but small, and that A3 paper would keep the text at full size.
+- **A 14-page matchday programme** (`brackenford-programme.pdf`, A4, with a landscape fixtures table on page 9) becomes **4 sheets of A4**: each page printed at 68% to fill half a sheet (A5), two blank pages placed before the back cover so the back stays the back, and page 9 turned a quarter turn. It warns that the 10.5 pt main text prints at about 7.1 pt, readable but small, and that A3 paper would keep the text at full size.
 - **20 lecture slides** (`operations-lecture-slides.pdf`, one of them blank by mistake) become **4 sheets** with three slides to a side and ruled lines beside each, instead of 20 sheets. The 22 pt slide text prints at about 8.6 pt, and it points out that slide 12 looks blank.
-- **An A4 shop poster** (`window-poster.pdf`) becomes **an A2 poster, 420 x 594 mm, on 8 sheets of landscape A4** with 10 mm overlaps, dashed lines to trim, labels A1 to D2 hidden in the overlaps and a key sheet.
-- **A society card with a front and a back** (`case-club-card.pdf`, 85 x 55 mm) becomes **10 cards to a sheet** with crop marks, the backs placed in mirrored columns so they line up when the sheet is turned over. With the raffle recipe the same card becomes **200 numbered tickets on 25 sheets**, numbered on the ticket and its stub and in cut-and-stack order, so one cut through the pile leaves every pile in number order.
+- **An A4 shop poster** (`window-poster.pdf`) becomes **an A2 poster, 420 x 594 mm, on 8 sheets of landscape A4** with 10 mm overlaps, dashed lines to trim, labels A1 to D2 hidden in the overlaps and a key sheet. It also notices that the last row of sheets would carry only a 14 mm strip, and that a poster 3% smaller would need 6 sheets instead of 8.
+- **A society card with a front and a back** (`case-club-card.pdf`, 85 x 55 mm) becomes **10 cards to a sheet** with crop marks, the backs placed in mirrored columns so they line up when the sheet is turned over. With the raffle recipe the same card becomes **200 numbered tickets on 25 sheets**: each ticket is numbered at both ends, in the space beside the design, with a dashed line to tear off the stub, and they are in cut-and-stack order, so one cut through the pile leaves every pile in number order.
 - **The awkward files** in `samples/awkward/` (a programme saved as spreads, a locked handbook, a flyer with bleed, a sideways scan, a sideways phone photo, a cut-short download and a web page saved as `.pdf`) are each in the **Try an awkward file** menu on the first screen.
 
 ![The pages: the programme's file, what was decided and the pages in reading order, each with buttons to move, turn or leave it out](docs/2-pages.jpg)
@@ -57,7 +57,7 @@ The samples in `samples/` are invented and made by `tools/make_samples.py`.
 
 ![The poster job: the finished A2 poster with the joins between the eight sheets marked in magenta](docs/5-poster.jpg)
 
-![Numbered raffle tickets from the recipe: 25 sheets, each ticket numbered on both ends, with the numbers shown in the proofs to check the cut-and-stack piles](docs/6-tickets.jpg)
+![Numbered raffle tickets from the recipe: the first sheets, front and back, with each ticket's number shown in the proofs to check the cut-and-stack piles](docs/6-tickets.jpg)
 
 ![Handouts: three lecture slides to a side with ruled lines for notes](docs/7-handouts.jpg)
 
@@ -89,7 +89,7 @@ python tools/build_app.py
 
 ### The Python companion (`foldhere/`)
 
-For folders, schedules and printers. It needs Python 3.10 or later with `pypdf` and `Pillow`; `pypdfium2` is optional (blank-page checks, thumbnails in reports, rescuing damaged files).
+For folders, schedules and printers. It needs Python 3.10 or later with `pypdf` and `Pillow`; `pypdfium2` is optional (blank-page checks, thumbnails in reports, rescuing damaged files). Run `python -m foldhere` from this repository's folder, or install it with `pip install .` to get a `foldhere` command that works from any folder (for example the one your PDFs are in).
 
 ```
 pip install -r requirements.txt
@@ -112,7 +112,8 @@ python -m foldhere recipes
 | `watch` | A hot folder: drop a file into `booklet/`, `handouts/`, `poster/` or `cards/` and its print file appears in `done/` (a `job.json` in a subfolder sets its settings) |
 | `print` | Sends the print file to a printer with `lp` at actual size and with the right two-sided setting, so the print dialog cannot get it wrong |
 | `check` | Says what it found and exits 1 when something needs fixing, for scripts |
-| `plan --json` | The layout as JSON |
+| `plan --json` | The layout as JSON (a booklet unless `--job` says otherwise) |
+| `recipes` | Lists the recipes, the starting points for jobs that come round again |
 
 Both versions plan every sheet identically: the tests run the browser's own code in Node and the companion on 51 shared cases and compare every number and sentence.
 
@@ -120,12 +121,12 @@ Both versions plan every sheet identically: the tests run the browser's own code
 
 | Part | Language | Lines (about) | What it does |
 |---|---|---|---|
-| `app/src/model/` | JavaScript | 2,050 | The layouts (booklet order, sections, creep, handout grids, poster tiles, card grids, numbering), checks, job files, recipes, reading file bytes, unlocking PDFs, the zip and the PDF writer |
-| `app/src/ui/`, `style.css`, `template.html` | JavaScript, CSS, HTML | 2,450 | The page: reading files with pdf.js and pdf-lib, previews drawn from the same plan as the print file, the three views, saving |
-| `foldhere/` | Python | 3,700 | The same model line for line, a pypdf writer, reading and measuring PDFs, the commands and the batch report |
-| `tests/js/` | JavaScript (node:test) | 1,750 | The model, a folding simulation that checks every booklet reads 1, 2, 3... once folded, unlocking, and the writer checked with qpdf and pixels |
-| `tests/py/` | Python (pytest) | 1,050 | The companion, its commands, and agreement with the browser's code |
-| `tools/` | Python | 750 | Building the app, making the samples, taking the screenshots |
+| `app/src/model/` | JavaScript | 2,100 | The layouts (booklet order, sections, creep, handout grids, poster tiles, card grids, numbering), checks, job files, recipes, reading file bytes, unlocking PDFs, the zip and the PDF writer |
+| `app/src/ui/`, `style.css`, `template.html` | JavaScript, CSS, HTML | 2,500 | The page: reading files with pdf.js and pdf-lib, previews drawn from the same plan as the print file, the three views, saving |
+| `foldhere/` | Python | 3,750 | The same model line for line, a pypdf writer, reading and measuring PDFs, the commands and the batch report |
+| `tests/js/` | JavaScript (node:test) | 1,750 (90 tests) | The model, a folding simulation that checks every booklet reads 1, 2, 3... once folded, unlocking, and the writer checked with qpdf and pixels |
+| `tests/py/` | Python (pytest) | 1,050 (223 tests) | The companion, its commands, and agreement with the browser's code |
+| `tools/` | Python | 800 | Building the app, making the samples and locked test files, taking the screenshots |
 
 ## How it works
 
@@ -134,6 +135,14 @@ Both versions plan every sheet identically: the tests run the browser's own code
 3. **Planning.** A pure model works out every printed side: which page goes where, at what scale and turn, as a matrix from the page's own box to the sheet, plus cut, fold and crop marks, labels and numbers. For a booklet, sheet *s* of an *N*-page section carries pages *N - 2s* and *2s + 1* on the front and *2s + 2* and *N - 2s - 1* on the back.
 4. **Previewing and writing.** The preview and the print file are drawn from the same plan. In the print file each page is copied as it is (a form XObject clipped to its box), so text stays sharp and searchable; nothing is turned into a picture unless the file is damaged beyond copying.
 5. **Checking.** The print file is opened again to prove it reads and has every side, before it is saved.
+
+## What is where
+
+- `app/index.html` is the app; `app/src/` is its source, joined by `tools/build_app.py`. `vendor/` holds pdf.js, pdf-lib and the fonts exactly as published, with their licences.
+- `foldhere/` is the Python companion; `pyproject.toml` lets `pip install .` make the `foldhere` command.
+- `samples/` holds the invented sample files (made by `tools/make_samples.py`), with the awkward ones in `samples/awkward/`.
+- `tests/fixtures/cases.json` holds 51 shared cases (made by `node tests/js/make-fixtures.js` from the samples) that both versions must plan identically; `tests/fixtures/locked/` holds the card locked seven different ways (made by `tools/make_locked_fixtures.py`).
+- `docs/` holds the screenshots, taken by `tools/take_screenshots.py`.
 
 ## Running the tests
 

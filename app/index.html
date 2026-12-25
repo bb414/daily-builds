@@ -16,7 +16,7 @@
 :root {
   --cyan: #12a3dc;
   --cyan-line: #0b86ba;
-  --cyan-deep: #06506f;
+  --cyan-deep: #0a2b3a;
   --ink: #0f1317;
   --ink-2: #3a444d;
   --grey: #66717b;
@@ -82,7 +82,7 @@ a { color: inherit; }
 html.motion .stack:not(.arrived) .fold-line:not(.draw) { clip-path: inset(0 -20px 100% -20px); }
 html.motion .fold-line.draw { animation: drawFold .5s .32s var(--ease-out) both; }
 @keyframes drawFold { from { clip-path: inset(0 -20px 100% -20px); } to { clip-path: inset(0 -20px 0 -20px); } }
-.thumbprint { position: absolute; width: 74px; height: 86px; left: -16px; bottom: -22px; transform: rotate(-24deg); mix-blend-mode: multiply; pointer-events: none; }
+.thumbprint { position: absolute; width: 74px; height: 86px; left: -36px; bottom: -44px; transform: rotate(-24deg); mix-blend-mode: multiply; pointer-events: none; }
 .thumbprint path { fill: none; stroke: var(--magenta); stroke-width: 2.1; stroke-linecap: round; opacity: .42; }
 .drop-hint { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 24px; color: var(--magenta-ink); background: rgba(255, 255, 255, .92); border: 3px dashed var(--magenta); opacity: 0; pointer-events: none; transition: opacity .15s var(--ease-out); }
 body.dragging .drop-hint { opacity: 1; }
@@ -117,7 +117,7 @@ body.dragging .drop-hint { opacity: 1; }
 .pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 .pick:hover { transform: translate(-1px, -1px); box-shadow: 5px 7px 14px rgba(var(--shadow), .32); }
 .pick:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
-.intake-note { font-size: 14.5px; color: var(--ink-2); max-width: 30em; }
+.intake-note { font-size: 14.5px; color: var(--ink); max-width: 30em; }
 .sample-note { margin-top: 22px; font-size: 14px; color: var(--cyan-deep); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .awkward { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); }
 .awkward select { background: transparent; border: 0; border-bottom: 1.5px solid var(--ink); padding: 6px 2px; min-height: 40px; font-size: 14px; cursor: pointer; }
@@ -151,7 +151,7 @@ body.dragging .drop-hint { opacity: 1; }
 .leaf-sub { color: var(--grey); font-size: 16px; }
 .leaf h3 { font-size: 17px; font-weight: 750; }
 .hint { font-size: 14px; color: var(--grey); margin: 4px 0 14px; }
-.quiet { background: var(--paper); border: 1.5px solid var(--ink); padding: 8px 14px; min-height: 42px; font-weight: 650; font-size: 14.5px; cursor: pointer; transition: background-color .15s var(--ease-out); }
+.quiet { background: var(--paper); border: 1.5px solid var(--ink); padding: 8px 14px; min-height: 44px; font-weight: 650; font-size: 14.5px; cursor: pointer; transition: background-color .15s var(--ease-out); }
 .quiet:hover { background: var(--yellow-paper); }
 .quiet:disabled { opacity: .45; cursor: default; background: var(--paper); }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; cursor: pointer; padding: 6px 0; min-height: 36px; }
@@ -286,7 +286,7 @@ body.dragging .drop-hint { opacity: 1; }
 .viewer-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .viewer-head h2 { font-size: 22px; font-weight: 800; }
 .viewer-tools { display: flex; gap: 6px; flex-wrap: wrap; }
-.viewer canvas { width: 100%; height: auto; display: block; box-shadow: var(--drop-small); }
+.viewer canvas { width: auto; height: auto; max-width: 100%; max-height: calc(100vh - 130px); display: block; margin: 0 auto; box-shadow: var(--drop-small); }
 
 .foot { margin: 0 112px 0 40px; padding: 10px 0 40px; font-size: 13.5px; color: var(--cyan-deep); display: grid; gap: 6px; }
 
@@ -338,6 +338,9 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
   .docket .result { order: 1; } .docket .result-line { order: 2; } .docket .intake { order: 3; }
   .docket .jobs { order: 4; margin: 30px 0 0; } .docket .sample-note { order: 5; } .docket .status { order: 6; }
 }
+@media (hover: none) and (pointer: coarse) {
+  .drop-words { display: none; }
+}
 @media (max-width: 560px) {
   .slug { padding: 10px 16px; flex-wrap: wrap; gap: 4px 10px; }
   .slug-text { flex-basis: 100%; order: 3; font-size: 11.5px; }
@@ -357,12 +360,18 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
   .bed-foot { margin-top: 26px; }
   .thumbprint { width: 52px; height: 60px; left: -8px; bottom: -14px; }
   .collation a { padding: 8px 10px; font-size: 13px; }
-  .collation b { display: none; }
+  .collation a { flex-direction: column; gap: 0; padding: 6px 10px; }
+  .collation b { font-size: 10.5px; }
   .steps li { grid-template-columns: 30px 1fr; }
-  .steps svg { display: none; }
+  .steps li > span[aria-hidden] { display: none; }
   .stamp { top: auto; bottom: 14px; right: 14px; font-size: 13px; }
   .strip { grid-template-columns: repeat(2, 1fr); }
-  .pg-tools button { width: 38px; height: 40px; }
+  .pg-tools { flex-wrap: wrap; justify-content: center; max-width: 92px; gap: 2px; }
+  .pg-tools button { width: 44px; height: 44px; }
+  .link, .files .remove, .check, .dialog-card summary, .settings summary { min-height: 44px; }
+  .link, .files .remove { display: inline-flex; align-items: center; }
+  .settings select, .settings input[type=number], .settings .seg label, .turn-over, .awkward select { min-height: 44px; }
+  .settings .seg.upright label { height: 44px; }
   .proof-list { grid-template-columns: 1fr; }
   .viewer { padding: 8px; }
 }
@@ -444,7 +453,7 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
           <input type="file" id="pick" multiple accept=".pdf,application/pdf,image/jpeg,image/png,image/gif,image/webp,.json">
           <span>Choose a PDF or photos</span>
         </label>
-        <p class="intake-note">or drop them on the sheet. Nothing is uploaded: this page lays the pages out on your own device, so it works offline too.</p>
+        <p class="intake-note"><span class="drop-words">or drop them on the sheet. </span>Nothing is uploaded: this page lays the pages out on your own device, so it works offline too.</p>
       </div>
       <p class="sample-note" id="sampleNote"><span id="sampleText">The sample is an invented rugby club's matchday programme.</span>
         <button type="button" class="link" id="backToSample" hidden>Show the sample again</button>
@@ -532,7 +541,7 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
         <ol class="steps" id="steps"></ol>
         <div class="test">
           <h3>Not sure which way your printer flips?</h3>
-          <p>Print this two-sheet test on both sides first. If the arrows on the back point the same way as the front, the setting is right; if not, choose the other edge or tick "My printer only flips on the long edge".</p>
+          <p id="testHelp">Print this two-sheet test on both sides first. If the arrows on the back point the same way as the front, the setting is right; if not, choose the other edge in the print dialog.</p>
           <button type="button" class="quiet" id="testSheet">Save the test sheet</button>
         </div>
         <div class="keep">
@@ -1712,20 +1721,28 @@ const DEFAULTS = { booklet: BOOKLET_DEFAULTS, handout: HANDOUT_DEFAULTS, poster:
 function textChecks(pages, plan) {
   const warnings = [];
   let worstBody = null; let worstSmall = null;
+  const bodies = {};
   const seen = {};
   plan.sides.forEach((side) => side.items.forEach((it) => {
     if (it.page < 0 || it.key || seen[it.page]) return;
     seen[it.page] = true;
     const f = pages[it.page].facts || {};
     if (f.body > 0) {
+      // the usual main text size counts, not one odd page such as a cover
+      const e = bodies[f.body] || (bodies[f.body] = { count: 0, printed: Infinity, size: f.body, page: 0, scale: 0 });
+      e.count += 1;
       const printed = f.body * it.scale;
-      if (!worstBody || printed < worstBody.printed) worstBody = { printed, size: f.body, page: it.page + 1, scale: it.scale };
+      if (printed < e.printed || (printed === e.printed && it.page + 1 < e.page)) { e.printed = printed; e.page = it.page + 1; e.scale = it.scale; }
     }
     if (f.smallest > 0) {
       const printed = f.smallest * it.scale;
       if (!worstSmall || printed < worstSmall.printed) worstSmall = { printed, size: f.smallest, page: it.page + 1, scale: it.scale };
     }
   }));
+  Object.keys(bodies).forEach((k) => {
+    const e = bodies[k];
+    if (!worstBody || e.count > worstBody.count || (e.count === worstBody.count && e.size < worstBody.size)) worstBody = e;
+  });
   const fixHint = plan.job === 'handout'
     ? ' Fewer pages to a side, or A3 paper, would make it bigger.'
     : (plan.job === 'booklet' ? ' A3 paper makes an A4 booklet with the text at full size.' : '');
@@ -1812,7 +1829,7 @@ function outputParts(plan, opts) {
 function manualSteps(plan, opts) {
   opts = opts || {};
   return [
-    'Print the "fronts" file on one side at actual size (100%).',
+    'Print at actual size (100%): the "fronts" file first, on one side.',
     'Take the printed stack as it comes out, keep it in order, and put it back in the paper tray to print on the other side.' +
       ' The test sheet shows which way up and which way round it goes for your printer.',
     'Print the "backs" file.' + (opts.reverseBacks ? ' Its sheets are in reverse order to suit a printer that stacks pages face up.' : ''),
@@ -2972,10 +2989,15 @@ async function measurePage(rec, i) {
   const tc = await pg.getTextContent();
   const bySize = {};
   let chars = 0; let smallest = null;
+  // running headers, footers and page numbers (top 4% or bottom 7% of an upright page) are not
+  // what anyone reads the page for, so they are left out
+  const vy0 = pg.view[1]; const vy1 = pg.view[3]; const vh = vy1 - vy0;
+  const upright = (pg.rotate || 0) % 180 === 0;
   tc.items.forEach((it) => {
     const str = (it.str || '').replace(/\s+/g, '');
     if (!str) return;
     const t = it.transform;
+    if (upright && vh > 0 && (t[5] < vy0 + 0.07 * vh || t[5] > vy1 - 0.04 * vh)) return;
     const size = Math.hypot(t[2], t[3]) || Math.abs(t[3]) || it.height;
     if (!(size > 1.5)) return;
     const key = Math.round(size * 2) / 2;
@@ -2984,8 +3006,8 @@ async function measurePage(rec, i) {
     // page numbers and other scraps are not reading text, so the smallest size counts words of four or more letters
     if (str.length >= 4 && (smallest === null || size < smallest)) smallest = size;
   });
-  // the main text size only means something on a page with a fair amount of text
-  if (chars >= 150) {
+  // the main text size only means something on a page with some real text (a slide has enough)
+  if (chars >= 60) {
     let body = null; let best = 0;
     Object.keys(bySize).forEach((k) => { if (bySize[k] > best) { best = bySize[k]; body = Number(k); } });
     facts.body = body;
@@ -3179,7 +3201,8 @@ async function drawSide(canvas, plan, side, cssWidth, opts) {
         if (!it.num && it.page >= 0 && !it.tile) return;
         const [x, y, w, h] = it.placed;
         const cx = (x + w / 2) * k; const cy = (H - y - h / 2) * k;
-        const label = it.tile ? it.tile : (it.ticket !== undefined ? String(it.ticket) : (it.page < 0 ? (it.empty ? '' : String(it.num || '')) : String(it.num)));
+        // your own page numbers (a booklet's added blanks have none)
+        const label = it.tile ? it.tile : (it.ticket !== undefined ? String(it.ticket) : (it.page < 0 ? (it.empty ? '' : ' ') : String(it.page + 1)));
         if (!label) return;
         const r = Math.max(9, Math.min(26, Math.min(w, h) * k * 0.13));
         if (it.page < 0) {
@@ -3290,7 +3313,7 @@ function nestDiagram(plan, width) {
   const rowH = 13; const H = 26 + sheets * rowH * 2 + 14;
   const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'How the sheets sit inside each other once folded, with the page numbers on each leaf' });
   const cy = 18 + (H - 18) / 2;
-  const num = (it) => (it.page < 0 ? 'blank' : String(it.num));
+  const num = (it) => (it.page < 0 ? 'blank' : String(it.page + 1));
   const rtl = plan.settings.rtl;
   for (let i = 0; i < sheets; i += 1) {
     const front = first[i * 2]; const back = first[i * 2 + 1];
@@ -3403,7 +3426,7 @@ function sheetCaption(plan) {
   const side = plan.sides[0];
   const back = S.heroFace === 'back' && plan.sides[1] && plan.sides[1].sheet === 1 ? plan.sides[1] : null;
   const shown = back || side;
-  const shownNums = shown.items.filter((it) => it.num).map((it) => (it.page < 0 ? 'blank' : it.num));
+  const shownNums = shown.items.filter((it) => it.num).map((it) => (it.page < 0 ? 'a blank' : it.page + 1));
   return 'sheet 1 of ' + plan.counts.paperSheets + ', ' + (back ? 'back' : 'front') + ' / ' + M.PAPER[plan.sheet.paper].label + ' ' + (plan.sheet.landscape ? 'landscape' : 'portrait') +
     (plan.job === 'booklet' && shownNums.length ? ' / pages ' + shownNums.join(' and ') : '');
 }
@@ -3413,7 +3436,7 @@ async function renderHero(token) {
   const plan = S.plan;
   $('#result').textContent = S.each ? M.plural(S.each.length, 'file') + ', ' + M.plural(S.each.reduce((n, e) => n + e.plan.counts.paperSheets, 0), 'sheet') + ' in all.' : (plan ? plan.headline : 'Nothing to lay out yet.');
   $('#resultLine').textContent = S.each ? 'Each file is laid out on its own with the same settings, and the print files are saved together in a zip. This is the first: ' + S.each[0].name + ', ' + plan.headline.replace(/\.$/, '').toLowerCase().replace(/^(\d)/, '$1') + '.' : resultLine(plan);
-  $('#sampleText').textContent = S.sample ? SAMPLE_NOTES[S.job] : (S.files.length ? 'Laid out from ' + titleText() + '.' : 'Nothing could be laid out from that.');
+  $('#sampleText').textContent = S.sample ? SAMPLE_NOTES[S.job] : (S.files.length ? '' : 'Nothing could be laid out from that.');
   $('#backToSample').hidden = S.sample;
   $$('#jobs input').forEach((r) => { r.checked = r.value === S.job; });
   const stack = $('#stack');
@@ -3636,7 +3659,7 @@ function renderFiles() {
       el('p', { class: 'fnote bad', text: r.why }),
     ]);
     if (r.needsPassword) {
-      const input = el('input', { type: 'password', 'aria-label': 'Password for ' + r.name, autocomplete: 'off', style: 'border:1.5px solid #0f1317;padding:8px 10px;min-height:40px;margin:6px 6px 0 0' });
+      const input = el('input', { type: 'password', id: 'pw-' + i, 'aria-label': 'Password for ' + r.name, autocomplete: 'off', style: 'border:1.5px solid #0f1317;padding:8px 10px;min-height:40px;margin:6px 6px 0 0' });
       const go = el('button', { type: 'button', class: 'quiet', text: 'Open it', onclick: async () => {
         const rec = await readPdfFile(r.name, r.bytes, input.value);
         if (rec.rejected) { r.why = rec.why; renderFiles(); return; }
@@ -3645,7 +3668,7 @@ function renderFiles() {
         S.files.push(rec); queueFacts(rec); refresh(false);
       } });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
-      li.appendChild(el('div', null, [input, go]));
+      li.appendChild(el('div', null, [el('label', { class: 'lbl', text: 'Password', for: 'pw-' + i, style: 'display:block;font-weight:700;font-size:14px;margin-top:6px' }), input, go]));
     }
     li.appendChild(el('button', { type: 'button', class: 'remove', text: 'Dismiss', onclick: () => { S.rejected.splice(i, 1); renderFiles(); } }));
     ul.appendChild(li);
@@ -3952,7 +3975,7 @@ const FORMS = {
       ['gap', 'mm', 'Gap between cards', '0 shares one cut between neighbours; 2 to 4 mm lets you trim each card.'],
       ['marks', 'check', 'Crop marks'],
       ['edge', 'mm', "Printer's blank edge"],
-      ['cutStack', 'check', 'Cut-and-stack order (each pile comes out in order)'],
+      ['cutStack', 'check', 'Cut-and-stack order (each pile comes out in order)', null, null, '!numbered'],
       ['numberPrefix', 'text', 'Before the number', 'For example "No. " or "Raffle ".', null, 'numbered'],
       ['numberDigits', 'select', 'Digits', null, () => [[0, 'as it comes (7)'], [2, 'two (07)'], [3, 'three (007)'], [4, 'four (0007)']], 'numbered'],
       ['numberSize', 'number', 'Number size (pt)', null, null, 'numbered'],
@@ -4028,8 +4051,8 @@ function recipeControl() {
     formJob = null; S.made = null;
     refresh(false);
   });
-  const keepName = el('input', { type: 'text', maxlength: '60', placeholder: 'for example: Match programme', 'aria-label': 'Name for these settings', style: 'flex:1;min-width:0;border:1.5px solid #0f1317;padding:8px 10px;min-height:42px;font-size:15px' });
-  const keepRow = el('div', { class: 'keep-row', hidden: true, style: 'display:flex;gap:6px' }, [keepName, el('button', { type: 'button', class: 'quiet', text: 'Keep', onclick: () => {
+  const keepName = el('input', { type: 'text', id: 'keep-name', maxlength: '60', placeholder: 'for example: Match programme', style: 'flex:1;min-width:0;border:1.5px solid #0f1317;padding:8px 10px;min-height:42px;font-size:15px' });
+  const keepRow = el('div', { class: 'keep-row', hidden: true, style: 'display:flex;gap:6px;flex-wrap:wrap' }, [el('label', { class: 'lbl', for: 'keep-name', text: 'Name for these settings', style: 'flex-basis:100%' }), keepName, el('button', { type: 'button', class: 'quiet', text: 'Keep', onclick: () => {
     const name = keepName.value.replace(/\s+/g, ' ').trim();
     if (!name) { keepName.focus(); return; }
     const list = (store.get('recipes') || []).filter((r) => !(r && r.name === name && r.job === job));
@@ -4075,11 +4098,11 @@ function control(scope, f, more) {
   const value = settingValue(scope, key);
   const helpEl = help ? el('span', { class: 'help', id: id + '-help', text: help }) : null;
   if (kind === 'check') {
-    const input = el('input', { type: 'checkbox', id, 'data-k': key });
+    const input = el('input', { type: 'checkbox', id, 'data-k': key, 'data-scope': scope });
     input.checked = !!value;
     input.addEventListener('change', () => setSetting(scope, key, input.checked));
     const lab = el('label', { class: 'check', for: id }, [input, el('span', { text: label })]);
-    return help ? el('div', { class: 'field' }, [lab, helpEl]) : lab;
+    return help ? el('div', { class: 'field', 'data-scope': scope }, [lab, helpEl]) : lab;
   }
   if (kind === 'seg') {
     const choices = choicesFn();
@@ -4326,7 +4349,7 @@ function renderPrinter() {
   card.textContent = '';
   card.appendChild(el('h3', { text: 'In the print dialog' }));
   const rows = [
-    ['Scale', 'Actual size (100%)', 'Not "Fit to page" or "Shrink oversized pages", which would shrink the layout and move the folds.'],
+    ['Scale', 'Actual size (100%)', 'Not "Fit to page" or "Shrink oversized pages", which would shrink the layout and ' + ({ booklet: 'move the folds.', handout: 'make the pages smaller still.', poster: 'stop the joins meeting.', cards: 'move the cut marks.' }[plan.job] || 'move everything.')],
     ['Paper', M.PAPER[plan.sheet.paper].label, null],
     ['Orientation', plan.sheet.landscape ? 'Landscape, or Auto' : 'Portrait, or Auto', null],
     ['Two-sided', plan.duplex ? (manual ? 'Off: print the fronts, then the backs' : 'On, flip on the ' + plan.flip + ' edge') : 'Off (one side)', plan.duplex && !manual ? (plan.flip === 'short' ? 'Sometimes called "Flip on short edge" or "Short-edge binding".' : 'Sometimes called "Flip on long edge" or "Long-edge binding".') : null],
@@ -4347,7 +4370,11 @@ function renderPrinter() {
   // after it comes out
   const steps = $('#steps');
   steps.textContent = '';
-  const list = (manual ? M.manualSteps(plan, S.printing) : []).concat(plan.steps.filter((t) => !(manual && /both sides/.test(t))));
+  const list = (manual ? M.manualSteps(plan, S.printing) : []).concat(plan.steps.filter((t) => !(manual && (/both sides/.test(t) || /actual size/.test(t)))));
+  // the flip test only matters for two-sided printing, and the long-edge setting only exists for booklets
+  $('.test').hidden = !plan.duplex;
+  $('#testHelp').textContent = 'Print this two-sheet test on both sides first. If the arrows on the back point the same way as the front, the setting is right; if not, choose the other edge in the print dialog' +
+    (plan.job === 'booklet' ? ', or tick "My printer only flips on the long edge" under More settings.' : '.');
   list.forEach((t) => steps.appendChild(el('li', null, [el('span', { html: artFor(t), 'aria-hidden': 'true' }), el('span', { text: t })])));
 }
 

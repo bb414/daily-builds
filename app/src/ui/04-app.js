@@ -89,7 +89,7 @@ function sheetCaption(plan) {
   const side = plan.sides[0];
   const back = S.heroFace === 'back' && plan.sides[1] && plan.sides[1].sheet === 1 ? plan.sides[1] : null;
   const shown = back || side;
-  const shownNums = shown.items.filter((it) => it.num).map((it) => (it.page < 0 ? 'blank' : it.num));
+  const shownNums = shown.items.filter((it) => it.num).map((it) => (it.page < 0 ? 'a blank' : it.page + 1));
   return 'sheet 1 of ' + plan.counts.paperSheets + ', ' + (back ? 'back' : 'front') + ' / ' + M.PAPER[plan.sheet.paper].label + ' ' + (plan.sheet.landscape ? 'landscape' : 'portrait') +
     (plan.job === 'booklet' && shownNums.length ? ' / pages ' + shownNums.join(' and ') : '');
 }
@@ -99,7 +99,7 @@ async function renderHero(token) {
   const plan = S.plan;
   $('#result').textContent = S.each ? M.plural(S.each.length, 'file') + ', ' + M.plural(S.each.reduce((n, e) => n + e.plan.counts.paperSheets, 0), 'sheet') + ' in all.' : (plan ? plan.headline : 'Nothing to lay out yet.');
   $('#resultLine').textContent = S.each ? 'Each file is laid out on its own with the same settings, and the print files are saved together in a zip. This is the first: ' + S.each[0].name + ', ' + plan.headline.replace(/\.$/, '').toLowerCase().replace(/^(\d)/, '$1') + '.' : resultLine(plan);
-  $('#sampleText').textContent = S.sample ? SAMPLE_NOTES[S.job] : (S.files.length ? 'Laid out from ' + titleText() + '.' : 'Nothing could be laid out from that.');
+  $('#sampleText').textContent = S.sample ? SAMPLE_NOTES[S.job] : (S.files.length ? '' : 'Nothing could be laid out from that.');
   $('#backToSample').hidden = S.sample;
   $$('#jobs input').forEach((r) => { r.checked = r.value === S.job; });
   const stack = $('#stack');

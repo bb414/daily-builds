@@ -33,7 +33,7 @@ def test_make_parts_use_the_app_names(tmp_path):
     names = sorted(p.name for p in tmp_path.glob('*.pdf'))
     assert names == ['brackenford-programme-booklet-A4-cover-backs.pdf', 'brackenford-programme-booklet-A4-cover-fronts.pdf',
                      'brackenford-programme-booklet-A4-inside-backs.pdf', 'brackenford-programme-booklet-A4-inside-fronts.pdf']
-    assert 'Print the "fronts" file on one side' in done.stdout and 'Print on both sides' not in done.stdout
+    assert 'the "fronts" file first, on one side' in done.stdout and 'Print on both sides' not in done.stdout
     zipped = tmp_path / 'all.zip'
     assert run_cli('make', PROGRAMME, '--job', 'booklet', '--manual-duplex', '-o', zipped).returncode == 0
     with zipfile.ZipFile(zipped) as z:

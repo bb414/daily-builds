@@ -85,4 +85,8 @@ async def main():
 
 
 if __name__ == '__main__':
-    asyncio.run(main())
+    import sys
+    if any(a in ('-h', '--help') for a in sys.argv[1:]):
+        print(__doc__)
+    else:
+        asyncio.run(main())

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "foldhere"
+version = "1.0.0"
+description = "Lays out your own PDFs and photos for a home printer: booklets, handouts, posters and cards"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["pypdf>=4.0", "Pillow>=10.0"]
+
+[project.optional-dependencies]
+pictures = ["pypdfium2>=4.0"]
+
+[project.scripts]
+foldhere = "foldhere.cli:main"
+
+[tool.setuptools]
+packages = ["foldhere"]

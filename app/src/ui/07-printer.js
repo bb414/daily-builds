@@ -46,7 +46,7 @@ function renderPrinter() {
   card.textContent = '';
   card.appendChild(el('h3', { text: 'In the print dialog' }));
   const rows = [
-    ['Scale', 'Actual size (100%)', 'Not "Fit to page" or "Shrink oversized pages", which would shrink the layout and move the folds.'],
+    ['Scale', 'Actual size (100%)', 'Not "Fit to page" or "Shrink oversized pages", which would shrink the layout and ' + ({ booklet: 'move the folds.', handout: 'make the pages smaller still.', poster: 'stop the joins meeting.', cards: 'move the cut marks.' }[plan.job] || 'move everything.')],
     ['Paper', M.PAPER[plan.sheet.paper].label, null],
     ['Orientation', plan.sheet.landscape ? 'Landscape, or Auto' : 'Portrait, or Auto', null],
     ['Two-sided', plan.duplex ? (manual ? 'Off: print the fronts, then the backs' : 'On, flip on the ' + plan.flip + ' edge') : 'Off (one side)', plan.duplex && !manual ? (plan.flip === 'short' ? 'Sometimes called "Flip on short edge" or "Short-edge binding".' : 'Sometimes called "Flip on long edge" or "Long-edge binding".') : null],
@@ -67,7 +67,11 @@ function renderPrinter() {
   // after it comes out
   const steps = $('#steps');
   steps.textContent = '';
-  const list = (manual ? M.manualSteps(plan, S.printing) : []).concat(plan.steps.filter((t) => !(manual && /both sides/.test(t))));
+  const list = (manual ? M.manualSteps(plan, S.printing) : []).concat(plan.steps.filter((t) => !(manual && (/both sides/.test(t) || /actual size/.test(t)))));
+  // the flip test only matters for two-sided printing, and the long-edge setting only exists for booklets
+  $('.test').hidden = !plan.duplex;
+  $('#testHelp').textContent = 'Print this two-sheet test on both sides first. If the arrows on the back point the same way as the front, the setting is right; if not, choose the other edge in the print dialog' +
+    (plan.job === 'booklet' ? ', or tick "My printer only flips on the long edge" under More settings.' : '.');
   list.forEach((t) => steps.appendChild(el('li', null, [el('span', { html: artFor(t), 'aria-hidden': 'true' }), el('span', { text: t })])));
 }
 

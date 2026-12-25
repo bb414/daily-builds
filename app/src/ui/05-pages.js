@@ -52,7 +52,7 @@ function renderFiles() {
       el('p', { class: 'fnote bad', text: r.why }),
     ]);
     if (r.needsPassword) {
-      const input = el('input', { type: 'password', 'aria-label': 'Password for ' + r.name, autocomplete: 'off', style: 'border:1.5px solid #0f1317;padding:8px 10px;min-height:40px;margin:6px 6px 0 0' });
+      const input = el('input', { type: 'password', id: 'pw-' + i, 'aria-label': 'Password for ' + r.name, autocomplete: 'off', style: 'border:1.5px solid #0f1317;padding:8px 10px;min-height:40px;margin:6px 6px 0 0' });
       const go = el('button', { type: 'button', class: 'quiet', text: 'Open it', onclick: async () => {
         const rec = await readPdfFile(r.name, r.bytes, input.value);
         if (rec.rejected) { r.why = rec.why; renderFiles(); return; }
@@ -61,7 +61,7 @@ function renderFiles() {
         S.files.push(rec); queueFacts(rec); refresh(false);
       } });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
-      li.appendChild(el('div', null, [input, go]));
+      li.appendChild(el('div', null, [el('label', { class: 'lbl', text: 'Password', for: 'pw-' + i, style: 'display:block;font-weight:700;font-size:14px;margin-top:6px' }), input, go]));
     }
     li.appendChild(el('button', { type: 'button', class: 'remove', text: 'Dismiss', onclick: () => { S.rejected.splice(i, 1); renderFiles(); } }));
     ul.appendChild(li);

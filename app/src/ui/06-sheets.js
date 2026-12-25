@@ -74,7 +74,7 @@ const FORMS = {
       ['gap', 'mm', 'Gap between cards', '0 shares one cut between neighbours; 2 to 4 mm lets you trim each card.'],
       ['marks', 'check', 'Crop marks'],
       ['edge', 'mm', "Printer's blank edge"],
-      ['cutStack', 'check', 'Cut-and-stack order (each pile comes out in order)'],
+      ['cutStack', 'check', 'Cut-and-stack order (each pile comes out in order)', null, null, '!numbered'],
       ['numberPrefix', 'text', 'Before the number', 'For example "No. " or "Raffle ".', null, 'numbered'],
       ['numberDigits', 'select', 'Digits', null, () => [[0, 'as it comes (7)'], [2, 'two (07)'], [3, 'three (007)'], [4, 'four (0007)']], 'numbered'],
       ['numberSize', 'number', 'Number size (pt)', null, null, 'numbered'],
@@ -150,8 +150,8 @@ function recipeControl() {
     formJob = null; S.made = null;
     refresh(false);
   });
-  const keepName = el('input', { type: 'text', maxlength: '60', placeholder: 'for example: Match programme', 'aria-label': 'Name for these settings', style: 'flex:1;min-width:0;border:1.5px solid #0f1317;padding:8px 10px;min-height:42px;font-size:15px' });
-  const keepRow = el('div', { class: 'keep-row', hidden: true, style: 'display:flex;gap:6px' }, [keepName, el('button', { type: 'button', class: 'quiet', text: 'Keep', onclick: () => {
+  const keepName = el('input', { type: 'text', id: 'keep-name', maxlength: '60', placeholder: 'for example: Match programme', style: 'flex:1;min-width:0;border:1.5px solid #0f1317;padding:8px 10px;min-height:42px;font-size:15px' });
+  const keepRow = el('div', { class: 'keep-row', hidden: true, style: 'display:flex;gap:6px;flex-wrap:wrap' }, [el('label', { class: 'lbl', for: 'keep-name', text: 'Name for these settings', style: 'flex-basis:100%' }), keepName, el('button', { type: 'button', class: 'quiet', text: 'Keep', onclick: () => {
     const name = keepName.value.replace(/\s+/g, ' ').trim();
     if (!name) { keepName.focus(); return; }
     const list = (store.get('recipes') || []).filter((r) => !(r && r.name === name && r.job === job));
@@ -197,11 +197,11 @@ function control(scope, f, more) {
   const value = settingValue(scope, key);
   const helpEl = help ? el('span', { class: 'help', id: id + '-help', text: help }) : null;
   if (kind === 'check') {
-    const input = el('input', { type: 'checkbox', id, 'data-k': key });
+    const input = el('input', { type: 'checkbox', id, 'data-k': key, 'data-scope': scope });
     input.checked = !!value;
     input.addEventListener('change', () => setSetting(scope, key, input.checked));
     const lab = el('label', { class: 'check', for: id }, [input, el('span', { text: label })]);
-    return help ? el('div', { class: 'field' }, [lab, helpEl]) : lab;
+    return help ? el('div', { class: 'field', 'data-scope': scope }, [lab, helpEl]) : lab;
   }
   if (kind === 'seg') {
     const choices = choicesFn();

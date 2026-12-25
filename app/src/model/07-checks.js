@@ -6,20 +6,28 @@ const DEFAULTS = { booklet: BOOKLET_DEFAULTS, handout: HANDOUT_DEFAULTS, poster:
 function textChecks(pages, plan) {
   const warnings = [];
   let worstBody = null; let worstSmall = null;
+  const bodies = {};
   const seen = {};
   plan.sides.forEach((side) => side.items.forEach((it) => {
     if (it.page < 0 || it.key || seen[it.page]) return;
     seen[it.page] = true;
     const f = pages[it.page].facts || {};
     if (f.body > 0) {
+      // the usual main text size counts, not one odd page such as a cover
+      const e = bodies[f.body] || (bodies[f.body] = { count: 0, printed: Infinity, size: f.body, page: 0, scale: 0 });
+      e.count += 1;
       const printed = f.body * it.scale;
-      if (!worstBody || printed < worstBody.printed) worstBody = { printed, size: f.body, page: it.page + 1, scale: it.scale };
+      if (printed < e.printed || (printed === e.printed && it.page + 1 < e.page)) { e.printed = printed; e.page = it.page + 1; e.scale = it.scale; }
     }
     if (f.smallest > 0) {
       const printed = f.smallest * it.scale;
       if (!worstSmall || printed < worstSmall.printed) worstSmall = { printed, size: f.smallest, page: it.page + 1, scale: it.scale };
     }
   }));
+  Object.keys(bodies).forEach((k) => {
+    const e = bodies[k];
+    if (!worstBody || e.count > worstBody.count || (e.count === worstBody.count && e.size < worstBody.size)) worstBody = e;
+  });
   const fixHint = plan.job === 'handout'
     ? ' Fewer pages to a side, or A3 paper, would make it bigger.'
     : (plan.job === 'booklet' ? ' A3 paper makes an A4 booklet with the text at full size.' : '');
@@ -106,7 +114,7 @@ function outputParts(plan, opts) {
 function manualSteps(plan, opts) {
   opts = opts || {};
   return [
-    'Print the "fronts" file on one side at actual size (100%).',
+    'Print at actual size (100%): the "fronts" file first, on one side.',
     'Take the printed stack as it comes out, keep it in order, and put it back in the paper tray to print on the other side.' +
       ' The test sheet shows which way up and which way round it goes for your printer.',
     'Print the "backs" file.' + (opts.reverseBacks ? ' Its sheets are in reverse order to suit a printer that stacks pages face up.' : ''),

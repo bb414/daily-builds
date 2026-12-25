@@ -331,14 +331,26 @@ def ink_facts(img):
 
 def text_sizes(page):
     """(text, size) for each run of text, size measured like pdf.js does it: the font size
-    times the vertical scale of the text matrix combined with the current transform."""
+    times the vertical scale of the text matrix combined with the current transform. Running
+    headers, footers and page numbers (in the top 4% or bottom 7% of an upright page) are
+    left out: they are not what anyone reads the page for."""
     runs = []
+    try:
+        box = [float(v) for v in page.cropbox]
+    except Exception:
+        box = None
+    upright = (int(page.get('/Rotate', 0) or 0) % 180) == 0
 
     def visit(txt, cm, tm, font, font_size):
         if not txt:
             return
         c = cm[0] * tm[2] + cm[2] * tm[3]
         d = cm[1] * tm[2] + cm[3] * tm[3]
+        y = cm[1] * tm[4] + cm[3] * tm[5] + cm[5]
+        if box and upright:
+            h = box[3] - box[1]
+            if h > 0 and (y < box[1] + 0.07 * h or y > box[3] - 0.04 * h):
+                return
         runs.append((txt, abs(font_size or 0) * math.hypot(c, d)))
 
     with warnings.catch_warnings():
@@ -370,8 +382,8 @@ def text_facts(runs):
         if n >= 4 and (smallest is None or size < smallest):  # page numbers are not reading text
             smallest = size
     facts = {}
-    # the main text size only means something on a page with a fair amount of text
-    if chars >= 150:
+    # the main text size only means something on a page with some real text (a slide has enough)
+    if chars >= 60:
         body = None
         best = 0
         for k in _js_key_order(list(by_size)):

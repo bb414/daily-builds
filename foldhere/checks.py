@@ -3,6 +3,8 @@
 
 import re
 
+import math
+
 from .booklet import BOOKLET_DEFAULTS, booklet_plan, half_turn_side, line, list_nums, rect, text
 from .cards import CARD_DEFAULTS, NUMBER_PLACES, cards_plan
 from .handout import HANDOUT_DEFAULTS, handout_plan
@@ -18,6 +20,7 @@ def text_checks(pages, plan):
     warnings = []
     worst_body = None
     worst_small = None
+    bodies = {}
     seen = set()
     for side in plan['sides']:
         for it in side['items']:
@@ -27,14 +30,20 @@ def text_checks(pages, plan):
             f = js_or(pages[it['page']].get('facts'), {})
             body = js_number(f.get('body'))
             if body > 0:
+                # the usual main text size counts, not one odd page such as a cover
+                e = bodies.setdefault(body, {'count': 0, 'printed': math.inf, 'size': body, 'page': 0, 'scale': 0})
+                e['count'] += 1
                 printed = body * it['scale']
-                if not worst_body or printed < worst_body['printed']:
-                    worst_body = {'printed': printed, 'size': body, 'page': it['page'] + 1, 'scale': it['scale']}
+                if printed < e['printed'] or (printed == e['printed'] and it['page'] + 1 < e['page']):
+                    e.update(printed=printed, page=it['page'] + 1, scale=it['scale'])
             small = js_number(f.get('smallest'))
             if small > 0:
                 printed = small * it['scale']
                 if not worst_small or printed < worst_small['printed']:
                     worst_small = {'printed': printed, 'size': small, 'page': it['page'] + 1, 'scale': it['scale']}
+    for e in bodies.values():
+        if not worst_body or e['count'] > worst_body['count'] or (e['count'] == worst_body['count'] and e['size'] < worst_body['size']):
+            worst_body = e
     if plan['job'] == 'handout':
         fix_hint = ' Fewer pages to a side, or A3 paper, would make it bigger.'
     elif plan['job'] == 'booklet':
@@ -137,7 +146,7 @@ def output_parts(plan, opts=None):
 def manual_steps(plan, opts=None):
     opts = opts or {}
     return [
-        'Print the "fronts" file on one side at actual size (100%).',
+        'Print at actual size (100%): the "fronts" file first, on one side.',
         'Take the printed stack as it comes out, keep it in order, and put it back in the paper tray to print on the other side.' +
         ' The test sheet shows which way up and which way round it goes for your printer.',
         'Print the "backs" file.' + (' Its sheets are in reverse order to suit a printer that stacks pages face up.' if truthy(opts.get('reverseBacks')) else ''),

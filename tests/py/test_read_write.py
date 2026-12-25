@@ -63,7 +63,7 @@ def test_programme_facts_are_measured():
     rec = read(SAMPLES / 'brackenford-programme.pdf')
     assert rec.kind == 'pdf' and len(rec.pages) == 14 and rec.notes == []
     facts = rec.pages[1]['facts']
-    assert facts['body'] == 10.5 and facts['smallest'] == 7 and facts['chars'] > 1000
+    assert facts['body'] == 10.5 and facts['smallest'] == 10.5 and facts['chars'] > 1000   # the 7 pt running footer is left out
     assert rec.pages[8]['media'] == [0, 0, 841.8898, 595.2756]
     if HAS_PDFIUM:
         assert facts['blank'] is False and 0 < facts['ink'][0] < 0.2 and 0.8 < facts['ink'][3] <= 1

@@ -17,11 +17,15 @@ test('printed text size: fix below 6 pt, look below 8 pt, a note otherwise', () 
   const plan = M.planJob('booklet', pagesOf(8, ...A4, { body: 10.5 }), {});
   same(codes(plan), ['look:text-small']);
   assert.match(plan.warnings[0].text, /10\.5 pt on page \d+\) prints at about 7\.1 pt.*A3 paper makes an A4 booklet/);
-  // the page that prints smallest is the one named
+  // the usual main text size decides, not one odd page such as a cover with a small subtitle
   const mixed = pagesOf(8, ...A5, { body: 11 });
   mixed[5].facts = { body: 7 };
-  const w = M.planJob('booklet', mixed, { fit: 'actual' }).warnings[0];
-  same([w.code, w.pages], ['text-small', [6]]);
+  same(codes(M.planJob('booklet', mixed, { fit: 'actual' })), ['note:text-ok']);
+  // when most pages are small, the one printing smallest among them is named
+  const small = pagesOf(8, ...A5, { body: 7 });
+  small[0].facts = { body: 14 };
+  const w = M.planJob('booklet', small, { fit: 'actual' }).warnings[0];
+  same([w.code, w.pages], ['text-small', [2]]);
   assert.match(M.planJob('handout', pagesOf(16, 720, 405, { body: 14 }), { perSheet: 16 }).warnings[0].text, /Fewer pages to a side/);
   same(codes(M.planJob('poster', pagesOf(1, ...A4, { body: 12 }), {})), ['note:sliver']); // text big enough; only the thin last row is worth a word
 });

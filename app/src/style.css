@@ -4,7 +4,7 @@
 :root {
   --cyan: #12a3dc;
   --cyan-line: #0b86ba;
-  --cyan-deep: #06506f;
+  --cyan-deep: #0a2b3a;
   --ink: #0f1317;
   --ink-2: #3a444d;
   --grey: #66717b;
@@ -70,7 +70,7 @@ a { color: inherit; }
 html.motion .stack:not(.arrived) .fold-line:not(.draw) { clip-path: inset(0 -20px 100% -20px); }
 html.motion .fold-line.draw { animation: drawFold .5s .32s var(--ease-out) both; }
 @keyframes drawFold { from { clip-path: inset(0 -20px 100% -20px); } to { clip-path: inset(0 -20px 0 -20px); } }
-.thumbprint { position: absolute; width: 74px; height: 86px; left: -16px; bottom: -22px; transform: rotate(-24deg); mix-blend-mode: multiply; pointer-events: none; }
+.thumbprint { position: absolute; width: 74px; height: 86px; left: -36px; bottom: -44px; transform: rotate(-24deg); mix-blend-mode: multiply; pointer-events: none; }
 .thumbprint path { fill: none; stroke: var(--magenta); stroke-width: 2.1; stroke-linecap: round; opacity: .42; }
 .drop-hint { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 24px; color: var(--magenta-ink); background: rgba(255, 255, 255, .92); border: 3px dashed var(--magenta); opacity: 0; pointer-events: none; transition: opacity .15s var(--ease-out); }
 body.dragging .drop-hint { opacity: 1; }
@@ -105,7 +105,7 @@ body.dragging .drop-hint { opacity: 1; }
 .pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 .pick:hover { transform: translate(-1px, -1px); box-shadow: 5px 7px 14px rgba(var(--shadow), .32); }
 .pick:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
-.intake-note { font-size: 14.5px; color: var(--ink-2); max-width: 30em; }
+.intake-note { font-size: 14.5px; color: var(--ink); max-width: 30em; }
 .sample-note { margin-top: 22px; font-size: 14px; color: var(--cyan-deep); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .awkward { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); }
 .awkward select { background: transparent; border: 0; border-bottom: 1.5px solid var(--ink); padding: 6px 2px; min-height: 40px; font-size: 14px; cursor: pointer; }
@@ -139,7 +139,7 @@ body.dragging .drop-hint { opacity: 1; }
 .leaf-sub { color: var(--grey); font-size: 16px; }
 .leaf h3 { font-size: 17px; font-weight: 750; }
 .hint { font-size: 14px; color: var(--grey); margin: 4px 0 14px; }
-.quiet { background: var(--paper); border: 1.5px solid var(--ink); padding: 8px 14px; min-height: 42px; font-weight: 650; font-size: 14.5px; cursor: pointer; transition: background-color .15s var(--ease-out); }
+.quiet { background: var(--paper); border: 1.5px solid var(--ink); padding: 8px 14px; min-height: 44px; font-weight: 650; font-size: 14.5px; cursor: pointer; transition: background-color .15s var(--ease-out); }
 .quiet:hover { background: var(--yellow-paper); }
 .quiet:disabled { opacity: .45; cursor: default; background: var(--paper); }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; cursor: pointer; padding: 6px 0; min-height: 36px; }
@@ -274,7 +274,7 @@ body.dragging .drop-hint { opacity: 1; }
 .viewer-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .viewer-head h2 { font-size: 22px; font-weight: 800; }
 .viewer-tools { display: flex; gap: 6px; flex-wrap: wrap; }
-.viewer canvas { width: 100%; height: auto; display: block; box-shadow: var(--drop-small); }
+.viewer canvas { width: auto; height: auto; max-width: 100%; max-height: calc(100vh - 130px); display: block; margin: 0 auto; box-shadow: var(--drop-small); }
 
 .foot { margin: 0 112px 0 40px; padding: 10px 0 40px; font-size: 13.5px; color: var(--cyan-deep); display: grid; gap: 6px; }
 
@@ -326,6 +326,9 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
   .docket .result { order: 1; } .docket .result-line { order: 2; } .docket .intake { order: 3; }
   .docket .jobs { order: 4; margin: 30px 0 0; } .docket .sample-note { order: 5; } .docket .status { order: 6; }
 }
+@media (hover: none) and (pointer: coarse) {
+  .drop-words { display: none; }
+}
 @media (max-width: 560px) {
   .slug { padding: 10px 16px; flex-wrap: wrap; gap: 4px 10px; }
   .slug-text { flex-basis: 100%; order: 3; font-size: 11.5px; }
@@ -345,12 +348,18 @@ html.motion .pg-item.enter { animation: pgIn .28s var(--ease-out) both; animatio
   .bed-foot { margin-top: 26px; }
   .thumbprint { width: 52px; height: 60px; left: -8px; bottom: -14px; }
   .collation a { padding: 8px 10px; font-size: 13px; }
-  .collation b { display: none; }
+  .collation a { flex-direction: column; gap: 0; padding: 6px 10px; }
+  .collation b { font-size: 10.5px; }
   .steps li { grid-template-columns: 30px 1fr; }
-  .steps svg { display: none; }
+  .steps li > span[aria-hidden] { display: none; }
   .stamp { top: auto; bottom: 14px; right: 14px; font-size: 13px; }
   .strip { grid-template-columns: repeat(2, 1fr); }
-  .pg-tools button { width: 38px; height: 40px; }
+  .pg-tools { flex-wrap: wrap; justify-content: center; max-width: 92px; gap: 2px; }
+  .pg-tools button { width: 44px; height: 44px; }
+  .link, .files .remove, .check, .dialog-card summary, .settings summary { min-height: 44px; }
+  .link, .files .remove { display: inline-flex; align-items: center; }
+  .settings select, .settings input[type=number], .settings .seg label, .turn-over, .awkward select { min-height: 44px; }
+  .settings .seg.upright label { height: 44px; }
   .proof-list { grid-template-columns: 1fr; }
   .viewer { padding: 8px; }
 }

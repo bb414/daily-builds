@@ -151,10 +151,15 @@ async function measurePage(rec, i) {
   const tc = await pg.getTextContent();
   const bySize = {};
   let chars = 0; let smallest = null;
+  // running headers, footers and page numbers (top 4% or bottom 7% of an upright page) are not
+  // what anyone reads the page for, so they are left out
+  const vy0 = pg.view[1]; const vy1 = pg.view[3]; const vh = vy1 - vy0;
+  const upright = (pg.rotate || 0) % 180 === 0;
   tc.items.forEach((it) => {
     const str = (it.str || '').replace(/\s+/g, '');
     if (!str) return;
     const t = it.transform;
+    if (upright && vh > 0 && (t[5] < vy0 + 0.07 * vh || t[5] > vy1 - 0.04 * vh)) return;
     const size = Math.hypot(t[2], t[3]) || Math.abs(t[3]) || it.height;
     if (!(size > 1.5)) return;
     const key = Math.round(size * 2) / 2;
@@ -163,8 +168,8 @@ async function measurePage(rec, i) {
     // page numbers and other scraps are not reading text, so the smallest size counts words of four or more letters
     if (str.length >= 4 && (smallest === null || size < smallest)) smallest = size;
   });
-  // the main text size only means something on a page with a fair amount of text
-  if (chars >= 150) {
+  // the main text size only means something on a page with some real text (a slide has enough)
+  if (chars >= 60) {
     let body = null; let best = 0;
     Object.keys(bySize).forEach((k) => { if (bySize[k] > best) { best = bySize[k]; body = Number(k); } });
     facts.body = body;
