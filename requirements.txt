@@ -1,0 +1,9 @@
+# Fold here, the Python companion (python -m foldhere)
+pypdf>=4.0
+Pillow>=10.0
+# Optional: blank-page detection, thumbnails in batch reports, and rescuing damaged files
+pypdfium2>=4.0
+# Only needed for tools/make_samples.py
+reportlab>=4.0
+# Tests
+pytest

@@ -1,0 +1,11830 @@
+[
+ {
+  "name": "booklet default",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {},
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet A3 right to left",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {
+   "paper": "A3",
+   "rtl": true
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet blanks at end, no marks",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {
+   "blanks": "end",
+   "marks": false
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet blanks after cover, long edge only",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {
+   "blanks": "after-cover",
+   "longEdgeOnly": true
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet sections of 2 with creep",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {
+   "section": 2,
+   "creep": true,
+   "thickness": 0.12
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet cover separate, keep landscape upright",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {
+   "cover": "separate",
+   "turn": "never",
+   "edge": 0
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet letter paper actual size",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {
+   "paper": "Letter",
+   "fit": "actual"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet slides",
+  "files": [
+   {
+    "name": "operations-lecture-slides.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": true,
+       "ink": null,
+       "chars": 0
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {},
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "operations-lecture-slides.pdf"
+  }
+ },
+ {
+  "name": "booklet mixed sizes and turns",
+  "files": [
+   {
+    "name": "mixed-sizes.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 11,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       612,
+       792
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 11,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 90,
+      "facts": {
+       "body": 11,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       10,
+       20,
+       430,
+       615
+      ],
+      "crop": [
+       12,
+       22,
+       428,
+       613
+      ],
+      "rotate": 180,
+      "facts": {
+       "body": 8,
+       "smallest": 5,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.89,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "blank": true
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {},
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "mixed-sizes.pdf"
+  }
+ },
+ {
+  "name": "booklet spreads split",
+  "files": [
+   {
+    "name": "programme-saved-as-spreads.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {},
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "programme-saved-as-spreads.pdf"
+  }
+ },
+ {
+  "name": "booklet spreads kept",
+  "files": [
+   {
+    "name": "programme-saved-as-spreads.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       1190.5512,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {}
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {},
+  "pageOptions": {
+   "split": "no"
+  },
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "programme-saved-as-spreads.pdf"
+  }
+ },
+ {
+  "name": "booklet reordered with blank and turn",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {},
+  "pageOptions": {},
+  "order": [
+   "0:0",
+   "0:2",
+   "0:1",
+   "blank-x1",
+   "0:3",
+   "0:13"
+  ],
+  "turns": {
+   "0:2": 90
+  },
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet two files",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name": "mixed-sizes.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 11,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       612,
+       792
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 11,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 90,
+      "facts": {
+       "body": 11,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       10,
+       20,
+       430,
+       615
+      ],
+      "crop": [
+       12,
+       22,
+       428,
+       613
+      ],
+      "rotate": 180,
+      "facts": {
+       "body": 8,
+       "smallest": 5,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.89,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "blank": true
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {},
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet blank pages dropped",
+  "files": [
+   {
+    "name": "mixed-sizes.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 11,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       612,
+       792
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 11,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 90,
+      "facts": {
+       "body": 11,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       10,
+       20,
+       430,
+       615
+      ],
+      "crop": [
+       12,
+       22,
+       428,
+       613
+      ],
+      "rotate": 180,
+      "facts": {
+       "body": 8,
+       "smallest": 5,
+       "chars": 900
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.89,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "blank": true
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {},
+  "pageOptions": {
+   "dropBlank": true
+  },
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "mixed-sizes.pdf"
+  }
+ },
+ {
+  "name": "handout default slides",
+  "files": [
+   {
+    "name": "operations-lecture-slides.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": true,
+       "ink": null,
+       "chars": 0
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "handout",
+  "settings": {},
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "operations-lecture-slides.pdf"
+  }
+ },
+ {
+  "name": "handout 3 with lines",
+  "files": [
+   {
+    "name": "operations-lecture-slides.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": true,
+       "ink": null,
+       "chars": 0
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "handout",
+  "settings": {
+   "perSheet": 3,
+   "lines": true
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "operations-lecture-slides.pdf"
+  }
+ },
+ {
+  "name": "handout 6 with lines clamps",
+  "files": [
+   {
+    "name": "operations-lecture-slides.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": true,
+       "ink": null,
+       "chars": 0
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "handout",
+  "settings": {
+   "perSheet": 6,
+   "lines": true
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "operations-lecture-slides.pdf"
+  }
+ },
+ {
+  "name": "handout 2 one side down order",
+  "files": [
+   {
+    "name": "operations-lecture-slides.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": true,
+       "ink": null,
+       "chars": 0
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "handout",
+  "settings": {
+   "perSheet": 2,
+   "sides": "one",
+   "order": "down"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "operations-lecture-slides.pdf"
+  }
+ },
+ {
+  "name": "handout 9 landscape right to left",
+  "files": [
+   {
+    "name": "operations-lecture-slides.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": true,
+       "ink": null,
+       "chars": 0
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       720,
+       405
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 22,
+       "smallest": 9,
+       "chars": 160,
+       "blank": false,
+       "ink": [
+        0,
+        0.03,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "handout",
+  "settings": {
+   "perSheet": 9,
+   "orientation": "landscape",
+   "rtl": true
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "operations-lecture-slides.pdf"
+  }
+ },
+ {
+  "name": "handout 16 plain",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "handout",
+  "settings": {
+   "perSheet": 16,
+   "frame": false,
+   "numbers": false,
+   "header": false
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "handout 4 programme A3",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "handout",
+  "settings": {
+   "perSheet": 4,
+   "paper": "A3",
+   "gap": 3,
+   "margin": 6
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "handout odd number fallback",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "handout",
+  "settings": {
+   "perSheet": 7
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "poster A2",
+  "files": [
+   {
+    "name": "window-poster.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 15,
+       "smallest": 7,
+       "chars": 300,
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "poster",
+  "settings": {},
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "window-poster.pdf"
+  }
+ },
+ {
+  "name": "poster A1 portrait sheets",
+  "files": [
+   {
+    "name": "window-poster.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 15,
+       "smallest": 7,
+       "chars": 300,
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "poster",
+  "settings": {
+   "size": "A1",
+   "orientation": "portrait"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "window-poster.pdf"
+  }
+ },
+ {
+  "name": "poster A0 on A3 no key",
+  "files": [
+   {
+    "name": "window-poster.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 15,
+       "smallest": 7,
+       "chars": 300,
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "poster",
+  "settings": {
+   "size": "A0",
+   "paper": "A3",
+   "key": false
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "window-poster.pdf"
+  }
+ },
+ {
+  "name": "poster width 700 mm overlap 15",
+  "files": [
+   {
+    "name": "window-poster.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 15,
+       "smallest": 7,
+       "chars": 300,
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "poster",
+  "settings": {
+   "widthMm": 700,
+   "overlap": 15,
+   "edge": 6
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "window-poster.pdf"
+  }
+ },
+ {
+  "name": "poster from scan",
+  "files": [
+   {
+    "name": "scanned-letter-sideways.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       841.89,
+       595.28
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 270,
+      "facts": {
+       "imgPx": [
+        1240,
+        1754
+       ],
+       "imgShare": 1,
+       "chars": 0,
+       "blank": false,
+       "ink": [
+        0.1,
+        0.05,
+        0.9,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "poster",
+  "settings": {
+   "size": "A1"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "scanned-letter-sideways.pdf"
+  }
+ },
+ {
+  "name": "poster from photo",
+  "files": [
+   {
+    "name": "phone-photo-sideways.jpg",
+    "kind": "image",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       1200,
+       1600
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 90,
+      "facts": {
+       "imgPx": [
+        1600,
+        1200
+       ],
+       "imgShare": 1,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "blank": false
+      }
+     }
+    ]
+   }
+  ],
+  "job": "poster",
+  "settings": {
+   "size": "A1"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "phone-photo-sideways.jpg"
+  }
+ },
+ {
+  "name": "poster A3 fits one sheet",
+  "files": [
+   {
+    "name": "window-poster.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 15,
+       "smallest": 7,
+       "chars": 300,
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "poster",
+  "settings": {
+   "size": "A3",
+   "paper": "A3"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "window-poster.pdf"
+  }
+ },
+ {
+  "name": "poster page 3 of programme",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "poster",
+  "settings": {
+   "page": 2,
+   "labels": false,
+   "marks": false
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "cards business with backs",
+  "files": [
+   {
+    "name": "case-club-card.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {},
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "case-club-card.pdf"
+  }
+ },
+ {
+  "name": "cards no backs repeat 3 sheets",
+  "files": [
+   {
+    "name": "case-club-card.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {
+   "backs": "none",
+   "copies": 3
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "case-club-card.pdf"
+  }
+ },
+ {
+  "name": "cards A6 flush from programme",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {},
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "cards A7 sequence cut stack",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {
+   "size": "A7",
+   "cutStack": true
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "cards DL gap 3",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {
+   "size": "DL",
+   "gap": 3
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "cards custom 90 x 50 two copies",
+  "files": [
+   {
+    "name": "case-club-card.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       240.9449,
+       155.9055
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 80
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {
+   "widthMm": 90,
+   "heightMm": 50,
+   "copies": 2,
+   "mode": "sequence"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "case-club-card.pdf"
+  }
+ },
+ {
+  "name": "cards flyer with bleed",
+  "files": [
+   {
+    "name": "quiz-flyer-with-bleed.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       493.2283,
+       668.9764
+      ],
+      "crop": null,
+      "trim": [
+       36.8503937,
+       36.8503937,
+       456.377953,
+       632.125984
+      ],
+      "rotate": 0,
+      "facts": {}
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {},
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "quiz-flyer-with-bleed.pdf"
+  }
+ },
+ {
+  "name": "cards flyer trim ignored",
+  "files": [
+   {
+    "name": "quiz-flyer-with-bleed.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       493.2283,
+       668.9764
+      ],
+      "crop": null,
+      "trim": [
+       36.8503937,
+       36.8503937,
+       456.377953,
+       632.125984
+      ],
+      "rotate": 0,
+      "facts": {}
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {},
+  "pageOptions": {
+   "useTrim": false
+  },
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "quiz-flyer-with-bleed.pdf"
+  }
+ },
+ {
+  "name": "cards too big",
+  "files": [
+   {
+    "name": "window-poster.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 15,
+       "smallest": 7,
+       "chars": 300,
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {
+   "size": "page",
+   "paper": "A5"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "window-poster.pdf"
+  }
+ },
+ {
+  "name": "cards ticket on letter",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "cards",
+  "settings": {
+   "size": "ticket",
+   "paper": "Letter"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet with an added blank in the order",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {},
+  "pageOptions": {},
+  "order": [
+   "0:0",
+   "blank-x1",
+   "0:1",
+   "0:2",
+   "0:3",
+   "0:13"
+  ],
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "booklet actual size A5 pages on A4",
+  "files": [
+   {
+    "name": "a5.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       419.53,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 10,
+       "chars": 800
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       419.53,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 10,
+       "chars": 800
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       419.53,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 10,
+       "chars": 800
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       419.53,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 10,
+       "chars": 800
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       419.53,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 10,
+       "chars": 800
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       419.53,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 10,
+       "chars": 800
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       419.53,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 10,
+       "chars": 800
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       419.53,
+       595.28
+      ],
+      "rotate": 0,
+      "facts": {
+       "body": 10,
+       "chars": 800
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {
+   "fit": "actual"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "a5.pdf"
+  }
+ },
+ {
+  "name": "booklet 48 pages with creep",
+  "files": [
+   {
+    "name": "long.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.28,
+       841.89
+      ],
+      "rotate": 0,
+      "facts": {}
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {
+   "creep": true,
+   "thickness": 0.1
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "long.pdf"
+  }
+ },
+ {
+  "name": "booklet section below one sheet",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {
+   "section": 0.5
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "poster overlap leaves no room",
+  "files": [
+   {
+    "name": "window-poster.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 15,
+       "smallest": 7,
+       "chars": 300,
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "poster",
+  "settings": {
+   "overlap": 200,
+   "paper": "A5",
+   "edge": 5
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "window-poster.pdf"
+  }
+ },
+ {
+  "name": "unknown paper falls back to A4",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "handout",
+  "settings": {
+   "paper": "B5"
+  },
+  "pageOptions": {},
+  "order": null,
+  "turns": {},
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ },
+ {
+  "name": "turns given as text",
+  "files": [
+   {
+    "name": "brackenford-programme.pdf",
+    "kind": "pdf",
+    "pages": [
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "blank": false,
+       "ink": [
+        0,
+        0,
+        1,
+        1
+       ],
+       "chars": 90
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       841.8898,
+       595.2756
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 9.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     },
+     {
+      "media": [
+       0,
+       0,
+       595.2756,
+       841.8898
+      ],
+      "crop": null,
+      "trim": null,
+      "rotate": 0,
+      "facts": {
+       "body": 10.5,
+       "smallest": 7,
+       "chars": 1200,
+       "blank": false,
+       "ink": [
+        0.07,
+        0.05,
+        0.93,
+        0.95
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "job": "booklet",
+  "settings": {},
+  "pageOptions": {},
+  "order": [
+   "0:0",
+   "0:1",
+   "0:2",
+   "0:3"
+  ],
+  "turns": {
+   "0:1": "90"
+  },
+  "meta": {
+   "title": "brackenford-programme.pdf"
+  }
+ }
+]

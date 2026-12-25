@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fold here: booklets, handouts, posters and cards from your own PDFs</title>
+<meta name="description" content="Lays out your own PDF or photos for the printer you have: folded booklets, handouts with note lines, posters across several sheets and cards to cut out. Everything happens on your own device.">
+<!--STYLE-->
+</head>
+<body>
+<a class="skip" href="#pages">Skip to the work</a>
+
+<header class="slug">
+  <svg class="reg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 1v22M1 12h22"/></svg>
+  <span class="wordmark">Fold here</span>
+  <span class="slug-text">booklets, handouts, posters and cards from your own PDFs, laid out for the printer you have</span>
+  <span class="bars" aria-hidden="true"><i class="c"></i><i class="m"></i><i class="y"></i><i class="k"></i><i class="t1"></i><i class="t2"></i></span>
+</header>
+
+<main id="main">
+  <section class="press" id="top" aria-labelledby="result">
+    <div class="bed" id="bed">
+      <div class="stack" id="stack">
+        <div class="sheet far" aria-hidden="true"></div>
+        <div class="sheet mid" aria-hidden="true"></div>
+        <figure class="sheet top" id="heroSheet">
+          <div class="turner" id="turner">
+            <div class="face front"><canvas id="heroFront" role="img" aria-label="The first sheet, front"></canvas></div>
+            <div class="face back"><canvas id="heroBack" role="img" aria-label="The first sheet, back"></canvas></div>
+          </div>
+          <svg class="thumbprint" viewBox="0 0 120 140" aria-hidden="true"><g id="thumbLines"></g></svg>
+          <div class="drop-hint" aria-hidden="true">Let go to lay these pages out</div>
+        </figure>
+      </div>
+      <div class="bed-foot">
+        <p class="sheet-cap" id="sheetCap">sheet 1, front</p>
+        <button type="button" class="turn-over" id="turnOver" aria-pressed="false">Turn the sheet over</button>
+      </div>
+    </div>
+
+    <div class="docket" id="docket">
+      <fieldset class="jobs" id="jobs">
+        <legend>What are you printing?</legend>
+        <label class="job"><input type="radio" name="job" value="booklet" checked>
+          <svg viewBox="0 0 64 44" aria-hidden="true"><path d="M6 8h26v30H6zM32 8h26v30H32z"/><path class="fold" d="M32 4v38"/><path class="staple" d="M30 15h4M30 31h4"/></svg>
+          <span>Booklet</span><small>fold and staple</small></label>
+        <label class="job"><input type="radio" name="job" value="handout">
+          <svg viewBox="0 0 64 44" aria-hidden="true"><path d="M18 3h28v38H18z"/><path class="fill" d="M21 7h10v7H21zM33 7h10v7H33zM21 18h10v7H21zM33 18h10v7H33zM21 29h10v7H21zM33 29h10v7H33z"/></svg>
+          <span>Handouts</span><small>pages to a side</small></label>
+        <label class="job"><input type="radio" name="job" value="poster">
+          <svg viewBox="0 0 64 44" aria-hidden="true"><path d="M10 4h22v18H10zM30 4h22v18H30zM10 20h22v18H10zM30 20h22v18H30z"/><path class="fold" d="M31 2v40M8 21h46"/></svg>
+          <span>Poster</span><small>across sheets</small></label>
+        <label class="job"><input type="radio" name="job" value="cards">
+          <svg viewBox="0 0 64 44" aria-hidden="true"><path d="M14 6h17v11H14zM33 6h17v11H33zM14 19h17v11H14zM33 19h17v11H33z"/><path class="fold" d="M12 6h-6M12 30h-6M14 33v6M50 33v6"/></svg>
+          <span>Cards</span><small>to cut out</small></label>
+      </fieldset>
+
+      <h1 class="result" id="result" aria-live="polite">14 pages fold into 4 sheets.</h1>
+      <p class="result-line" id="resultLine">Print both sides, flipping on the short edge, then fold the stack once and staple twice.</p>
+
+      <div class="intake">
+        <label class="pick" id="pickLabel">
+          <input type="file" id="pick" multiple accept=".pdf,application/pdf,image/jpeg,image/png,image/gif,image/webp,.json">
+          <span>Choose a PDF or photos</span>
+        </label>
+        <p class="intake-note">or drop them on the sheet. Nothing is uploaded: this page lays the pages out on your own device, so it works offline too.</p>
+      </div>
+      <p class="sample-note" id="sampleNote"><span id="sampleText">The sample is an invented rugby club's matchday programme.</span>
+        <label class="awkward"><span>Try an awkward file</span>
+          <select id="awkward"><option value="">choose one</option></select></label></p>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <nav class="collation" id="rail" aria-label="Parts of the job">
+    <a href="#pages" data-step="pages"><i></i><span>Pages</span><b id="railPages">14</b></a>
+    <a href="#sheets" data-step="sheets"><i></i><span>Sheets</span><b id="railSheets">4</b></a>
+    <a href="#printer" data-step="printer"><i></i><span>Printer</span><b id="railPrinter">to do</b></a>
+  </nav>
+
+  <section class="leaf" id="pages" aria-labelledby="pagesTitle">
+    <div class="crop tl" aria-hidden="true"></div><div class="crop tr" aria-hidden="true"></div><div class="crop bl" aria-hidden="true"></div><div class="crop br" aria-hidden="true"></div>
+    <header class="leaf-head">
+      <h2 id="pagesTitle">The pages</h2>
+      <p class="leaf-sub" id="pagesSub">What came in, and what was decided about it.</p>
+    </header>
+    <div class="pages-grid">
+      <div>
+        <ul class="files" id="files" aria-label="Files"></ul>
+        <ul class="found" id="found" aria-label="What Fold here found"></ul>
+      </div>
+      <div class="strip-wrap">
+        <div class="strip-head">
+          <h3>In reading order</h3>
+          <div class="strip-tools">
+            <button type="button" class="quiet" id="addBlank">Add a blank page at the end</button>
+            <button type="button" class="quiet" id="resetOrder">Put the pages back as they came</button>
+          </div>
+        </div>
+        <p class="hint">Drag a page to move it, or use its arrows. Everything below follows this order.</p>
+        <ol class="strip" id="strip" aria-label="Pages in reading order"></ol>
+        <div class="left-out" id="leftOut" hidden><h3>Left out</h3><ol class="strip small" id="leftOutList"></ol></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="leaf" id="sheets" aria-labelledby="sheetsTitle">
+    <div class="crop tl" aria-hidden="true"></div><div class="crop tr" aria-hidden="true"></div><div class="crop bl" aria-hidden="true"></div><div class="crop br" aria-hidden="true"></div>
+    <header class="leaf-head">
+      <h2 id="sheetsTitle">The sheets</h2>
+      <p class="leaf-sub" id="sheetsSub">Every sheet as it will come out of the printer.</p>
+    </header>
+    <div class="sheets-grid">
+      <form class="settings" id="settings" aria-label="Layout settings" onsubmit="return false"></form>
+      <div class="proofs">
+        <div class="proof-tools">
+          <label class="check"><input type="checkbox" id="showNums" checked> Show page numbers</label>
+          <span class="proof-count" id="proofCount"></span>
+        </div>
+        <div class="nest" id="nest" aria-hidden="true"></div>
+        <ol class="proof-list" id="proofList"></ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="leaf" id="printer" aria-labelledby="printerTitle">
+    <div class="crop tl" aria-hidden="true"></div><div class="crop tr" aria-hidden="true"></div><div class="crop bl" aria-hidden="true"></div><div class="crop br" aria-hidden="true"></div>
+    <header class="leaf-head">
+      <h2 id="printerTitle">To the printer</h2>
+      <p class="leaf-sub" id="printerSub">The file to print, the settings to choose, and what to do with the paper after.</p>
+    </header>
+    <div class="printer-grid">
+      <div class="out">
+        <div class="ticket" id="ticket">
+          <div class="stamp" id="stamp" aria-hidden="true">Ready to print</div>
+          <p class="ticket-name mono" id="outName">brackenford-programme-booklet-A4.pdf</p>
+          <p class="ticket-what" id="outWhat">4 sheets of A4, both sides</p>
+          <button type="button" class="make" id="make">Save the print file</button>
+          <p class="made" id="made" aria-live="polite"></p>
+          <label class="check"><input type="checkbox" id="manual"> My printer cannot print on both sides</label>
+          <div class="manual-opts" id="manualOpts" hidden>
+            <label class="check"><input type="checkbox" id="reverseBacks"> Backs in reverse order (printers that stack pages face up)</label>
+            <label class="check"><input type="checkbox" id="turnBacks"> Turn the backs round (if the test sheet came out upside down)</label>
+          </div>
+        </div>
+        <div class="dialog-card" id="dialogCard"></div>
+      </div>
+      <div class="after">
+        <h3>After it comes out</h3>
+        <ol class="steps" id="steps"></ol>
+        <div class="test">
+          <h3>Not sure which way your printer flips?</h3>
+          <p>Print this two-sheet test on both sides first. If the arrows on the back point the same way as the front, the setting is right; if not, choose the other edge or tick "My printer only flips on the long edge".</p>
+          <button type="button" class="quiet" id="testSheet">Save the test sheet</button>
+        </div>
+        <div class="keep">
+          <h3>Doing this again next week?</h3>
+          <p>Save the job to keep these settings and the page order. Open it again here with the same PDF, or give it to the Python companion to lay out a whole folder.</p>
+          <div class="keep-buttons">
+            <button type="button" class="quiet" id="saveJob">Save the job</button>
+            <label class="quiet file-btn"><input type="file" id="openJob" accept=".json,application/json"><span>Open a saved job</span></label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="viewerTitle" hidden>
+  <div class="viewer-in" id="viewerIn">
+    <div class="viewer-head">
+      <h2 id="viewerTitle">Sheet 1</h2>
+      <div class="viewer-tools">
+        <button type="button" class="quiet" id="viewerFace">Show the back</button>
+        <button type="button" class="quiet" id="viewerPrev" aria-label="Previous sheet">Previous</button>
+        <button type="button" class="quiet" id="viewerNext" aria-label="Next sheet">Next</button>
+        <button type="button" class="quiet" id="viewerClose">Close</button>
+      </div>
+    </div>
+    <canvas id="viewerCanvas" role="img" aria-label="The sheet, larger"></canvas>
+  </div>
+</div>
+
+<footer class="foot">
+  <p>Fold here lays out PDFs and photos inside this page: your files are not uploaded and the page makes no outside requests. The samples are invented.</p>
+  <p class="licences">Made with pdf.js (Mozilla Foundation, Apache License 2.0) and pdf-lib (Andrew Dillon, MIT License). Type: Schibsted Grotesk and Azeret Mono, SIL Open Font License 1.1.</p>
+</footer>
+
+<!--LIBS-->
+<!--SAMPLES-->
+<!--MODEL-->
+<!--UI-->
+</body>
+</html>
