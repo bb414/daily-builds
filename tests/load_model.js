@@ -8,6 +8,7 @@ const start = html.indexOf('/* MODEL START */');
 const end = html.indexOf('/* MODEL END */');
 if (start < 0 || end < 0) throw new Error('model block not found in app/index.html');
 const code = html.slice(start, end);
-const sandbox = { module: { exports: {} }, TextEncoder, TextDecoder, console };
-vm.runInNewContext(code, sandbox, { filename: 'app/index.html (model block)' });
-module.exports = sandbox.module.exports;
+// run in this context, so arrays and objects it returns compare equal to the tests' own
+const holder = { exports: {} };
+vm.runInThisContext('(function (module) {' + code + '\n})', { filename: 'app/index.html (model block)' })(holder);
+module.exports = holder.exports;

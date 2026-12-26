@@ -171,9 +171,11 @@ function authorSort(name) {
   let suffix = '';
   if (/^(jr\.?|sr\.?|ii|iii|iv|phd|obe|mbe)$/i.test(parts[parts.length - 1])) suffix = ', ' + parts.pop();
   if (parts.length < 2) return name;
+  // the surname is the last word; particles such as van der or de follow the given names, as library catalogues file them
+  const surname = parts[parts.length - 1];
   let k = parts.length - 1;
   while (k > 1 && PARTICLES.has(parts[k - 1].toLowerCase())) k--;
-  return parts.slice(k).join(' ') + ', ' + parts.slice(0, k).join(' ') + suffix;
+  return surname + ', ' + parts.slice(0, k).concat(parts.slice(k, parts.length - 1)).join(' ') + suffix;
 }
 function splitAuthors(s) {
   return String(s || '').split(/\s*(?:;|&|\band\b|\ba\b(?=\s+[A-ZČŠŽŘ]))\s*/).map(squash).filter((x) => x && !/^(unknown|anonymous|neznámý|author)$/i.test(x));
@@ -206,10 +208,21 @@ function bookStats(book) {
 }
 
 // splitting: at headings inside a chapter, or between paragraphs when one file is too big for older readers
+// wrapper divs and sections are opened up, so headings inside them can start new chapters
+function topLevel(nodes) {
+  let top = nodes;
+  for (let d = 0; d < 4; d++) {
+    const els = top.filter((n) => n.t === 1);
+    if (!els.length || !els.every((n) => (n.n === 'div' || n.n === 'section') && !/poem|stanza|epigraph/.test(n.a.class || ''))) break;
+    if (top.some((n) => n.t === 3 && n.v.trim())) break;
+    top = els.flatMap((n) => n.c);
+  }
+  return top;
+}
 function splitAtHeadings(ch) {
   const parts = [];
   let cur = [];
-  const top = ch.nodes.length === 1 && ch.nodes[0].t === 1 && ch.nodes[0].n === 'div' && !(ch.nodes[0].a.class || '').includes('poem') ? ch.nodes[0].c : ch.nodes;
+  const top = topLevel(ch.nodes);
   for (const n of top) {
     if (n.t === 1 && /^h[12]$/.test(n.n) && cur.some((x) => x.t === 1)) { parts.push(cur); cur = []; }
     cur.push(n);

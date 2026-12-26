@@ -21,7 +21,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAMPLE_ORDER = [
     "kindle-said-no.epub", "old-favourite.mobi", "lecture-notes.docx", "saved-article.html",
-    "two-column-article.pdf", "povidka-cp1250.txt", "ridge-notes.fb2", "seminar-questions.md",
+    "two-column-article.pdf", "tour-handbook.odt", "fudge-recipes.rtf", "povidka-cp1250.txt", "ridge-notes.fb2", "seminar-questions.md",
     "cut-short.epub", "scanned-letter.pdf", "shop-locked.epub",
 ]
 FONTS = [

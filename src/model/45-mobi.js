@@ -87,7 +87,7 @@ function readMobi(bytes, fileName) {
   const fullName = decodeAs(r0.subarray(u32be(r0, 84), u32be(r0, 84) + u32be(r0, 88)), encoding === 65001 ? 'utf-8' : 'windows-1252');
   const kf8Boundary = exNum(121);
   if (version >= 8 && !(kf8Boundary && kf8Boundary !== 0xFFFFFFFF) && typeof readKf8 === 'function') return readKf8(bytes, fileName, { rec, r0, exth, ex, exNum, encoding, numRecs, book });
-  if (version >= 8 && !(kf8Boundary && kf8Boundary !== 0xFFFFFFFF)) { book.unreadable = 'This is a newer Kindle (KF8) book with no older copy of the text inside.'; return book; }
+  if (version >= 8 && !(kf8Boundary && kf8Boundary !== 0xFFFFFFFF)) { book.unreadable = 'This is a newer Kindle book (AZW3, also called KF8) with no copy of the text in the older format inside, and Pocket edition only reads the older one. The free program calibre converts AZW3 files to EPUB; open that here to mend and send it.'; return book; }
   const extraFlags = headerLen >= 0xE4 ? u16be(r0, 0xF2) : 0;
   const parts = [];
   for (let i = 1; i <= textRecords; i++) {

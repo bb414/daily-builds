@@ -32,9 +32,7 @@ function sniffFormat(bytes, fileName) {
 }
 
 const FORMAT_HELP = {
-  rtf: 'Rich text files are not read yet. Open it in Word, LibreOffice or TextEdit, save it as .docx, and open that.',
   ole: 'This is an old-style Word (.doc) file, or a Word file locked with a password. Open it in Word or LibreOffice, save it as .docx without a password, and open that.',
-  odt: 'OpenDocument text files are not read yet. In LibreOffice choose File, Save As, Word (.docx), and open that.',
   gzip: 'This is a compressed (.gz) file. Unpack it first, then open what is inside.',
   unknown: 'This does not look like a book, document or web page.',
   empty: 'The file is empty: 0 bytes. The download or copy probably failed.',
@@ -46,7 +44,7 @@ function openFile(bytes, fileName, opts) {
   let fmt;
   try { fmt = sniffFormat(bytes, fileName); } catch (e) { fmt = 'unknown'; }
   const ext = ((String(fileName).toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1]) || '';
-  const misnamed = { epub: ['epub', 'kepub'], docx: ['docx'], mobi: ['mobi', 'azw', 'azw3', 'prc', 'pdb'], pdf: ['pdf'], fb2: ['fb2'], html: ['html', 'htm', 'xhtml'], mhtml: ['mhtml', 'mht'], txt: ['txt', 'text', ''], md: ['md', 'markdown'] };
+  const misnamed = { epub: ['epub', 'kepub'], docx: ['docx'], odt: ['odt'], rtf: ['rtf'], mobi: ['mobi', 'azw', 'azw3', 'prc', 'pdb'], pdf: ['pdf'], fb2: ['fb2'], html: ['html', 'htm', 'xhtml'], mhtml: ['mhtml', 'mht'], txt: ['txt', 'text', ''], md: ['md', 'markdown'] };
   try {
     let books;
     if (fmt === 'epub') books = [readEpub(bytes, fileName)];
@@ -56,6 +54,8 @@ function openFile(bytes, fileName, opts) {
     else if (fmt === 'html') books = [readHtml(bytes, fileName)];
     else if (fmt === 'mhtml') books = [readMhtml(bytes, fileName)];
     else if (fmt === 'md') books = [readMarkdown(bytes, fileName)];
+    else if (fmt === 'odt') books = [readOdt(bytes, fileName)];
+    else if (fmt === 'rtf') books = [readRtf(bytes, fileName)];
     else if (fmt === 'txt') books = [readText(bytes, fileName)];
     else if (fmt === 'pdf') { const b = newBook(fileName, 'pdf', bytes.length); b.needsPdf = true; books = [b]; }
     else if (fmt === 'zip') books = openZip(bytes, fileName, opts);
@@ -122,7 +122,7 @@ function pileSummary(books) {
 
 const API = {
   // reading
-  openFile, sniffFormat, readEpub, readDocx, readMobi, readFb2, readHtml, readMhtml, readMarkdown, readText, readZip, readZipEntry, readPdfPages, joinLineText,
+  openFile, sniffFormat, readEpub, readDocx, readOdt, readRtf, readMobi, readFb2, readHtml, readMhtml, readMarkdown, readText, readZip, readZipEntry, readPdfPages, joinLineText,
   // editing
   applyMeta, moveChapter, dropChapter, mergeWithNext, splitChapter, bindBooks, buildToc, smartQuotes, authorSort, niceCase, splitAuthors,
   // writing

@@ -206,7 +206,18 @@ function renderVerdict() {
   if (b.format === 'epub' && stops) { big.textContent = `${say(mended)} ${mended === 1 ? 'fault' : 'faults'} mended.`; line.append('Send to Kindle and Apple Books would have turned ', h('b', { text: b.fileName }), ' away. It now opens, and this is how it reads.'); }
   else if (b.format === 'epub') { big.textContent = mended ? `${say(mended)} ${mended === 1 ? 'fault' : 'faults'} mended.` : 'Nothing to mend.'; line.append(h('b', { text: b.fileName }), mended ? ' opened, but not properly. Mended, and this is how it reads.' : ' was already sound. Tidied and ready to send.'); }
   else if (b.format === 'bound') { big.textContent = `${say(b.bound.length)} files, one book.`; line.append(`${M.plural(st.chapters, 'chapter')} and ${st.words.toLocaleString('en-GB')} words, with one contents list, ready to read in one go.`); }
-  else { big.textContent = `${st.chapters === 1 ? 'One chapter' : say(st.chapters) + ' chapters'}, ready to read.`; line.append(h('b', { text: b.fileName }), ` was a ${from.replace(/\s*\(.*\)/, '')} file. It is now an e-book of ${st.words.toLocaleString('en-GB')} words, about ${M.plural(st.minutes, 'minute')} of reading.`); }
+  else {
+    const has = (code) => b.issues.some((i) => i.code === code);
+    const words = `${st.words.toLocaleString('en-GB')} words, about ${M.plural(st.minutes, 'minute')} of reading`;
+    const name = h('b', { text: b.fileName });
+    const chaps = st.chapters === 1 ? 'one chapter' : `${say(st.chapters).toLowerCase()} chapters`;
+    if (b.format === 'pdf') { big.textContent = 'Reflowed to fit any screen.'; line.append(name, ` was laid out for printed pages${has('pdf-reflow') && b.issues.find((i) => i.code === 'pdf-reflow').detail.includes('two columns') ? ', in two columns' : ''}. Its ${words}, now flow at any text size${has('pdf-heads') ? ', with the running heads and page numbers taken out' : ''}.`); }
+    else if (b.format === 'mobi' || b.format === 'prc') { big.textContent = 'Out of the old Kindle format.'; line.append(name, ` is a kind of file Send to Kindle no longer takes and Kobo never did. It is now an EPUB of ${chaps}: ${words}.`); }
+    else if (b.format === 'html' || b.format === 'mhtml') { big.textContent = 'Just the article.'; line.append(name, ` was a whole web page. The article is kept${has('web-clutter') ? ' and the menus, banners, adverts and comments are left out' : ''}: ${words}.`); }
+    else if (b.format === 'txt' || b.format === 'pdb') { big.textContent = `${say(st.chapters)} ${st.chapters === 1 ? 'chapter' : 'chapters'}, found in plain text.`; line.append(name, `${b.encoding && b.encoding !== 'utf-8' ? ' was saved in an old character set' : ' was plain text'}${has('joined-lines') ? ' with a line break every few words' : ''}. It now reads properly, with paragraphs that flow: ${words}.`); }
+    else if (b.format === 'docx' || b.format === 'odt' || b.format === 'rtf') { big.textContent = `${say(st.chapters)} ${st.chapters === 1 ? 'chapter' : 'chapters'}${b.issues.some((i) => /headings$/.test(i.code) && i.level === 'note') ? ', from its headings' : ''}.`; line.append(name, ` was a document for printing on A4. It is now an e-book with a contents list: ${words}.`); }
+    else { big.textContent = `${say(st.chapters)} ${st.chapters === 1 ? 'chapter' : 'chapters'}, ready to read.`; line.append(name, ` was ${/^[aeiou]/i.test(from) ? 'an' : 'a'} ${from.replace(/\s*\(.*\)/, '')} file. It is now an e-book: ${words}.`); }
+  }
 }
 
 // ---------------------------------------------------------------- the pile of spines

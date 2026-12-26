@@ -142,12 +142,12 @@ function parseMarkup(src, opts) {
     const pn = plain(name);
     if (html || opts.xhtml) {
       // implied closes, as browsers do; broken XHTML gets the same help
-      if (BLOCKS.has(pn)) { const p = openIdx((x) => plain(x.n) === 'p'); if (p > 0 && openIdx((x) => ['table', 'li', 'blockquote', 'div', 'td'].includes(plain(x.n))) < p) closeTo(p); }
+      if (BLOCKS.has(pn)) { const p = openIdx((x) => plain(x.n) === 'p'); if (p > 0 && openIdx((x) => ['table', 'li', 'blockquote', 'div', 'td'].includes(plain(x.n))) < p) { if (!html) issues.unclosed++; closeTo(p); } }
       if (Object.prototype.hasOwnProperty.call(IMPLIED, pn)) {
         const stopAt = pn === 'li' ? ['ul', 'ol'] : pn === 'tr' || pn === 'thead' || pn === 'tbody' || pn === 'tfoot' ? ['table'] : pn === 'td' || pn === 'th' ? ['tr'] : ['dl', 'select'];
         const boundary = openIdx((x) => stopAt.includes(plain(x.n)));
         const same = openIdx((x) => IMPLIED[pn].includes(plain(x.n)));
-        if (same > boundary && same > 0) closeTo(same);
+        if (same > boundary && same > 0) { if (!html) issues.unclosed++; closeTo(same); }
       }
     }
     const node = el(name, attrs);

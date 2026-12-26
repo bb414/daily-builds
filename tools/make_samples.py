@@ -30,6 +30,11 @@ awkward kinds:
                           heads, page numbers, hyphenated line ends, a footnote
                           and paragraphs that carry on across columns and pages
   scanned-letter.pdf      a scan: a picture of a page with no text inside
+  tour-handbook.odt       a LibreOffice document: heading styles, a list, a
+                          table, a footnote, bold and italic, a picture
+  fudge-recipes.rtf       a Rich Text file in Windows-1250 with headings from
+                          its style sheet, a picture, a list, a table and a
+                          footnote
 
 Run:  python tools/make_samples.py            (writes into samples/)
 """
@@ -736,7 +741,7 @@ def make_cut_short():
                    '<body><h1>%s</h1><p>%s</p><p>%s</p></body></html>' % (title, title, text, filler))
     data = buf.getvalue()
     # the download stopped inside the fourth section: no central directory survives
-    cut = data.index(b"EPUB/section4.xhtml") + 330
+    cut = data.index(b"EPUB/section4.xhtml") + 19 + 170
     return data[:cut]
 
 
@@ -1002,6 +1007,106 @@ def make_scanned_pdf():
     return build_pdf([ops], {"Title": "Scan 2026-11-30 10.14", "Producer": "an invented scanner"}, extra_objects={"Im1": img})
 
 
+# ---------------------------------------------------------------- 11. an OpenDocument handbook
+
+def make_tour_handbook():
+    ns = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
+          'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+          'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" '
+          'xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" '
+          'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.3"')
+    body = [
+        '<text:p text:style-name="Title">Spring tour handbook</text:p>',
+        '<text:p text:style-name="P1">Everything the squad needs for the three-day tour. Read it before the coach leaves.</text:p>',
+        '<text:h text:style-name="Heading_20_1" text:outline-level="1">Before we go</text:h>',
+        '<text:p text:style-name="Standard">Payment for the tour is due by <text:span text:style-name="T1">1 March</text:span>. The fee covers the coach, two nights in the hostel and the tour shirt<text:note text:id="ftn1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name="Footnote">Shirts are ordered in the sizes given on the sign-up form, so check yours.</text:p></text:note-body></text:note>.</text:p>',
+        '<text:list text:style-name="L1"><text:list-item><text:p>Boots, gum shield and two kits</text:p></text:list-item><text:list-item><text:p>Your passport or photo ID</text:p></text:list-item><text:list-item><text:p>A packed lunch for the journey out</text:p></text:list-item></text:list>',
+        '<text:h text:style-name="Heading_20_1" text:outline-level="1">The three days</text:h>',
+        '<table:table table:name="Days"><table:table-row><table:table-cell><text:p>Friday</text:p></table:table-cell><table:table-cell><text:p>Coach leaves the clubhouse at 07:30; training in the afternoon</text:p></table:table-cell></table:table-row>'
+        '<table:table-row><table:table-cell><text:p>Saturday</text:p></table:table-cell><table:table-cell><text:p>Match at 14:00, kit check at 12:30</text:p></table:table-cell></table:table-row>'
+        '<table:table-row><table:table-cell><text:p>Sunday</text:p></table:table-cell><table:table-cell><text:p>Recovery session, then home by 18:00</text:p></table:table-cell></table:table-row></table:table>',
+        '<text:p text:style-name="Standard"><draw:frame draw:name="Pitch map" svg:width="10cm" svg:height="5cm"><draw:image xlink:href="Pictures/pitch-map.png"/><svg:desc>Map of the pitches and the changing rooms</svg:desc></draw:frame></text:p>',
+        '<text:h text:style-name="Heading_20_1" text:outline-level="1">On the day</text:h>',
+        '<text:p text:style-name="Standard">Stay with your room group, answer the captain\u2019s messages and be at every meeting point <text:span text:style-name="T2">ten minutes early</text:span>. If you are ill or injured, tell the physio before you tell anyone else.</text:p>',
+        '<text:h text:style-name="Heading_20_2" text:outline-level="2">Money</text:h>',
+        '<text:p text:style-name="Standard">Bring about forty pounds for food on the Saturday evening. The kitty for the team dinner is collected on the coach.</text:p>',
+    ]
+    content = ('<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content %s><office:automatic-styles>'
+               '<style:style style:name="P1" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-style="italic"/></style:style>'
+               '<style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>'
+               '<style:style style:name="T2" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>'
+               '<text:list-style style:name="L1"><text:list-level-style-bullet text:level="1" text:bullet-char="\u2022"/></text:list-style>'
+               '</office:automatic-styles><office:body><office:text>%s</office:text></office:body></office:document-content>') % (ns, "".join(body))
+    styles = ('<?xml version="1.0" encoding="UTF-8"?>\n<office:document-styles %s><office:styles>'
+              '<style:style style:name="Standard" style:family="paragraph"/>'
+              '<style:style style:name="Title" style:display-name="Title" style:family="paragraph" style:parent-style-name="Standard"/>'
+              '<style:style style:name="Heading_20_1" style:display-name="Heading 1" style:family="paragraph" style:default-outline-level="1"/>'
+              '<style:style style:name="Heading_20_2" style:display-name="Heading 2" style:family="paragraph" style:default-outline-level="2"/>'
+              '</office:styles></office:document-styles>') % ns
+    meta = ('<?xml version="1.0" encoding="UTF-8"?>\n<office:document-meta %s><office:meta><dc:title>Tour 2027</dc:title>'
+            '<meta:initial-creator>Tom Okafor</meta:initial-creator><dc:language>en-GB</dc:language></office:meta></office:document-meta>') % ns
+    manifest = ('<?xml version="1.0" encoding="UTF-8"?>\n<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">'
+                '<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/>'
+                '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>')
+    pitch = png(200, 100, lambda x, y: (70, 130, 70) if 10 < x < 190 and 10 < y < 90 else (220, 220, 210))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        zwrite(z, "mimetype", "application/vnd.oasis.opendocument.text", compress=False)
+        zwrite(z, "META-INF/manifest.xml", manifest)
+        zwrite(z, "content.xml", content)
+        zwrite(z, "styles.xml", styles)
+        zwrite(z, "meta.xml", meta)
+        zwrite(z, "Pictures/pitch-map.png", pitch, compress=False)
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------- 12. a Rich Text file
+
+def rtf_text(s):
+    """Rich Text with accented letters as Windows-1250 bytes, the way older Czech Word and WordPad save them."""
+    out = []
+    for ch in s:
+        if ch in "\\{}":
+            out.append("\\" + ch)
+        elif ord(ch) < 128:
+            out.append(ch)
+        else:
+            try:
+                out.append("\\'%02x" % ch.encode("cp1250")[0])
+            except UnicodeEncodeError:
+                out.append("\\u%d?" % ord(ch))
+    return "".join(out)
+
+
+def make_fudge_rtf():
+    pic = png(120, 60, lambda x, y: (120, 72, 40) if (x // 20 + y // 20) % 2 else (150, 96, 54))
+    hexdata = pic.hex()
+    lines = [hexdata[i:i + 128] for i in range(0, len(hexdata), 128)]
+    parts = [
+        r"{\rtf1\ansi\ansicpg1250\deff0{\fonttbl{\f0\fswiss Helvetica;}}",
+        r"{\stylesheet{\s0 Normal;}{\s1\b\fs32 heading 1;}{\s2\b\fs26 heading 2;}{\s15\b\fs40 Title;}}",
+        r"{\info{\title Fudge recipes}{\author Jana Dvo\'f8\'e1kov\'e1}}",
+        r"\pard\s15 " + rtf_text("Fudge from the shop kitchen") + r"\par",
+        r"\pard\plain " + rtf_text("Three recipes we make every week, written down so anyone on the rota can make them. Weigh everything; do not guess.") + r"\par",
+        r"\pard\s1 " + rtf_text("Vanilla fudge") + r"\par",
+        r"\pard\plain " + rtf_text("Melt the butter and sugar together over a low heat until no grains are left, then boil to soft ball, 116 \u00b0C on the probe") + r"{\super\chftn}{\footnote\pard\plain {\super\chftn} " + rtf_text("Check the probe in boiling water first: it should read 100 \u00b0C.") + r"}" + rtf_text(". Take it off the heat and beat until it loses its shine.") + r"\par",
+        r"\pard\plain{\*\shppict{\pict\pngblip\picw120\pich60 " + "\n".join(lines) + r"}}\par",
+        r"\pard\s2 " + rtf_text("What you need") + r"\par",
+        r"{\pard\ls1\ilvl0{\listtext \'95\tab}" + rtf_text("400 g caster sugar") + r"\par}",
+        r"{\pard\ls1\ilvl0{\listtext \'95\tab}" + rtf_text("100 g butter, cut into cubes") + r"\par}",
+        r"{\pard\ls1\ilvl0{\listtext \'95\tab}" + rtf_text("170 g evaporated milk and a teaspoon of vanilla") + r"\par}",
+        r"\pard\s1 " + rtf_text("Salted caramel fudge") + r"\par",
+        r"\pard\plain " + rtf_text("As vanilla, but add two teaspoons of sea salt flakes after beating. Mark the tray ") + r"{\b SALTED}" + rtf_text(" so it is not mixed up with the plain batch.") + r"\par",
+        r"\pard\s1 " + rtf_text("Batch sizes") + r"\par",
+        r"\trowd\cellx3000\cellx6000\pard\intbl " + rtf_text("Tray") + r"\cell\pard\intbl " + rtf_text("Makes") + r"\cell\row",
+        r"\trowd\cellx3000\cellx6000\pard\intbl " + rtf_text("Small, 20 cm") + r"\cell\pard\intbl " + rtf_text("36 pieces") + r"\cell\row",
+        r"\trowd\cellx3000\cellx6000\pard\intbl " + rtf_text("Large, 30 cm") + r"\cell\pard\intbl " + rtf_text("81 pieces") + r"\cell\row",
+        r"\pard\plain " + rtf_text("Label every tray with the date and your initials. P\u0159ipraveno dnes means made today.") + r"\par",
+        "}",
+    ]
+    return "\r\n".join(parts).encode("latin-1")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     files = {
@@ -1016,6 +1121,8 @@ def main():
         "seminar-questions.md": make_seminar_md().encode("utf-8"),
         "two-column-article.pdf": make_two_column_pdf(),
         "scanned-letter.pdf": make_scanned_pdf(),
+        "tour-handbook.odt": make_tour_handbook(),
+        "fudge-recipes.rtf": make_fudge_rtf(),
     }
     for name, data in files.items():
         with open(os.path.join(OUT, name), "wb") as f:
