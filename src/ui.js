@@ -1,0 +1,734 @@
+'use strict';
+const M = PocketModel;
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function h(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k === 'style' && typeof v === 'object') { for (const [sk, sv] of Object.entries(v)) { if (sk.startsWith('--')) n.style.setProperty(sk, sv); else n.style[sk] = sv; } }
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  const add = (k) => { if (k === null || k === undefined || k === false) return; if (Array.isArray(k)) k.forEach(add); else n.append(k instanceof Node ? k : document.createTextNode(String(k))); };
+  kids.forEach(add);
+  return n;
+}
+const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'];
+const say = (n) => WORDS[n] || String(n);
+function store(k, v) { try { localStorage.setItem('pocket-edition:' + k, JSON.stringify(v)); } catch (e) { /* storage is often off inside a frame */ } }
+function recall(k, d) { try { const v = localStorage.getItem('pocket-edition:' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+let toastTimer = null;
+function toast(msg, ms) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms || 4200);
+}
+function download(name, data, type) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type: type || 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms || 0));
+
+// ---------------------------------------------------------------- state
+const CLOTHS = ['#6d2a33', '#26365a', '#24504a', '#5b4a26', '#4a2f4f', '#4f5d66', '#3b5a2c', '#2b4466', '#6a3247'];
+const SIZES = [13, 15, 17, 19, 22];
+const S = {
+  books: [], sel: 0, uid: 0, samples: true,
+  shape: recall('shape', 'kindle'), size: recall('size', 2), device: recall('device', 'kindle'),
+  chapter: 0, page: 0, pages: 1, blobUrls: new Map(), built: new Map(), made: new Set(),
+};
+const book = () => S.books[S.sel] || null;
+function clothOf(b) { if (!b.cloth) b.cloth = CLOTHS[(b.coverStyle !== undefined ? b.coverStyle : hashStr(b.meta.title || b.fileName)) % CLOTHS.length]; return b.cloth; }
+function hashStr(s) { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) >>> 0; return x; }
+function touched(b) { b.rev = (b.rev || 0) + 1; S.built.delete(b.uid); }
+
+// ---------------------------------------------------------------- reading files onto the pile
+async function addFiles(list, opts) {
+  opts = opts || {};
+  const files = Array.from(list || []);
+  if (!files.length) return;
+  if (!opts.sample && S.samples) { S.books = []; S.samples = false; S.made.clear(); $('#pile-note').firstChild.textContent = 'Your files are read here, in this browser, and are never uploaded anywhere. '; $('#clear-samples').hidden = true; }
+  const added = [];
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    if (!opts.sample) $('#strip-status').textContent = `Reading ${f.name} (${i + 1} of ${files.length})\u2026`;
+    await pause(0);
+    let bytes;
+    try { bytes = f.bytes ? f.bytes : new Uint8Array(await f.arrayBuffer()); } catch (e) { const b = M.openFile(new Uint8Array(0), f.name)[0]; b.unreadable = 'The browser could not read this file from your disk.'; added.push(b); continue; }
+    let books = M.openFile(bytes, f.name);
+    const out = [];
+    for (const b of books) {
+      if (b.needsPdf) out.push(await readPdf(bytes, b.fileName));
+      else out.push(b);
+    }
+    for (const b of out) { prepare(b); added.push(b); }
+  }
+  S.books = added.concat(S.books);
+  S.sel = 0; S.chapter = firstTextChapter(S.books[0]); S.page = 0;
+  renderAll({ fresh: added.length, sample: opts.sample });
+  if (!opts.sample) {
+    const cannot = added.filter((b) => b.unreadable).length;
+    toast(`${M.plural(added.length - cannot, 'file')} on the pile${cannot ? `; ${cannot} could not be made into ${cannot === 1 ? 'an e-book' : 'e-books'} (see Errata)` : ''}.`);
+  }
+}
+function prepare(b) {
+  b.uid = ++S.uid;
+  b.coverStyle = hashStr(b.meta.title || b.fileName) % CLOTHS.length;
+  b.shrink = true;
+  if (!b.unreadable && !b.cover) {
+    b.makeCover = true;
+    const i = b.issues.find((x) => x.code === 'no-cover');
+    if (i) { i.fixed = true; i.detail = 'Your library would have shown a grey placeholder. A plain cover with the title and author is made for it; choose its colour or use a picture of your own on the Title page.'; }
+  }
+  const big = b.issues.find((x) => x.code === 'huge-pictures');
+  if (big) { big.fixed = true; big.detail += ' They are shrunk when the book is made.'; }
+  const odd = b.issues.find((x) => x.code === 'odd-pictures');
+  if (odd) { odd.fixed = true; odd.detail = odd.detail.replace('when the book is made in a browser that can open them.', 'when the book is made, if this browser can open them.'); }
+}
+function firstTextChapter(b) {
+  if (!b || !b.chapters) return 0;
+  const i = b.chapters.findIndex((c) => M.chapterWords(c) > 40);
+  return i < 0 ? 0 : i;
+}
+
+// PDFs: the text is read off each page with pdf.js, then reflowed by the model
+async function readPdf(bytes, name) {
+  if (typeof M.readPdfPages !== 'function' || !document.getElementById('lib-pdfjs')) {
+    const b = M.openFile(new Uint8Array(0), name)[0];
+    b.format = 'pdf'; b.size = bytes.length;
+    b.unreadable = 'PDFs need the page reader, which is not in this copy of the page.';
+    return b;
+  }
+  return readPdfWithLibrary(bytes, name);
+}
+
+// ---------------------------------------------------------------- the strip and the verdict
+function renderStrip() {
+  const s = M.pileSummary(S.books);
+  const parts = [`<b>${s.files}</b> ${s.files === 1 ? 'file' : 'files'} on the pile`, `<b>${s.ready}</b> ready`];
+  if (s.mended) parts.push(`<b>${s.mended}</b> ${s.mended === 1 ? 'fault' : 'faults'} mended`);
+  if (s.needs) parts.push(`<b>${s.needs}</b> ${s.needs === 1 ? 'thing needs' : 'things need'} you`);
+  if (s.cannot) parts.push(`<b>${s.cannot}</b> cannot be made`);
+  $('#strip-status').innerHTML = parts.join(' \u00b7 ');
+  $('#pile-count').textContent = s.files ? `${s.ready} of ${s.files} ready` : '';
+}
+function renderVerdict() {
+  const b = book();
+  const big = $('#verdict-big'), line = $('#verdict-line');
+  if (!b) { big.textContent = 'The pile is empty.'; line.textContent = 'Put a file on it: an EPUB, an old Kindle book, a Word document, a saved web page, a text file or a PDF.'; return; }
+  if (b.unreadable) { big.textContent = b.locked ? 'Locked by the shop.' : 'This one cannot be made.'; line.textContent = b.unreadable; return; }
+  const mended = b.issues.filter((i) => i.level !== 'note' && i.fixed !== false).length;
+  const stops = b.issues.filter((i) => i.level === 'stop').length;
+  const st = M.bookStats(b);
+  const from = M.FORMAT_NAMES[b.format] || b.format;
+  line.textContent = '';
+  if (b.format === 'epub' && stops) { big.textContent = `${say(mended)} ${mended === 1 ? 'fault' : 'faults'} mended.`; line.append('Send to Kindle and Apple Books would have turned ', h('b', { text: b.fileName }), ' away. It now opens, and this is how it reads.'); }
+  else if (b.format === 'epub') { big.textContent = mended ? `${say(mended)} ${mended === 1 ? 'fault' : 'faults'} mended.` : 'Nothing to mend.'; line.append(h('b', { text: b.fileName }), mended ? ' opened, but not properly. Mended, and this is how it reads.' : ' was already sound. Tidied and ready to send.'); }
+  else if (b.format === 'bound') { big.textContent = `${say(b.bound.length)} files, one book.`; line.append(`${M.plural(st.chapters, 'chapter')} and ${st.words.toLocaleString('en-GB')} words, with one contents list, ready to read in one go.`); }
+  else { big.textContent = `${st.chapters === 1 ? 'One chapter' : say(st.chapters) + ' chapters'}, ready to read.`; line.append(h('b', { text: b.fileName }), ` was a ${from.replace(/\s*\(.*\)/, '')} file. It is now an e-book of ${st.words.toLocaleString('en-GB')} words, about ${M.plural(st.minutes, 'minute')} of reading.`); }
+}
+
+// ---------------------------------------------------------------- the pile of spines
+function renderPile(opts) {
+  opts = opts || {};
+  const ol = $('#pile');
+  ol.textContent = '';
+  S.books.forEach((b, i) => {
+    const st = b.unreadable ? { words: 0 } : M.bookStats(b);
+    const ht = 34 + Math.min(24, Math.round(Math.log2(1 + st.words / 120) * 5));
+    const jitter = ((hashStr(b.fileName + b.uid) % 17) - 8);
+    const a = b.meta.authors[0];
+    const surname = a ? (a.sort || a.name).split(',')[0] : '';
+    const fmt = (b.fromZip ? 'zip \u203a ' : '') + (b.format === 'bound' ? 'bound' : (b.fileName.match(/\.([^.]+)$/) || ['', b.format])[1].toLowerCase());
+    const btn = h('button', {
+      type: 'button', class: 'spine' + (b.unreadable ? ' cannot' : '') + (i < (opts.fresh || 0) ? ' new' : ''),
+      style: { '--c': clothOf(b), '--o': jitter + 'px', '--h': ht + 'px', '--d': (i * 45) + 'ms' },
+      'aria-current': i === S.sel ? 'true' : 'false',
+      'aria-label': `${b.meta.title || b.fileName}${surname ? ' by ' + surname : ''}, ${b.unreadable ? 'cannot be made' : M.plural(st.words, 'word')}`,
+      onclick: () => select(i),
+    }, h('span', { class: 'spine-inner' },
+      h('span', { class: 'spine-title', text: b.meta.title || b.fileName }),
+      surname ? h('span', { class: 'spine-author', text: surname }) : null,
+      h('span', { class: 'spine-fmt', text: fmt })),
+    S.made.has(b.uid) ? h('span', { class: 'spine-stamp', text: 'made' }) : null);
+    ol.append(h('li', {}, btn));
+  });
+}
+function select(i) {
+  if (i === S.sel) return;
+  S.sel = i; S.chapter = firstTextChapter(book()); S.page = 0;
+  renderAll({});
+}
+
+// ---------------------------------------------------------------- the reader: real pages, as the device would lay them out
+let shadow = null, flow = null;
+const PREVIEW_CSS = `
+:host { display: block; height: 100%; }
+.flow { height: 100%; column-fill: auto; font-family: var(--sans); color: #1b1c1a; line-height: 1.5; text-align: justify; -webkit-hyphens: auto; hyphens: auto; overflow-wrap: break-word; will-change: transform; }
+.flow img { max-height: 92%; break-inside: avoid; display: block; margin: 0 auto; }
+.flow h1, .flow h2, .flow h3 { text-align: left; }
+.flow a { color: inherit; }
+.flow a[data-jump] { cursor: pointer; }
+.flow table { font-size: .9em; }
+.flow > section:first-child > :first-child { margin-top: 0; }
+.cover-page { height: 100%; display: flex; align-items: center; justify-content: center; }
+.cover-page img, .cover-page canvas { max-width: 100%; max-height: 100%; }
+.note-page { font-family: var(--sans); text-align: left; hyphens: none; }
+.note-page h2 { font-size: 1.3em; margin: 1.5em 0 .5em; }
+`;
+function blobUrl(b, key) {
+  const k = b.uid + '|' + key;
+  if (S.blobUrls.has(k)) return S.blobUrls.get(k);
+  const r = b.resources[key];
+  if (!r) return null;
+  const url = URL.createObjectURL(new Blob([r.bytes], { type: r.mime }));
+  S.blobUrls.set(k, url);
+  return url;
+}
+// the model's tree to DOM nodes, building only safe elements
+function toDom(b, nodes, parent) {
+  for (const n of nodes) {
+    if (n.t === 3) { parent.append(document.createTextNode(n.v)); continue; }
+    if (n.t !== 1 || !/^[a-z][a-z0-9]*$/.test(n.n)) continue;
+    const e = document.createElement(n.n);
+    for (const [k, v] of Object.entries(n.a)) {
+      if (k === 'src') { const u = blobUrl(b, v); if (u) e.setAttribute('src', u); continue; }
+      if (k === 'href') {
+        if (/^[#@]/.test(v)) e.setAttribute('data-jump', v);
+        else e.setAttribute('title', v);
+        continue;
+      }
+      if (k === 'style') continue;
+      if (/^(id|class|alt|title|colspan|rowspan|start|lang|dir)$/.test(k)) e.setAttribute(k, v);
+      if (k === 'xml:lang') e.setAttribute('lang', v);
+    }
+    toDom(b, n.c, e);
+    parent.append(e);
+  }
+}
+function previewCss(b) {
+  let css = PREVIEW_CSS + M.BASE_CSS;
+  if (b && b.keepLook) css += '\n' + b.styles.map((s) => s.clean || '').join('\n').replace(/url\s*\([^)]*\)/gi, 'none').replace(/@import[^;]*;/gi, '');
+  return css;
+}
+function renderScreen() {
+  const host = $('#screen-body');
+  if (!shadow) shadow = host.attachShadow({ mode: 'open' });
+  const b = book();
+  $('#reader').setAttribute('data-shape', S.shape);
+  $('#shape').value = S.shape;
+  shadow.textContent = '';
+  shadow.append(h('style', { text: previewCss(b) }));
+  flow = h('div', { class: 'flow' });
+  shadow.append(flow);
+  const W = host.clientWidth, G = 40;
+  flow.style.columnWidth = W + 'px';
+  flow.style.columnGap = G + 'px';
+  flow.style.fontSize = SIZES[S.size] + 'px';
+  $('#screen-title').textContent = b ? (b.meta.title || b.fileName) : '';
+  if (!b) { flow.append(h('div', { class: 'note-page' }, h('h2', { text: 'Nothing on the pile' }), h('p', { text: 'Put a file on the pile and it appears here, laid out as your reader would show it.' }))); finishScreen(W, G, null); return; }
+  if (b.unreadable) {
+    flow.append(h('div', { class: 'note-page' }, h('h2', { text: b.locked ? 'Locked' : 'Cannot be opened' }), h('p', { text: b.unreadable })));
+    finishScreen(W, G, null); return;
+  }
+  const ch = b.chapters[Math.min(S.chapter, b.chapters.length - 1)];
+  flow.setAttribute('lang', b.meta.language || 'en');
+  const sec = h('section', { class: 'chapter' });
+  toDom(b, ch.nodes, sec);
+  flow.append(sec);
+  flow.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-jump]');
+    if (a) { e.preventDefault(); jump(a.getAttribute('data-jump')); return; }
+    // a tap on either half turns the page, as on a reader
+    const r = host.getBoundingClientRect();
+    turn(e.clientX - r.left < r.width / 3 ? -1 : 1);
+  });
+  finishScreen(W, G, ch);
+}
+function finishScreen(W, G, ch) {
+  const b = book();
+  // measure once laid out
+  const measure = () => {
+    const step = W + G;
+    S.pages = Math.max(1, Math.round((flow.scrollWidth + G) / step));
+    if (S.page === -1) S.page = S.pages - 1;
+    S.page = Math.max(0, Math.min(S.page, S.pages - 1));
+    flow.style.transform = `translateX(${-S.page * step}px)`;
+    const total = b && !b.unreadable ? b.chapters.length : 0;
+    $('#screen-chapter').textContent = ch ? (ch.title.length > 34 ? ch.title.slice(0, 33) + '\u2026' : ch.title) : '';
+    if (ch) {
+      const words = M.chapterWords(ch);
+      const left = Math.round(words * (1 - (S.page + 1) / S.pages) / 230);
+      $('#screen-loc').textContent = `Chapter ${S.chapter + 1} of ${total} \u00b7 page ${S.page + 1} of ${S.pages}`;
+      $('#screen-left').textContent = left > 0 ? `${left} min left in chapter` : (S.chapter + 1 < total ? 'Next chapter \u203a' : 'The end');
+      $('#page-count').textContent = `Page ${S.page + 1} of ${S.pages}`;
+    } else { $('#screen-loc').textContent = ''; $('#screen-left').textContent = ''; $('#page-count').textContent = ''; }
+  };
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(measure);
+  measure();
+}
+function turn(by) {
+  const b = book();
+  if (!b || b.unreadable) return;
+  let p = S.page + by;
+  if (p >= S.pages) { if (S.chapter + 1 < b.chapters.length) { S.chapter++; S.page = 0; renderScreen(); flash(); } return; }
+  if (p < 0) { if (S.chapter > 0) { S.chapter--; S.page = -1; renderScreen(); flash(); } return; }
+  S.page = p;
+  const W = $('#screen-body').clientWidth;
+  flow.style.transform = `translateX(${-S.page * (W + 40)}px)`;
+  finishScreen(W, 40, b.chapters[S.chapter]);
+  flash();
+}
+function flash() {
+  if (REDUCED) return;
+  const s = $('#screen');
+  s.classList.remove('flash'); void s.offsetWidth; s.classList.add('flash');
+}
+function jump(href) {
+  const b = book();
+  let key = null, frag = '';
+  if (href.startsWith('@')) { const k = href.indexOf('#'); key = k < 0 ? href.slice(1) : href.slice(1, k); frag = k < 0 ? '' : href.slice(k + 1); }
+  else frag = href.slice(1);
+  let target = -1;
+  if (frag) target = b.chapters.findIndex((c) => M.find(M.el('#', {}, c.nodes), (x) => x.a && x.a.id === frag));
+  if (target < 0 && key) target = b.chapters.findIndex((c) => c.key === key);
+  if (target < 0) return;
+  S.chapter = target; S.page = 0;
+  renderScreen();
+  if (frag) {
+    const node = shadow.getElementById(frag);
+    if (node) { const W = $('#screen-body').clientWidth; S.page = Math.floor(node.offsetLeft / (W + 40)); turn(0); }
+  }
+  flash();
+}
+
+// ---------------------------------------------------------------- errata
+const LEVEL_ORDER = ['stop', 'shows', 'tidy', 'note'];
+function renderErrata() {
+  const body = $('#errata-body');
+  body.textContent = '';
+  const b = book();
+  if (!b) return;
+  body.append(h('p', { class: 'whose' }, 'In ', h('b', { text: b.fileName }), ` \u00b7 ${M.FORMAT_NAMES[b.format] || b.format} \u00b7 ${M.sizeText(b.size || 0)}${b.fromZip ? ' \u00b7 from ' + b.fromZip : ''}`));
+  if (b.unreadable) {
+    body.append(h('div', { class: 'cannot-box' }, h('h3', { text: b.locked ? 'Locked by the shop that sold it' : 'This file cannot be made into an e-book' }), h('p', { text: b.unreadable })));
+  } else {
+    for (const level of LEVEL_ORDER) {
+      const list = b.issues.filter((i) => i.level === level);
+      if (!list.length) continue;
+      const group = h('div', { class: 'errata-group lv-' + level });
+      group.append(h('h3', {}, h('span', { class: 'key', 'aria-hidden': 'true' }), `${M.LEVELS[level]} (${list.length})`));
+      const ul = h('ul', { class: 'errata-list' });
+      list.forEach((i, k) => {
+        const needs = i.fixed === false;
+        const li = h('li', { class: 'erratum' + (needs ? ' needs' : ''), style: { '--i': k } },
+          h('span', { class: 'tick', 'aria-label': needs ? 'Needs you' : level === 'note' ? 'Done' : 'Mended' }, needs ? '!' : level === 'note' ? '\u00b7' : '\u2713'),
+          h('div', {}, h('h4', { text: i.title }), h('p', { text: i.detail }), erratumActions(b, i)));
+        ul.append(li);
+      });
+      group.append(ul);
+      body.append(group);
+    }
+    if (!b.issues.length) body.append(h('p', { class: 'intro', text: 'Nothing was wrong with this file.' }));
+  }
+  // the whole pile at a glance
+  if (S.books.length > 1) {
+    const det = h('details', { class: 'all-files' }, h('summary', { text: `Every file on the pile (${S.books.length})` }));
+    const table = h('table', { class: 'ledger' }, h('thead', {}, h('tr', {}, h('th', { text: 'File' }), h('th', { text: 'Became' }), h('th', { class: 'num', text: 'Mended' }), h('th', { class: 'num', text: 'Needs you' }))));
+    const tb = h('tbody');
+    S.books.forEach((x, i) => {
+      const mended = x.issues.filter((k) => k.level !== 'note' && k.fixed !== false).length;
+      const needs = x.issues.filter((k) => k.level !== 'note' && k.fixed === false).length;
+      tb.append(h('tr', {}, h('td', {}, h('button', { type: 'button', onclick: () => { select(i); $('#errata').scrollIntoView(); }, text: x.fileName })), h('td', { text: x.unreadable ? (x.locked ? 'Locked: cannot be made' : 'Cannot be made') : x.meta.title }), h('td', { class: 'num', text: x.unreadable ? '' : String(mended) }), h('td', { class: 'num', text: x.unreadable ? '' : String(needs) })));
+    });
+    table.append(tb);
+    det.append(table);
+    body.append(det);
+  }
+}
+function erratumActions(b, i) {
+  const box = h('div', { class: 'act' });
+  if ((i.code === 'title-file-name' || i.code === 'no-title') && b.suggestions.title.length) {
+    for (const s of b.suggestions.title) box.append(h('button', { type: 'button', class: 'pick', 'aria-pressed': String(b.meta.title === s.value), onclick: () => { M.applyMeta(b, { title: s.value }); touched(b); renderAll({ keepScroll: true }); } }, s.value, h('small', { text: 'from ' + s.from })));
+  }
+  if (i.code === 'no-language' || i.code === 'language-mismatch') {
+    const opts = new Set([b.meta.language].concat(b.suggestions.language.map((s) => s.value)));
+    for (const v of opts) if (v) box.append(h('button', { type: 'button', class: 'pick', 'aria-pressed': String(b.meta.language === v), onclick: () => { M.applyMeta(b, { language: v }); i.fixed = true; touched(b); renderAll({ keepScroll: true }); } }, M.LANG_NAMES[v.split('-')[0]] || v, h('small', { text: v })));
+  }
+  if (i.code === 'no-author' && i.fixed === false) box.append(h('button', { type: 'button', class: 'plain-btn', onclick: () => { $('#title-page').scrollIntoView(); setTimeout(() => $('#tp-author') && $('#tp-author').focus(), 300); }, text: 'Add the author on the title page' }));
+  if (i.code === 'docx-no-headings' || i.code === 'md-pictures') return box.childNodes.length ? box : null;
+  return box.childNodes.length ? box : null;
+}
+
+// ---------------------------------------------------------------- the title page
+const LANG_CHOICES = ['en', 'en-GB', 'en-US', 'cs', 'sk', 'de', 'fr', 'es', 'it', 'pl', 'nl', 'pt', 'hu', 'ru', 'uk', 'sv', 'da', 'ro', 'hr', 'zh', 'ja'];
+function renderTitle() {
+  const body = $('#title-body');
+  body.textContent = '';
+  const b = book();
+  if (!b || b.unreadable) { body.append(h('p', { class: 'intro', text: b ? 'There are no details to set for a file that cannot be made into an e-book.' : '' })); return; }
+  const m = b.meta;
+  const update = (edits) => { M.applyMeta(b, edits); touched(b); renderStrip(); renderPile(); renderVerdict(); $('#screen-title').textContent = m.title; renderLibLine(); drawCoverPreview(); renderCounts(); };
+  const title = h('textarea', { class: 'tp-title', id: 'tp-title', rows: '2', 'aria-label': 'Title', spellcheck: 'false' });
+  title.value = m.title;
+  title.addEventListener('input', () => update({ title: title.value.replace(/\n/g, ' ') }));
+  const author = h('input', { class: 'tp-author', id: 'tp-author', 'aria-label': 'Author, or several separated by semicolons', placeholder: 'Who wrote it', value: m.authors.map((a) => a.name).join('; ') });
+  const sortLine = h('p', { class: 'tp-sort' });
+  const showSort = () => { sortLine.textContent = m.authors.length ? 'Filed under ' + m.authors.map((a) => a.sort).join('; ') : 'Not filed under anyone yet'; };
+  author.addEventListener('input', () => { update({ authors: author.value }); showSort(); });
+  showSort();
+  const sugg = h('div', { class: 'tp-sugg' });
+  for (const s of b.suggestions.title) if (s.value !== m.title) sugg.append(h('button', { type: 'button', class: 'pick', onclick: () => { title.value = s.value; update({ title: s.value }); sugg.remove(); } }, s.value, h('small', { text: 'from ' + s.from })));
+  for (const s of b.suggestions.authors) if (!m.authors.some((a) => a.name === s.value)) sugg.append(h('button', { type: 'button', class: 'pick', onclick: () => { author.value = s.value; update({ authors: s.value }); showSort(); } }, 'by ' + s.value, h('small', { text: 'from ' + s.from })));
+  const lang = h('select', { id: 'tp-lang' });
+  const langs = new Set([m.language].concat(b.suggestions.language.map((x) => x.value), LANG_CHOICES).filter(Boolean));
+  for (const l of langs) lang.append(h('option', { value: l, text: `${M.LANG_NAMES[l.split('-')[0]] || l} (${l})` }));
+  lang.value = m.language;
+  lang.addEventListener('change', () => { update({ language: lang.value }); const i = b.issues.find((x) => x.code === 'language-mismatch'); if (i) i.fixed = true; });
+  const field = (label, key, attrs) => { const inp = h(attrs && attrs.tag || 'input', Object.assign({ id: 'tp-' + key }, attrs || {})); inp.value = m[key] || ''; inp.addEventListener('input', () => update({ [key]: inp.value })); return h('label', { class: 'field' + (attrs && attrs.wide ? ' wide' : '') }, label, inp); };
+  const sheet = h('div', { class: 'tp-sheet' },
+    title,
+    h('div', { class: 'tp-by' }, h('span', { text: 'by' }), author),
+    sortLine,
+    sugg.childNodes.length ? sugg : null,
+    h('div', { class: 'tp-grid' },
+      h('label', { class: 'field' }, 'Language, for the dictionary and hyphenation', lang),
+      field('Series', 'series', { placeholder: 'If it is part of one' }),
+      field('Number in the series', 'seriesIndex', { inputmode: 'decimal', placeholder: 'For example 2' }),
+      field('Publisher or source', 'publisher'),
+      field('Date', 'date', { placeholder: 'YYYY-MM-DD' }),
+      field('Description, shown in your library', 'description', { tag: 'textarea', wide: true })));
+  // cover
+  const frame = h('div', { class: 'cover-frame', id: 'cover-frame' });
+  const styles = h('div', { class: 'cover-styles', role: 'group', 'aria-label': 'Cover colour' });
+  CLOTHS.slice(0, 6).forEach((c, k) => styles.append(h('button', { type: 'button', style: { background: c }, 'aria-label': 'Cover colour ' + (k + 1), 'aria-pressed': String(b.makeCover && b.coverStyle === k), onclick: () => { b.coverStyle = k; b.cloth = null; b.makeCover = true; b.ownCover = null; touched(b); renderTitle(); renderPile(); } })));
+  const pick = h('input', { type: 'file', accept: 'image/*', 'aria-label': 'Use a picture of your own as the cover' });
+  pick.addEventListener('change', async () => {
+    const f = pick.files[0]; if (!f) return;
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const kind = M.sniffImage(bytes);
+    if (!kind) { toast('That file is not a picture this page can read.'); return; }
+    const conv = /jpeg|png/.test(kind.mime) ? { bytes, mime: kind.mime } : await convertImage(bytes, kind.mime, 1600);
+    if (!conv) { toast('This browser cannot open that kind of picture. Try a JPEG or PNG.'); return; }
+    b.ownCover = conv; b.makeCover = false; touched(b); renderTitle();
+  });
+  const coverCol = h('div', { class: 'cover-col' }, h('h3', { text: 'Cover' }), frame,
+    h('p', { class: 'whose', text: b.ownCover ? 'Your picture.' : b.cover && !b.makeCover ? 'The book\u2019s own cover.' : 'A plain cover, made from the title and author.' }),
+    styles,
+    h('div', { class: 'extras' },
+      h('label', { class: 'plain-btn file-btn' }, 'Use a picture', pick),
+      b.cover && (b.makeCover || b.ownCover) ? h('button', { type: 'button', class: 'plain-btn', onclick: () => { b.makeCover = false; b.ownCover = null; touched(b); renderTitle(); }, text: 'Its own cover' }) : null),
+    h('div', { class: 'libline', id: 'libline' }));
+  body.append(h('div', { class: 'tp' }, sheet, coverCol));
+  drawCoverPreview();
+  renderLibLine();
+}
+function renderLibLine() {
+  const b = book(); const box = $('#libline');
+  if (!box || !b) return;
+  box.textContent = '';
+  const img = h('img', { alt: '' });
+  coverBlob(b).then((bl) => { if (bl) img.src = URL.createObjectURL(bl); });
+  box.append(img, h('span', {}, h('b', { text: b.meta.title || 'Untitled' }), (b.meta.authors[0] ? b.meta.authors[0].name : 'Unknown author') + (b.meta.series ? ` \u00b7 ${b.meta.series}${b.meta.seriesIndex ? ' ' + b.meta.seriesIndex : ''}` : '')));
+}
+// covers made from the title and author, drawn in the page
+function drawCover(b, w, hgt) {
+  const c = h('canvas', { width: w, height: hgt });
+  const g = c.getContext('2d');
+  const cloth = CLOTHS[b.coverStyle % CLOTHS.length];
+  g.fillStyle = cloth; g.fillRect(0, 0, w, hgt);
+  // cloth weave and a lit edge from the top left
+  g.globalAlpha = 0.05; g.fillStyle = '#fff';
+  for (let x = 0; x < w; x += 3) g.fillRect(x, 0, 1, hgt);
+  g.globalAlpha = 0.12;
+  const grad = g.createLinearGradient(0, 0, w, hgt); grad.addColorStop(0, '#fff'); grad.addColorStop(0.5, 'rgba(255,255,255,0)'); grad.addColorStop(1, 'rgba(0,0,0,.6)');
+  g.fillStyle = grad; g.fillRect(0, 0, w, hgt);
+  g.globalAlpha = 1;
+  const u = w / 100;
+  g.strokeStyle = '#d8c68e'; g.lineWidth = u * 0.5;
+  g.strokeRect(u * 6, u * 6, w - u * 12, hgt - u * 12);
+  g.fillStyle = '#d8c68e';
+  g.textBaseline = 'top';
+  // the title, as large as fits
+  const title = b.meta.title || 'Untitled';
+  let size = u * 13, lines;
+  const wrap = (text, px) => { g.font = `800 ${px}px "Atkinson Hyperlegible Next", sans-serif`; const words = text.split(/\s+/); const out = []; let cur = ''; for (const wd of words) { const t = cur ? cur + ' ' + wd : wd; if (g.measureText(t).width > w - u * 24 && cur) { out.push(cur); cur = wd; } else cur = t; } if (cur) out.push(cur); return out; };
+  do { lines = wrap(title, size); size *= 0.92; } while ((lines.length * size * 1.12 > hgt * 0.5 || lines.some((l) => g.measureText(l).width > w - u * 24)) && size > u * 4);
+  let y = hgt * 0.16;
+  for (const l of lines) { g.fillText(l, u * 12, y); y += size * 1.15; }
+  g.fillRect(u * 12, y + u * 3, u * 16, u * 0.8);
+  if (b.meta.series) { g.font = `400 ${u * 4.2}px "Atkinson Hyperlegible Next", sans-serif`; g.fillText(`${b.meta.series}${b.meta.seriesIndex ? ', ' + b.meta.seriesIndex : ''}`, u * 12, y + u * 7); }
+  const who = b.meta.authors.map((a) => a.name).join(', ');
+  if (who) { g.font = `700 ${u * 5.6}px "Atkinson Hyperlegible Next", sans-serif`; g.fillText(who, u * 12, hgt - u * 20); }
+  return c;
+}
+function drawCoverPreview() {
+  const b = book(); const frame = $('#cover-frame');
+  if (!frame || !b) return;
+  frame.textContent = '';
+  if (b.ownCover) frame.append(h('img', { alt: 'Cover', src: URL.createObjectURL(new Blob([b.ownCover.bytes], { type: b.ownCover.mime })) }));
+  else if (b.cover && !b.makeCover) frame.append(h('img', { alt: 'Cover', src: blobUrl(b, b.cover) }));
+  else frame.append(drawCover(b, 500, 800));
+}
+function coverBlob(b) {
+  if (b.ownCover) return Promise.resolve(new Blob([b.ownCover.bytes], { type: b.ownCover.mime }));
+  if (b.cover && !b.makeCover && b.resources[b.cover]) return Promise.resolve(new Blob([b.resources[b.cover].bytes], { type: b.resources[b.cover].mime }));
+  return new Promise((res) => drawCover(b, 1000, 1600).toBlob(res, 'image/jpeg', 0.9));
+}
+
+// ---------------------------------------------------------------- chapters
+const ICONS = {
+  up: 'M12 5 6 11h4v8h4v-8h4z', down: 'M12 19l6-6h-4V5h-4v8H6z', merge: 'M5 5h14v3H5zm0 11h14v3H5zm5-6h4v2h-4z', split: 'M5 6h14v3H5zm0 9h14v3H5z', drop: 'M7 6l10 12M17 6L7 18',
+};
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '18'); svg.setAttribute('height', '18'); svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', ICONS[name]);
+  if (name === 'drop') { p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2.2'); p.setAttribute('fill', 'none'); p.setAttribute('stroke-linecap', 'round'); } else p.setAttribute('fill', 'currentColor');
+  svg.append(p);
+  return svg;
+}
+function renderChapters() {
+  const body = $('#chapters-body');
+  body.textContent = '';
+  const b = book();
+  if (b && !b.unreadable) {
+    body.append(h('p', { class: 'intro', text: 'Rename a chapter by typing over it. The order here is the order of the book and of its contents list; tap a number to show that chapter on the reader above.' }));
+    const ol = h('ol', { class: 'toc-list' });
+    const redo = () => { touched(b); renderChapters(); renderScreen(); renderCounts(); renderPile(); renderStrip(); };
+    b.chapters.forEach((c, i) => {
+      const name = h('input', { value: c.title, 'aria-label': `Name of chapter ${i + 1}` });
+      name.addEventListener('input', () => { c.title = name.value; b.toc = null; touched(b); if (i === S.chapter) $('#screen-chapter').textContent = c.title; });
+      const canSplit = c.nodes.some((n) => n.t === 1 && /^h[12]$/.test(n.n)) && c.nodes.filter((n) => n.t === 1 && /^h[12]$/.test(n.n)).length > 1;
+      ol.append(h('li', { class: 'toc-row', style: { '--i': Math.min(i, 12) } },
+        h('button', { type: 'button', class: 'icon-btn no', 'aria-label': `Show chapter ${i + 1} on the reader`, onclick: () => { S.chapter = i; S.page = 0; renderScreen(); $('#top').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth' }); }, text: String(i + 1) }),
+        h('div', { class: 'toc-name' }, name, h('i', { 'aria-hidden': 'true' }), h('span', { class: 'w', text: M.chapterWords(c).toLocaleString('en-GB') + ' words' })),
+        h('div', { class: 'toc-tools' },
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move chapter ${i + 1} up`, disabled: i === 0, onclick: () => { M.moveChapter(b, i, -1); redo(); } }, icon('up')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move chapter ${i + 1} down`, disabled: i === b.chapters.length - 1, onclick: () => { M.moveChapter(b, i, 1); redo(); } }, icon('down')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Join chapter ${i + 1} with the next one`, disabled: i === b.chapters.length - 1, onclick: () => { M.mergeWithNext(b, i); redo(); } }, icon('merge')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Split chapter ${i + 1} at its headings`, disabled: !canSplit, onclick: () => { M.splitChapter(b, i); redo(); } }, icon('split')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Leave chapter ${i + 1} out`, disabled: b.chapters.length < 2, onclick: () => { M.dropChapter(b, i); if (S.chapter >= b.chapters.length) S.chapter = b.chapters.length - 1; redo(); toast(`Chapter ${i + 1} left out of the book.`); } }, icon('drop')))));
+    });
+    body.append(ol);
+  } else body.append(h('p', { class: 'intro', text: 'A file that cannot be made into an e-book has no chapters to arrange.' }));
+  // binding several into one
+  const usable = S.books.map((x, i) => [x, i]).filter(([x]) => !x.unreadable && x.format !== 'bound');
+  if (usable.length >= 2) {
+    const list = h('ul', { class: 'bind-list' });
+    for (const [x, i] of usable) list.append(h('li', {}, h('label', {}, h('input', { type: 'checkbox', value: String(i), checked: S.bindPick ? S.bindPick.has(x.uid) : ['docx', 'html', 'md', 'mhtml', 'pdf'].includes(x.format) }), h('span', { text: x.meta.title || x.fileName }))));
+    const name = h('input', { id: 'bind-name', value: recall('bind-name', 'Reading pack') });
+    body.append(h('div', { class: 'bind' },
+      h('h3', { text: 'Bind several into one book' }),
+      h('p', { class: 'intro', text: 'For a week\u2019s reading: notes, articles and chapters in one book with one contents list, so it is one thing to send and one thing to open on the train.' }),
+      list,
+      h('div', { class: 'bind-row' }, h('label', { class: 'field' }, 'Call it', name), h('button', { type: 'button', class: 'lead-btn', onclick: () => {
+        const picked = $$('input[type=checkbox]', list).filter((x) => x.checked).map((x) => S.books[+x.value]);
+        if (picked.length < 2) { toast('Tick at least two files to bind together.'); return; }
+        store('bind-name', name.value);
+        const bound = M.bindBooks(picked, { title: name.value || 'Reading pack' });
+        prepare(bound);
+        S.books.unshift(bound); S.sel = 0; S.chapter = 0; S.page = 0;
+        renderAll({ fresh: 1 });
+        $('#top').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth' });
+        toast(`Bound ${M.plural(picked.length, 'file')} into "${bound.meta.title}". It is on top of the pile.`);
+      }, text: 'Bind them into one book' }))));
+  }
+}
+
+// ---------------------------------------------------------------- take away
+async function convertImage(bytes, mime, maxSide) {
+  try {
+    const bmp = await createImageBitmap(new Blob([bytes], { type: mime }));
+    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const c = h('canvas', { width: Math.max(1, Math.round(bmp.width * scale)), height: Math.max(1, Math.round(bmp.height * scale)) });
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const keepPng = mime === 'image/png' || mime === 'image/gif' && false;
+    const blob = await new Promise((r) => c.toBlob(r, keepPng ? 'image/png' : 'image/jpeg', 0.86));
+    if (!blob) return null;
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: keepPng ? 'image/png' : 'image/jpeg', width: c.width, height: c.height };
+  } catch (e) { return null; }
+}
+async function makeOne(b, device) {
+  const cacheKey = b.rev + '|' + device;
+  const cached = S.built.get(b.uid);
+  if (cached && cached.key === cacheKey) return cached.out;
+  const images = {};
+  for (const [k, r] of Object.entries(b.resources)) {
+    const odd = !/^image\/(jpeg|png|gif|svg\+xml)$/.test(r.mime);
+    const huge = r.width * r.height > 4.2e6 || r.bytes.length > 1.5e6;
+    if (odd || (huge && b.shrink && !/svg/.test(r.mime))) { const c = await convertImage(r.bytes, r.mime, 1600); if (c) images[k] = c; }
+  }
+  let cover = null;
+  if (b.ownCover) cover = b.ownCover;
+  else if (b.makeCover || !b.cover) { const bl = await coverBlob(b); if (bl) cover = { bytes: new Uint8Array(await bl.arrayBuffer()), mime: 'image/jpeg' }; }
+  const out = M.buildEpub(b, { kepub: device === 'kobo', images, cover, when: new Date() });
+  S.built.set(b.uid, { key: cacheKey, out });
+  return out;
+}
+let takeToken = 0;
+async function renderTake() {
+  const body = $('#take-body');
+  const token = ++takeToken;
+  body.textContent = '';
+  const devices = h('div', { class: 'devices', role: 'radiogroup', 'aria-label': 'Which reader are these for?' });
+  for (const [key, d] of Object.entries(M.DEVICES)) {
+    const inp = h('input', { type: 'radio', name: 'device', value: key, checked: S.device === key });
+    inp.addEventListener('change', () => { S.device = key; store('device', key); renderTake(); renderCounts(); });
+    devices.append(h('label', { class: 'device' }, inp, h('b', { text: d.name }), h('span', { text: key === 'kindle' ? 'by Send to Kindle' : key === 'kobo' ? 'as .kepub.epub, by cable' : key === 'apple' ? 'in the Books app' : 'PocketBook, Tolino, phones' })));
+  }
+  body.append(h('p', { class: 'intro', text: 'Which reader are these for? It decides the kind of file and how it gets there.' }), devices);
+  const usable = S.books.filter((b) => !b.unreadable);
+  const list = h('ul', { class: 'outputs', 'aria-live': 'polite' });
+  body.append(list);
+  const plan = h('div');
+  body.append(plan);
+  const progress = h('p', { class: 'progress', 'aria-live': 'polite' });
+  const make = h('button', { type: 'button', class: 'make-btn', disabled: !usable.length, text: usable.length > 1 ? `Make ${say(usable.length).toLowerCase()} e-books` : 'Make the e-book' });
+  const extras = h('div', { class: 'extras' },
+    h('button', { type: 'button', class: 'plain-btn', disabled: !book() || book().unreadable, onclick: () => { const b = book(); download(fileBase(b) + '.txt', '\ufeff' + M.bookToText(b), 'text/plain;charset=utf-8'); toast('Saved the plain text of this book.'); }, text: 'This book as plain text' }),
+    h('button', { type: 'button', class: 'plain-btn', disabled: !book(), onclick: () => { const b = book(); download(fileBase(b) + ' - what was mended.txt', '\ufeff' + M.mendReport(b), 'text/plain;charset=utf-8'); toast('Saved the record of what was found and mended.'); }, text: 'What was mended (.txt)' }),
+    h('button', { type: 'button', class: 'plain-btn', onclick: () => { download('pocket-edition-pile.csv', M.pileCsv(S.books), 'text/csv;charset=utf-8'); toast('Saved a list of the pile for a spreadsheet.'); }, text: 'List of the pile (.csv)' }));
+  body.append(h('div', { class: 'make-row' }, make, progress), extras);
+  const done = h('div', { id: 'done-box' });
+  body.append(done);
+  for (const b of S.books) list.append(h('li', { class: 'output' + (b.unreadable ? ' skip' : ''), 'data-uid': b.uid }, h('span', { class: 'nm', text: b.unreadable ? b.fileName : M.outputName(b, S.device === 'kobo') }), h('span', { class: 'sz', text: b.unreadable ? 'cannot be made' : '\u2026' }), h('span')));
+  make.addEventListener('click', () => makeAll(make, progress, done));
+  // sizes and the send plan, worked out a book at a time so the page stays responsive
+  const outs = [];
+  for (const b of usable) {
+    await pause(0);
+    if (token !== takeToken) return;
+    const out = await makeOne(b, S.device);
+    if (token !== takeToken) return;
+    outs.push({ name: out.name, size: out.bytes.length });
+    const row = list.querySelector(`[data-uid="${b.uid}"]`);
+    if (row) { row.children[1].textContent = M.sizeText(out.bytes.length); row.children[2].replaceWith(h('button', { type: 'button', class: 'plain-btn', 'aria-label': 'Download ' + out.name, onclick: () => { download(out.name, out.bytes, 'application/epub+zip'); S.made.add(b.uid); renderPile(); toast(`Saved ${out.name}.`); }, text: 'Just this one' })); }
+  }
+  renderPlan(plan, outs);
+}
+function renderPlan(box, outs) {
+  box.textContent = '';
+  if (!outs.length) return;
+  const p = M.sendPlan(outs, S.device);
+  const total = outs.reduce((s, o) => s + o.size, 0);
+  const panel = h('div', { class: 'send-plan' + (p.tooBig.length ? ' warn' : '') });
+  if (S.device === 'kindle') {
+    if (p.emails.length === 1 && !p.web.length && !p.tooBig.length) panel.append(h('p', {}, h('b', { text: `All ${M.plural(outs.length, 'book')} fit in one email to your Kindle address` }), ` (${M.sizeText(total)} of the 50 MB and ${outs.length} of the 25 files an email may carry).`));
+    else {
+      if (p.emails.length) panel.append(h('p', {}, h('b', { text: `Send them in ${M.plural(p.emails.length, 'email')}.` }), ' Each email to your Kindle address can carry 25 files and 50 MB in all: ' + p.emails.map((m, i) => `email ${i + 1} takes ${M.plural(m.files.length, 'book')} (${M.sizeText(m.bytes)})`).join('; ') + '.'));
+      if (p.web.length) panel.append(h('p', { text: `${p.web.map((o) => o.name).join(', ')} ${p.web.length === 1 ? 'is' : 'are'} over 50 MB, too big for email: drag ${p.web.length === 1 ? 'it' : 'them'} onto the Send to Kindle web page, which takes files up to 200 MB.` }));
+      if (p.tooBig.length) panel.append(h('p', { text: `${p.tooBig.map((o) => o.name).join(', ')} ${p.tooBig.length === 1 ? 'is' : 'are'} over 200 MB, more than Send to Kindle takes at all. Copy it over with a cable instead.` }));
+    }
+  } else panel.append(h('p', {}, h('b', { text: `${M.plural(outs.length, 'book')}, ${M.sizeText(total)} in all.` }), ' ' + p.steps[0]));
+  box.append(panel);
+}
+function fileBase(b) { return (b.meta.title || b.fileName.replace(/\.[^.]+$/, '')).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'book'; }
+async function makeAll(btn, progress, done) {
+  const usable = S.books.filter((b) => !b.unreadable);
+  if (!usable.length) return;
+  btn.disabled = true;
+  const outs = [];
+  for (let i = 0; i < usable.length; i++) {
+    progress.textContent = `Making ${i + 1} of ${usable.length}: ${usable[i].meta.title}`;
+    await pause(0);
+    outs.push({ b: usable[i], out: await makeOne(usable[i], S.device) });
+  }
+  // read every finished book back to prove it opens cleanly
+  let clean = 0;
+  for (const { out } of outs) { const back = M.readEpub(out.bytes, out.name); if (!back.issues.some((x) => x.level === 'stop')) clean++; }
+  let name, size;
+  if (outs.length === 1) { name = outs[0].out.name; size = outs[0].out.bytes.length; download(name, outs[0].out.bytes, 'application/epub+zip'); }
+  else {
+    const zip = M.writeZip(outs.map((o) => ({ name: o.out.name, data: o.out.bytes, store: true })), new Date());
+    name = S.device === 'kobo' ? 'pocket-edition-for-kobo.zip' : 'pocket-edition-books.zip'; size = zip.length;
+    download(name, zip, 'application/zip');
+  }
+  for (const o of outs) S.made.add(o.b.uid);
+  btn.disabled = false;
+  progress.textContent = '';
+  renderPile();
+  const d = M.DEVICES[S.device];
+  done.textContent = '';
+  const box = h('div', { class: 'done' + (REDUCED ? '' : ' show') },
+    h('h3', { text: `${say(outs.length)} ${outs.length === 1 ? 'e-book' : 'e-books'} made.` }),
+    h('p', {}, `Saved as `, h('b', { text: name }), ` (${M.sizeText(size)}). Each one was read back after it was made: ${clean === outs.length ? 'every one opens cleanly' : `${clean} of ${outs.length} open cleanly`}.${outs.length > 1 ? ' Unzip it to get the separate books.' : ''}`),
+    h('p', { text: `Next, for ${d.name}:` }),
+    h('ol', {}, d.steps.map((s) => h('li', { text: s }))));
+  done.append(box);
+  box.setAttribute('tabindex', '-1');
+  box.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- the contents line
+function renderCounts() {
+  const b = book();
+  const ok = b && !b.unreadable;
+  const mended = ok ? b.issues.filter((i) => i.level !== 'note' && i.fixed !== false).length : 0;
+  const needs = ok ? b.issues.filter((i) => i.level !== 'note' && i.fixed === false).length : 0;
+  $('#n-errata').textContent = !b ? '' : b.unreadable ? 'locked' : needs ? `${mended} + ${needs}!` : String(mended);
+  $('#n-title').textContent = ok ? (b.meta.title && b.meta.authors.length ? '\u2713' : 'to do') : '';
+  $('#n-chapters').textContent = ok ? String(b.chapters.length) : '';
+  const usable = S.books.filter((x) => !x.unreadable).length;
+  $('#n-take').textContent = `${usable} ${usable === 1 ? 'book' : 'books'}`;
+}
+function renderAll(opts) {
+  opts = opts || {};
+  renderStrip(); renderVerdict(); renderPile(opts); renderScreen(); renderErrata(); renderTitle(); renderChapters(); renderCounts(); renderTake();
+}
+
+// ---------------------------------------------------------------- wiring
+function wire() {
+  $('#file-input').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+  $('#clear-samples').addEventListener('click', () => { S.books = []; S.samples = false; S.sel = 0; $('#clear-samples').hidden = true; renderAll(); toast('The samples are off the pile. Put your own files on it.'); });
+  $('#prev').addEventListener('click', () => turn(-1));
+  $('#next').addEventListener('click', () => turn(1));
+  $('#smaller').addEventListener('click', () => { if (S.size > 0) { S.size--; store('size', S.size); S.page = 0; renderScreen(); } });
+  $('#bigger').addEventListener('click', () => { if (S.size < SIZES.length - 1) { S.size++; store('size', S.size); S.page = 0; renderScreen(); } });
+  $('#shape').addEventListener('change', (e) => { S.shape = e.target.value; store('shape', S.shape); S.page = 0; renderScreen(); });
+  $('#screen').addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); turn(1); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); }
+  });
+  // drop anywhere on the page
+  let depth = 0;
+  const veil = $('#dropveil');
+  window.addEventListener('dragenter', (e) => { if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return; depth++; veil.classList.add('on'); $('#slot').classList.add('over'); });
+  window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) { veil.classList.remove('on'); $('#slot').classList.remove('over'); } });
+  window.addEventListener('dragover', (e) => { e.preventDefault(); });
+  window.addEventListener('drop', (e) => { e.preventDefault(); depth = 0; veil.classList.remove('on'); $('#slot').classList.remove('over'); if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+  let resizeTimer = null;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { S.page = Math.min(S.page, S.pages - 1); renderScreen(); }, 150); });
+  // which part of the job is on screen
+  if ('IntersectionObserver' in window) {
+    const links = $$('#contents a');
+    const io = new IntersectionObserver((entries) => {
+      for (const en of entries) if (en.isIntersecting) links.forEach((a) => a.setAttribute('aria-current', String(a.dataset.sec === en.target.id)));
+    }, { rootMargin: '-40% 0px -55% 0px' });
+    $$('.leaf').forEach((s) => io.observe(s));
+    if (!REDUCED) {
+      const vh = window.innerHeight;
+      const show = new IntersectionObserver((entries) => { for (const en of entries) if (en.isIntersecting) { en.target.classList.add('show'); en.target.classList.remove('pre'); show.unobserve(en.target); } }, { rootMargin: '0px 0px -12% 0px' });
+      $$('.leaf').forEach((s) => { if (s.getBoundingClientRect().top > vh) { s.classList.add('pre'); show.observe(s); } });
+    }
+  }
+}
+async function start() {
+  wire();
+  const samples = (typeof SAMPLE_FILES !== 'undefined' ? SAMPLE_FILES : []).map((s) => ({ name: s.name, bytes: M.b64decode(s.b64) }));
+  await addFiles(samples, { sample: true });
+  S.sel = Math.max(0, S.books.findIndex((b) => b.fileName === 'kindle-said-no.epub'));
+  S.chapter = firstTextChapter(book()); S.page = 0;
+  renderAll({ fresh: REDUCED ? 0 : S.books.length });
+}
+start();

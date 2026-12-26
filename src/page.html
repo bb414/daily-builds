@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket edition</title>
+<meta name="description" content="Makes and mends e-books from your own files, in your browser: EPUBs that Kindle or Apple Books turned away, old .mobi files, Word documents, saved web pages, text files, FictionBook and PDFs.">
+<style>
+{{STYLE}}
+</style>
+</head>
+<body>
+<header class="strip">
+  <p class="mark">Pocket <i>edition</i></p>
+  <p class="strip-status" id="strip-status" aria-live="polite">Your files become e-books that open on a Kindle, Kobo, Apple Books or phone.</p>
+</header>
+<noscript><p>Pocket edition reads your files with JavaScript, inside this page. Switch JavaScript on to use it; nothing is ever uploaded.</p></noscript>
+<main>
+<section class="desk" id="top" aria-labelledby="verdict-big">
+  <div class="verdict">
+    <h1 class="verdict-big" id="verdict-big">Twelve faults mended.</h1>
+    <p class="verdict-line" id="verdict-line">Send to Kindle and Apple Books would have turned this EPUB away. It now opens, and this is how it reads.</p>
+    <label class="own-mini" for="file-input">Put your own files on the pile</label>
+  </div>
+  <div class="reader-wrap">
+    <div class="reader" id="reader" data-shape="kindle">
+      <div class="screen" id="screen" role="region" aria-label="Page preview: use the arrow keys to turn pages" tabindex="0">
+        <div class="screen-head" aria-hidden="true"><span id="screen-title">Low Tide at Saltmarsh</span><span id="screen-chapter"></span></div>
+        <div class="screen-body" id="screen-body"></div>
+        <div class="screen-foot"><span id="screen-loc"></span><span id="screen-left"></span></div>
+      </div>
+    </div>
+    <div class="reader-controls">
+      <button class="turn" id="prev" type="button" aria-label="Previous page">&#8249;</button>
+      <span class="page-count" id="page-count" aria-live="polite"></span>
+      <button class="turn" id="next" type="button" aria-label="Next page">&#8250;</button>
+      <button class="size-btn small" id="smaller" type="button" aria-label="Smaller text">A</button>
+      <button class="size-btn big" id="bigger" type="button" aria-label="Larger text">A</button>
+      <label class="vh" for="shape">Screen</label>
+      <select class="shape" id="shape">
+        <option value="kindle">Kindle, 6 inch</option>
+        <option value="kobo">Kobo, 7 inch</option>
+        <option value="phone">Phone</option>
+      </select>
+    </div>
+  </div>
+  <div class="pile-wrap">
+    <div class="pile-head"><h2 id="pile-title">The pile</h2><p id="pile-count"></p></div>
+    <label class="slot" id="slot">
+      <input type="file" id="file-input" multiple aria-describedby="slot-sub">
+      <span class="slot-main">Put your own files on the pile</span>
+      <span class="slot-sub" id="slot-sub">EPUB, MOBI, AZW3, FB2, Word, web pages, text, Markdown, PDF or a zip of them. Or drop them anywhere.</span>
+    </label>
+    <ol class="pile" id="pile" aria-labelledby="pile-title"></ol>
+    <p class="pile-note" id="pile-note">The books on the pile to start with are invented samples, several of them broken on purpose. Your own files are read here, in this browser, and are never uploaded anywhere. <button type="button" id="clear-samples">Take the samples off</button></p>
+  </div>
+</section>
+
+<nav class="contents" id="contents" aria-label="Parts of the job">
+  <a href="#errata" data-sec="errata"><span>Errata</span><i></i><b id="n-errata"></b></a>
+  <a href="#title-page" data-sec="title-page"><span>Title page</span><i></i><b id="n-title"></b></a>
+  <a href="#chapters" data-sec="chapters"><span>Chapters</span><i></i><b id="n-chapters"></b></a>
+  <a href="#take-away" data-sec="take-away"><span>Take away</span><i></i><b id="n-take"></b></a>
+</nav>
+
+<section class="leaf" id="errata" aria-labelledby="errata-h">
+  <div class="leaf-head">
+    <div><h2 id="errata-h">Errata<small>What was wrong with this file, and what was done about it</small></h2><div class="rule"></div></div>
+    <div class="leaf-body" id="errata-body"></div>
+  </div>
+</section>
+
+<section class="leaf" id="title-page" aria-labelledby="title-h">
+  <div class="leaf-head">
+    <div><h2 id="title-h">Title page<small>How the book is named, filed and shown in your library</small></h2><div class="rule"></div></div>
+    <div class="leaf-body" id="title-body"></div>
+  </div>
+</section>
+
+<section class="leaf" id="chapters" aria-labelledby="chapters-h">
+  <div class="leaf-head">
+    <div><h2 id="chapters-h">Chapters<small>The reading order and the contents your reader shows</small></h2><div class="rule"></div></div>
+    <div class="leaf-body" id="chapters-body"></div>
+  </div>
+</section>
+
+<section class="leaf" id="take-away" aria-labelledby="take-h">
+  <div class="leaf-head">
+    <div><h2 id="take-h">Take away<small>The e-books, made for the reader you use</small></h2><div class="rule"></div></div>
+    <div class="leaf-body" id="take-body"></div>
+  </div>
+</section>
+</main>
+<footer class="foot">
+  <p>Pocket edition makes and mends e-books entirely inside this page. It works offline once open, keeps no copies and sends nothing anywhere. It does not remove the copy protection (DRM) shops put on bought books.</p>
+  <p>The sample books, their authors, the society and the newspaper on the pile are invented. Type is Atkinson Hyperlegible Next and Mono (SIL Open Font License); PDFs are read with pdf.js (Mozilla, Apache License 2.0).</p>
+</footer>
+<div class="dropveil" id="dropveil" aria-hidden="true">Let go to put them on the pile</div>
+<div class="toast" id="toast" role="status" hidden></div>
+{{LIBS}}
+<script>
+{{MODEL}}
+</script>
+<script>
+{{SAMPLES}}
+</script>
+<script>
+{{UI}}
+</script>
+</body>
+</html>
