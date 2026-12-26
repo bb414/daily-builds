@@ -75,7 +75,8 @@ async function addFiles(list, opts) {
   renderAll({ fresh: added.length, sample: opts.sample });
   if (!opts.sample) {
     const cannot = added.filter((b) => b.unreadable).length;
-    toast(`${M.plural(added.length - cannot, 'file')} on the pile${cannot ? `; ${cannot} could not be made into ${cannot === 1 ? 'an e-book' : 'e-books'} (see Errata)` : ''}.`);
+    if (cannot === added.length) toast(added.length === 1 ? 'That file could not be made into an e-book. Errata says why.' : `None of those ${added.length} files could be made into an e-book. Errata says why for each.`, 6000);
+    else toast(`${M.plural(added.length - cannot, 'book')} on the pile${cannot ? `; ${cannot} could not be made into ${cannot === 1 ? 'an e-book' : 'e-books'} (Errata says why)` : ''}.`);
   }
 }
 async function openBooks(bytes, name) {
@@ -450,7 +451,7 @@ function renderErrata() {
   const body = $('#errata-body');
   body.textContent = '';
   const b = book();
-  if (!b) return;
+  if (!b) { body.append(h('p', { class: 'intro', text: 'Nothing on the pile yet. Put a file on it, and everything wrong with it, and what was done about it, is listed here.' })); return; }
   body.append(h('p', { class: 'whose' }, 'In ', h('b', { text: b.fileName }), ` \u00b7 ${M.FORMAT_NAMES[b.format] || b.format} \u00b7 ${M.sizeText(b.size || 0)}${b.fromZip ? ' \u00b7 from ' + b.fromZip : ''}`));
   if (b.unreadable) {
     const box = h('div', { class: 'cannot-box' }, h('h3', { text: b.locked ? 'Locked by the shop that sold it' : b.needsPassword ? 'Locked with a password' : 'This file cannot be made into an e-book' }), h('p', { text: b.unreadable }));
@@ -521,7 +522,7 @@ function renderTitle() {
   const body = $('#title-body');
   body.textContent = '';
   const b = book();
-  if (!b || b.unreadable) { body.append(h('p', { class: 'intro', text: b ? 'There are no details to set for a file that cannot be made into an e-book.' : '' })); return; }
+  if (!b || b.unreadable) { body.append(h('p', { class: 'intro', text: b ? 'There are no details to set for a file that cannot be made into an e-book.' : 'The title, author, language, series and cover of the book you pick on the pile are set here.' })); return; }
   const m = b.meta;
   const update = (edits) => { M.applyMeta(b, edits); touched(b); renderStrip(); renderPile(); renderVerdict(); $('#screen-title').textContent = m.title; renderLibLine(); drawCoverPreview(); renderCounts(); };
   const title = h('textarea', { class: 'tp-title', id: 'tp-title', rows: '2', 'aria-label': 'Title', spellcheck: 'false' });
@@ -667,7 +668,7 @@ function renderChapters() {
           h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Leave chapter ${i + 1} out`, disabled: b.chapters.length < 2, onclick: () => { M.editChapters(b, { do: 'drop', i }); if (S.chapter >= b.chapters.length) S.chapter = b.chapters.length - 1; redo(); toast(`Chapter ${i + 1} left out of the book.`); } }, icon('drop')))));
     });
     body.append(ol);
-  } else body.append(h('p', { class: 'intro', text: 'A file that cannot be made into an e-book has no chapters to arrange.' }));
+  } else body.append(h('p', { class: 'intro', text: b ? 'A file that cannot be made into an e-book has no chapters to arrange.' : 'The chapters of the book you pick on the pile are listed here, to rename, reorder, join or split.' }));
   // binding several into one
   const usable = S.books.map((x, i) => [x, i]).filter(([x]) => !x.unreadable && x.format !== 'bound');
   if (usable.length >= 2) {
@@ -767,11 +768,9 @@ async function renderTake() {
     devices.append(h('label', { class: 'device' }, inp, h('b', { text: d.name }), h('span', { text: key === 'kindle' ? 'by Send to Kindle' : key === 'kobo' ? 'as .kepub.epub, by cable' : key === 'apple' ? 'in the Books app' : 'PocketBook, Tolino, phones' })));
   }
   body.append(h('p', { class: 'intro', text: 'Which reader are these for? It decides the kind of file and how it gets there.' }), devices);
-  body.append(renderPictures());
   const usable = S.books.filter((b) => !b.unreadable);
   const list = h('ul', { class: 'outputs', 'aria-live': 'polite' });
-  body.append(list);
-  const plan = h('div');
+  const plan = h('div', {}, h('p', { class: 'send-plan', text: usable.length ? 'Working out the sizes\u2026' : 'Nothing on the pile can be made into an e-book yet.' }));
   body.append(plan);
   const progress = h('p', { class: 'progress', 'aria-live': 'polite' });
   const make = h('button', { type: 'button', class: 'make-btn', disabled: !usable.length, text: usable.length > 1 ? `Make ${say(usable.length).toLowerCase()} e-books` : 'Make the e-book' });
@@ -780,9 +779,15 @@ async function renderTake() {
     h('button', { type: 'button', class: 'plain-btn', disabled: !book(), onclick: () => { const b = book(); download(fileBase(b) + ' - what was mended.txt', '\ufeff' + M.mendReport(b), 'text/plain;charset=utf-8'); toast('Saved the record of what was found and mended.'); }, text: 'What was mended (.txt)' }),
     h('button', { type: 'button', class: 'plain-btn', onclick: () => { download('pocket-edition-pile.csv', M.pileCsv(S.books), 'text/csv;charset=utf-8'); toast('Saved a list of the pile for a spreadsheet.'); }, text: 'List of the pile (.csv)' }),
     h('button', { type: 'button', class: 'plain-btn', disabled: !S.books.length, onclick: savePileNow, text: 'Save the pile to carry on later' }));
-  body.append(h('div', { class: 'make-row' }, make, progress), extras);
+  body.append(h('div', { class: 'make-row' }, make, progress));
   const done = h('div', { id: 'done-box' });
   body.append(done);
+  const mail = h('div');
+  body.append(mail);
+  const preset = M.PICTURE_PRESETS[S.pictures] || M.PICTURE_PRESETS.reader;
+  body.append(h('details', { class: 'more' }, h('summary', {}, 'Pictures: ', h('b', { text: preset.label })), renderPictures()));
+  body.append(h('details', { class: 'more', open: true }, h('summary', {}, 'What will be made: ', h('b', { text: M.plural(usable.length, 'file') })), list));
+  body.append(extras);
   for (const b of S.books) list.append(h('li', { class: 'output' + (b.unreadable ? ' skip' : ''), 'data-uid': b.uid }, h('span', { class: 'nm', text: b.unreadable ? b.fileName : M.outputName(b, S.device === 'kobo') }), h('span', { class: 'sz', text: b.unreadable ? 'cannot be made' : '\u2026' }), h('span')));
   make.addEventListener('click', () => makeAll(make, progress, done));
   // sizes and the send plan, worked out a book at a time so the page stays responsive
@@ -794,9 +799,10 @@ async function renderTake() {
     if (token !== takeToken) return;
     outs.push({ name: out.name, size: out.bytes.length });
     const row = list.querySelector(`[data-uid="${b.uid}"]`);
-    if (row) { row.children[1].textContent = M.sizeText(out.bytes.length) + (out.pictures && out.pictures.after < out.pictures.before * 0.95 ? ` \u00b7 pictures ${M.sizeText(out.pictures.before)} \u2192 ${M.sizeText(out.pictures.after)}` : ''); row.children[2].replaceWith(h('button', { type: 'button', class: 'plain-btn', 'aria-label': 'Download ' + out.name, onclick: () => { download(out.name, out.bytes, 'application/epub+zip'); S.made.add(b.uid); renderPile(); toast(`Saved ${out.name}.`); }, text: 'Just this one' })); }
+    if (row) { row.children[1].textContent = M.sizeText(out.bytes.length) + (out.pictures && out.pictures.after < out.pictures.before * 0.95 ? ` \u00b7 pictures ${M.sizeText(out.pictures.before)} \u2192 ${M.sizeText(out.pictures.after)}` : ''); row.children[2].replaceWith(h('button', { type: 'button', class: 'link-btn', 'aria-label': 'Save just ' + out.name, onclick: () => { download(out.name, out.bytes, 'application/epub+zip'); S.made.add(b.uid); renderPile(); toast(`Saved ${out.name}. ${M.DEVICES[S.device].steps[0]}`, 6000); }, text: 'Save' })); }
   }
   renderPlan(plan, outs);
+  renderMail(mail, outs);
 }
 // the picture setting, with the largest picture of the open book before and after
 function renderPictures() {
@@ -807,7 +813,7 @@ function renderPictures() {
     inp.addEventListener('change', () => { S.pictures = key; store('pictures', key); for (const b of S.books) { const i = b.issues.find((x) => x.code === 'huge-pictures'); if (i) i.fixed = key !== 'keep'; } renderTake(); renderErrata(); renderCounts(); });
     group.append(h('label', { class: 'preset' }, inp, h('b', { text: p.label }), h('span', { text: p.note })));
   }
-  box.append(h('h3', { text: 'Pictures' }), group);
+  box.append(group);
   const b = book();
   const list = b && !b.unreadable ? M.pictureList(b).filter((p) => !(p.cover && (b.makeCover || b.ownCover))) : [];
   const cmp = h('div', { class: 'compare', 'aria-live': 'polite' });
@@ -832,7 +838,7 @@ function renderPictures() {
   });
   return box;
 }
-function renderPlan(box, outs) {
+function renderMail(box, outs) {
   box.textContent = '';
   if (!outs.length) return;
   if (S.device === 'kindle') {
@@ -846,8 +852,12 @@ function renderPlan(box, outs) {
     });
     box.append(h('div', { class: 'bind-row kindle-mail' },
       h('label', { class: 'field' }, 'Your Kindle’s email address (kept in this browser only)', addr), go,
-      h('p', { class: 'whose', text: 'Makes an email with the books attached. Open it in Outlook, Thunderbird or Windows Mail and press Send (in Apple Mail: Message, Send Again). Send it from an address you have approved for your Kindle. This page sends nothing itself.' })));
+      h('p', { class: 'whose', text: 'Or let your mail program send them: this makes an email with the books attached. Open it in Outlook, Thunderbird or Windows Mail and press Send (in Apple Mail: Message, Send Again), from an address you have approved for your Kindle. This page sends nothing itself.' })));
   }
+}
+function renderPlan(box, outs) {
+  box.textContent = '';
+  if (!outs.length) return;
   const p = M.sendPlan(outs, S.device);
   const total = outs.reduce((s, o) => s + o.size, 0);
   const panel = h('div', { class: 'send-plan' + (p.tooBig.length ? ' warn' : '') });
@@ -945,7 +955,7 @@ function renderAll(opts) {
 // ---------------------------------------------------------------- wiring
 function wire() {
   $('#file-input').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
-  $('#clear-samples').addEventListener('click', () => { S.books = []; S.samples = false; S.sel = 0; $('#clear-samples').hidden = true; renderAll(); toast('The samples are off the pile. Put your own files on it.'); });
+  $('#clear-samples').addEventListener('click', () => { S.books = []; S.samples = false; S.sel = 0; $('#clear-samples').hidden = true; renderAll(); $('#top').scrollIntoView(); $('#slot input').focus({ preventScroll: true }); toast('The samples are off the pile. Put your own files on it.'); });
   $('#prev').addEventListener('click', () => turn(-1));
   $('#next').addEventListener('click', () => turn(1));
   $('#smaller').addEventListener('click', () => { if (S.size > 0) { S.size--; store('size', S.size); S.page = 0; renderScreen(); } });

@@ -229,7 +229,13 @@ function readEpub(bytes, fileName, zipIn) {
     const list = Array.from(stats.named.entries()).map(([k, v]) => `&${k}; \u00d7${v}`).join(', ');
     addIssue(book, 'entities', 'stop', 'Web-page codes that EPUB readers do not know', `The pages use names such as &nbsp; and &rsquo; for characters. Browsers know them, but an EPUB page is strict XML: Apple Books shows an error page and Send to Kindle can refuse the book. Found ${list}. Each is now the character itself.`);
   }
-  if (stats.unclosed + stats.voidOpen + stats.strayEnd > 0) addIssue(book, 'malformed', 'stop', 'Pages with tags left open', `${plural(stats.unclosed + stats.voidOpen + stats.strayEnd, 'tag')} were not closed or were closed twice (${stats.voidOpen ? stats.voidOpen + ' line breaks or pictures written the web-page way, ' : ''}${stats.unclosed} left open, ${stats.strayEnd} stray closing tags). Strict readers stop at the first one. Every page is rebuilt as well-formed XHTML.`);
+  if (stats.unclosed + stats.voidOpen + stats.strayEnd > 0) {
+    const parts = [];
+    if (stats.voidOpen) parts.push(`${plural(stats.voidOpen, 'line break or picture', 'line breaks or pictures')} written the web-page way`);
+    if (stats.unclosed) parts.push(`${stats.unclosed} left open`);
+    if (stats.strayEnd) parts.push(`${plural(stats.strayEnd, 'stray closing tag')}`);
+    addIssue(book, 'malformed', 'stop', 'Pages with tags left open', `${plural(stats.unclosed + stats.voidOpen + stats.strayEnd, 'tag')} ${stats.unclosed + stats.voidOpen + stats.strayEnd === 1 ? 'was' : 'were'} not closed properly (${parts.join(', ')}). Strict readers stop at the first one. Every page is rebuilt as well-formed XHTML.`);
+  }
   if (stats.unknown.size) addIssue(book, 'unknown-entities', 'note', 'Codes nobody knows', `${Array.from(stats.unknown.keys()).map((k) => '&' + k + ';').join(', ')} are not real character names, so they are kept as plain text.`);
   if (stats.encodings.size) addIssue(book, 'encoding', 'stop', 'Pages not saved as UTF-8', `Some pages were saved as ${Array.from(stats.encodings).join(', ')}. EPUB requires UTF-8, and readers that assume it show accented letters as junk. Converted to UTF-8.`);
   if (stats.cssRemoved.size) addIssue(book, 'css', 'tidy', 'Styles that override your reader\u2019s settings', `The book\u2019s stylesheet sets ${Array.from(stats.cssRemoved).join(', ')}, which stop your own text size, font and margins from working. Those rules are taken out; italics, centred lines, indents and the rest of the look are kept.`);
@@ -282,7 +288,7 @@ function rescueLoose(book, files, read, zip) {
     const nodes = sanitizeNodes(body.c, { keepClass: false, src: () => null, href: (h) => (/^https?:/.test(h) ? h : null) });
     if (hasContent(nodes)) book.chapters.push(makeChapter(chapterTitleFrom(nodes), nodes, { key: p }));
   }
-  if (!book.chapters.length) { book.unreadable = 'The zip has no contents list and no pages that could be read.'; return book; }
+  if (!book.chapters.length) { book.unreadable = 'This file is too damaged to rescue: it has no list of contents and no pages that could be read. If you downloaded it, download it again; if someone sent it, ask them for a fresh copy.'; return book; }
   addIssue(book, 'no-package', 'stop', 'No contents list at all', `The book\u2019s package file is missing, so nothing says what is in it or in what order. ${plural(book.chapters.length, 'page')} were found and put in name order.`);
   readEpubFinish(book, '');
   return book;

@@ -392,11 +392,16 @@ def _page_issues(book, stats, other_missing, missing_pics, case_fixes, lost, dro
                   'Apple Books shows an error page and Send to Kindle can refuse the book. Found %s. Each is now the character itself.' % found)
     bad = stats['unclosed'] + stats['voidOpen'] + stats['strayEnd']
     if bad > 0:
+        parts = []
+        if stats['voidOpen']:
+            parts.append('%s written the web-page way' % plural(stats['voidOpen'], 'line break or picture', 'line breaks or pictures'))
+        if stats['unclosed']:
+            parts.append('%d left open' % stats['unclosed'])
+        if stats['strayEnd']:
+            parts.append(plural(stats['strayEnd'], 'stray closing tag'))
         add_issue(book, 'malformed', 'stop', 'Pages with tags left open',
-                  '%s were not closed or were closed twice (%s%d left open, %d stray closing tags). Strict readers stop at the first one. '
-                  'Every page is rebuilt as well-formed XHTML.'
-                  % (plural(bad, 'tag'), '%d line breaks or pictures written the web-page way, ' % stats['voidOpen'] if stats['voidOpen'] else '',
-                     stats['unclosed'], stats['strayEnd']))
+                  '%s %s not closed properly (%s). Strict readers stop at the first one. Every page is rebuilt as well-formed XHTML.'
+                  % (plural(bad, 'tag'), 'was' if bad == 1 else 'were', ', '.join(parts)))
     if stats['unknown']:
         add_issue(book, 'unknown-entities', 'note', 'Codes nobody knows', '%s are not real character names, so they are kept as plain text.'
                   % ', '.join('&' + k + ';' for k in stats['unknown']))
@@ -464,7 +469,7 @@ def rescue_loose(book, files, read, zf):
         if has_content(nodes):
             book.chapters.append(make_chapter(chapter_title_from(nodes), nodes, key=p))
     if not book.chapters:
-        book.unreadable = 'The zip has no contents list and no pages that could be read.'
+        book.unreadable = 'This file is too damaged to rescue: it has no list of contents and no pages that could be read. If you downloaded it, download it again; if someone sent it, ask them for a fresh copy.'
         return book
     add_issue(book, 'no-package', 'stop', 'No contents list at all',
               'The book\u2019s package file is missing, so nothing says what is in it or in what order. %s were found and put in name order.'
