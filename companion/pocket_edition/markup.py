@@ -270,6 +270,8 @@ def parse_markup(src, html=False, xhtml=False):
             if pn in BLOCKS:
                 p = open_idx(lambda x: plain(x.n) == 'p')
                 if p > 0 and open_idx(lambda x: plain(x.n) in _P_CLOSERS) < p:
+                    if not html:
+                        issues['unclosed'] += 1
                     close_to(p)
             if pn in IMPLIED:
                 stop_at = (['ul', 'ol'] if pn == 'li' else ['table'] if pn in ('tr', 'thead', 'tbody', 'tfoot')
@@ -277,6 +279,8 @@ def parse_markup(src, html=False, xhtml=False):
                 boundary = open_idx(lambda x: plain(x.n) in stop_at)
                 same = open_idx(lambda x: plain(x.n) in IMPLIED[pn])
                 if same > boundary and same > 0:
+                    if not html:
+                        issues['unclosed'] += 1
                     close_to(same)
         node = el(name, attrs)
         stack[-1].c.append(node)

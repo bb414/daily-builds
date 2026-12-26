@@ -18,6 +18,7 @@ from . import cover as covers
 from .api import apply_meta, is_openable, open_file, pile_summary
 from .book import FORMAT_NAMES, author_sort, bind_books, chapter_words, new_book, plural, size_text, split_authors
 from .pdf import read_pdf_pages
+from .project import eml_draft, read_pile, restore_book, save_pile
 from .report import html_report
 from .write import DEVICES, book_to_text, build_epub, mend_report, pile_csv, send_plan
 
@@ -85,34 +86,115 @@ def read_bytes(path):
         return None, e.strerror or str(e)
 
 
-def read_books(path, prepare=True, password=None):
-    """Every book in a file (a zip can hold several); a file the disk will not give up becomes an unreadable book."""
+def open_pile(pile, password=None, pictures='reader'):
+    """The books of a pile saved by the browser app, each opened again from its original with every change put back.
+
+    Bound books are bound again from the books they were made of, as the app does when it opens a saved pile.
+    """
+    m = pile['manifest']
+    opened = [open_file(o['bytes'], o['name'] or 'file', password=password) for o in pile['originals']]
+    restored = []
+    for e in m.get('books') or []:
+        e = e if isinstance(e, dict) else {}
+        src = e.get('source') if not e.get('bound') else None
+        b = None
+        if isinstance(src, dict) and isinstance(src.get('file'), int) and isinstance(src.get('part'), int):
+            found = opened[src['file']] if 0 <= src['file'] < len(opened) else []
+            b = found[src['part']] if 0 <= src['part'] < len(found) else None
+        if b:
+            b.source = {'file': src['file'], 'part': src['part']}
+            b.from_pile = True
+            covers.prepare(b, pictures)
+            restore_book(b, e, pile['covers'])
+        restored.append([e, b])
+    for r in restored:
+        e = r[0]
+        if not e.get('bound') or not isinstance(e['bound'], list):
+            continue
+        parts = [restored[i][1] for i in e['bound'] if isinstance(i, int) and 0 <= i < len(restored) and restored[i][1]]
+        if len(parts) < 2:
+            continue
+        title = (e.get('meta') or {}).get('title')
+        bound = bind_books(parts, {'title': title} if isinstance(title, str) else {})
+        bound.from_pile = True
+        bound.bound_parts = parts
+        covers.prepare(bound, pictures)
+        restore_book(bound, e, pile['covers'])
+        r[1] = bound
+    return [b for _, b in restored if b]
+
+
+def pile_device(pile):
+    d = pile['manifest'].get('device')
+    return d if isinstance(d, str) and d in DEVICES else None
+
+
+def pile_line(rel, pile, books):
+    saved = str(pile['manifest'].get('saved') or '')[:10]
+    return '[pile  ] %s: the pile saved on %s, %s, opened with your changes.' % (rel, saved or 'an unknown day', plural(len(books), 'book'))
+
+
+def open_data(data, name, password=None, pictures='reader', prepare=True, piles=True):
+    """The books in some bytes, and the pile they were saved in (or None). A saved pile gives its books back with their changes."""
+    pile = read_pile(data) if piles else None
+    if pile:
+        return open_pile(pile, password, pictures), pile
+    books = open_file(data, name, password=password)
+    if prepare:
+        for b in books:
+            covers.prepare(b, pictures)
+    return books, None
+
+
+def read_books(path, prepare=True, password=None, pictures='reader', piles=True, say_pile=True):
+    """Every book in a file (a zip or a saved pile can hold several); a file the disk will not give up becomes an unreadable book."""
     data, why = read_bytes(path)
     name = os.path.basename(path)
     if data is None:
         b = new_book(name, 'unknown', 0)
         b.unreadable = 'This file could not be read from the disk (%s).' % why
         return [b], None
-    books = open_file(data, name, password=password)
-    if prepare:
-        for b in books:
-            covers.prepare(b)
+    books, pile = open_data(data, name, password, pictures, prepare, piles)
+    if pile and say_pile:
+        say(pile_line(path, pile, books), err=True)
     return books, data
 
 
 def shown_name(rel, book):
-    return rel + ': ' + book.file_name if book.from_zip else rel
+    return rel + ': ' + book.file_name if book.from_zip or book.from_pile else rel
 
 
-def make_one(book, device):
-    """Make a book as the browser does: converted pictures and, with Pillow, a plain cover when it has none."""
-    images = covers.pictures_for(book)
+_PILLOW_NOTED = []
+
+
+def pillow_note(stats):
+    """Say once that pictures are left as they are when Pillow is missing and some wanted converting."""
+    if stats['wanted'] and not covers.have_pillow() and not _PILLOW_NOTED:
+        _PILLOW_NOTED.append(True)
+        say('[note  ] Pictures are left as they are: Pillow is not installed (pip install Pillow), so they cannot be resized or converted.')
+
+
+def make_one(book, device, pictures='reader'):
+    """Make a book as the browser does: pictures sized for the reader and, with Pillow, a plain cover when one is wanted."""
+    images, stats = covers.pictures_for(book, pictures)
+    pillow_note(stats)
     cover = None
-    if not book.cover:
-        jpeg = covers.draw_cover(book, style=getattr(book, 'cover_style', None))
+    if book.own_cover:
+        cover = book.own_cover
+    elif book.make_cover or not book.cover:
+        jpeg = covers.draw_cover(book, style=book.cover_style)
         if jpeg:
             cover = {'bytes': jpeg, 'mime': 'image/jpeg'}
-    return build_epub(book, kepub=device == 'kobo', images=images, cover=cover)
+    made = build_epub(book, kepub=device == 'kobo', images=images, cover=cover)
+    made.pictures = stats
+    return made
+
+
+def pictures_text(made):
+    st = getattr(made, 'pictures', None)
+    if st and st['after'] < st['before'] * 0.95:
+        return '; pictures %s down to %s' % (size_text(st['before']), size_text(st['after']))
+    return ''
 
 
 def notes_name(epub_name):
@@ -153,7 +235,7 @@ def summary_books(path, fixtures=None, password=None):
         with open(saved, encoding='utf-8') as f:
             d = json.load(f)
         return [read_pdf_pages(d['pages'], name, {'info': d.get('info'), 'size': len(data or b'')})]
-    return read_books(path, prepare=False, password=password)[0]
+    return read_books(path, prepare=False, password=password, piles=False)[0]
 
 
 def summarise(path, fixtures=REPO_FIXTURES, password=None):
@@ -251,9 +333,10 @@ class MadeLog:
         found = set()
         for entry in self.data['made'].values():
             if entry.get('source') == source:
-                for flavour in ('epub', 'kepub'):
-                    for o in (entry.get(flavour) or {}).get('books', []) + (entry.get(flavour) or {}).get('notes', []):
-                        found.add(os.path.join(self.folder, o))
+                for made in entry.values():
+                    if isinstance(made, dict):
+                        for o in (made.get('books') or []) + (made.get('notes') or []):
+                            found.add(os.path.join(self.folder, o))
         return found
 
     def record(self, key, source, flavour, books, notes):
@@ -270,14 +353,21 @@ class MadeLog:
 
 
 class Maker:
-    """Makes e-books into an output folder, keeping sub-folders and skipping inputs already made."""
+    """Makes e-books into an output folder, keeping sub-folders and skipping inputs already made.
 
-    def __init__(self, out, device, notes=False, force=False, password=None):
+    device None means a Kindle, or for a saved pile the reader it was saved for.
+    """
+
+    def __init__(self, out, device, notes=False, force=False, password=None, pictures='reader'):
         self.out, self.device, self.notes, self.force, self.password = out, device, notes, force, password
-        self.flavour = 'kepub' if device == 'kobo' else 'epub'
+        self.pictures = pictures
         self.log = MadeLog(out)
         self.taken = set()
         self.made = self.skipped = self.failed = 0
+
+    def flavour(self, device):
+        """What the made log files the books under: the kind of file, and the picture setting when it is not the usual one."""
+        return ('kepub' if device == 'kobo' else 'epub') + ('' if self.pictures == 'reader' else ' ' + self.pictures)
 
     def make_path(self, path, rel):
         data, why = read_bytes(path)
@@ -286,25 +376,32 @@ class Maker:
             self.failed += 1
             return
         key = fingerprint(data)
-        before = None if self.force else self.log.done(key, self.flavour, self.notes)
+        pile = read_pile(data)
+        device = self.device or (pile_device(pile) if pile else None) or 'kindle'
+        flavour = self.flavour(device)
+        before = None if self.force else self.log.done(key, flavour, self.notes)
         if before:
             say('[same  ] %s: already made as %s.' % (rel, ', '.join(before)))
             self.skipped += 1
             return
-        books = open_file(data, os.path.basename(path), password=self.password)
+        if pile:
+            books = open_pile(pile, self.password, self.pictures)
+            say(pile_line(rel, pile, books) + (' Made for %s, the reader it was saved for.' % DEVICES[device]['name']
+                                               if not self.device and pile_device(pile) else ''))
+        else:
+            books, _ = open_data(data, os.path.basename(path), self.password, self.pictures, piles=False)
         folder = os.path.join(self.out, os.path.dirname(rel))
         source = os.path.abspath(path)
         mine = self.log.owned(source)
         made_books, made_notes = [], []
         for b in books:
-            covers.prepare(b)
             shown = shown_name(rel, b)
             if b.unreadable:
                 say('[cannot] %s: %s' % (shown, describe(b)))
                 self.failed += 1
                 continue
             try:
-                made = make_one(b, self.device)
+                made = make_one(b, device, self.pictures)
             except Exception as e:  # a book that trips the writer is reported, and the rest are still made
                 say('[cannot] %s: something went wrong while making it (%s).' % (shown, str(e) or type(e).__name__))
                 self.failed += 1
@@ -323,11 +420,11 @@ class Maker:
                 made_notes.append(os.path.relpath(note, self.out))
                 extra = ' and its notes'
             mended = sum(1 for i in b.issues if i['level'] != 'note' and i.get('fixed') is not False)
-            say('[made  ] %s: %s (%s, %s mended)%s.' % (shown, os.path.relpath(target, self.out), size_text(len(made.bytes)),
-                                                       plural(mended, 'fault'), extra))
+            say('[made  ] %s: %s (%s, %s mended%s)%s.' % (shown, os.path.relpath(target, self.out), size_text(len(made.bytes)),
+                                                         plural(mended, 'fault'), pictures_text(made), extra))
             self.made += 1
         if made_books:
-            self.log.record(key, source, self.flavour, made_books, made_notes)
+            self.log.record(key, source, flavour, made_books, made_notes)
         self.log.save()
 
     @staticmethod
@@ -343,7 +440,7 @@ class Maker:
 
 
 def cmd_make(args):
-    maker = Maker(args.out, args.device, notes=args.notes, force=args.force, password=args.password)
+    maker = Maker(args.out, args.device, notes=args.notes, force=args.force, password=args.password, pictures=args.pictures)
     for path, rel in gather(args.paths, skip=args.out):
         maker.make_path(path, rel)
     return maker.finish()
@@ -353,7 +450,7 @@ def cmd_watch(args):
     if not os.path.isdir(args.inbox):
         say('The inbox %s is not a folder.' % args.inbox, err=True)
         return 2
-    maker = Maker(args.out, args.device, notes=args.notes, password=args.password)
+    maker = Maker(args.out, args.device, notes=args.notes, password=args.password, pictures=args.pictures)
     pending, done = {}, {}
     say('Watching %s; e-books go to %s.%s' % (args.inbox, args.out, '' if args.once else ' Press Ctrl+C to stop.'))
     try:
@@ -388,7 +485,7 @@ DETAIL_FIELDS = [('Title', 'title'), ('Authors', 'authors'), ('Series', 'series'
 def detail_row(b):
     """A book's details as a spreadsheet row (the first cell, its path, is left empty)."""
     m = b.meta
-    return ['', b.file_name if b.from_zip else '', m['title'], '; '.join(a['name'] for a in m['authors']), m['series'], m['seriesIndex'],
+    return ['', b.file_name if b.from_zip or b.from_pile else '', m['title'], '; '.join(a['name'] for a in m['authors']), m['series'], m['seriesIndex'],
             m['language'], m['publisher'], m['description']]
 
 
@@ -396,7 +493,7 @@ def cmd_details(args):
     if args.template:
         rows = [DETAIL_COLUMNS]
         for path, _ in gather(args.paths):
-            books, _ = read_books(path, password=args.password)
+            books, _ = read_books(path, password=args.password, pictures=args.pictures)
             for b in books:
                 if b.unreadable:
                     say('[skip  ] %s: %s' % (shown_name(path, b), describe(b)), err=True)
@@ -421,12 +518,12 @@ def cmd_details(args):
     if missing:
         say('%s has no %s column; make it with details --template.' % (args.apply, ' or '.join(missing)), err=True)
         return 2
-    maker = Maker(args.out, args.device, notes=args.notes, force=True, password=args.password)
+    maker = Maker(args.out, args.device, notes=args.notes, force=True, password=args.password, pictures=args.pictures)
     by_file = {}
     for r in rows:
         by_file.setdefault(r.get('File') or '', []).append(r)
     for path, file_rows in by_file.items():
-        books, _ = read_books(path, password=args.password)
+        books, _ = read_books(path, password=args.password, pictures=args.pictures)
         rel = path if not os.path.isabs(path) and not os.path.normpath(path).startswith('..') else os.path.basename(path)
         folder = os.path.join(args.out, os.path.dirname(rel))
         for r in file_rows:
@@ -442,14 +539,14 @@ def cmd_details(args):
             if 'title' in edits and not edits['title'].strip():
                 del edits['title']
             apply_meta(b, edits)
-            made = make_one(b, args.device)
+            made = make_one(b, args.device, args.pictures)
             name = free_name(folder, made.name, maker.taken)
             target = os.path.join(folder, name)
             write_file(target, made.bytes)
             maker.taken.add(target)
             if args.notes:
                 write_file(os.path.join(folder, notes_name(name)), ('\ufeff' + mend_report(b)).encode('utf-8'))
-            say('[made  ] %s: %s, "%s".' % (shown_name(path, b), os.path.relpath(target, args.out), b.meta['title']))
+            say('[made  ] %s: %s, "%s"%s.' % (shown_name(path, b), os.path.relpath(target, args.out), b.meta['title'], pictures_text(made)))
             maker.made += 1
     return maker.finish()
 
@@ -460,7 +557,7 @@ def cmd_details(args):
 def cmd_bind(args):
     books = []
     for path, rel in gather(args.files):
-        found, _ = read_books(path, password=args.password)
+        found, _ = read_books(path, password=args.password, pictures=args.pictures)
         for b in found:
             if b.unreadable:
                 say('[skip  ] %s: %s' % (shown_name(rel, b), describe(b)), err=True)
@@ -473,10 +570,11 @@ def cmd_bind(args):
     if args.author:
         meta['authors'] = [{'name': n, 'sort': author_sort(n)} for n in split_authors(args.author)]
     bound = bind_books(books, meta)
-    covers.prepare(bound)
-    made = make_one(bound, args.device)
+    covers.prepare(bound, args.pictures)
+    made = make_one(bound, args.device, args.pictures)
     write_file(args.out, made.bytes)
-    say('Bound %s into %s (%s, %s).' % (plural(len(books), 'book'), args.out, plural(made.chapters, 'chapter'), size_text(len(made.bytes))))
+    say('Bound %s into %s (%s, %s%s).' % (plural(len(books), 'book'), args.out, plural(made.chapters, 'chapter'), size_text(len(made.bytes)),
+                                           pictures_text(made)))
     return 0
 
 
@@ -512,6 +610,37 @@ def note_sent(folder, rows):
         w.writerows(rows)
 
 
+def kindle_drafts(plan, to, sender=None, when=None):
+    """One email draft per email in a send plan, as the browser app makes them: [(file name, text of the .eml)]."""
+    n = len(plan['emails'])
+    out = []
+    for k, mail in enumerate(plan['emails']):
+        files = []
+        for o in mail['files']:
+            with open(o['path'], 'rb') as f:
+                files.append({'name': o['name'], 'bytes': f.read(), 'mime': 'application/epub+zip'})
+        text = '%s for my Kindle:\r\n' % plural(len(files), 'book') + '\r\n'.join('- ' + f['name'] for f in files) + '\r\n'
+        draft = eml_draft({'to': to, 'from': sender, 'subject': 'Books for my Kindle (%d of %d)' % (k + 1, n) if n > 1 else 'Books for my Kindle',
+                           'text': text, 'files': files, 'when': when})
+        out.append(('to-kindle%s.eml' % ('-%d' % (k + 1) if n > 1 else ''), draft))
+    return out
+
+
+def write_drafts(args, plan):
+    try:
+        drafts = kindle_drafts(plan, args.to, args.sender)
+        for (name, draft), mail in zip(drafts, plan['emails']):
+            target = os.path.join(args.eml, name)
+            write_file(target, draft.encode('utf-8'))
+            say('[draft ] %s: %s.' % (target, ', '.join(o['name'] for o in mail['files'])))
+    except OSError as e:
+        say('The drafts could not be written: %s' % (e.strerror or e), err=True)
+        return 1
+    say('Made %s to %s. Open %s in your mail program and press Send.'
+        % (plural(len(drafts), 'email'), args.to, 'it' if len(drafts) == 1 else 'each one'))
+    return 0
+
+
 def cmd_kindle(args):
     files = gather(args.files, accept=lambda f: f.lower().endswith('.epub') and not f.lower().endswith('.kepub.epub'))
     outputs, already = [], []
@@ -543,8 +672,10 @@ def cmd_kindle(args):
         say('Nothing to email.')
         return 0
     if args.dry_run:
-        say('Dry run: nothing was sent.')
+        say('Dry run: nothing was %s.' % ('written' if args.eml else 'sent'))
         return 0
+    if args.eml:
+        return write_drafts(args, plan)
     password = os.environ.get('POCKET_SMTP_PASSWORD')
     if args.user and not password:
         say('Set the mail password in the POCKET_SMTP_PASSWORD environment variable; it is never taken on the command line.', err=True)
@@ -581,6 +712,56 @@ def cmd_kindle(args):
     return 0
 
 
+# ---------------------------------------------------------------- pile: save a pile the browser app can open
+
+
+def cmd_pile(args):
+    originals, books = [], []
+    for path, rel in gather(args.files):
+        data, why = read_bytes(path)
+        if data is None:
+            say('[cannot] %s: this file could not be read from the disk (%s).' % (rel, why), err=True)
+            continue
+        pile = read_pile(data)
+        if pile:
+            # a pile saved earlier: its originals come along, and its books keep their changes
+            found = open_pile(pile, args.password)
+            base = len(originals)
+            originals.extend({'name': o['name'] or 'file', 'bytes': o['bytes']} for o in pile['originals'])
+            for b in found:
+                if b.source:
+                    b.source = {'file': b.source['file'] + base, 'part': b.source['part']}
+            say(pile_line(rel, pile, found))
+            books.extend(found)
+            continue
+        name = os.path.basename(path)
+        found = open_file(data, name, password=args.password)
+        originals.append({'name': name, 'bytes': data})
+        for k, b in enumerate(found):
+            b.source = {'file': len(originals) - 1, 'part': k}
+            covers.prepare(b)
+            say('[added ] %s: %s' % (shown_name(rel, b), describe(b)))
+            books.append(b)
+    if not books:
+        say('Nothing to save: none of the files could be read.', err=True)
+        return 1
+    # as the app saves it: only the originals some book still comes from, and bound books by their parts' places
+    used = sorted({b.source['file'] for b in books if b.source})
+    remap = {old: new for new, old in enumerate(used)}
+    for b in books:
+        if b.source:
+            b.source = {'file': remap[b.source['file']], 'part': b.source['part']}
+        if b.bound_parts:
+            b.bound_from = [i for i in (next((k for k, x in enumerate(books) if x is p), -1) for p in b.bound_parts) if i >= 0]
+    data = save_pile(books, [originals[i] for i in used], {'device': args.device})
+    write_file(args.out, data)
+    cannot = sum(1 for b in books if b.unreadable)
+    say('Saved %s (%s): %s%s, and the originals inside, unchanged. Put it on the pile in Pocket edition to carry on there, or '
+        'make the books with: make %s --out FOLDER' % (args.out, size_text(len(data)), plural(len(books), 'book'),
+                                         ' (%d cannot be made into e-books)' % cannot if cannot else '', args.out))
+    return 0
+
+
 # ---------------------------------------------------------------- text
 
 
@@ -604,17 +785,20 @@ def cmd_text(args):
 # ---------------------------------------------------------------- the parser
 
 ABOUT = ('Make and mend e-books from your own files, as the Pocket edition browser app does, for whole folders at once. '
-         'Reads EPUB, Kindle .mobi and .prc, FictionBook, Word .docx, saved web pages, plain text and Markdown.')
+         'Reads EPUB, Kindle .mobi and .prc, FictionBook, Word .docx, OpenDocument .odt, Rich Text .rtf, saved web pages, plain text, '
+         'Markdown, PDFs (with pypdf installed) and piles saved by the browser app.')
 COMMANDS = {
     'summary': ('print what is found in each file, as JSON',
                 'Print, as JSON, what is found in each file: the same shape as tests/summary.js prints.'),
     'check': ('list the faults in every book in some folders',
               'Read every e-book or document in the files and folders named (folders are searched to the bottom) and say what each '
-              'is, what would get it turned away and what needs you. Exit status is 0 when nothing would be turned away and nothing '
-              'is unreadable, and 1 otherwise.'),
+              'is, what would get it turned away and what needs you. A pile saved by the browser app is checked book by book, with '
+              'your changes. Exit status is 0 when nothing would be turned away and nothing is unreadable, and 1 otherwise.'),
     'make': ('make mended e-books from files and folders',
-             'Make a mended EPUB (or a Kobo .kepub.epub) from every file, keeping sub-folders. Files already made from the same bytes '
-             'are skipped (a log is kept in the output folder). Exit status is 1 if anything could not be made.'),
+             'Make a mended EPUB (or a Kobo .kepub.epub) from every file, keeping sub-folders. A pile saved by the browser app '
+             '(pocket-edition-pile-DATE.zip) is opened again and every book in it made with your changes: details, chapter order, '
+             'names and covers. Files already made from the same bytes are skipped (a log is kept in the output folder). Exit status '
+             'is 1 if anything could not be made.'),
     'details': ('edit titles, authors and series in a spreadsheet',
                 "With --template, write a spreadsheet (CSV) of each book's title, authors, series, number, language, publisher and "
                 'description. Edit it, then use --apply to make the books with those details. Rows are matched by file path; only '
@@ -623,9 +807,14 @@ COMMANDS = {
     'kindle': ('email EPUBs to a Send to Kindle address',
                'Email EPUBs to your Send to Kindle address, at most 25 files and 50 MB in each email. A log of what was sent is kept '
                'beside the files, so running it again does not send them twice. The mail password is read from the '
-               'POCKET_SMTP_PASSWORD environment variable, never from the command line.'),
+               'POCKET_SMTP_PASSWORD environment variable, never from the command line. With --eml, nothing is sent: an email draft '
+               '(.eml) is written for each email instead, to open in your own mail program and send from there.'),
     'watch': ('make e-books from whatever arrives in a folder',
               'Watch a folder: every new or changed file in it is made into an e-book in the output folder. Press Ctrl+C to stop.'),
+    'pile': ('save a pile file the browser app can open',
+             'Save the files named as one pile file (a zip with the originals inside, unchanged) that the Pocket edition browser '
+             'app opens again: put it on the pile there like any other file to carry on. Piles saved earlier can be named too: '
+             'their books keep their changes.'),
     'text': ('the book as plain text', 'Write the book as plain text, to the screen or to a file.'),
 }
 NOTES_HELP = 'write a "what was mended" text file beside each book'
@@ -648,6 +837,12 @@ def parser():
     def password(s):
         s.add_argument('--password', help='the password for PDFs locked with one (it is only used to unlock them)')
 
+    def pictures(s):
+        s.add_argument('--pictures', choices=covers.PICTURE_CHOICES, default='reader',
+                       help='what to do with pictures: keep them as they are (only converting kinds readers cannot show), '
+                            'reader size (no side over 1,600 pixels; the default), small (1,000 pixels) or grey (reader size in '
+                            'shades of grey for e-ink, the cover kept in colour); needs Pillow')
+
     s = command('summary', cmd_summary)
     s.add_argument('files', nargs='+', metavar='FILE')
     s.add_argument('--fixtures', metavar='DIR', default=REPO_FIXTURES if os.path.isdir(REPO_FIXTURES) else None,
@@ -664,9 +859,11 @@ def parser():
     s = command('make', cmd_make)
     s.add_argument('paths', nargs='+', metavar='PATH')
     s.add_argument('--out', required=True, metavar='DIR', help='the folder the e-books go in')
-    device(s, 'the reader they are for (kobo makes .kepub.epub files)')
+    s.add_argument('--device', choices=devices, help='the reader they are for (kobo makes .kepub.epub files); default kindle, or '
+                                                     'for a saved pile the reader it was saved for')
     s.add_argument('--notes', action='store_true', help=NOTES_HELP)
     s.add_argument('--force', action='store_true', help='make every book again, even ones already made')
+    pictures(s)
     password(s)
 
     s = command('details', cmd_details)
@@ -677,6 +874,7 @@ def parser():
     s.add_argument('--out', metavar='DIR', help='with --apply: the folder the e-books go in')
     device(s)
     s.add_argument('--notes', action='store_true', help=NOTES_HELP)
+    pictures(s)
     password(s)
 
     s = command('bind', cmd_bind)
@@ -685,26 +883,37 @@ def parser():
     s.add_argument('--author', help='its author or editor (several may be given, separated by semicolons)')
     s.add_argument('--out', required=True, metavar='FILE.epub', help='where to write it')
     device(s, "the reader it is for (kobo makes Kobo's own flavour)")
+    pictures(s)
     password(s)
 
     s = command('kindle', cmd_kindle)
     s.add_argument('files', nargs='+', metavar='FILE', help='EPUB files, or folders of them')
     s.add_argument('--to', required=True, metavar='ADDRESS', help='your Kindle address (it ends in @kindle.com)')
-    s.add_argument('--sender', required=True, metavar='ADDRESS', help='an address you have approved in your Amazon account')
-    s.add_argument('--smtp', required=True, metavar='HOST[:PORT]', help='your mail server for sending')
+    s.add_argument('--sender', metavar='ADDRESS', help='an address you have approved in your Amazon account (needed to send)')
+    s.add_argument('--smtp', metavar='HOST[:PORT]', help='your mail server for sending (needed to send)')
     s.add_argument('--user', metavar='NAME', help='the name to log in to the mail server with')
     secure = s.add_mutually_exclusive_group()
     secure.add_argument('--starttls', action='store_true', help='switch to an encrypted connection after connecting (usually port 587)')
     secure.add_argument('--ssl', action='store_true', help='connect encrypted from the start (usually port 465)')
     s.add_argument('--dry-run', action='store_true', help='print the plan and send nothing')
+    s.add_argument('--eml', metavar='DIR', help='send nothing: write an email draft (.eml) for each email into this folder, to send '
+                                                'from your own mail program')
 
     s = command('watch', cmd_watch)
     s.add_argument('inbox', metavar='INBOX')
     s.add_argument('--out', required=True, metavar='OUTBOX', help='the folder the e-books go in')
-    device(s)
+    s.add_argument('--device', choices=devices, help='the reader they are for; default kindle, or for a saved pile the reader it '
+                                                     'was saved for')
     s.add_argument('--interval', type=float, default=10.0, metavar='SECONDS', help='how often to look, in seconds; default 10')
     s.add_argument('--notes', action='store_true', help=NOTES_HELP)
     s.add_argument('--once', action='store_true', help='make what is there now, then stop')
+    pictures(s)
+    password(s)
+
+    s = command('pile', cmd_pile)
+    s.add_argument('files', nargs='+', metavar='FILE', help='files, folders of them, or piles saved earlier')
+    s.add_argument('--out', required=True, metavar='PILE.zip', help='where to write the pile')
+    device(s, 'the reader the app should have chosen when the pile is opened')
     password(s)
 
     s = command('text', cmd_text)
@@ -719,7 +928,9 @@ def main(argv=None):
     args = p.parse_args(argv)
     if args.command == 'details' and args.template and not args.paths:
         p.error('details --template needs the files or folders to list')
-    if args.command == 'kindle':
+    if args.command == 'kindle' and not args.eml:
+        if not args.smtp or not args.sender:
+            p.error('sending needs --smtp and --sender; or use --eml DIR to write email drafts instead')
         try:
             parse_server(args.smtp, args.ssl, args.starttls)
         except ValueError:

@@ -488,3 +488,14 @@ test('picture plans: reader size shrinks what is bigger than a screen, keeps sma
   assert.ok(b.issues.some((i) => i.code === 'huge-pictures'));
   assert.equal(M.pictureList(b)[0].width, 2600);
 });
+
+test('Rich Text footnotes keep their own paragraphs and leave the heading they sit in alone; bad counts never hang', () => {
+  const rtf = '{\\rtf1\\ansi{\\stylesheet{\\s1 heading 1;}}\\pard\\s1 Title here{\\super\\chftn}{\\footnote\\pard\\plain First line.\\par Second line.}\\par\\pard Body text goes here.\\par{\\pict\\pngblip\\bin-5 00}}';
+  const b = M.openFile(enc(rtf), 'notes.rtf')[0];
+  assert.equal(b.chapters[0].title, 'Title here1');
+  const text = M.bookToText(b);
+  assert.ok(text.includes('Body text goes here.'));
+  assert.ok(/First line\.\s+Second line\./.test(text));
+  const odt = M.writeZip([{ name: 'mimetype', data: 'application/vnd.oasis.opendocument.text', store: true }, { name: 'content.xml', data: '<office:document-content xmlns:office="o" xmlns:text="t"><office:body><office:text><text:p>A<text:s text:c="-4"/>B and more words to read here</text:p></office:text></office:body></office:document-content>' }], WHEN);
+  assert.ok(M.openFile(odt, 'odd.odt')[0].chapters.length);
+});

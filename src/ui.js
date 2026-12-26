@@ -698,8 +698,11 @@ function renderChapters() {
 async function convertImage(bytes, mime, plan) {
   try {
     const bmp = await createImageBitmap(new Blob([bytes], { type: mime }));
-    if (typeof plan === 'number') { const s = Math.min(1, plan / Math.max(bmp.width, bmp.height)); plan = { width: Math.round(bmp.width * s), height: Math.round(bmp.height * s), mime: mime === 'image/png' ? 'image/png' : 'image/jpeg', quality: 0.86 }; }
-    const c = h('canvas', { width: Math.max(1, plan.width || bmp.width), height: Math.max(1, plan.height || bmp.height) });
+    if (typeof plan === 'number') plan = { width: plan, height: plan, mime: mime === 'image/png' ? 'image/png' : 'image/jpeg', quality: 0.86 };
+    // the browser has already turned a phone photo upright, so the size is worked out from the picture as drawn
+    const longest = Math.max(plan.width || 0, plan.height || 0) || Infinity;
+    const s = Math.min(1, longest / Math.max(bmp.width, bmp.height));
+    const c = h('canvas', { width: Math.max(1, Math.round(bmp.width * s)), height: Math.max(1, Math.round(bmp.height * s)) });
     const g = c.getContext('2d');
     if (plan.mime === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
     g.imageSmoothingQuality = 'high';

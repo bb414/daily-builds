@@ -11,6 +11,7 @@ function readOdt(bytes, fileName, zipIn) {
   const doc = parseMarkup(content).root;
   // styles: which paragraph styles are headings or the title, which text styles are bold or italic
   const styleInfo = new Map();
+  const has = (node, name) => !!node && attr(node, name) !== null;
   const readStyles = (root) => {
     for (const s of findAll(root, (x) => local(x.n) === 'style' && x.n.startsWith('style:'))) {
       const name = attr(s, 'style:name');
@@ -18,10 +19,11 @@ function readOdt(bytes, fileName, zipIn) {
       const pp = kid(s, 'paragraph-properties');
       styleInfo.set(name, {
         parent: attr(s, 'style:parent-style-name'), display: (attr(s, 'style:display-name') || name || '').toLowerCase(),
-        bold: tp ? /bold|[6-9]00/.test(attr(tp, 'fo:font-weight') || '') : null, italic: tp ? /italic|oblique/.test(attr(tp, 'fo:font-style') || '') : null,
-        under: tp ? !!(attr(tp, 'style:text-underline-style') && attr(tp, 'style:text-underline-style') !== 'none') : null,
-        sup: tp ? /^super/.test(attr(tp, 'style:text-position') || '') : null, sub: tp ? /^sub/.test(attr(tp, 'style:text-position') || '') : null,
-        centre: pp ? attr(pp, 'fo:text-align') === 'center' : null, level: attr(s, 'style:default-outline-level'),
+        // a property the style does not set is null, so the parent style's value shows through
+        bold: has(tp, 'fo:font-weight') ? /bold|[6-9]00/.test(attr(tp, 'fo:font-weight')) : null, italic: has(tp, 'fo:font-style') ? /italic|oblique/.test(attr(tp, 'fo:font-style')) : null,
+        under: has(tp, 'style:text-underline-style') ? attr(tp, 'style:text-underline-style') !== 'none' : null,
+        sup: has(tp, 'style:text-position') ? /^super/.test(attr(tp, 'style:text-position')) : null, sub: has(tp, 'style:text-position') ? /^sub/.test(attr(tp, 'style:text-position')) : null,
+        centre: has(pp, 'fo:text-align') ? attr(pp, 'fo:text-align') === 'center' : null, level: attr(s, 'style:default-outline-level'),
       });
     }
   };
@@ -39,7 +41,7 @@ function readOdt(bytes, fileName, zipIn) {
       if (n.t === 3) { out.push(tx(n.v.replace(/\s+/g, ' '))); continue; }
       if (n.t !== 1) continue;
       const ln = local(n.n);
-      if (ln === 's') { out.push(tx(' '.repeat(Math.min(20, parseInt(attr(n, 'text:c') || '1', 10) || 1)))); continue; }
+      if (ln === 's') { out.push(tx(' '.repeat(Math.max(1, Math.min(20, parseInt(attr(n, 'text:c') || '1', 10) || 1))))); continue; }
       if (ln === 'tab') { out.push(tx(' ')); continue; }
       if (ln === 'line-break') { out.push(el('br')); continue; }
       if (ln === 'span') {
@@ -178,7 +180,7 @@ function readRtf(bytes, fileName) {
   let runs = [], para = { style: null, level: null, centre: false, list: null, intbl: false };
   let row = null, table = null, cell = [];
   let byteBuf = [];
-  let refs = 0, tableEntry = null;
+  let refs = 0, tableEntry = null, notePara = null;
   let pict = null;
   const notes = [];
   let noteDepth = -1, noteRuns = null;
@@ -206,6 +208,7 @@ function readRtf(bytes, fileName) {
   };
   const endPara = () => {
     flushBytes();
+    if (noteRuns) { if (noteRuns.length) addText('\n'); return; }
     const nodes = runNodes(runs);
     runs = [];
     if (para.intbl) { cell.push(nodes); return; }
@@ -221,7 +224,7 @@ function readRtf(bytes, fileName) {
     if (c === '}') {
       flushBytes();
       if (pict && groupDepth === pict.depth) { const data = new Uint8Array((pict.hex.match(/[0-9a-fA-F]{2}/g) || []).map((x) => parseInt(x, 16))); const kind = sniffImage(data); if (kind && READER_IMAGES.has(kind.mime)) { const key = 'rtf-picture-' + (Object.keys(book.resources).length + 1) + '.' + kind.ext; book.resources[key] = { mime: kind.mime, bytes: data, width: kind.width, height: kind.height }; (noteRuns || runs).push({ img: key }); } pict = null; }
-      if (noteRuns && groupDepth === noteDepth) { notes.push(runNodes(noteRuns)); noteRuns = null; noteDepth = -1; }
+      if (noteRuns && groupDepth === noteDepth) { notes.push(runNodes(noteRuns)); noteRuns = null; noteDepth = -1; para = notePara || para; }
       st = stack.pop() || st; groupDepth--; i++; continue;
     }
     if (c === '\\') {
@@ -240,15 +243,15 @@ function readRtf(bytes, fileName) {
       if (RTF_SKIP.has(word) || (st.star && !['footnote', 'shppict', 'pict'].includes(word))) { st.skip = true; st.star = false; continue; }
       st.star = false;
       if (word === 'pict') { if (!st.skip) { pict = { hex: '', depth: groupDepth }; st.inPict = true; } continue; }
-      if (st.inPict) { if (word === 'bin') { i += arg || 0; } continue; }
+      if (st.inPict) { if (word === 'bin') { i += Math.max(0, arg || 0); } continue; }
       if (st.skip) continue;
       flushBytes();
-      if (word === 'footnote') { noteRuns = []; noteDepth = groupDepth; continue; }
+      if (word === 'footnote') { noteRuns = []; noteDepth = groupDepth; notePara = para; continue; }
       if (word === 'chftn') { if (!noteRuns) { refs++; runs.push({ ref: refs }); } continue; }
       if (word === 'u') { let cp = arg; if (cp < 0) cp += 65536; addText(String.fromCharCode(cp)); let skip = st.uc; while (skip > 0 && i < n) { if (src[i] === '\\' && src[i + 1] === "'") { i += 4; } else if (src[i] === '\\' || src[i] === '{' || src[i] === '}') break; else i++; skip--; } continue; }
       if (word === 'uc') { st.uc = arg || 0; continue; }
       if (word === 'par' || word === 'sect') { endPara(); continue; }
-      if (word === 'pard') { para = { style: null, level: null, centre: false, list: null, intbl: false }; continue; }
+      if (word === 'pard') { if (!noteRuns) para = { style: null, level: null, centre: false, list: null, intbl: false }; continue; }
       if (word === 'plain') { st.b = st.i = st.u = st.sup = st.sub = false; continue; }
       if (word === 'b') { st.b = arg !== 0; continue; }
       if (word === 'i') { st.i = arg !== 0; continue; }
@@ -269,7 +272,7 @@ function readRtf(bytes, fileName) {
       continue;
     }
     if (c === '\r' || c === '\n') { i++; continue; }
-    if (pict) { let k = i; while (k < n && /[0-9a-fA-F\s]/.test(src[k])) k++; pict.hex += src.slice(i, k); i = Math.max(k, i + 1); continue; }
+    if (pict && !st.skip) { let k = i; while (k < n && /[0-9a-fA-F\s]/.test(src[k])) k++; pict.hex += src.slice(i, k); i = Math.max(k, i + 1); continue; }
     if (st.skip) { i++; continue; }
     // plain text up to the next control character
     let k = i;

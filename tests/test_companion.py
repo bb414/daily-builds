@@ -277,7 +277,11 @@ class AwkwardFileTests(unittest.TestCase):
         self.assertIn('not a zip file', self.unreadable(b'PK' + bytes(300), 'broken.epub'))
         self.assertIn('too short', self.unreadable(bytes(60) + b'BOOKMOBI' + bytes(10), 'tiny.mobi'))
         self.assertIn('not a Mobipocket', self.unreadable(bytes(60) + b'BOOKMOBI' + bytes(100), 'fake.mobi'))
-        self.assertIn('Rich text', self.unreadable(b'{\\rtf1 hello}', 'letter.rtf'))
+        self.assertIn('locked with a password', self.unreadable(zip_bytes([('mimetype', 'application/vnd.oasis.opendocument.text', True),
+                                                                          ('META-INF/manifest.xml', '<m><encryption-data/></m>'),
+                                                                          ('content.xml', '<x/>')]), 'locked.odt'))
+        self.assertIn('content.xml is missing', self.unreadable(zip_bytes([('mimetype', 'application/vnd.oasis.opendocument.text', True)]),
+                                                                'empty.odt'))
         self.assertIn('old-style Word', self.unreadable(b'\xd0\xcf\x11\xe0' + bytes(100), 'old.doc'))
         self.assertIn('compressed (.gz)', self.unreadable(b'\x1f\x8b\x08' + bytes(20), 'a.gz'))
         self.assertIn('password', self.unreadable(zip_bytes([('word/document.xml', '<w/>'), ('EncryptionInfo', 'x')]), 'locked.docx'))
@@ -305,7 +309,9 @@ class AwkwardFileTests(unittest.TestCase):
 
 class ModelTests(unittest.TestCase):
     def test_names_titles_and_words(self):
-        self.assertEqual(author_sort('Ludwig van Beethoven'), 'van Beethoven, Ludwig')
+        # particles follow the given names, as library catalogues file them
+        self.assertEqual(author_sort('Ludwig van Beethoven'), 'Beethoven, Ludwig van')
+        self.assertEqual(author_sort('Anna van der Berg'), 'Berg, Anna van der')
         self.assertEqual(author_sort('Martin Luther King Jr.'), 'King, Martin Luther, Jr.')
         self.assertEqual(author_sort('Westbrook Debating Union'), 'Westbrook Debating Union')
         self.assertEqual(split_authors('Ann One; Bob Two and Cy Three & Unknown'), ['Ann One', 'Bob Two', 'Cy Three'])
@@ -449,10 +455,12 @@ class EpubcheckTests(unittest.TestCase):
                 if b.unreadable:
                     continue
                 cover.prepare(b)
-                for device in ('kindle', 'kobo'):
-                    target = os.path.join(tmp, '%s-%s.epub' % (name.replace('.', '-'), device))  # plain names: java and file names
+                # every reader, and for the books with pictures every picture setting as well
+                runs = [('kindle', 'reader'), ('kobo', 'reader')] + ([('kindle', p) for p in ('keep', 'small', 'grey')] if b.resources else [])
+                for device, pictures in runs:
+                    target = os.path.join(tmp, '%s-%s-%s.epub' % (name.replace('.', '-'), device, pictures))  # plain names: java and file names
                     with open(target, 'wb') as f:
-                        f.write(cli.make_one(b, device).bytes)
+                        f.write(cli.make_one(b, device, pictures).bytes)
                     jobs.append(target)
 
         def check(target):

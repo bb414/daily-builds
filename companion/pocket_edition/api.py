@@ -7,6 +7,7 @@ from .epub import read_epub
 from .formats import read_docx, read_fb2, read_html, read_markdown, read_mhtml, read_text
 from .markup import squash
 from .mobi import read_mobi
+from .office import read_odt, read_rtf
 from .pdf import open_pdf
 
 OPENABLE = r'\.(epub|kepub|mobi|azw3?|prc|pdb|fb2|docx|odt|html?|xhtml|mhtml?|txt|text|md|markdown|pdf|zip|rtf|doc)$'
@@ -71,18 +72,16 @@ def sniff_format(data, file_name):
 
 
 FORMAT_HELP = {
-    'rtf': 'Rich text files are not read yet. Open it in Word, LibreOffice or TextEdit, save it as .docx, and open that.',
     'ole': ('This is an old-style Word (.doc) file, or a Word file locked with a password. Open it in Word or LibreOffice, '
             'save it as .docx without a password, and open that.'),
-    'odt': 'OpenDocument text files are not read yet. In LibreOffice choose File, Save As, Word (.docx), and open that.',
     'gzip': 'This is a compressed (.gz) file. Unpack it first, then open what is inside.',
     'unknown': 'This does not look like a book, document or web page.',
     'empty': 'The file is empty: 0 bytes. The download or copy probably failed.',
 }
-MISNAMED = {'epub': ['epub', 'kepub'], 'docx': ['docx'], 'mobi': ['mobi', 'azw', 'azw3', 'prc', 'pdb'], 'pdf': ['pdf'], 'fb2': ['fb2'],
+MISNAMED = {'epub': ['epub', 'kepub'], 'docx': ['docx'], 'odt': ['odt'], 'rtf': ['rtf'], 'mobi': ['mobi', 'azw', 'azw3', 'prc', 'pdb'], 'pdf': ['pdf'], 'fb2': ['fb2'],
             'html': ['html', 'htm', 'xhtml'], 'mhtml': ['mhtml', 'mht'], 'txt': ['txt', 'text', ''], 'md': ['md', 'markdown']}
 READERS = {'epub': read_epub, 'docx': read_docx, 'mobi': read_mobi, 'fb2': read_fb2, 'html': read_html, 'mhtml': read_mhtml,
-           'md': read_markdown, 'txt': read_text}
+           'md': read_markdown, 'odt': read_odt, 'rtf': read_rtf, 'txt': read_text}
 
 
 def open_file(data, file_name, parent=None, password=None):

@@ -717,4 +717,6 @@ def open_pdf(data, file_name, password=None):
     book = read_pdf_pages(pages, file_name, {'info': info, 'outline': outline, 'size': len(data)})
     if used_password and not book.unreadable:
         book.issues.insert(0, dict(PASSWORD_NOTE))
+        # only that it had one is kept, so a saved pile can say the password is needed again
+        book.password = True
     return book

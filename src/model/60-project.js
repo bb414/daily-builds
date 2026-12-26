@@ -29,7 +29,6 @@ function savePile(books, originals, extras) {
     if (b.bound) e.bound = b.boundFrom || [];
     else e.source = b.source || null;
     if (b.ownCover) { const path = `covers/${i + 1}.${b.ownCover.mime === 'image/png' ? 'png' : 'jpg'}`; files.push({ name: path, data: b.ownCover.bytes, store: true }); e.ownCover = { path, mime: b.ownCover.mime }; }
-    if (b.password) e.needsPassword = true;
     return e;
   });
   const list = originals.map((o, i) => ({ name: o.name, path: `originals/${i + 1}-${safeFilePart(o.name, 60).replace(/\s+/g, '-') || 'file'}` }));

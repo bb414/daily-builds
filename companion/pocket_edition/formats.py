@@ -8,7 +8,7 @@ from .book import (LANG_NAMES, QUOTES, add_issue, author_sort, find_in, guess_la
                    split_authors, suggest, title_from_file_name)
 from .compat import WS_CHARS, js_number, js_str, match, num_str, parse_int, replace, rx, search, test, trim_end
 from .core import b64decode, decode_as, decode_unknown, fnv_bytes, hex8, latin1, read_zip, sniff_image, stable_uuid, utf8_encode
-from .epub import dir_of, join_path, safe_decode
+from .epub import check_pictures, dir_of, join_path, safe_decode
 from .markup import (all_by_name, attr, by_name, el, find, find_all, kid, kids, local, parse_markup, sanitize_nodes, squash, text_of,
                      tx, walk)
 
@@ -366,6 +366,7 @@ def finish_plain(book, quotes):
         (meta['title'] or '') + '|' + '|'.join(a['name'] for a in meta['authors']) + '|' + book.file_name)
     add_issue(book, 'no-cover', 'shows', 'No cover', 'Your library will show a grey placeholder. A plain cover with the title and author '
               'can be made on the Title page.', fixed=False)
+    check_pictures(book)
 
 
 # ---------------------------------------------------------------- saved web pages and web archives

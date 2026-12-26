@@ -131,7 +131,9 @@ def read_mobi(data, file_name):
     full_name = decode_as(r0[u32be(r0, 84):u32be(r0, 84) + u32be(r0, 88)], charset)
     kf8_boundary = ex_num(121)
     if version >= 8 and not (kf8_boundary and kf8_boundary != 0xFFFFFFFF):
-        book.unreadable = 'This is a newer Kindle (KF8) book with no older copy of the text inside.'
+        book.unreadable = ('This is a newer Kindle book (AZW3, also called KF8) with no copy of the text in the older format inside, and '
+                           'Pocket edition only reads the older one. The free program calibre converts AZW3 files to EPUB; open that here to '
+                           'mend and send it.')
         return book
     extra_flags = u16be(r0, 0xF2) if header_len >= 0xE4 else 0
     parts = []

@@ -699,6 +699,6 @@ def check_pictures(book):
                   'that can open them.' % ', '.join(odd), list=odd, fixed=False)
     if huge:
         add_issue(book, 'huge-pictures', 'tidy', 'Pictures far bigger than the screen',
-                  '%s (%s%s) %s much larger than any e-reader screen, which makes the file big and page turns slow. They can be shrunk '
-                  'to 1600 pixels on the long side when the book is made.'
+                  '%s (%s%s) %s much larger than any e-reader screen, which makes the file big and page turns slow. Pictures under '
+                  'Take away shrinks them to reader size when the book is made.'
                   % (plural(len(huge), 'picture'), ', '.join(huge[:3]), '\u2026' if len(huge) > 3 else '', are(len(huge))), list=huge, fixed=False)

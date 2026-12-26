@@ -146,8 +146,9 @@ class AgreementTests(unittest.TestCase):
                             self.assertEqual(a.get(key), b[key], key)
 
     def test_there_are_samples(self):
-        self.assertGreaterEqual(len(SAMPLES), 11)
-        self.assertTrue(any(s.endswith('.pdf') for s in SAMPLES))
+        self.assertGreaterEqual(len(SAMPLES), 13)
+        for kind in ('.pdf', '.odt', '.rtf'):
+            self.assertTrue(any(s.endswith(kind) for s in SAMPLES), kind)
 
     def test_app_is_built_from_the_current_model(self):
         with open(os.path.join(ROOT, 'app', 'index.html'), encoding='utf-8') as f:

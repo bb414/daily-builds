@@ -1,4 +1,4 @@
-"""Plain covers and picture conversion, done as the browser app does them, when Pillow is installed.
+"""Plain covers and pictures sized for the reader, done as the browser app does them, when Pillow is installed.
 
 Pillow is optional: without it books are made without a drawn cover and pictures are left as they are.
 """
@@ -6,14 +6,19 @@ Pillow is optional: without it books are made without a drawn cover and pictures
 import io
 
 try:
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
 except ImportError:  # Pillow is optional
-    Image = ImageDraw = ImageFont = None
+    Image = ImageDraw = ImageFont = ImageOps = None
 
 from .compat import utf16_units
+from .core import READER_IMAGES
+from .pictures import picture_plan
 
 CLOTHS = ['#6d2a33', '#26365a', '#24504a', '#5b4a26', '#4a2f4f', '#4f5d66', '#3b5a2c', '#2b4466', '#6a3247']
 GOLD = (0xd8, 0xc6, 0x8e)
+PICTURE_CHOICES = ['keep', 'reader', 'small', 'grey']
+HUGE_WORDING = 'Pictures under Take away shrinks them to reader size when the book is made.'
+SHRUNK_TO = {'reader': 'reader size', 'small': 'the smallest size', 'grey': 'reader size, in shades of grey'}
 
 
 def have_pillow():
@@ -44,17 +49,22 @@ def _width(draw, text, font):
     return right - left
 
 
-def draw_cover(book, w=1000, h=1600, style=None):
-    """A plain cover with the title and author on cloth, as JPEG bytes; None without Pillow."""
+def draw_cover(book, w=1000, h=1600, style=None, for_file=True):
+    """A plain cover with the title and author on cloth, as JPEG bytes; None without Pillow.
+
+    The weave of the cloth is only drawn for the screen: in the file it would triple the size of the picture.
+    """
     if Image is None:
         return None
-    cloth = CLOTHS[(cover_style(book) if style is None else style) % len(CLOTHS)]
+    style = cover_style(book) if style is None else style
+    cloth = CLOTHS[int(style) % len(CLOTHS)] if isinstance(style, (int, float)) and style == style else CLOTHS[0]
     img = Image.new('RGB', (w, h), cloth)
     # cloth weave and a lit edge from the top left
     layer = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    weave = ImageDraw.Draw(layer)
-    for x in range(0, w, 3):
-        weave.line([(x, 0), (x, h)], fill=(255, 255, 255, 13))
+    if not for_file:
+        weave = ImageDraw.Draw(layer)
+        for x in range(0, w, 3):
+            weave.line([(x, 0), (x, h)], fill=(255, 255, 255, 13))
     small = Image.new('RGBA', (16, 16))
     for y in range(16):
         for x in range(16):
@@ -85,14 +95,14 @@ def draw_cover(book, w=1000, h=1600, style=None):
         return lines, font
     while True:
         lines, font = wrap(size)
+        size *= 0.92
         if not ((len(lines) * size * 1.12 > h * 0.5 or any(_width(g, ln, font) > room for ln in lines)) and size > u * 4):
             break
-        size *= 0.92
     y = h * 0.16
     for ln in lines:
         g.text((u * 12, y), ln, font=font, fill=GOLD)
         y += size * 1.15
-    g.rectangle([u * 12, y + u * 5, u * 28, y + u * 5.8], fill=GOLD)
+    g.rectangle([u * 12, y + u * 3, u * 28, y + u * 3.8], fill=GOLD)
     if book.meta['series']:
         series = book.meta['series'] + (', ' + book.meta['seriesIndex'] if book.meta['seriesIndex'] else '')
         g.text((u * 12, y + u * 7), series, font=_font(u * 4.2), fill=GOLD)
@@ -100,62 +110,107 @@ def draw_cover(book, w=1000, h=1600, style=None):
     if who:
         g.text((u * 12, h - u * 20), who, font=_font(u * 5.6), fill=GOLD)
     out = io.BytesIO()
-    img.save(out, 'JPEG', quality=90)
+    img.save(out, 'JPEG', quality=85)
     return out.getvalue()
 
 
-def convert_image(data, mime, max_side=1600):
-    """A picture readers can show, no more than max_side on its long side: dict with bytes, mime, width, height, or None."""
+def convert_picture(data, mime, plan):
+    """A picture made to a plan from picture_plan: a dict with bytes, mime, width and height, or None if it cannot be opened."""
     if Image is None:
         return None
     try:
         with Image.open(io.BytesIO(data)) as im:
             im.load()
-            scale = min(1, max_side / max(im.width, im.height))
-            size = (max(1, round(im.width * scale)), max(1, round(im.height * scale)))
-            keep_png = mime == 'image/png'
-            frame = im.convert('RGBA' if keep_png else 'RGB')
-            if size != frame.size:
+            upright = ImageOps.exif_transpose(im)
+            w, h = plan.get('width') or im.width, plan.get('height') or im.height
+            if upright.size != im.size:
+                # a phone photo stored on its side: the plan's sides change places with the picture's
+                w, h = h, w
+            size = (max(1, int(w)), max(1, int(h)))
+            frame = upright.convert('RGBA')
+            if frame.size != size:
                 frame = frame.resize(size, Image.LANCZOS)
+            jpeg = plan['mime'] == 'image/jpeg'
+            if jpeg:
+                # JPEG has no see-through parts: they go white, as on paper
+                page = Image.new('RGBA', size, (255, 255, 255, 255))
+                page.alpha_composite(frame)
+                frame = page.convert('RGB')
+            if plan.get('grey'):
+                frame = frame.convert('L' if jpeg else 'LA')
             out = io.BytesIO()
-            if keep_png:
-                frame.save(out, 'PNG', optimize=True)
+            if jpeg:
+                frame.save(out, 'JPEG', quality=int(round(plan['quality'] * 100)), optimize=True)
             else:
-                frame.save(out, 'JPEG', quality=86)
-            return {'bytes': out.getvalue(), 'mime': 'image/png' if keep_png else 'image/jpeg', 'width': size[0], 'height': size[1]}
+                frame.save(out, 'PNG', optimize=True)
+            return {'bytes': out.getvalue(), 'mime': plan['mime'], 'width': size[0], 'height': size[1]}
     except Exception:
         return None
 
 
-def prepare(book):
+def picture_for(book, key, preset):
+    """The converted copy of one picture to use in the made book, or None to keep the picture as it is."""
+    r = book.resources[key]
+    plan = picture_plan(r, preset, key == book.cover)
+    if not plan['convert'] or Image is None:
+        return None
+    c = convert_picture(r['bytes'], r['mime'], plan)
+    # flat graphics often come out smaller as PNG than as JPEG: try both and keep the smaller
+    if r['mime'] == 'image/png' and plan['mime'] == 'image/jpeg':
+        alt = convert_picture(r['bytes'], r['mime'], dict(plan, mime='image/png'))
+        if alt and (not c or len(alt['bytes']) < len(c['bytes'])):
+            c = alt
+    # a conversion is used when the reader needs it, when it is smaller, or when it is a much smaller picture for not many more bytes
+    smaller = plan['width'] and r['width'] and plan['width'] < r['width']
+    if c and r['mime'] in READER_IMAGES and len(c['bytes']) >= len(r['bytes']) and not (smaller and len(c['bytes']) < len(r['bytes']) * 1.5):
+        c = None
+    return c
+
+
+def pictures_for(book, preset='reader'):
+    """Converted copies of the pictures that need it for this preset, as the browser makes them.
+
+    Returns (images, stats): stats has the bytes of the pictures before and after, and how many pictures the preset
+    would have converted (they are left as they are without Pillow).
+    """
+    images = {}
+    stats = {'before': 0, 'after': 0, 'wanted': 0}
+    for k, r in book.resources.items():
+        if k == book.cover and (book.own_cover or (book.make_cover and have_pillow())):
+            continue
+        if picture_plan(r, preset, k == book.cover)['convert']:
+            stats['wanted'] += 1
+        c = picture_for(book, k, preset)
+        stats['before'] += len(r['bytes'])
+        stats['after'] += len(c['bytes']) if c else len(r['bytes'])
+        if c:
+            images[k] = c
+    return images, stats
+
+
+def prepare(book, pictures='reader'):
     """What the browser does to a book on its pile before making it: a cover style, and wording for what it will mend."""
     book.cover_style = cover_style(book)
-    if have_pillow() and not book.unreadable and not book.cover:
-        for i in book.issues:
-            if i['code'] == 'no-cover':
-                i['fixed'] = True
-                i['detail'] = 'Your library would have shown a grey placeholder. A plain cover with the title and author is made for it.'
-    if have_pillow():
-        for i in book.issues:
-            if i['code'] == 'huge-pictures':
-                i['fixed'] = True
-                i['detail'] += ' They are shrunk when the book is made.'
-            if i['code'] == 'odd-pictures':
-                i['fixed'] = True
-                i['detail'] = i['detail'].replace('when the book is made in a browser that can open them.', 'when the book is made, if they can be opened.', 1)
+    book.shrink = True
+    if not book.unreadable and not book.cover:
+        book.make_cover = True
+        if have_pillow():
+            for i in book.issues:
+                if i['code'] == 'no-cover':
+                    i['fixed'] = True
+                    i['detail'] = 'Your library would have shown a grey placeholder. A plain cover with the title and author is made for it.'
+    for i in book.issues:
+        if i['code'] == 'huge-pictures':
+            i['fixed'] = pictures != 'keep' and have_pillow()
+            one = len(i.get('list') or []) == 1
+            if i['fixed']:
+                then = '%s shrunk to %s when the book is made.' % ('It is' if one else 'They are', SHRUNK_TO.get(pictures, 'reader size'))
+            elif have_pillow():
+                then = 'Make the book with --pictures reader to shrink %s to reader size.' % ('it' if one else 'them')
+            else:
+                then = '%s be shrunk to reader size when the book is made once Pillow is installed (pip install Pillow).' % ('It can' if one else 'They can')
+            i['detail'] = i['detail'].replace(HUGE_WORDING, then, 1)
+        if i['code'] == 'odd-pictures' and have_pillow():
+            i['fixed'] = True
+            i['detail'] = i['detail'].replace('when the book is made in a browser that can open them.', 'when the book is made, if they can be opened.', 1)
     return book
-
-
-def pictures_for(book):
-    """Converted copies of the pictures readers cannot show or that are far too big, as the browser makes them."""
-    images = {}
-    if Image is None:
-        return images
-    for k, r in book.resources.items():
-        odd = r['mime'] not in ('image/jpeg', 'image/png', 'image/gif', 'image/svg+xml')
-        huge = r['width'] * r['height'] > 4.2e6 or len(r['bytes']) > 1.5e6
-        if odd or (huge and 'svg' not in r['mime']):
-            c = convert_image(r['bytes'], r['mime'], 1600)
-            if c:
-                images[k] = c
-    return images

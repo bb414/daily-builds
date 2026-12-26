@@ -35,6 +35,16 @@ class Book:
         self.from_zip = None
         self.epub_version = None
         self.bound = None
+        # what the pile knows about it: edits to replay, where it came from, how its cover is made
+        self.ops = None
+        self.source = self.bound_from = None
+        self.cover_style = None
+        self.make_cover = False
+        self.shrink = None
+        self.own_cover = None
+        self.password = None
+        self.from_pile = None
+        self.bound_parts = None
 
     def __repr__(self):
         return '<Book %s %r>' % (self.format, self.meta['title'] or self.file_name)
@@ -303,10 +313,12 @@ def author_sort(name):
         suffix = ', ' + parts.pop()
     if len(parts) < 2:
         return name
+    # the surname is the last word; particles such as van der or de follow the given names, as library catalogues file them
+    surname = parts[-1]
     k = len(parts) - 1
     while k > 1 and parts[k - 1].lower() in PARTICLES:
         k -= 1
-    return ' '.join(parts[k:]) + ', ' + ' '.join(parts[:k]) + suffix
+    return surname + ', ' + ' '.join(parts[:k] + parts[k:-1]) + suffix
 
 
 def split_authors(s):
@@ -379,17 +391,23 @@ def book_stats(book):
     return {'words': words, 'chapters': len(book.chapters), 'images': images, 'minutes': max(1, js_round(words / 230))}
 
 
-def _top_nodes(ch):
-    first = ch.nodes[0] if len(ch.nodes) == 1 else None
-    if first is not None and first.t == 1 and first.n == 'div' and 'poem' not in (first.a.get('class') or ''):
-        return first.c
-    return ch.nodes
+def top_level(nodes):
+    """The nodes inside wrapper divs and sections, so headings inside them can start new chapters."""
+    top = nodes
+    for _ in range(4):
+        els = [n for n in top if n.t == 1]
+        if not els or not all(n.n in ('div', 'section') and not test('poem|stanza|epigraph', n.a.get('class') or '') for n in els):
+            break
+        if any(n.t == 3 and n.v.strip(WS_CHARS) for n in top):
+            break
+        top = [k for n in els for k in n.c]
+    return top
 
 
 def split_at_headings(ch):
     """A chapter cut at its h1 and h2 headings, or None when it has fewer than two parts."""
     parts, cur = [], []
-    for nd in _top_nodes(ch):
+    for nd in top_level(ch.nodes):
         if nd.t == 1 and nd.n in ('h1', 'h2') and any(x.t == 1 for x in cur):
             parts.append(cur)
             cur = []
