@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+ <title-info>
+  <genre>travel</genre>
+  <author><first-name>Zuzana</first-name><last-name>Hrabovská</last-name></author>
+  <book-title>Ridge Notes</book-title>
+  <annotation><p>Three days on a mountain ridge, written up from a notebook kept in a jacket pocket.</p></annotation>
+  <date>2024</date>
+  <coverpage><image l:href="#cover.png"/></coverpage>
+  <lang>en</lang>
+  <sequence name="Walking Slovakia" number="2"/>
+ </title-info>
+ <document-info><author><nickname>scanner</nickname></author><program-used>FB Editor</program-used><id>ridge-notes-0002</id><version>1.1</version></document-info>
+</description>
+<body>
+ <title><p>Ridge Notes</p></title>
+ <epigraph><p>The map is folded; the walk is not.</p><text-author>written inside the cover of the notebook</text-author></epigraph>
+ <section>
+  <title><p>Day one</p><p>Up from the valley</p></title>
+  <p>We left the car park at seven, when the cloud was still sitting on the pines like a lid. The path climbs through forest for the first two hours, and the only sound is your own breathing and, now and then, a woodpecker somewhere above.</p>
+  <p>At the hut we drank tea from a pot that had clearly been on the stove since dawn. The warden wrote our names in a book and the time we left, <emphasis>in case</emphasis>, she said, and did not finish the sentence.<a l:href="#n1" type="note">[1]</a></p>
+  <empty-line/>
+  <p>Above the hut the trees give up and the ridge begins.</p>
+ </section>
+ <section>
+  <title><p>Day two</p><p>Along the top</p></title>
+  <p>The ridge is narrow enough in places that you can see both valleys at once, one still in shadow and one already in sun. Chains are fixed to the rock on the steepest parts. You do not need them until you do.</p>
+  <poem>
+   <title><p>Written at the saddle</p></title>
+   <stanza><v>Two valleys, one in shadow,</v><v>one already warm,</v><v>and a path the width of a boot</v><v>between the cold and the sun.</v></stanza>
+  </poem>
+  <p>We reached the second hut at four, with the weather coming in behind us, and slept in a room of twelve bunks with <strong>eleven</strong> other people and their boots.</p>
+ </section>
+ <section>
+  <title><p>Day three</p><p>Down</p></title>
+  <subtitle>Notes made on the train home</subtitle>
+  <p>Coming down is harder than going up, which nobody believes until the second day of a walk. Knees, mostly. The forest at the bottom smelt of resin and rain.</p>
+  <p>The warden at the first hut had crossed our names out. Underneath she had written the time we came back, and a small tick.<a l:href="#n2" type="note">[2]</a></p>
+ </section>
+</body>
+<body name="notes">
+ <title><p>Notes</p></title>
+ <section id="n1"><title><p>1</p></title><p>Every hut keeps a book like this. Sign it, and sign it again when you come back.</p></section>
+ <section id="n2"><title><p>2</p></title><p>The tick is the best part of the walk.</p></section>
+</body>
+<binary id="cover.png" content-type="image/png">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</binary>
+</FictionBook>
