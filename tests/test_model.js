@@ -436,3 +436,39 @@ test('no em dash characters anywhere in the branch', () => {
     assert.ok(!fs.readFileSync(f, 'utf8').includes(DASH), path.relative(root, f));
   }
 });
+
+// ---------------------------------------------------------------- saving the pile and the Kindle email
+
+test('a saved pile opens again with every change: details, chapter edits, own cover, bound books', () => {
+  const names = ['kindle-said-no.epub', 'lecture-notes.docx', 'saved-article.html'];
+  const originals = names.map((n) => ({ name: n, bytes: sample(n) }));
+  const books = originals.map((o, i) => Object.assign(M.openFile(o.bytes, o.name)[0], { source: { file: i, part: 0 } }));
+  M.applyMeta(books[0], { series: 'Island stories', seriesIndex: '1', authors: 'Hester Quayle' });
+  M.editChapters(books[0], { do: 'drop', i: 0 });
+  M.editChapters(books[0], { do: 'rename', i: 0, title: 'O' });
+  M.editChapters(books[0], { do: 'rename', i: 0, title: 'One' });
+  assert.equal(books[0].ops.length, 2, 'typing a name is one rename');
+  books[1].ownCover = { bytes: sample('kindle-said-no.epub').subarray(0, 10), mime: 'image/jpeg' };
+  const bound = M.bindBooks([books[1], books[2]], { title: 'Week 7' });
+  bound.boundFrom = [1, 2];
+  const pile = M.savePile(books.concat([bound]), originals, { device: 'kobo', when: WHEN });
+  const r = M.readPile(pile);
+  assert.equal(r.manifest.device, 'kobo');
+  assert.equal(r.originals.length, 3);
+  const again = r.manifest.books.slice(0, 3).map((e) => M.restoreBook(M.openFile(r.originals[e.source.file].bytes, r.originals[e.source.file].name)[e.source.part], e, r.covers));
+  assert.equal(again[0].meta.series, 'Island stories');
+  assert.deepEqual(again[0].chapters.map((c) => c.title), ['One', 'Chapter 2: The Ledger', 'Chapter 3: Weather Coming In']);
+  assert.equal(again[1].ownCover.bytes.length, 10);
+  assert.deepEqual(r.manifest.books[3].bound, [1, 2]);
+  assert.equal(M.readPile(sample('kindle-said-no.epub')), null, 'an ordinary zip is not a pile');
+});
+
+test('the email to a Kindle is a draft with each book attached and a safe file name', () => {
+  const bytes = M.buildEpub(open('povidka-cp1250.txt'), { when: WHEN }).bytes;
+  const eml = M.emlDraft({ to: 'reader_1@kindle.com', subject: 'Knihy', text: 'Two books', files: [{ name: 'Horáková - Poslední vlak.epub', bytes }], when: WHEN });
+  assert.ok(eml.startsWith('X-Unsent: 1\r\nTo: reader_1@kindle.com\r\n'));
+  assert.ok(eml.includes(`filename="Horakova - Posledni vlak.epub"; filename*=UTF-8''Hor%C3%A1kov%C3%A1%20-%20Posledn%C3%AD%20vlak.epub`));
+  const b64 = eml.split('Content-Transfer-Encoding: base64\r\n\r\n')[2].split('--=_')[0].replace(/\s+/g, '');
+  assert.deepEqual(Buffer.from(M.b64decode(b64)), Buffer.from(bytes));
+  assert.ok(eml.split('\r\n').every((l) => l.length <= 998));
+});

@@ -124,7 +124,7 @@ const API = {
   // reading
   openFile, sniffFormat, readEpub, readDocx, readOdt, readRtf, readMobi, readFb2, readHtml, readMhtml, readMarkdown, readText, readZip, readZipEntry, readPdfPages, joinLineText,
   // editing
-  applyMeta, moveChapter, dropChapter, mergeWithNext, splitChapter, bindBooks, buildToc, smartQuotes, authorSort, niceCase, splitAuthors,
+  applyMeta, editChapters, savePile, readPile, restoreBook, emlDraft, moveChapter, dropChapter, mergeWithNext, splitChapter, bindBooks, buildToc, smartQuotes, authorSort, niceCase, splitAuthors,
   // writing
   buildEpub, bookToText, mendReport, pileCsv, sendPlan, writeZip, outputName, koboSpans,
   // looking

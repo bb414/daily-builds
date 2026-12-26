@@ -44,7 +44,7 @@ const SIZES = [13, 15, 17, 19, 22];
 const S = {
   books: [], sel: 0, uid: 0, samples: true,
   shape: recall('shape', 'kindle'), size: recall('size', 2), device: recall('device', 'kindle'),
-  chapter: 0, page: 0, pages: 1, blobUrls: new Map(), built: new Map(), made: new Set(),
+  chapter: 0, page: 0, pages: 1, blobUrls: new Map(), built: new Map(), made: new Set(), originals: [],
 };
 const book = () => S.books[S.sel] || null;
 function clothOf(b) { if (!b.cloth) b.cloth = CLOTHS[(b.coverStyle !== undefined ? b.coverStyle : hashStr(b.meta.title || b.fileName)) % CLOTHS.length]; return b.cloth; }
@@ -63,14 +63,12 @@ async function addFiles(list, opts) {
     if (!opts.sample) $('#strip-status').textContent = `Reading ${f.name} (${i + 1} of ${files.length})\u2026`;
     await pause(0);
     let bytes;
-    try { bytes = f.bytes ? f.bytes : new Uint8Array(await f.arrayBuffer()); } catch (e) { const b = M.openFile(new Uint8Array(0), f.name)[0]; b.unreadable = 'The browser could not read this file from your disk.'; added.push(b); continue; }
-    let books = M.openFile(bytes, f.name);
-    const out = [];
-    for (const b of books) {
-      if (b.needsPdf) out.push(await readPdf(bytes, b.fileName));
-      else out.push(b);
-    }
-    for (const b of out) { prepare(b); added.push(b); }
+    try { bytes = f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(await f.arrayBuffer()); } catch (e) { const b = M.openFile(new Uint8Array(0), f.name)[0]; b.unreadable = 'The browser could not read this file from your disk.'; added.push(b); continue; }
+    const pile = M.readPile(bytes);
+    if (pile) { added.push(...await reopenPile(pile)); continue; }
+    const out = await openBooks(bytes, f.name);
+    S.originals.push({ name: f.name, bytes });
+    out.forEach((b, k) => { b.source = { file: S.originals.length - 1, part: k }; prepare(b); added.push(b); });
   }
   S.books = added.concat(S.books);
   S.sel = 0; S.chapter = firstTextChapter(S.books[0]); S.page = 0;
@@ -80,7 +78,59 @@ async function addFiles(list, opts) {
     toast(`${M.plural(added.length - cannot, 'file')} on the pile${cannot ? `; ${cannot} could not be made into ${cannot === 1 ? 'an e-book' : 'e-books'} (see Errata)` : ''}.`);
   }
 }
+async function openBooks(bytes, name) {
+  const out = [];
+  for (const b of M.openFile(bytes, name)) {
+    if (b.needsPdf) {
+      // a PDF inside a zip is read from its own bytes
+      const inner = b.fromZip ? zipMember(bytes, b.fileName) : bytes;
+      const p = await readPdf(inner || bytes, b.fileName);
+      if (b.fromZip) p.fromZip = b.fromZip;
+      out.push(p);
+    } else out.push(b);
+  }
+  return out;
+}
+function zipMember(bytes, name) {
+  try { const e = M.readZip(bytes).entries.find((x) => x.name.split('/').pop() === name); return e ? e.read().data : null; } catch (e) { return null; }
+}
+// a pile saved earlier: the originals are opened again and every choice put back
+async function reopenPile(pile) {
+  const m = pile.manifest;
+  const opened = [];
+  for (let i = 0; i < pile.originals.length; i++) {
+    const o = pile.originals[i];
+    S.originals.push({ name: o.name, bytes: o.bytes });
+    opened.push({ index: S.originals.length - 1, books: await openBooks(o.bytes, o.name) });
+  }
+  const restored = [];
+  for (const e of m.books || []) {
+    if (e.bound) { restored.push({ entry: e, book: null }); continue; }
+    const src = e.source && opened[e.source.file];
+    const b = src && src.books[e.source.part];
+    if (!b) { restored.push({ entry: e, book: null }); continue; }
+    b.source = { file: src.index, part: e.source.part };
+    prepare(b);
+    M.restoreBook(b, e, pile.covers);
+    restored.push({ entry: e, book: b });
+  }
+  restored.forEach((r) => {
+    if (!r.entry.bound) return;
+    const parts = r.entry.bound.map((i) => restored[i] && restored[i].book).filter(Boolean);
+    if (parts.length < 2) return;
+    const bound = M.bindBooks(parts, { title: r.entry.meta.title });
+    prepare(bound);
+    bound.boundUids = parts.map((p) => p.uid);
+    M.restoreBook(bound, r.entry, pile.covers);
+    r.book = bound;
+  });
+  if (m.device && M.DEVICES[m.device]) { S.device = m.device; store('device', m.device); }
+  const books = restored.map((r) => r.book).filter(Boolean);
+  toast(`Opened the pile saved on ${String(m.saved || '').slice(0, 10)}: ${M.plural(books.length, 'book')}, with your changes.`);
+  return books;
+}
 function prepare(b) {
+  if (b.uid) return;
   b.uid = ++S.uid;
   b.coverStyle = hashStr(b.meta.title || b.fileName) % CLOTHS.length;
   b.shrink = true;
@@ -604,17 +654,17 @@ function renderChapters() {
     const redo = () => { touched(b); renderChapters(); renderScreen(); renderCounts(); renderPile(); renderStrip(); };
     b.chapters.forEach((c, i) => {
       const name = h('input', { value: c.title, 'aria-label': `Name of chapter ${i + 1}` });
-      name.addEventListener('input', () => { c.title = name.value; b.toc = null; touched(b); if (i === S.chapter) $('#screen-chapter').textContent = c.title; });
+      name.addEventListener('input', () => { M.editChapters(b, { do: 'rename', i, title: name.value }); touched(b); if (i === S.chapter) $('#screen-chapter').textContent = c.title; });
       const canSplit = c.nodes.some((n) => n.t === 1 && /^h[12]$/.test(n.n)) && c.nodes.filter((n) => n.t === 1 && /^h[12]$/.test(n.n)).length > 1;
       ol.append(h('li', { class: 'toc-row', style: { '--i': Math.min(i, 12) } },
         h('button', { type: 'button', class: 'icon-btn no', 'aria-label': `Show chapter ${i + 1} on the reader`, onclick: () => { S.chapter = i; S.page = 0; renderScreen(); $('#top').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth' }); }, text: String(i + 1) }),
         h('div', { class: 'toc-name' }, name, h('i', { 'aria-hidden': 'true' }), h('span', { class: 'w', text: M.chapterWords(c).toLocaleString('en-GB') + ' words' })),
         h('div', { class: 'toc-tools' },
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move chapter ${i + 1} up`, disabled: i === 0, onclick: () => { M.moveChapter(b, i, -1); redo(); } }, icon('up')),
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move chapter ${i + 1} down`, disabled: i === b.chapters.length - 1, onclick: () => { M.moveChapter(b, i, 1); redo(); } }, icon('down')),
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Join chapter ${i + 1} with the next one`, disabled: i === b.chapters.length - 1, onclick: () => { M.mergeWithNext(b, i); redo(); } }, icon('merge')),
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Split chapter ${i + 1} at its headings`, disabled: !canSplit, onclick: () => { M.splitChapter(b, i); redo(); } }, icon('split')),
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Leave chapter ${i + 1} out`, disabled: b.chapters.length < 2, onclick: () => { M.dropChapter(b, i); if (S.chapter >= b.chapters.length) S.chapter = b.chapters.length - 1; redo(); toast(`Chapter ${i + 1} left out of the book.`); } }, icon('drop')))));
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move chapter ${i + 1} up`, disabled: i === 0, onclick: () => { M.editChapters(b, { do: 'move', i, by: -1 }); redo(); } }, icon('up')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move chapter ${i + 1} down`, disabled: i === b.chapters.length - 1, onclick: () => { M.editChapters(b, { do: 'move', i, by: 1 }); redo(); } }, icon('down')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Join chapter ${i + 1} with the next one`, disabled: i === b.chapters.length - 1, onclick: () => { M.editChapters(b, { do: 'merge', i }); redo(); } }, icon('merge')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Split chapter ${i + 1} at its headings`, disabled: !canSplit, onclick: () => { M.editChapters(b, { do: 'split', i }); redo(); } }, icon('split')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Leave chapter ${i + 1} out`, disabled: b.chapters.length < 2, onclick: () => { M.editChapters(b, { do: 'drop', i }); if (S.chapter >= b.chapters.length) S.chapter = b.chapters.length - 1; redo(); toast(`Chapter ${i + 1} left out of the book.`); } }, icon('drop')))));
     });
     body.append(ol);
   } else body.append(h('p', { class: 'intro', text: 'A file that cannot be made into an e-book has no chapters to arrange.' }));
@@ -634,6 +684,7 @@ function renderChapters() {
         store('bind-name', name.value);
         const bound = M.bindBooks(picked, { title: name.value || 'Reading pack' });
         prepare(bound);
+        bound.boundUids = picked.map((p) => p.uid);
         S.books.unshift(bound); S.sel = 0; S.chapter = 0; S.page = 0;
         renderAll({ fresh: 1 });
         $('#top').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth' });
@@ -694,7 +745,8 @@ async function renderTake() {
   const extras = h('div', { class: 'extras' },
     h('button', { type: 'button', class: 'plain-btn', disabled: !book() || book().unreadable, onclick: () => { const b = book(); download(fileBase(b) + '.txt', '\ufeff' + M.bookToText(b), 'text/plain;charset=utf-8'); toast('Saved the plain text of this book.'); }, text: 'This book as plain text' }),
     h('button', { type: 'button', class: 'plain-btn', disabled: !book(), onclick: () => { const b = book(); download(fileBase(b) + ' - what was mended.txt', '\ufeff' + M.mendReport(b), 'text/plain;charset=utf-8'); toast('Saved the record of what was found and mended.'); }, text: 'What was mended (.txt)' }),
-    h('button', { type: 'button', class: 'plain-btn', onclick: () => { download('pocket-edition-pile.csv', M.pileCsv(S.books), 'text/csv;charset=utf-8'); toast('Saved a list of the pile for a spreadsheet.'); }, text: 'List of the pile (.csv)' }));
+    h('button', { type: 'button', class: 'plain-btn', onclick: () => { download('pocket-edition-pile.csv', M.pileCsv(S.books), 'text/csv;charset=utf-8'); toast('Saved a list of the pile for a spreadsheet.'); }, text: 'List of the pile (.csv)' }),
+    h('button', { type: 'button', class: 'plain-btn', disabled: !S.books.length, onclick: savePileNow, text: 'Save the pile to carry on later' }));
   body.append(h('div', { class: 'make-row' }, make, progress), extras);
   const done = h('div', { id: 'done-box' });
   body.append(done);
@@ -716,6 +768,19 @@ async function renderTake() {
 function renderPlan(box, outs) {
   box.textContent = '';
   if (!outs.length) return;
+  if (S.device === 'kindle') {
+    const addr = h('input', { type: 'email', id: 'kindle-address', placeholder: 'yourname_abc123@kindle.com', value: recall('kindle-address', ''), autocomplete: 'off', spellcheck: 'false' });
+    const go = h('button', { type: 'button', class: 'plain-btn', text: 'Make the email (.eml)' });
+    go.addEventListener('click', () => {
+      const v = addr.value.trim();
+      if (!/^[^@\s]+@(free\.)?kindle\.(com|cn)$/i.test(v)) { toast('That does not look like a Send to Kindle address: it ends in @kindle.com. Find it on your Kindle under Settings, Your Account.'); addr.focus(); return; }
+      store('kindle-address', v);
+      kindleEmails(v);
+    });
+    box.append(h('div', { class: 'bind-row kindle-mail' },
+      h('label', { class: 'field' }, 'Your Kindle’s email address (kept in this browser only)', addr), go,
+      h('p', { class: 'whose', text: 'Makes an email with the books attached. Open it in Outlook, Thunderbird or Windows Mail and press Send (in Apple Mail: Message, Send Again). Send it from an address you have approved for your Kindle. This page sends nothing itself.' })));
+  }
   const p = M.sendPlan(outs, S.device);
   const total = outs.reduce((s, o) => s + o.size, 0);
   const panel = h('div', { class: 'send-plan' + (p.tooBig.length ? ' warn' : '') });
@@ -728,6 +793,33 @@ function renderPlan(box, outs) {
     }
   } else panel.append(h('p', {}, h('b', { text: `${M.plural(outs.length, 'book')}, ${M.sizeText(total)} in all.` }), ' ' + p.steps[0]));
   box.append(panel);
+}
+function savePileNow() {
+  const used = new Set(S.books.filter((b) => b.source).map((b) => b.source.file));
+  const keep = [], remap = new Map();
+  S.originals.forEach((o, i) => { if (used.has(i)) { remap.set(i, keep.length); keep.push(o); } });
+  const books = S.books.map((b) => Object.assign(Object.create(Object.getPrototypeOf(b)), b, {
+    source: b.source ? { file: remap.get(b.source.file), part: b.source.part } : null,
+    boundFrom: b.boundUids ? b.boundUids.map((u) => S.books.findIndex((x) => x.uid === u)).filter((i) => i >= 0) : undefined,
+  }));
+  const bytes = M.savePile(books, keep, { device: S.device, when: new Date() });
+  const name = `pocket-edition-pile-${new Date().toISOString().slice(0, 10)}.zip`;
+  download(name, bytes, 'application/zip');
+  toast(`Saved ${name} (${M.sizeText(bytes.length)}): your files and every change. Put it back on the pile to carry on.`, 6000);
+}
+async function kindleEmails(addr) {
+  const usable = S.books.filter((b) => !b.unreadable);
+  const outs = [];
+  for (const b of usable) { const out = await makeOne(b, 'kindle'); outs.push({ name: out.name, size: out.bytes.length, bytes: out.bytes }); }
+  const plan = M.sendPlan(outs, 'kindle');
+  const emls = plan.emails.map((mail, k) => ({
+    name: `to-kindle${plan.emails.length > 1 ? '-' + (k + 1) : ''}.eml`,
+    data: M.emlDraft({ to: addr, subject: plan.emails.length > 1 ? `Books for my Kindle (${k + 1} of ${plan.emails.length})` : 'Books for my Kindle', text: `${M.plural(mail.files.length, 'book')} for my Kindle:\r\n` + mail.files.map((f) => '- ' + f.name).join('\r\n') + '\r\n', files: mail.files.map((f) => ({ name: f.name, bytes: f.bytes, mime: 'application/epub+zip' })), when: new Date() }),
+  }));
+  if (!emls.length) { toast('None of the books fits in an email; use the Send to Kindle web page instead.'); return; }
+  if (emls.length === 1) download(emls[0].name, emls[0].data, 'message/rfc822');
+  else download('to-kindle-emails.zip', M.writeZip(emls.map((e) => ({ name: e.name, data: e.data })), new Date()), 'application/zip');
+  toast(`Made ${M.plural(emls.length, 'email')} to ${addr}. Open ${emls.length === 1 ? 'it' : 'each one'} in your mail program and press Send.`, 7000);
 }
 function fileBase(b) { return (b.meta.title || b.fileName.replace(/\.[^.]+$/, '')).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'book'; }
 async function makeAll(btn, progress, done) {
