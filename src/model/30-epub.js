@@ -49,7 +49,7 @@ function readEpub(bytes, fileName, zipIn) {
     return null;
   };
   if (zip.damaged) addIssue(book, 'cut-short', 'stop', 'The file stops part way through', 'The download or copy was interrupted before the end, so the list of contents a zip keeps at its end is missing. Everything that survived was read from the front of the file.');
-  if (backslashes) addIssue(book, 'backslashes', 'stop', 'Folder names written the Windows way', `${plural(backslashes, 'file')} inside ${backslashes === 1 ? 'uses' : 'use'} backslashes in their paths, which readers on phones, Macs and Kindles cannot follow. Rewritten with forward slashes.`);
+  if (backslashes) addIssue(book, 'backslashes', 'stop', 'Folder names written the Windows way', `${plural(backslashes, 'file')} inside ${backslashes === 1 ? 'uses backslashes in its path' : 'use backslashes in their paths'}, which readers on phones, Macs and Kindles cannot follow. Rewritten with forward slashes.`);
   if (dupes) addIssue(book, 'duplicates', 'stop', 'The same file twice', `${plural(dupes, 'file')} ${dupes === 1 ? 'appears' : 'appear'} twice inside the zip. The first copy of each was kept.`);
   // the mimetype file
   const first = zip.entries[0];
@@ -383,7 +383,7 @@ function readEpubToc(book, pkg, manifest, read, resolve, opfDir) {
   if (entries.length) {
     book.toc = entries;
     // chapter titles from the contents when a page has no heading of its own
-    for (const e of entries) if (e.level === 1 && !e.anchor && !book.chapters[e.ch].title) book.chapters[e.ch].title = e.title;
+    for (const e of entries) if (e.level === 1 && !e.anchor && e.title) book.chapters[e.ch].title = e.title;
     if (broken) addIssue(book, 'toc-broken', 'shows', 'Contents entries that lead nowhere', `${plural(broken, 'entry', 'entries')} in the contents ${broken === 1 ? 'points' : 'point'} at pages or places that do not exist, so tapping them does nothing or shows an error. They now go to the start of the nearest chapter or are taken out.`);
     if (source === 'ncx' && book.epubVersion && book.epubVersion.startsWith('3')) addIssue(book, 'no-nav', 'note', 'Only the old kind of contents', 'An EPUB 3 should have a contents page as well as the older NCX file. Both are written.');
   } else {
@@ -415,7 +415,8 @@ function readEpubFinish(book, opfText) {
     const best = book.suggestions.title[0];
     if (fromName) suggest(book, 'title', fromName, t ? 'its file-name style title' : 'the file name');
     book.meta.title = best ? best.value : fromName;
-    addIssue(book, t ? 'title-file-name' : 'no-title', 'shows', t ? `The title is "${t}"` : 'No title', `That is what your library would show. ${best ? `It is now "${book.meta.title}", from ${best.from}; pick another on the Title page if it is wrong.` : 'Type the real one on the Title page.'}`, { fixed: !!best });
+    const from = best ? best.from : 'the file name';
+    addIssue(book, t ? 'title-file-name' : 'no-title', 'shows', t ? `The title is "${t}"` : 'No title', `That is what your library would show. ${book.meta.title ? `It is now "${book.meta.title}", made from ${from}; pick another below or type the real one on the Title page.` : 'Type the real one on the Title page.'}`, { fixed: !!book.meta.title });
   }
   if (!book.meta.authors.length) addIssue(book, 'no-author', 'shows', 'No author', 'Your library will file this under Unknown. Add the author on the Title page.', { fixed: false });
   if (!book.meta.identifier || book.meta.uidMismatch) {

@@ -149,15 +149,16 @@ def apply_meta(book, edits):
     if edits.get('authors') is not None:
         names = edits['authors'] if isinstance(edits['authors'], list) else split_authors(edits['authors'])
         m['authors'] = [{'name': squash(n), 'sort': author_sort(n)} if isinstance(n, str) else n for n in names if n]
-        if m['authors']:
-            book.issues = [i for i in book.issues if i['code'] != 'no-author']
+        for i in book.issues:
+            if i['code'] == 'no-author':
+                i['fixed'] = len(m['authors']) > 0
     for k in ('language', 'publisher', 'date', 'description', 'series', 'seriesIndex'):
         if edits.get(k) is not None:
             m[k] = squash(edits[k])
     if edits.get('title') is not None:
         for i in book.issues:
-            if i['code'] in ('no-title', 'title-file-name') and m['title']:
-                i['fixed'] = True
+            if i['code'] in ('no-title', 'title-file-name'):
+                i['fixed'] = bool(m['title'])
     return book
 
 

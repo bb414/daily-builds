@@ -6,7 +6,17 @@ function editChapters(book, op) {
   else if (op.do === 'merge') ok = mergeWithNext(book, op.i);
   else if (op.do === 'split') ok = splitChapter(book, op.i);
   else if (op.do === 'drop') ok = book.chapters.length > 1 && op.i < book.chapters.length && !!dropChapter(book, op.i);
-  else if (op.do === 'rename') { const c = book.chapters[op.i]; if (c) { c.title = squash(op.title); book.toc = null; ok = true; } }
+  else if (op.do === 'rename') {
+    const c = book.chapters[op.i];
+    if (c) {
+      c.title = squash(op.title);
+      // the heading at the top of the chapter says the same as the contents
+      const first = topLevel(c.nodes).find((n) => n.t === 1 || (n.t === 3 && n.v.trim()));
+      if (first && first.t === 1 && /^h[1-4]$/.test(first.n) && c.title) first.c = [tx(c.title)];
+      c._words = undefined;
+      book.toc = null; ok = true;
+    }
+  }
   if (ok) {
     const ops = book.ops || (book.ops = []);
     const last = ops[ops.length - 1];
@@ -60,7 +70,7 @@ function restoreBook(book, entry, covers) {
   const edits = {};
   for (const k of META_KEYS) if (m[k] !== undefined && k !== 'authors') edits[k] = m[k];
   applyMeta(book, edits);
-  if (Array.isArray(m.authors)) { book.meta.authors = m.authors.filter((a) => a && a.name).map((a) => ({ name: squash(a.name), sort: squash(a.sort || authorSort(a.name)) })); if (book.meta.authors.length) book.issues = book.issues.filter((i) => i.code !== 'no-author'); }
+  if (Array.isArray(m.authors)) { book.meta.authors = m.authors.filter((a) => a && a.name).map((a) => ({ name: squash(a.name), sort: squash(a.sort || authorSort(a.name)) })); for (const i of book.issues) if (i.code === 'no-author') i.fixed = book.meta.authors.length > 0; }
   for (const op of entry.ops || []) editChapters(book, op);
   if (entry.coverStyle !== undefined) book.coverStyle = entry.coverStyle;
   book.makeCover = !!entry.makeCover || !book.cover;

@@ -26,7 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pocket_edition import (apply_meta, bind_books, book_to_text, build_epub, edit_chapters, eml_draft, open_file,  # noqa: E402
                             picture_list, picture_plan, read_pile, restore_book, save_pile)
 from pocket_edition import cli, cover  # noqa: E402
-from pocket_edition.book import make_chapter, split_at_headings  # noqa: E402
+from pocket_edition.book import build_toc, make_chapter, split_at_headings  # noqa: E402
+from pocket_edition.write import output_name, safe_file_part  # noqa: E402
 from pocket_edition.core import sniff_image, write_zip  # noqa: E402
 from pocket_edition.markup import el, parse_markup, serialize, tx  # noqa: E402
 from test_companion import MADE_FROM_SAMPLES, SAMPLE_FILES, SAMPLES, EpubChecks, run, sample, small_epub, zip_bytes  # noqa: E402
@@ -186,6 +187,90 @@ class ModelChangeTests(unittest.TestCase):
         b = open_file(sample('ridge-notes.fb2'), 'ridge-notes.fb2')[0]
         self.assertIn('huge-pictures', [i['code'] for i in b.issues])
         self.assertEqual(picture_list(b)[0]['width'], 2600)
+
+
+class AuditTests(unittest.TestCase):
+    """What the fresh-eyes audit of the browser's model changed, mirrored here."""
+
+    def issue(self, b, code):
+        return next(i for i in b.issues if i['code'] == code)
+
+    def test_an_epub_names_its_chapters_from_its_own_contents(self):
+        cut = open_file(sample('cut-short.epub'), 'cut-short.epub')[0]
+        self.assertEqual([c.title for c in cut.chapters[:2]], ['Welcome', 'Booking rooms'])
+
+    def test_problems_put_right_by_an_edit_come_back_when_it_is_undone(self):
+        b = open_file(sample('seminar-questions.md'), 'seminar-questions.md')[0]
+        apply_meta(b, {'authors': 'Anna van der Berg; Westbrook Debating Union'})
+        self.assertEqual([a['sort'] for a in b.meta['authors']], ['Berg, Anna van der', 'Westbrook Debating Union'])
+        self.assertIs(self.issue(b, 'no-author')['fixed'], True)
+        apply_meta(b, {'authors': ''})
+        self.assertIs(self.issue(b, 'no-author')['fixed'], False, 'emptying the author brings the problem back')
+        named = open_file(small_epub(title='my_book_FINAL_v2.docx'), 'x.epub')[0]
+        self.assertEqual(named.meta['title'], 'My book')
+        self.assertIs(self.issue(named, 'title-file-name')['fixed'], True)
+        self.assertIn('It is now "My book", made from the file name; pick another below', self.issue(named, 'title-file-name')['detail'])
+        apply_meta(named, {'title': ' '})
+        self.assertIs(self.issue(named, 'title-file-name')['fixed'], False)
+        apply_meta(named, {'title': 'The Real Title'})
+        self.assertIs(self.issue(named, 'title-file-name')['fixed'], True)
+        again = restore_book(open_file(sample('seminar-questions.md'), 'seminar-questions.md')[0], {'meta': {'authors': [{'name': 'Ann Writer'}]}})
+        self.assertIs(self.issue(again, 'no-author')['fixed'], True)
+
+    def test_renaming_a_chapter_renames_its_heading(self):
+        b = open_file(sample('kindle-said-no.epub'), 'kindle-said-no.epub')[0]
+        words = cli.chapter_words(b.chapters[1])
+        self.assertTrue(edit_chapters(b, {'do': 'rename', 'i': 1, 'title': 'The Causeway at dawn'}))
+        self.assertIn('THE CAUSEWAY AT DAWN', book_to_text(b))
+        edit_chapters(b, {'do': 'rename', 'i': 1, 'title': 'Dawn'})
+        self.assertEqual(cli.chapter_words(b.chapters[1]), words - 3, 'the word count is made again')
+        wrapped = make_chapter('Old', [el('div', {}, [tx(' '), el('h2', {}, [tx('Old')]), el('p', {}, [tx('Text.')])])])
+        b.chapters.append(wrapped)
+        edit_chapters(b, {'do': 'rename', 'i': len(b.chapters) - 1, 'title': 'New'})
+        self.assertEqual(serialize(wrapped.nodes), '<div> <h2>New</h2><p>Text.</p></div>')
+        edit_chapters(b, {'do': 'rename', 'i': len(b.chapters) - 1, 'title': ''})
+        self.assertEqual(serialize(wrapped.nodes), '<div> <h2>New</h2><p>Text.</p></div>', 'an empty name leaves the heading alone')
+        plain = make_chapter('Old', [tx('Words first. '), el('h2', {}, [tx('Later')])])
+        b.chapters.append(plain)
+        edit_chapters(b, {'do': 'rename', 'i': len(b.chapters) - 1, 'title': 'New'})
+        self.assertIn('<h2>Later</h2>', serialize(plain.nodes), 'only a heading at the very top is renamed')
+
+    def test_a_bound_book_is_by_the_authors_of_its_parts(self):
+        parts = [open_file(sample(n), n)[0] for n in ('povidka-cp1250.txt', 'ridge-notes.fb2', 'povidka-cp1250.txt')]
+        parts[2].meta['authors'] = [{'name': 'MARIE HOR\u00c1KOV\u00c1', 'sort': 'x'}, {'name': 'Third Person', 'sort': 'Person, Third'}]
+        bound = bind_books(parts, {'title': 'Stories'})
+        self.assertEqual([a['name'] for a in bound.meta['authors']], ['Marie Hor\u00e1kov\u00e1', 'Zuzana Hrabovsk\u00e1', 'Third Person'])
+        given = bind_books(parts[:2], {'title': 'Stories', 'authors': [{'name': 'An Editor', 'sort': 'Editor, An'}]})
+        self.assertEqual([a['name'] for a in given.meta['authors']], ['An Editor'])
+
+    def test_a_part_is_not_listed_twice_in_the_contents(self):
+        ridge = open_file(sample('ridge-notes.fb2'), 'ridge-notes.fb2')[0]
+        self.assertEqual(ridge.chapters[0].title, ridge.meta['title'])
+        bound = bind_books([ridge, open_file(sample('povidka-cp1250.txt'), 'povidka-cp1250.txt')[0]], {'title': 'Two'})
+        toc = build_toc(bound)
+        self.assertEqual([(e['title'], e['level']) for e in toc[:2]], [('Ridge Notes', 1), ('Day one: Up from the valley', 2)])
+
+    def test_short_markdown_notes_stay_one_chapter(self):
+        self.assertEqual([c.title for c in open_file(sample('seminar-questions.md'), 'seminar-questions.md')[0].chapters],
+                         ['Seminar questions, week 7'])
+        long = '\n\n'.join(['# Notes'] + ['## %s\n\n' % t + 'A line of notes about the reading for the week. ' * 60
+                                          for t in ('Part one', 'Part two', 'Part three')])
+        self.assertEqual([c.title for c in open_file(long.encode(), 'long.md')[0].chapters], ['Notes', 'Part one', 'Part two', 'Part three'])
+
+    def test_new_wording(self):
+        txt = open_file(sample('povidka-cp1250.txt'), 'povidka-cp1250.txt')[0]
+        self.assertIn('Opened the usual way, every accented letter and curly quote would have come out as junk; it is read correctly '
+                      'here, and the e-book stores the letters in the form every reader understands.', self.issue(txt, 'text-encoding')['detail'])
+        docx = open_file(sample('lecture-notes.docx'), 'lecture-notes.docx')[0]
+        self.assertEqual(self.issue(docx, 'docx-headings')['title'], 'Split into %d chapters at its headings' % len(docx.chapters))
+        one = small_epub().replace(b'META-INF/container.xml', b'META-INF\\container.xml')
+        self.assertTrue(self.issue(open_file(one, 'x.epub')[0], 'backslashes')['detail'].startswith('1 file inside uses backslashes in its path,'))
+
+    def test_apostrophes_stay_in_file_names(self):
+        self.assertEqual(safe_file_part('Don\u2019t Look \u2018Back\u2019: a "tale"?'), "Don't Look 'Back' a tale")
+        b = open_file(b"It's Mine\n\nWords of the story, enough of them to read.\n", "its-mine.txt")[0]
+        apply_meta(b, {'title': 'The Captain\u2019s Log', 'authors': "Mary O'Brien"})
+        self.assertEqual(output_name(b, False), "O'Brien - The Captain's Log.epub")
 
 
 class PictureTests(unittest.TestCase):
@@ -377,7 +462,7 @@ class PileCommandTests(EpubChecks, unittest.TestCase):
         self.assertIn('[pile  ] pile.zip: the pile saved on 2026-12-26, 5 books, opened with your changes. Made for Kobo', out)
         made = self.made(self.path('out'))
         self.assertIn('Lecturer - Pricing, revised.kepub.epub', made)
-        self.assertIn('Kitchen and seminar.kepub.epub', made)
+        self.assertIn('Dvo\u0159\u00e1kov\u00e1 - Kitchen and seminar.kepub.epub', made, 'a bound book is by the authors of its parts')
         self.assertEqual(len(made), 5)
         opf, nav = self.opf_and_nav(self.path('out', 'Lecturer - Pricing, revised.kepub.epub'))
         self.assertIn('<dc:title id="title">Pricing, revised</dc:title>', opf)

@@ -249,9 +249,11 @@ test('a FictionBook file keeps its series, cover, poem and linked notes', () => 
   assert.ok(opf.includes('belongs-to-collection') && opf.includes('calibre:series_index'));
 });
 
-test('Markdown headings become chapters and odd lines never hang', () => {
+test('short Markdown notes stay one chapter, long ones split at headings, and odd lines never hang', () => {
   const b = open('seminar-questions.md');
-  assert.deepEqual(b.chapters.map((c) => c.title), ['Seminar questions, week 7', 'Prices and fairness', 'The small shop case']);
+  assert.deepEqual(b.chapters.map((c) => c.title), ['Seminar questions, week 7']);
+  const long = enc(['# Notes'].concat(['Part one', 'Part two', 'Part three'].map((t) => `## ${t}\n\n` + 'A line of notes about the reading for the week. '.repeat(60))).join('\n\n'));
+  assert.deepEqual(M.openFile(long, 'long.md')[0].chapters.map((c) => c.title), ['Notes', 'Part one', 'Part two', 'Part three']);
   const odd = M.openFile(enc('# a\u2028b\n\ntext here'), 'odd.md')[0];
   assert.ok(odd.chapters.length >= 1);
 });
@@ -354,7 +356,9 @@ test('editing the details, author sorting and title tidying', () => {
   const b = open('seminar-questions.md');
   M.applyMeta(b, { authors: 'Anna van der Berg; Westbrook Debating Union', series: 'Week by week', seriesIndex: '7' });
   assert.deepEqual(b.meta.authors.map((a) => a.sort), ['Berg, Anna van der', 'Westbrook Debating Union']);
-  assert.ok(!codes(b).includes('no-author'));
+  assert.equal(b.issues.find((i) => i.code === 'no-author').fixed, true);
+  M.applyMeta(b, { authors: '' });
+  assert.equal(b.issues.find((i) => i.code === 'no-author').fixed, false, 'emptying the author brings the problem back');
   assert.equal(M.authorSort('Smith Jr.'), 'Smith Jr.');
   assert.equal(M.authorSort('Kniha s.r.o.'), 'Kniha s.r.o.');
   assert.equal(M.niceCase('THE LONG WAY HOME', 'en'), 'The Long Way Home');
@@ -510,4 +514,19 @@ test('a bound book gives contents entries for the same place the same play order
   }
   const orders = Array.from(new Set(seen.values())).map(Number).sort((a, b) => a - b);
   assert.deepEqual(orders, orders.map((_, i) => i + 1), 'play orders run 1, 2, 3 without gaps');
+});
+
+test('renaming a chapter renames its heading; an EPUB lists chapters by its own contents names', () => {
+  const b = open('kindle-said-no.epub');
+  M.editChapters(b, { do: 'rename', i: 1, title: 'The Causeway at dawn' });
+  assert.equal(M.textOf(b.chapters[1].nodes.find((n) => n.t === 1) || M.el('x')).length >= 0, true);
+  const text = M.bookToText(b);
+  assert.ok(text.includes('THE CAUSEWAY AT DAWN'));
+  const cut = open('cut-short.epub');
+  assert.deepEqual(cut.chapters.slice(0, 2).map((c) => c.title), ['Welcome', 'Booking rooms']);
+});
+
+test('a bound book is by the authors of its parts', () => {
+  const bound = M.bindBooks([open('povidka-cp1250.txt'), open('ridge-notes.fb2')], { title: 'Two stories' });
+  assert.deepEqual(bound.meta.authors.map((a) => a.name), ['Marie Horáková', 'Zuzana Hrabovská']);
 });

@@ -94,10 +94,10 @@ function applyMeta(book, edits) {
   if (edits.authors !== undefined) {
     const names = Array.isArray(edits.authors) ? edits.authors : splitAuthors(edits.authors);
     m.authors = names.filter(Boolean).map((n) => (typeof n === 'string' ? { name: squash(n), sort: authorSort(n) } : n));
-    if (m.authors.length) book.issues = book.issues.filter((i) => i.code !== 'no-author');
+    for (const i of book.issues) if (i.code === 'no-author') i.fixed = m.authors.length > 0;
   }
   for (const k of ['language', 'publisher', 'date', 'description', 'series', 'seriesIndex']) if (edits[k] !== undefined) m[k] = squash(edits[k]);
-  if (edits.title !== undefined) { for (const i of book.issues) if ((i.code === 'no-title' || i.code === 'title-file-name') && m.title) i.fixed = true; }
+  if (edits.title !== undefined) { for (const i of book.issues) if (i.code === 'no-title' || i.code === 'title-file-name') i.fixed = !!m.title; }
   return book;
 }
 

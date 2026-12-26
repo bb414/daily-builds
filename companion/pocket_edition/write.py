@@ -48,7 +48,8 @@ sup { line-height: 0; }
 
 
 def safe_file_part(s, max_len=80):
-    t = squash(rx(r'''[\\/:*?"<>|#%&{}$!'@+=`^~[\]]+''').sub(' ', unicodedata.normalize('NFC', js_str(s or ''))))
+    t = unicodedata.normalize('NFC', js_str(s or '')).replace('\u2018', "'").replace('\u2019', "'")
+    t = squash(rx(r'''[\\/:*?"<>|#%&{}$!@+=`^~[\]]+''').sub(' ', t))
     return re.sub(r'[ .]+\Z', '', t[:max_len or 80])
 
 

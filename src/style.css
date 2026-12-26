@@ -124,6 +124,9 @@ a { color: inherit; }
 .intro { margin: 0 0 18px; max-width: 64ch; color: var(--ink-2); }
 .whose { margin: 0 0 22px; font-size: 15px; color: var(--ink-3); }
 .whose b { color: var(--ink); }
+.whose-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.whose-row .whose { margin-bottom: 14px; }
+.done { scroll-margin-top: 80px; }
 
 /* errata: a printed slip of corrections */
 .errata-group { margin: 0 0 26px; }
@@ -293,6 +296,9 @@ noscript p { margin: 16px 32px; padding: 14px 18px; background: var(--oxblood); 
   .spine-inner { min-height: max(44px, var(--h, 40px)); }
   .pick, .plain-btn, .icon-btn, .link-btn, .size-btn { min-height: 44px; }
   .icon-btn { width: 44px; }
+  .contents a { min-height: 44px; align-items: center; }
+  .link-btn { min-width: 44px; }
+  .pile-note button { padding: 12px 0; }
 }
 @media (max-width: 480px) {
   .screen { width: calc(100vw - 76px); height: calc((100vw - 76px) * 1.35); }

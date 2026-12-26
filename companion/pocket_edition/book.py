@@ -531,6 +531,14 @@ def bind_books(books, meta=None):
             langs[lb] = langs.get(lb, 0) + book_stats(b)['words']
         if not out.cover and b.cover and bi == 0:
             out.cover = prefix + b.cover
+    if not out.meta['authors']:
+        # a bound book is by the authors of its parts, each once
+        seen = set()
+        for b in books:
+            for a in b.meta['authors']:
+                if a['name'].lower() not in seen:
+                    seen.add(a['name'].lower())
+                    out.meta['authors'].append({'name': a['name'], 'sort': a['sort']})
     ranked = sorted(langs.items(), key=lambda kv: -kv[1])
     if not out.meta['language'] and ranked:
         out.meta['language'] = ranked[0][0]
@@ -560,6 +568,9 @@ def build_toc(book):
             toc.append({'title': ch.part, 'ch': i, 'anchor': None, 'level': 1, 'part': True})
             last_part = ch.part
         if ch.continued:
+            continue
+        # a chapter that starts a part under the same name is not listed again under it
+        if ch.part and ch.part_start and squash(ch.title).lower() == squash(ch.part).lower():
             continue
         toc.append({'title': ch.title or 'Section %d' % (i + 1), 'ch': i, 'anchor': None, 'level': 2 if ch.part else 1})
         # a long chapter with several subheadings gets them listed too

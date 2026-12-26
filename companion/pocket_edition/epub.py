@@ -115,8 +115,8 @@ def read_epub(data, file_name, zip_in=None):
                   'Everything that survived was read from the front of the file.')
     if backslashes:
         add_issue(book, 'backslashes', 'stop', 'Folder names written the Windows way',
-                  '%s inside %s backslashes in their paths, which readers on phones, Macs and Kindles cannot follow. '
-                  'Rewritten with forward slashes.' % (plural(backslashes, 'file'), 'uses' if backslashes == 1 else 'use'))
+                  '%s inside %s, which readers on phones, Macs and Kindles cannot follow. Rewritten with forward slashes.'
+                  % (plural(backslashes, 'file'), 'uses backslashes in its path' if backslashes == 1 else 'use backslashes in their paths'))
     if dupes:
         add_issue(book, 'duplicates', 'stop', 'The same file twice', '%s %s twice inside the zip. The first copy of each was kept.'
                   % (plural(dupes, 'file'), 'appears' if dupes == 1 else 'appear'))
@@ -607,7 +607,7 @@ def read_epub_toc(book, pkg, manifest, read, resolve, opf_dir):
         book.toc = entries
         # chapter titles from the contents when a page has no heading of its own
         for e in entries:
-            if e['level'] == 1 and not e['anchor'] and not book.chapters[e['ch']].title:
+            if e['level'] == 1 and not e['anchor'] and e['title']:
                 book.chapters[e['ch']].title = e['title']
         if broken:
             add_issue(book, 'toc-broken', 'shows', 'Contents entries that lead nowhere',
@@ -662,10 +662,11 @@ def read_epub_finish(book, opf_text):
         if from_name:
             suggest(book, 'title', from_name, 'its file-name style title' if t else 'the file name')
         meta['title'] = best['value'] if best else from_name
-        tail = ('It is now "%s", from %s; pick another on the Title page if it is wrong.' % (meta['title'], best['from']) if best
-                else 'Type the real one on the Title page.')
+        source = best['from'] if best else 'the file name'
+        tail = ('It is now "%s", made from %s; pick another below or type the real one on the Title page.' % (meta['title'], source)
+                if meta['title'] else 'Type the real one on the Title page.')
         add_issue(book, 'title-file-name' if t else 'no-title', 'shows', 'The title is "%s"' % t if t else 'No title',
-                  'That is what your library would show. ' + tail, fixed=bool(best))
+                  'That is what your library would show. ' + tail, fixed=bool(meta['title']))
     if not meta['authors']:
         add_issue(book, 'no-author', 'shows', 'No author', 'Your library will file this under Unknown. Add the author on the Title page.', fixed=False)
     if not meta['identifier'] or meta.get('uidMismatch'):

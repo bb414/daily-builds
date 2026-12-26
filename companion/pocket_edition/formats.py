@@ -3,8 +3,8 @@
 import json
 import re
 
-from .book import (LANG_NAMES, QUOTES, add_issue, author_sort, find_in, guess_language, has_content, is_shouting, lang_base,
-                   looks_like_file_name, make_chapter, new_book, nice_case, nodes_text, plural, proper_nouns, smart_quotes,
+from .book import (LANG_NAMES, QUOTES, add_issue, author_sort, count_words, find_in, guess_language, has_content, is_shouting,
+                   lang_base, looks_like_file_name, make_chapter, new_book, nice_case, nodes_text, plural, proper_nouns, smart_quotes,
                    split_authors, suggest, title_from_file_name)
 from .compat import WS_CHARS, js_number, js_str, match, num_str, parse_int, replace, rx, search, test, trim_end
 from .core import b64decode, decode_as, decode_unknown, fnv_bytes, hex8, latin1, read_zip, sniff_image, stable_uuid, utf8_encode
@@ -24,7 +24,8 @@ TEXT_ENCODING_NAMES = {'windows-1250': 'Windows-1250', 'iso-8859-2': 'ISO-8859-2
 def text_encoding_note(book, dec):
     if dec['encoding'] != 'utf-8':
         add_issue(book, 'text-encoding', 'note', 'Read as %s' % (TEXT_ENCODING_NAMES.get(dec['encoding']) or dec['encoding']),
-                  'The file is %s. Opened as UTF-8, every accented letter would have come out as junk; the book is written in UTF-8.' % dec['why'])
+                  'The file is %s. Opened the usual way, every accented letter and curly quote would have come out as junk; it is read '
+                  'correctly here, and the e-book stores the letters in the form every reader understands.' % dec['why'])
 
 
 def _is_chapter(s):
@@ -312,7 +313,9 @@ def read_markdown(data, file_name):
                   'in a zip and open the zip to keep them.')
     # chapters at the top heading level used more than once
     h1s = [nd for nd in kept if nd.n == 'h1']
-    split_tag = 'h1' if len(h1s) >= 2 else 'h2' if sum(1 for nd in kept if nd.n == 'h2') >= 2 else None
+    # short notes stay one chapter: a page per heading would leave most of each screen empty
+    short = count_words(nodes_text(kept)) < 1200
+    split_tag = None if short else 'h1' if len(h1s) >= 2 else 'h2' if sum(1 for nd in kept if nd.n == 'h2') >= 2 else None
     if len(h1s) == 1 and split_tag != 'h1':
         suggest(book, 'title', squash(text_of(h1s[0])), 'the first heading')
     chapters = []
@@ -969,10 +972,9 @@ def read_docx(data, file_name, zip_in=None):
     if counts['notes']:
         add_issue(book, 'docx-notes', 'note', '%s kept' % plural(counts['notes'], 'footnote'),
                   'Each is linked from its number and sits at the end of its chapter; tap the number on a reader to see it.')
-    hs = sum(1 for c in chapters if c.title)
     if top:
         czech = styles and test('nadpis', ' '.join('' if k is None else js_str(k) for k in styles), 'i')
-        add_issue(book, 'docx-headings', 'note', 'Found %s from Word headings' % plural(hs, 'chapter'),
+        add_issue(book, 'docx-headings', 'note', 'Split into %s at its headings' % plural(len(chapters), 'chapter'),
                   'Paragraphs in the "Heading %d" style%s start chapters; smaller headings stay inside them.'
                   % (top, ' (Nadpis %d in a Czech copy of Word)' % top if czech else ''))
     else:

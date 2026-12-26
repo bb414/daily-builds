@@ -6,10 +6,10 @@ import unicodedata
 from urllib.parse import quote
 
 from .api import apply_meta
-from .book import author_sort, drop_chapter, merge_with_next, move_chapter, split_chapter
-from .compat import rx, test
+from .book import author_sort, drop_chapter, merge_with_next, move_chapter, split_chapter, top_level
+from .compat import WS_CHARS, rx, test
 from .core import b64encode, decode_as, fnv, hex8, read_zip, utf8_encode, write_zip
-from .markup import squash
+from .markup import squash, tx
 from .write import iso_now, safe_file_part
 
 
@@ -33,7 +33,13 @@ def edit_chapters(book, op):
         ok = len(book.chapters) > 1 and _index(book, i) and bool(drop_chapter(book, i))
     elif do == 'rename':
         if _index(book, i):
-            book.chapters[i].title = squash(op.get('title'))
+            c = book.chapters[i]
+            c.title = squash(op.get('title'))
+            # the heading at the top of the chapter says the same as the contents
+            first = next((n for n in top_level(c.nodes) if n.t == 1 or (n.t == 3 and n.v.strip(WS_CHARS))), None)
+            if first is not None and first.t == 1 and test(r'^h[1-4]$', first.n) and c.title:
+                first.c = [tx(c.title)]
+            c.words_cache = None
             book.toc = None
             ok = True
     if ok:
@@ -139,8 +145,9 @@ def restore_book(book, entry, covers=None):
     if isinstance(m.get('authors'), list):
         book.meta['authors'] = [{'name': squash(a['name']), 'sort': squash(a.get('sort') or author_sort(a['name']))}
                                 for a in m['authors'] if isinstance(a, dict) and a.get('name')]
-        if book.meta['authors']:
-            book.issues = [i for i in book.issues if i['code'] != 'no-author']
+        for i in book.issues:
+            if i['code'] == 'no-author':
+                i['fixed'] = len(book.meta['authors']) > 0
     for op in entry.get('ops') or []:
         if isinstance(op, dict):
             edit_chapters(book, op)

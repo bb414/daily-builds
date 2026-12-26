@@ -122,6 +122,7 @@ async function reopenPile(pile) {
     const bound = M.bindBooks(parts, { title: r.entry.meta.title });
     prepare(bound);
     bound.boundUids = parts.map((p) => p.uid);
+    for (const p of parts) p.inBound = bound.uid;
     M.restoreBook(bound, r.entry, pile.covers);
     r.book = bound;
   });
@@ -235,8 +236,9 @@ async function readPdf(bytes, name, password) {
 }
 
 // ---------------------------------------------------------------- the strip and the verdict
+const onPile = () => S.books.filter((b) => !b.inBound);
 function renderStrip() {
-  const s = M.pileSummary(S.books);
+  const s = M.pileSummary(onPile());
   const parts = [`<b>${s.files}</b> ${s.files === 1 ? 'file' : 'files'} on the pile`, `<b>${s.ready}</b> ready`];
   if (s.mended) parts.push(`<b>${s.mended}</b> ${s.mended === 1 ? 'fault' : 'faults'} mended`);
   if (s.needs) parts.push(`<b>${s.needs}</b> ${s.needs === 1 ? 'thing needs' : 'things need'} you`);
@@ -266,7 +268,7 @@ function renderVerdict() {
     else if (b.format === 'mobi' || b.format === 'prc') { big.textContent = 'Out of the old Kindle format.'; line.append(name, ` is a kind of file Send to Kindle no longer takes and Kobo never did. It is now an EPUB of ${chaps}: ${words}.`); }
     else if (b.format === 'html' || b.format === 'mhtml') { big.textContent = 'Just the article.'; line.append(name, ` was a whole web page. The article is kept${has('web-clutter') ? ' and the menus, banners, adverts and comments are left out' : ''}: ${words}.`); }
     else if (b.format === 'txt' || b.format === 'pdb') { big.textContent = `${say(st.chapters)} ${st.chapters === 1 ? 'chapter' : 'chapters'}, found in plain text.`; line.append(name, `${b.encoding && b.encoding !== 'utf-8' ? ' was saved in an old character set' : ' was plain text'}${has('joined-lines') ? ' with a line break every few words' : ''}. It now reads properly, with paragraphs that flow: ${words}.`); }
-    else if (b.format === 'docx' || b.format === 'odt' || b.format === 'rtf') { big.textContent = `${say(st.chapters)} ${st.chapters === 1 ? 'chapter' : 'chapters'}${b.issues.some((i) => /headings$/.test(i.code) && i.level === 'note') ? ', from its headings' : ''}.`; line.append(name, ` was a document for printing on A4. It is now an e-book with a contents list: ${words}.`); }
+    else if (b.format === 'docx' || b.format === 'odt' || b.format === 'rtf') { big.textContent = `${say(st.chapters)} ${st.chapters === 1 ? 'chapter' : 'chapters'}${b.issues.some((i) => /headings$/.test(i.code) && i.level === 'note') ? ', from its headings' : ''}.`; line.append(name, ` was a document laid out for printing. It is now an e-book with a contents list: ${words}.`); }
     else { big.textContent = `${say(st.chapters)} ${st.chapters === 1 ? 'chapter' : 'chapters'}, ready to read.`; line.append(name, ` was ${/^[aeiou]/i.test(from) ? 'an' : 'a'} ${from.replace(/\s*\(.*\)/, '')} file. It is now an e-book: ${words}.`); }
   }
 }
@@ -277,6 +279,7 @@ function renderPile(opts) {
   const ol = $('#pile');
   ol.textContent = '';
   S.books.forEach((b, i) => {
+    if (b.inBound) return;
     const st = b.unreadable ? { words: 0 } : M.bookStats(b);
     const ht = 34 + Math.min(24, Math.round(Math.log2(1 + st.words / 120) * 5));
     const jitter = ((hashStr(b.fileName + b.uid) % 17) - 8);
@@ -453,7 +456,11 @@ function renderErrata() {
   body.textContent = '';
   const b = book();
   if (!b) { body.append(h('p', { class: 'intro', text: 'Nothing on the pile yet. Put a file on it, and everything wrong with it, and what was done about it, is listed here.' })); return; }
-  body.append(h('p', { class: 'whose' }, 'In ', h('b', { text: b.fileName }), ` \u00b7 ${M.FORMAT_NAMES[b.format] || b.format} \u00b7 ${M.sizeText(b.size || 0)}${b.fromZip ? ' \u00b7 from ' + b.fromZip : ''}`));
+  const parts = b.boundUids ? S.books.filter((x) => b.boundUids.includes(x.uid)) : [];
+  const off = h('button', { type: 'button', class: 'link-btn', onclick: () => takeOff(b), text: parts.length ? 'Take it apart again' : 'Take it off the pile' });
+  body.append(h('div', { class: 'whose-row' }, parts.length
+    ? h('p', { class: 'whose' }, `Bound from ${M.plural(parts.length, 'file')}: `, parts.map((x, k) => [k ? ', ' : '', h('b', { text: x.fileName })]))
+    : h('p', { class: 'whose' }, 'In ', h('b', { text: b.fileName }), ` \u00b7 ${M.FORMAT_NAMES[b.format] || b.format} \u00b7 ${M.sizeText(b.size || 0)}${b.fromZip ? ' \u00b7 from ' + b.fromZip : ''}`), off));
   if (b.unreadable) {
     const box = h('div', { class: 'cannot-box' }, h('h3', { text: b.locked ? 'Locked by the shop that sold it' : b.needsPassword ? 'Locked with a password' : 'This file cannot be made into an e-book' }), h('p', { text: b.unreadable }));
     if (b.needsPassword) {
@@ -503,14 +510,27 @@ function renderErrata() {
     body.append(det);
   }
 }
+function takeOff(b) {
+  const i = S.books.indexOf(b);
+  if (i < 0) return;
+  S.books.splice(i, 1);
+  let msg = `${b.meta.title || b.fileName} is off the pile.`;
+  if (b.boundUids) { for (const x of S.books) if (x.inBound === b.uid) x.inBound = null; msg = `${b.meta.title} is taken apart: its ${M.plural(b.boundUids.length, 'file')} are back on the pile.`; }
+  const visible = S.books.map((x, k) => [x, k]).filter(([x]) => !x.inBound);
+  S.sel = visible.length ? visible[Math.min(visible.length - 1, Math.max(0, visible.findIndex(([, k]) => k >= i)))][1] : 0;
+  S.chapter = firstTextChapter(book()); S.page = 0;
+  renderAll({});
+  $('#top').scrollIntoView();
+  toast(msg);
+}
 function erratumActions(b, i) {
   const box = h('div', { class: 'act' });
   if ((i.code === 'title-file-name' || i.code === 'no-title') && b.suggestions.title.length) {
     for (const s of b.suggestions.title) box.append(h('button', { type: 'button', class: 'pick', 'aria-pressed': String(b.meta.title === s.value), onclick: () => { M.applyMeta(b, { title: s.value }); touched(b); renderAll({ keepScroll: true }); } }, s.value, h('small', { text: 'from ' + s.from })));
   }
   if (i.code === 'no-language' || i.code === 'language-mismatch') {
-    const opts = new Set([b.meta.language].concat(b.suggestions.language.map((s) => s.value)));
-    for (const v of opts) if (v) box.append(h('button', { type: 'button', class: 'pick', 'aria-pressed': String(b.meta.language === v), onclick: () => { M.applyMeta(b, { language: v }); i.fixed = true; touched(b); renderAll({ keepScroll: true }); } }, M.LANG_NAMES[v.split('-')[0]] || v, h('small', { text: v })));
+    const opts = new Set([b.meta.language].concat(b.suggestions.language.map((s) => s.value)).filter(Boolean));
+    if (opts.size > 1) for (const v of opts) if (v) box.append(h('button', { type: 'button', class: 'pick', 'aria-pressed': String(b.meta.language === v), onclick: () => { M.applyMeta(b, { language: v }); i.fixed = true; touched(b); renderAll({ keepScroll: true }); } }, M.LANG_NAMES[v.split('-')[0]] || v, h('small', { text: v })));
   }
   if (i.code === 'no-author' && i.fixed === false) box.append(h('button', { type: 'button', class: 'plain-btn', onclick: () => { $('#title-page').scrollIntoView(); setTimeout(() => $('#tp-author') && $('#tp-author').focus(), 300); }, text: 'Add the author on the title page' }));
   return box.childNodes.length ? box : null;
@@ -524,7 +544,7 @@ function renderTitle() {
   const b = book();
   if (!b || b.unreadable) { body.append(h('p', { class: 'intro', text: b ? 'There are no details to set for a file that cannot be made into an e-book.' : 'The title, author, language, series and cover of the book you pick on the pile are set here.' })); return; }
   const m = b.meta;
-  const update = (edits) => { M.applyMeta(b, edits); touched(b); renderStrip(); renderPile(); renderVerdict(); $('#screen-title').textContent = m.title; renderLibLine(); drawCoverPreview(); renderCounts(); };
+  const update = (edits) => { M.applyMeta(b, edits); touched(b); renderStrip(); renderPile(); renderVerdict(); renderErrata(); $('#screen-title').textContent = m.title; renderLibLine(); drawCoverPreview(); renderCounts(); };
   const title = h('textarea', { class: 'tp-title', id: 'tp-title', rows: '1', 'aria-label': 'Title', spellcheck: 'false' });
   title.value = m.title;
   // the box grows with the title, as a title page would
@@ -654,7 +674,7 @@ function renderChapters() {
   body.textContent = '';
   const b = book();
   if (b && !b.unreadable) {
-    body.append(h('p', { class: 'intro', text: 'Rename a chapter by typing over it. The order here is the order of the book and of its contents list; tap a number to show that chapter on the reader above.' }));
+    body.append(h('p', { class: 'intro', text: 'Type over a name to rename the chapter and its heading. The order here is the order of the book and its contents; tap a number to show that chapter on the reader. The tools on each line move it up or down, join it to the next chapter, split it at its own headings or leave it out.' }));
     const ol = h('ol', { class: 'toc-list' });
     const redo = () => { touched(b); renderChapters(); renderScreen(); renderCounts(); renderPile(); renderStrip(); };
     b.chapters.forEach((c, i) => {
@@ -665,16 +685,16 @@ function renderChapters() {
         h('button', { type: 'button', class: 'icon-btn no', 'aria-label': `Show chapter ${i + 1} on the reader`, onclick: () => { S.chapter = i; S.page = 0; renderScreen(); $('#top').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth' }); }, text: String(i + 1) }),
         h('div', { class: 'toc-name' }, name, h('i', { 'aria-hidden': 'true' }), h('span', { class: 'w', text: M.chapterWords(c).toLocaleString('en-GB') + ' words' })),
         h('div', { class: 'toc-tools' },
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move chapter ${i + 1} up`, disabled: i === 0, onclick: () => { M.editChapters(b, { do: 'move', i, by: -1 }); redo(); } }, icon('up')),
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move chapter ${i + 1} down`, disabled: i === b.chapters.length - 1, onclick: () => { M.editChapters(b, { do: 'move', i, by: 1 }); redo(); } }, icon('down')),
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Join chapter ${i + 1} with the next one`, disabled: i === b.chapters.length - 1, onclick: () => { M.editChapters(b, { do: 'merge', i }); redo(); } }, icon('merge')),
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Split chapter ${i + 1} at its headings`, disabled: !canSplit, onclick: () => { M.editChapters(b, { do: 'split', i }); redo(); } }, icon('split')),
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Leave chapter ${i + 1} out`, disabled: b.chapters.length < 2, onclick: () => { M.editChapters(b, { do: 'drop', i }); if (S.chapter >= b.chapters.length) S.chapter = b.chapters.length - 1; redo(); toast(`Chapter ${i + 1} left out of the book.`); } }, icon('drop')))));
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move chapter ${i + 1} up`, title: `Move chapter ${i + 1} up`, disabled: i === 0, onclick: () => { M.editChapters(b, { do: 'move', i, by: -1 }); redo(); } }, icon('up')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move chapter ${i + 1} down`, title: `Move chapter ${i + 1} down`, disabled: i === b.chapters.length - 1, onclick: () => { M.editChapters(b, { do: 'move', i, by: 1 }); redo(); } }, icon('down')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Join chapter ${i + 1} with the next one`, title: `Join chapter ${i + 1} with the next one`, disabled: i === b.chapters.length - 1, onclick: () => { M.editChapters(b, { do: 'merge', i }); redo(); } }, icon('merge')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Split chapter ${i + 1} at its headings`, title: `Split chapter ${i + 1} at its headings`, disabled: !canSplit, onclick: () => { M.editChapters(b, { do: 'split', i }); redo(); } }, icon('split')),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Leave chapter ${i + 1} out`, title: `Leave chapter ${i + 1} out`, disabled: b.chapters.length < 2, onclick: () => { M.editChapters(b, { do: 'drop', i }); if (S.chapter >= b.chapters.length) S.chapter = b.chapters.length - 1; redo(); toast(`Chapter ${i + 1} left out of the book.`); } }, icon('drop')))));
     });
     body.append(ol);
   } else body.append(h('p', { class: 'intro', text: b ? 'A file that cannot be made into an e-book has no chapters to arrange.' : 'The chapters of the book you pick on the pile are listed here, to rename, reorder, join or split.' }));
   // binding several into one
-  const usable = S.books.map((x, i) => [x, i]).filter(([x]) => !x.unreadable && x.format !== 'bound');
+  const usable = S.books.map((x, i) => [x, i]).filter(([x]) => !x.unreadable && x.format !== 'bound' && !x.inBound);
   if (usable.length >= 2) {
     const list = h('ul', { class: 'bind-list' });
     for (const [x, i] of usable) list.append(h('li', {}, h('label', {}, h('input', { type: 'checkbox', value: String(i), checked: S.bindPick ? S.bindPick.has(x.uid) : ['docx', 'html', 'md', 'mhtml', 'pdf'].includes(x.format) }), h('span', { text: x.meta.title || x.fileName }))));
@@ -690,6 +710,8 @@ function renderChapters() {
         const bound = M.bindBooks(picked, { title: name.value || 'Reading pack' });
         prepare(bound);
         bound.boundUids = picked.map((p) => p.uid);
+        // the parts go inside the bound book, so they are not made twice
+        for (const p of picked) p.inBound = bound.uid;
         S.books.unshift(bound); S.sel = 0; S.chapter = 0; S.page = 0;
         renderAll({ fresh: 1 });
         $('#top').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth' });
@@ -772,7 +794,7 @@ async function renderTake() {
     devices.append(h('label', { class: 'device' }, inp, h('b', { text: d.name }), h('span', { text: key === 'kindle' ? 'by Send to Kindle' : key === 'kobo' ? 'as .kepub.epub, by cable' : key === 'apple' ? 'in the Books app' : 'PocketBook, Tolino, phones' })));
   }
   body.append(h('p', { class: 'intro', text: 'Which reader are these for? It decides the kind of file and how it gets there.' }), devices);
-  const usable = S.books.filter((b) => !b.unreadable);
+  const usable = onPile().filter((b) => !b.unreadable);
   const list = h('ul', { class: 'outputs', 'aria-live': 'polite' });
   const plan = h('div', {}, h('p', { class: 'send-plan', text: usable.length ? 'Working out the sizes\u2026' : 'Nothing on the pile can be made into an e-book yet.' }));
   body.append(plan);
@@ -792,7 +814,7 @@ async function renderTake() {
   body.append(h('details', { class: 'more' }, h('summary', {}, 'Pictures: ', h('b', { text: preset.label })), renderPictures()));
   body.append(h('details', { class: 'more', open: true }, h('summary', {}, 'What will be made: ', h('b', { text: M.plural(usable.length, 'file') })), list));
   body.append(extras);
-  for (const b of S.books) list.append(h('li', { class: 'output' + (b.unreadable ? ' skip' : ''), 'data-uid': b.uid }, h('span', { class: 'nm', text: b.unreadable ? b.fileName : M.outputName(b, S.device === 'kobo') }), h('span', { class: 'sz', text: b.unreadable ? 'cannot be made' : '\u2026' }), h('span')));
+  for (const b of onPile()) list.append(h('li', { class: 'output' + (b.unreadable ? ' skip' : ''), 'data-uid': b.uid }, h('span', { class: 'nm', text: b.unreadable ? b.fileName : M.outputName(b, S.device === 'kobo') }), h('span', { class: 'sz', text: b.unreadable ? 'cannot be made' : '\u2026' }), h('span')));
   make.addEventListener('click', () => makeAll(make, progress, done));
   // sizes and the send plan, worked out a book at a time so the page stays responsive
   const outs = [];
@@ -889,7 +911,7 @@ function savePileNow() {
   toast(`Saved ${name} (${M.sizeText(bytes.length)}): your files and every change. Put it back on the pile to carry on.`, 6000);
 }
 async function kindleEmails(addr) {
-  const usable = S.books.filter((b) => !b.unreadable);
+  const usable = onPile().filter((b) => !b.unreadable);
   const outs = [];
   for (const b of usable) { const out = await makeOne(b, 'kindle'); outs.push({ name: out.name, size: out.bytes.length, bytes: out.bytes }); }
   const plan = M.sendPlan(outs, 'kindle');
@@ -904,7 +926,7 @@ async function kindleEmails(addr) {
 }
 function fileBase(b) { return (b.meta.title || b.fileName.replace(/\.[^.]+$/, '')).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'book'; }
 async function makeAll(btn, progress, done) {
-  const usable = S.books.filter((b) => !b.unreadable);
+  const usable = onPile().filter((b) => !b.unreadable);
   if (!usable.length) return;
   btn.disabled = true;
   const outs = [];
@@ -936,7 +958,9 @@ async function makeAll(btn, progress, done) {
     h('ol', {}, d.steps.map((s) => h('li', { text: s }))));
   done.append(box);
   box.setAttribute('tabindex', '-1');
+  $('#toast').hidden = true;
   box.focus({ preventScroll: true });
+  box.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
 }
 
 // ---------------------------------------------------------------- the contents line
@@ -948,7 +972,7 @@ function renderCounts() {
   $('#n-errata').textContent = !b ? '' : b.unreadable ? (b.locked ? 'locked' : 'cannot') : needs ? `${mended} mended \u00b7 ${needs} for you` : `${mended} mended`;
   $('#n-title').textContent = ok ? (b.meta.title && b.meta.authors.length ? '\u2713' : 'to do') : '';
   $('#n-chapters').textContent = ok ? String(b.chapters.length) : '';
-  const usable = S.books.filter((x) => !x.unreadable).length;
+  const usable = onPile().filter((x) => !x.unreadable).length;
   $('#n-take').textContent = `${usable} ${usable === 1 ? 'book' : 'books'}`;
 }
 function renderAll(opts) {

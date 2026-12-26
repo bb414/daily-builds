@@ -37,7 +37,7 @@ sup { line-height: 0; }
 `;
 
 function safeFilePart(s, max) {
-  return squash(String(s || '').normalize('NFC').replace(/[\\/:*?"<>|#%&{}$!'@+=`^~[\]]+/g, ' ')).slice(0, max || 80).replace(/[ .]+$/, '');
+  return squash(String(s || '').normalize('NFC').replace(/[\u2018\u2019]/g, "'").replace(/[\\/:*?"<>|#%&{}$!@+=`^~[\]]+/g, ' ')).slice(0, max || 80).replace(/[ .]+$/, '');
 }
 function outputName(book, kepub) {
   const a = book.meta.authors[0];

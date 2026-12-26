@@ -4,7 +4,7 @@ const CHAPTER_RE = /^(chapter|chap\.|kapitola|kapitel|chapitre|cap[ií]tulo|capi
 const SCENE_RE = /^\s*([*#~•·=_-]\s*){1,7}$/;
 function textEncodingNote(book, dec) {
   const names = { 'windows-1250': 'Windows-1250', 'iso-8859-2': 'ISO-8859-2', 'windows-1252': 'Windows-1252', 'windows-1251': 'Windows-1251', 'koi8-r': 'KOI8-R', 'utf-16le': 'UTF-16', 'utf-16be': 'UTF-16' };
-  if (dec.encoding !== 'utf-8') addIssue(book, 'text-encoding', 'note', `Read as ${names[dec.encoding] || dec.encoding}`, `The file is ${dec.why}. Opened as UTF-8, every accented letter would have come out as junk; the book is written in UTF-8.`);
+  if (dec.encoding !== 'utf-8') addIssue(book, 'text-encoding', 'note', `Read as ${names[dec.encoding] || dec.encoding}`, `The file is ${dec.why}. Opened the usual way, every accented letter and curly quote would have come out as junk; it is read correctly here, and the e-book stores the letters in the form every reader understands.`);
 }
 function readText(bytes, fileName) {
   const book = newBook(fileName, 'txt', bytes.length);
@@ -168,7 +168,9 @@ function readMarkdown(bytes, fileName) {
   if (pics) addIssue(book, 'md-pictures', 'shows', `${plural(pics, 'picture')} left behind`, 'A Markdown file only names its pictures; the pictures themselves sit next to it. Put the Markdown file and its pictures in a zip and open the zip to keep them.');
   // chapters at the top heading level used more than once
   const h1s = kept.filter((n) => n.n === 'h1');
-  const splitTag = h1s.length >= 2 ? 'h1' : kept.filter((n) => n.n === 'h2').length >= 2 ? 'h2' : null;
+  // short notes stay one chapter: a page per heading would leave most of each screen empty
+  const short = countWords(nodesText(kept)) < 1200;
+  const splitTag = short ? null : h1s.length >= 2 ? 'h1' : kept.filter((n) => n.n === 'h2').length >= 2 ? 'h2' : null;
   if (h1s.length === 1 && splitTag !== 'h1') suggest(book, 'title', squash(textOf(h1s[0])), 'the first heading');
   const chapters = [];
   let cur = null;
@@ -611,7 +613,7 @@ function readDocx(bytes, fileName, zipIn) {
   if (counts.metafile) addIssue(book, 'metafile', 'shows', `${plural(counts.metafile, 'drawing')} in Windows metafile format`, 'No e-reader can show EMF or WMF drawings. In Word, right-click each one, save it as a PNG picture and put that in instead.');
   if (counts.notes) addIssue(book, 'docx-notes', 'note', `${plural(counts.notes, 'footnote')} kept`, 'Each is linked from its number and sits at the end of its chapter; tap the number on a reader to see it.');
   const hs = chapters.filter((c) => c.title).length;
-  if (top) addIssue(book, 'docx-headings', 'note', `Found ${plural(hs, 'chapter')} from Word headings`, `Paragraphs in the "Heading ${top}" style${styles.size && /nadpis/i.test(Array.from(styles.keys()).join(' ')) ? ' (Nadpis ' + top + ' in a Czech copy of Word)' : ''} start chapters; smaller headings stay inside them.`);
+  if (top) addIssue(book, 'docx-headings', 'note', `Split into ${plural(chapters.length, 'chapter')} at its headings`, `Paragraphs in the "Heading ${top}" style${styles.size && /nadpis/i.test(Array.from(styles.keys()).join(' ')) ? ' (Nadpis ' + top + ' in a Czech copy of Word)' : ''} start chapters; smaller headings stay inside them.`);
   else addIssue(book, 'docx-no-headings', 'shows', 'No headings in the document', 'Without headings the whole document is one chapter. In Word, give chapter titles the Heading 1 style and open it again to get chapters and contents.', { fixed: false });
   finishPlain(book, true);
   return book;

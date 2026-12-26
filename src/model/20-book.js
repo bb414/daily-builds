@@ -308,6 +308,10 @@ function bindBooks(books, meta) {
     if (l) langs[l] = (langs[l] || 0) + bookStats(b).words;
     if (!out.cover && b.cover && bi === 0) out.cover = prefix + b.cover;
   });
+  if (!out.meta.authors.length) {
+    const seen = new Set();
+    for (const b of books) for (const a of b.meta.authors) if (!seen.has(a.name.toLowerCase())) { seen.add(a.name.toLowerCase()); out.meta.authors.push({ name: a.name, sort: a.sort }); }
+  }
   const topLang = Object.entries(langs).sort((a, b) => b[1] - a[1])[0];
   if (!out.meta.language && topLang) out.meta.language = topLang[0];
   out.bound = books.map((b) => b.fileName);
@@ -325,6 +329,7 @@ function buildToc(book) {
   book.chapters.forEach((ch, i) => {
     if (ch.part && ch.part !== lastPart && ch.partStart) { toc.push({ title: ch.part, ch: i, anchor: null, level: 1, part: true }); lastPart = ch.part; }
     if (ch.continued) return;
+    if (ch.part && ch.partStart && squash(ch.title).toLowerCase() === squash(ch.part).toLowerCase()) return;
     toc.push({ title: ch.title || 'Section ' + (i + 1), ch: i, anchor: null, level: ch.part ? 2 : 1 });
     // a long chapter with several subheadings gets them listed too
     const subs = [];

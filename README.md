@@ -33,7 +33,7 @@ Open `app/index.html` in any current browser (double-click it; it works offline)
 
 1. **Errata**: everything that was wrong with the file you picked, grouped as *would be turned away*, *shows wrong*, *fights your reader* and *done on the way in*, each with what was done. Where there is a choice (the title, the language) you pick from what was found.
 2. **Title page**: title, author (with how it is filed, such as "Berg, Anna van der"), language, series, publisher, date and description, and the cover: the book's own, a plain one made from the title and author in a cloth colour you choose, or a picture of your own.
-3. **Chapters**: rename, reorder, join, split or leave out chapters, and bind several files into one book with one contents list (a week's reading in one file).
+3. **Chapters**: rename (the heading in the text changes too), reorder, join, split or leave out chapters, and bind several files into one book with one contents list (a week's reading in one file). The files you bind go inside the new book, so they are not made twice; *Take it apart again* puts them back, and *Take it off the pile* removes any file you added by mistake.
 4. **Take away**: choose Kindle, Kobo, Apple Books or another reader, choose how big pictures should be (as they are, reader size, smallest, or black and white for e-ink), and make the books.
 
 ## A worked example
@@ -91,7 +91,7 @@ python -m pocket_edition watch ~/ToKindle --out ~/Books/ready
 - `details` exports the details of every book to a spreadsheet and applies your edits back.
 - `kindle` sends books to a Send to Kindle address by email (SMTP, password from the `POCKET_SMTP_PASSWORD` environment variable, never on the command line), in batches of 25 files and 50 MB, with a log so nothing is sent twice; or writes .eml drafts with `--eml`.
 - `watch` makes e-books from whatever arrives in a folder.
-- `pile` saves a pile file the browser app can open, and `text` prints a book as plain text.
+- `pile` saves a pile file the browser app can open, `text` prints a book as plain text, and `summary` prints what was found in each file as JSON (the agreement test uses it).
 
 **Tests**
 
@@ -101,7 +101,7 @@ python -m unittest discover -s tests               # the companion, and a check 
 EPUBCHECK_JAR=/path/to/epubcheck.jar python -m unittest discover -s tests   # also runs the official EPUB checker
 ```
 
-The agreement test runs every sample through both versions and requires the same details, chapters, word counts, issues, plain text and the same files inside the EPUBs, byte for byte.
+The agreement test runs every sample through both versions (`node tests/summary.js FILE` against `python -m pocket_edition summary FILE`) and requires the same details, chapters, word counts, issues, plain text and the same files inside the EPUBs, byte for byte. The only things that differ by design are pictures: covers and resized pictures are drawn by the browser's canvas in the app and by Pillow in the companion, and the companion reads PDFs with pypdf rather than pdf.js.
 
 ## Which language does what
 
@@ -110,7 +110,7 @@ The agreement test runs every sample through both versions and requires the same
 | `src/model/` | JavaScript | 3,900 | Reading every format, the checks and mends, the PDF reflow, writing EPUB and kepub, piles and email drafts. Runs in the page and in Node.js for tests. |
 | `src/ui.js`, `src/style.css`, `src/page.html` | JavaScript, CSS, HTML | 1,450 | The page: the pile, the reader preview, the four sections, covers and pictures drawn with a canvas, PDFs read with pdf.js. |
 | `companion/pocket_edition/` | Python | 8,000 | The same model, line for line, plus the command line: folders, reports, spreadsheets, sending to Kindle, watching a folder, Pillow pictures and covers, pypdf for PDFs. |
-| `tests/` | JavaScript and Python | 1,950 | 43 Node tests, 70 Python tests including the agreement and epubcheck tests. |
+| `tests/` | JavaScript and Python | 2,100 | 46 Node tests and 78 Python tests, including the agreement and epubcheck tests. `tests/pdf_items.js` reads a PDF with the page's own pdf.js in Node and saves what it found in `tests/fixtures/`, so PDF reflow is tested in both languages on exactly the same input. |
 | `tools/` | Python | 1,250 | The seeded sample-file generator and the script that builds `app/index.html` from `src/`. |
 
 `app/index.html` is built from `src/` by `python tools/build_app.py`, which embeds the fonts, pdf.js and the sample files; the built file is committed so it can be double-clicked straight away.
