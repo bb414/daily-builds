@@ -7,23 +7,23 @@ from .api import headline, pile_summary
 from .book import FORMAT_NAMES, LEVELS, plural, size_text
 
 _STYLE = """
-body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1d1f; background: #fbfaf7; margin: 0; }
+body { font: 16px/1.5 "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif; color: #1b1c1a; background: #cdcec7; margin: 0; }
 main { max-width: 52rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
-h1 { font-size: 1.7rem; margin: 0 0 0.3rem; }
-.when { color: #5c5c60; margin: 0 0 1.5rem; }
-.totals { display: flex; flex-wrap: wrap; gap: 0.6rem; padding: 0; list-style: none; margin: 0 0 2rem; }
-.totals li { background: #fff; border: 1px solid #ddd8cc; border-radius: 6px; padding: 0.5rem 0.8rem; }
-.totals b { display: block; font-size: 1.4rem; }
-article { background: #fff; border: 1px solid #ddd8cc; border-left: 6px solid #3b6e4f; border-radius: 6px; padding: 1rem 1.2rem; margin: 0 0 1rem; }
-article.stop { border-left-color: #a33a2b; }
-article.cannot { border-left-color: #6b6b70; }
-article h2 { font-size: 1.15rem; margin: 0; }
-.file { color: #5c5c60; font-size: 0.9rem; margin: 0.1rem 0 0.6rem; word-break: break-all; }
+h1 { font-size: 1.9rem; margin: 0 0 0.3rem; letter-spacing: -0.01em; }
+.when { color: #3c3d39; margin: 0 0 1.2rem; }
+.totals { display: flex; flex-wrap: wrap; gap: 0 1.6rem; padding: 0.8rem 0; list-style: none; margin: 0 0 1.6rem; border-top: 3px solid #1b1c1a; border-bottom: 1px solid #a9aaa3; }
+.totals b { font-size: 1.4rem; margin-right: 0.3rem; }
+article { border-left: 6px solid #2e5d46; padding: 0.2rem 0 0.2rem 1.1rem; margin: 0 0 1.6rem; }
+article.stop { border-left-color: #7b2833; }
+article.cannot { border-left-color: #56636b; }
+article h2 { font-size: 1.2rem; margin: 0; }
+.file { color: #3c3d39; font-size: 0.9rem; margin: 0.1rem 0 0.6rem; word-break: break-all; }
 .verdict { margin: 0 0 0.6rem; }
-h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: #5c5c60; margin: 0.9rem 0 0.3rem; }
+h3 { font-size: 0.95rem; color: #1b1c1a; margin: 0.9rem 0 0.3rem; }
 ul.issues { margin: 0; padding-left: 1.2rem; }
 ul.issues li { margin: 0 0 0.4rem; }
-.needs { color: #a33a2b; font-weight: 600; }
+.needs { color: #7b2833; font-weight: 700; }
+@media print { body { background: #fff; } }
 """
 
 

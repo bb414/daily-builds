@@ -499,3 +499,15 @@ test('Rich Text footnotes keep their own paragraphs and leave the heading they s
   const odt = M.writeZip([{ name: 'mimetype', data: 'application/vnd.oasis.opendocument.text', store: true }, { name: 'content.xml', data: '<office:document-content xmlns:office="o" xmlns:text="t"><office:body><office:text><text:p>A<text:s text:c="-4"/>B and more words to read here</text:p></office:text></office:body></office:document-content>' }], WHEN);
   assert.ok(M.openFile(odt, 'odd.odt')[0].chapters.length);
 });
+
+test('a bound book gives contents entries for the same place the same play order (an epubcheck rule)', () => {
+  const bound = M.bindBooks([open('lecture-notes.docx'), open('ridge-notes.fb2')], { title: 'Week 7' });
+  const ncx = unpack(M.buildEpub(bound, { when: WHEN }).bytes).text('OEBPS/toc.ncx');
+  const seen = new Map();
+  for (const m of ncx.matchAll(/playOrder="(\d+)"><navLabel><text>[^<]*<\/text><\/navLabel><content src="([^"]+)"/g)) {
+    if (seen.has(m[2])) assert.equal(seen.get(m[2]), m[1], m[2]);
+    seen.set(m[2], m[1]);
+  }
+  const orders = Array.from(new Set(seen.values())).map(Number).sort((a, b) => a - b);
+  assert.deepEqual(orders, orders.map((_, i) => i + 1), 'play orders run 1, 2, 3 without gaps');
+});

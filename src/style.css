@@ -157,7 +157,7 @@ table.ledger { width: 100%; border-collapse: collapse; font-size: 15px; margin-t
 /* title page: the details set like a real title page */
 .tp { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 40px; }
 .tp-sheet { padding: 34px 34px 30px; background: var(--screen); border-radius: 2px; box-shadow: 8px 10px 0 -4px rgba(var(--shadow), .22); }
-.tp-title { resize: none; width: 100%; border: 0; border-bottom: 2px solid var(--eink-3); background: transparent; font-size: 32px; font-weight: 800; line-height: 1.15; letter-spacing: -.015em; padding: 4px 0 6px; text-align: center; }
+.tp-title { resize: none; overflow: hidden; width: 100%; border: 0; border-bottom: 2px solid var(--eink-3); background: transparent; font-size: 32px; font-weight: 800; line-height: 1.15; letter-spacing: -.015em; padding: 4px 0 6px; text-align: center; }
 .tp-title:focus { border-bottom-color: var(--ink); outline: none; }
 .tp-by { display: flex; align-items: baseline; gap: 10px; justify-content: center; margin: 14px 0 6px; }
 .tp-by span { color: var(--ink-3); }
@@ -227,7 +227,7 @@ table.ledger { width: 100%; border-collapse: collapse; font-size: 15px; margin-t
 .pair img { max-width: 100%; max-height: 100%; display: block; }
 .pair figcaption { font-size: 14px; color: var(--ink-2); margin-top: 6px; }
 .pair .same { align-self: center; max-width: 30ch; color: var(--ink-2); }
-.kindle-mail { margin-bottom: 12px; }
+.kindle-mail { margin: 22px 0 12px; }
 .kindle-mail .field { flex: 1 1 280px; }
 .kindle-mail .whose { flex-basis: 100%; margin: 0; }
 .outputs { list-style: none; margin: 0 0 18px; padding: 0; border-top: 1px solid var(--eink-3); }

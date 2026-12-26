@@ -398,7 +398,8 @@ function finishScreen(W, G, ch) {
     S.page = Math.max(0, Math.min(S.page, S.pages - 1));
     flow.style.transform = `translateX(${-S.page * step}px)`;
     const total = b && !b.unreadable ? b.chapters.length : 0;
-    $('#screen-chapter').textContent = ch ? (ch.title.length > 34 ? ch.title.slice(0, 33) + '\u2026' : ch.title) : '';
+    const chName = ch && ch.title !== (b && b.meta.title) ? ch.title : '';
+    $('#screen-chapter').textContent = chName.length > 34 ? chName.slice(0, 33) + '\u2026' : chName;
     if (ch) {
       const words = M.chapterWords(ch);
       const left = Math.round(words * (1 - (S.page + 1) / S.pages) / 230);
@@ -512,7 +513,6 @@ function erratumActions(b, i) {
     for (const v of opts) if (v) box.append(h('button', { type: 'button', class: 'pick', 'aria-pressed': String(b.meta.language === v), onclick: () => { M.applyMeta(b, { language: v }); i.fixed = true; touched(b); renderAll({ keepScroll: true }); } }, M.LANG_NAMES[v.split('-')[0]] || v, h('small', { text: v })));
   }
   if (i.code === 'no-author' && i.fixed === false) box.append(h('button', { type: 'button', class: 'plain-btn', onclick: () => { $('#title-page').scrollIntoView(); setTimeout(() => $('#tp-author') && $('#tp-author').focus(), 300); }, text: 'Add the author on the title page' }));
-  if (i.code === 'docx-no-headings' || i.code === 'md-pictures') return box.childNodes.length ? box : null;
   return box.childNodes.length ? box : null;
 }
 
@@ -525,9 +525,13 @@ function renderTitle() {
   if (!b || b.unreadable) { body.append(h('p', { class: 'intro', text: b ? 'There are no details to set for a file that cannot be made into an e-book.' : 'The title, author, language, series and cover of the book you pick on the pile are set here.' })); return; }
   const m = b.meta;
   const update = (edits) => { M.applyMeta(b, edits); touched(b); renderStrip(); renderPile(); renderVerdict(); $('#screen-title').textContent = m.title; renderLibLine(); drawCoverPreview(); renderCounts(); };
-  const title = h('textarea', { class: 'tp-title', id: 'tp-title', rows: '2', 'aria-label': 'Title', spellcheck: 'false' });
+  const title = h('textarea', { class: 'tp-title', id: 'tp-title', rows: '1', 'aria-label': 'Title', spellcheck: 'false' });
   title.value = m.title;
-  title.addEventListener('input', () => update({ title: title.value.replace(/\n/g, ' ') }));
+  // the box grows with the title, as a title page would
+  const fit = () => { title.style.height = 'auto'; title.style.height = title.scrollHeight + 'px'; };
+  title.addEventListener('input', () => { update({ title: title.value.replace(/\n/g, ' ') }); fit(); });
+  title.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  requestAnimationFrame(fit);
   const author = h('input', { class: 'tp-author', id: 'tp-author', 'aria-label': 'Author, or several separated by semicolons', placeholder: 'Who wrote it', value: m.authors.map((a) => a.name).join('; ') });
   const sortLine = h('p', { class: 'tp-sort' });
   const showSort = () => { sortLine.textContent = m.authors.length ? 'Filed under ' + m.authors.map((a) => a.sort).join('; ') : 'Not filed under anyone yet'; };
@@ -941,7 +945,7 @@ function renderCounts() {
   const ok = b && !b.unreadable;
   const mended = ok ? b.issues.filter((i) => i.level !== 'note' && i.fixed !== false).length : 0;
   const needs = ok ? b.issues.filter((i) => i.level !== 'note' && i.fixed === false).length : 0;
-  $('#n-errata').textContent = !b ? '' : b.unreadable ? 'locked' : needs ? `${mended} + ${needs}!` : String(mended);
+  $('#n-errata').textContent = !b ? '' : b.unreadable ? (b.locked ? 'locked' : 'cannot') : needs ? `${mended} mended \u00b7 ${needs} for you` : `${mended} mended`;
   $('#n-title').textContent = ok ? (b.meta.title && b.meta.authors.length ? '\u2713' : 'to do') : '';
   $('#n-chapters').textContent = ok ? String(b.chapters.length) : '';
   const usable = S.books.filter((x) => !x.unreadable).length;

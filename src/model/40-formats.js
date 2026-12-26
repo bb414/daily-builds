@@ -736,11 +736,9 @@ function readFb2(bytes, fileName) {
     chapters.push(makeChapter('Notes', notes, { key: 'fb2-notes' }));
   }
   book.chapters = chapters.filter((c) => hasContent(c.nodes));
-  const missingLang = !book.meta.language;
   if (book.meta.series) addIssue(book, 'fb2-series', 'note', `Part of a series: ${book.meta.series}${book.meta.seriesIndex ? ', book ' + book.meta.seriesIndex : ''}`, 'Kept in the details so Kobo, Apple Books and calibre list it with the rest of the series.');
   if (book.cover) addIssue(book, 'fb2-cover', 'note', 'Cover kept', 'FictionBook keeps its cover as coded text inside the file; it is now a picture readers recognise.');
   if (notesBody) addIssue(book, 'fb2-notes', 'note', 'Notes linked both ways', 'Each note number in the text leads to its note, and the note leads back.');
-  if (missingLang) { /* finishPlain fills it in */ }
   const hadCover = !!book.cover;
   finishPlain(book, false);
   if (hadCover) book.issues = book.issues.filter((x) => x.code !== 'no-cover');

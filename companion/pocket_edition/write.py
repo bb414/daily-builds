@@ -307,17 +307,23 @@ def build_epub(book, kepub=False, when=None, cover=None, images=None, max_chapte
            '<link rel="stylesheet" type="text/css" href="Styles/pocket.css"/></head>\n'
            '<body>\n<nav epub:type="toc" id="toc"><h1>Contents</h1>%s</nav>\n%s\n</body>\n</html>\n'
            % (esc_attr(lang), esc_attr(lang), nav_list(nested), landmarks))
+    # entries that lead to the same place share a play order, as the NCX rules require
     play = 0
+    np_id = 0
+    order_of = {}
 
     def ncx_points(lst, depth):
-        nonlocal play
+        nonlocal play, np_id
         out = []
         for n in lst:
-            play += 1
-            me = play
+            np_id += 1
+            me = np_id
+            if n['href'] not in order_of:
+                play += 1
+                order_of[n['href']] = play
             inner = '\n' + ncx_points(n['kids'], depth + 1) + '\n' + '  ' * depth if n['kids'] else ''
             out.append('%s<navPoint id="np%d" playOrder="%d"><navLabel><text>%s</text></navLabel><content src="%s"/>%s</navPoint>'
-                       % ('  ' * depth, me, me, esc_text(n['title']), esc_attr(n['href']), inner))
+                       % ('  ' * depth, me, order_of[n['href']], esc_text(n['title']), esc_attr(n['href']), inner))
         return '\n'.join(out)
 
     def depth_of(lst):
