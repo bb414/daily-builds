@@ -433,5 +433,5 @@ function checkPictures(book) {
     else if ((r.width * r.height > 4.2e6) || r.bytes.length > 1.5e6) huge.push(k.split('/').pop());
   }
   if (odd.length) addIssue(book, 'odd-pictures', 'shows', 'Pictures in a format readers cannot show', `${odd.join(', ')}. Most e-readers only show JPEG, PNG and GIF. They are converted to JPEG or PNG when the book is made in a browser that can open them.`, { list: odd, fixed: false });
-  if (huge.length) addIssue(book, 'huge-pictures', 'tidy', 'Pictures far bigger than the screen', `${plural(huge.length, 'picture')} (${huge.slice(0, 3).join(', ')}${huge.length > 3 ? '\u2026' : ''}) ${are(huge.length)} much larger than any e-reader screen, which makes the file big and page turns slow. They can be shrunk to 1600 pixels on the long side when the book is made.`, { list: huge, fixed: false });
+  if (huge.length) addIssue(book, 'huge-pictures', 'tidy', 'Pictures far bigger than the screen', `${plural(huge.length, 'picture')} (${huge.slice(0, 3).join(', ')}${huge.length > 3 ? '\u2026' : ''}) ${are(huge.length)} much larger than any e-reader screen, which makes the file big and page turns slow. Pictures under Take away shrinks them to reader size when the book is made.`, { list: huge, fixed: false });
 }

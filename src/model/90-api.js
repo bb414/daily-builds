@@ -126,7 +126,7 @@ const API = {
   // editing
   applyMeta, editChapters, savePile, readPile, restoreBook, emlDraft, moveChapter, dropChapter, mergeWithNext, splitChapter, bindBooks, buildToc, smartQuotes, authorSort, niceCase, splitAuthors,
   // writing
-  buildEpub, bookToText, mendReport, pileCsv, sendPlan, writeZip, outputName, koboSpans,
+  buildEpub, picturePlan, pictureList, PICTURE_PRESETS, bookToText, mendReport, pileCsv, sendPlan, writeZip, outputName, koboSpans,
   // looking
   headline, pileSummary, bookStats, chapterWords, guessLanguage, decodeUnknown, sniffImage, serialize, parseMarkup, sanitizeNodes, cleanCss, textOf, nodesText, squash, plural, sizeText,
   // low level, for tests and the page

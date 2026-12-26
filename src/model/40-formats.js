@@ -206,6 +206,7 @@ function finishPlain(book, quotes) {
   }
   book.meta.identifier = book.meta.identifier || 'urn:uuid:' + stableUuid((book.meta.title || '') + '|' + book.meta.authors.map((a) => a.name).join('|') + '|' + book.fileName);
   addIssue(book, 'no-cover', 'shows', 'No cover', 'Your library will show a grey placeholder. A plain cover with the title and author can be made on the Title page.', { fixed: false });
+  checkPictures(book);
 }
 
 // ---------------------------------------------------------------- saved web pages and web archives

@@ -213,6 +213,23 @@ table.ledger { width: 100%; border-collapse: collapse; font-size: 15px; margin-t
 .device:has(input:checked) { background: var(--ink); color: var(--screen); border-color: var(--ink); }
 .device:has(input:checked) span { color: var(--eink-2); }
 .device:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.pictures { margin: 0 0 26px; }
+.pictures h3 { margin: 0 0 8px; font-size: 18px; }
+.presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.preset { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-left: 4px solid var(--eink-3); cursor: pointer; min-height: 44px; }
+.preset input { position: absolute; opacity: 0; }
+.preset b { font-size: 15.5px; } .preset span { font-size: 13px; color: var(--ink-3); }
+.preset:has(input:checked) { border-left-color: var(--ink); background: var(--eink-2); }
+.preset:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.pair { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.pair figure { margin: 0; flex: 0 1 300px; }
+.pair .pic { width: 100%; aspect-ratio: 3 / 2; background: var(--eink-2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pair img { max-width: 100%; max-height: 100%; display: block; }
+.pair figcaption { font-size: 14px; color: var(--ink-2); margin-top: 6px; }
+.pair .same { align-self: center; max-width: 30ch; color: var(--ink-2); }
+.kindle-mail { margin-bottom: 12px; }
+.kindle-mail .field { flex: 1 1 280px; }
+.kindle-mail .whose { flex-basis: 100%; margin: 0; }
 .outputs { list-style: none; margin: 0 0 18px; padding: 0; border-top: 1px solid var(--eink-3); }
 .output { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--eink-3); }
 .output .nm { font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; }
@@ -262,7 +279,7 @@ noscript p { margin: 16px 32px; padding: 14px 18px; background: var(--oxblood); 
   .tp-title { font-size: 25px; }
   .tp-grid { grid-template-columns: minmax(0, 1fr); }
   .cover-col { max-width: 260px; }
-  .devices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .devices, .presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .foot { grid-template-columns: minmax(0, 1fr); padding: 24px 16px 34px; }
   .spine[aria-current="true"] { transform: translateX(-16px); }
 }

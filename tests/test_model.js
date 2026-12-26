@@ -343,7 +343,7 @@ test('binding files into one book keeps their pictures and links apart', () => {
   const parts = [open('lecture-notes.docx'), open('saved-article.html'), open('ridge-notes.fb2')];
   const bound = M.bindBooks(parts, { title: 'Week 7 reading' });
   assert.equal(bound.meta.title, 'Week 7 reading');
-  assert.equal(Object.keys(bound.resources).length, 3);
+  assert.equal(Object.keys(bound.resources).length, 4);
   const out = M.buildEpub(bound, { when: WHEN });
   assert.equal(out.brokenLinks, 0);
   const nav = unpack(out.bytes).text('OEBPS/nav.xhtml');
@@ -471,4 +471,20 @@ test('the email to a Kindle is a draft with each book attached and a safe file n
   const b64 = eml.split('Content-Transfer-Encoding: base64\r\n\r\n')[2].split('--=_')[0].replace(/\s+/g, '');
   assert.deepEqual(Buffer.from(M.b64decode(b64)), Buffer.from(bytes));
   assert.ok(eml.split('\r\n').every((l) => l.length <= 998));
+});
+
+test('picture plans: reader size shrinks what is bigger than a screen, keeps small graphics, greys for e-ink', () => {
+  const big = { mime: 'image/png', width: 2600, height: 1700, bytes: new Uint8Array(400000) };
+  const r = M.picturePlan(big, 'reader', false);
+  assert.deepEqual([r.convert, r.width, r.height, r.mime], [true, 1600, 1046, 'image/jpeg']);
+  assert.equal(M.picturePlan(big, 'small', false).width, 1000);
+  assert.equal(M.picturePlan(big, 'keep', false).convert, false);
+  const icon = { mime: 'image/png', width: 200, height: 100, bytes: new Uint8Array(3000) };
+  assert.equal(M.picturePlan(icon, 'reader', false).convert, false);
+  assert.equal(M.picturePlan(icon, 'grey', false).grey, true);
+  assert.equal(M.picturePlan(icon, 'grey', true).convert, false, 'the cover keeps its colour');
+  assert.equal(M.picturePlan({ mime: 'image/webp', width: 300, height: 300, bytes: new Uint8Array(100) }, 'keep', false).convert, true);
+  const b = open('ridge-notes.fb2');
+  assert.ok(b.issues.some((i) => i.code === 'huge-pictures'));
+  assert.equal(M.pictureList(b)[0].width, 2600);
 });

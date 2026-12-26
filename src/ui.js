@@ -43,7 +43,7 @@ const CLOTHS = ['#6d2a33', '#26365a', '#24504a', '#5b4a26', '#4a2f4f', '#4f5d66'
 const SIZES = [13, 15, 17, 19, 22];
 const S = {
   books: [], sel: 0, uid: 0, samples: true,
-  shape: recall('shape', 'kindle'), size: recall('size', 2), device: recall('device', 'kindle'),
+  shape: recall('shape', 'kindle'), size: recall('size', 2), device: recall('device', 'kindle'), pictures: recall('pictures', 'reader'), conv: new Map(),
   chapter: 0, page: 0, pages: 1, blobUrls: new Map(), built: new Map(), made: new Set(), originals: [],
 };
 const book = () => S.books[S.sel] || null;
@@ -140,7 +140,7 @@ function prepare(b) {
     if (i) { i.fixed = true; i.detail = 'Your library would have shown a grey placeholder. A plain cover with the title and author is made for it; choose its colour or use a picture of your own on the Title page.'; }
   }
   const big = b.issues.find((x) => x.code === 'huge-pictures');
-  if (big) { big.fixed = true; big.detail += ' They are shrunk when the book is made.'; }
+  if (big) big.fixed = S.pictures !== 'keep';
   const odd = b.issues.find((x) => x.code === 'odd-pictures');
   if (odd) { odd.fixed = true; odd.detail = odd.detail.replace('when the book is made in a browser that can open them.', 'when the book is made, if this browser can open them.'); }
 }
@@ -563,7 +563,7 @@ function renderTitle() {
     const bytes = new Uint8Array(await f.arrayBuffer());
     const kind = M.sniffImage(bytes);
     if (!kind) { toast('That file is not a picture this page can read.'); return; }
-    const conv = /jpeg|png/.test(kind.mime) ? { bytes, mime: kind.mime } : await convertImage(bytes, kind.mime, 1600);
+    const conv = /jpeg|png/.test(kind.mime) && bytes.length < 2e6 ? { bytes, mime: kind.mime } : await convertImage(bytes, kind.mime, 1600);
     if (!conv) { toast('This browser cannot open that kind of picture. Try a JPEG or PNG.'); return; }
     b.ownCover = conv; b.makeCover = false; touched(b); renderTitle();
   });
@@ -587,14 +587,14 @@ function renderLibLine() {
   box.append(img, h('span', {}, h('b', { text: b.meta.title || 'Untitled' }), (b.meta.authors[0] ? b.meta.authors[0].name : 'Unknown author') + (b.meta.series ? ` \u00b7 ${b.meta.series}${b.meta.seriesIndex ? ' ' + b.meta.seriesIndex : ''}` : '')));
 }
 // covers made from the title and author, drawn in the page
-function drawCover(b, w, hgt) {
+function drawCover(b, w, hgt, forFile) {
   const c = h('canvas', { width: w, height: hgt });
   const g = c.getContext('2d');
   const cloth = CLOTHS[b.coverStyle % CLOTHS.length];
   g.fillStyle = cloth; g.fillRect(0, 0, w, hgt);
   // cloth weave and a lit edge from the top left
-  g.globalAlpha = 0.05; g.fillStyle = '#fff';
-  for (let x = 0; x < w; x += 3) g.fillRect(x, 0, 1, hgt);
+  // the weave only on screen: in the file it would triple the size of the picture
+  if (!forFile) { g.globalAlpha = 0.05; g.fillStyle = '#fff'; for (let x = 0; x < w; x += 3) g.fillRect(x, 0, 1, hgt); }
   g.globalAlpha = 0.12;
   const grad = g.createLinearGradient(0, 0, w, hgt); grad.addColorStop(0, '#fff'); grad.addColorStop(0.5, 'rgba(255,255,255,0)'); grad.addColorStop(1, 'rgba(0,0,0,.6)');
   g.fillStyle = grad; g.fillRect(0, 0, w, hgt);
@@ -628,7 +628,7 @@ function drawCoverPreview() {
 function coverBlob(b) {
   if (b.ownCover) return Promise.resolve(new Blob([b.ownCover.bytes], { type: b.ownCover.mime }));
   if (b.cover && !b.makeCover && b.resources[b.cover]) return Promise.resolve(new Blob([b.resources[b.cover].bytes], { type: b.resources[b.cover].mime }));
-  return new Promise((res) => drawCover(b, 1000, 1600).toBlob(res, 'image/jpeg', 0.9));
+  return new Promise((res) => drawCover(b, 1000, 1600, true).toBlob(res, 'image/jpeg', 0.85));
 }
 
 // ---------------------------------------------------------------- chapters
@@ -694,32 +694,61 @@ function renderChapters() {
 }
 
 // ---------------------------------------------------------------- take away
-async function convertImage(bytes, mime, maxSide) {
+// plan: { width, height, mime, quality, grey } from the model, or a number for the longest side
+async function convertImage(bytes, mime, plan) {
   try {
     const bmp = await createImageBitmap(new Blob([bytes], { type: mime }));
-    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
-    const c = h('canvas', { width: Math.max(1, Math.round(bmp.width * scale)), height: Math.max(1, Math.round(bmp.height * scale)) });
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    const keepPng = mime === 'image/png' || mime === 'image/gif' && false;
-    const blob = await new Promise((r) => c.toBlob(r, keepPng ? 'image/png' : 'image/jpeg', 0.86));
+    if (typeof plan === 'number') { const s = Math.min(1, plan / Math.max(bmp.width, bmp.height)); plan = { width: Math.round(bmp.width * s), height: Math.round(bmp.height * s), mime: mime === 'image/png' ? 'image/png' : 'image/jpeg', quality: 0.86 }; }
+    const c = h('canvas', { width: Math.max(1, plan.width || bmp.width), height: Math.max(1, plan.height || bmp.height) });
+    const g = c.getContext('2d');
+    if (plan.mime === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    if (plan.grey) {
+      const img = g.getImageData(0, 0, c.width, c.height);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) { const y = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]); d[i] = d[i + 1] = d[i + 2] = y; }
+      g.putImageData(img, 0, 0);
+    }
+    const blob = await new Promise((r) => c.toBlob(r, plan.mime, plan.quality));
     if (!blob) return null;
-    return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: keepPng ? 'image/png' : 'image/jpeg', width: c.width, height: c.height };
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: plan.mime, width: c.width, height: c.height };
   } catch (e) { return null; }
 }
+async function pictureFor(b, key, preset) {
+  const r = b.resources[key];
+  const plan = M.picturePlan(r, preset, key === b.cover);
+  if (!plan.convert) return null;
+  const ck = b.uid + '|' + key + '|' + preset;
+  if (S.conv.has(ck)) return S.conv.get(ck);
+  let c = await convertImage(r.bytes, r.mime, plan);
+  // flat graphics often come out smaller as PNG than as JPEG: try both and keep the smaller
+  if (r.mime === 'image/png' && plan.mime === 'image/jpeg') { const alt = await convertImage(r.bytes, r.mime, Object.assign({}, plan, { mime: 'image/png' })); if (alt && (!c || alt.bytes.length < c.bytes.length)) c = alt; }
+  // a conversion is used when the reader needs it, when it is smaller, or when it is a much smaller picture for not many more bytes
+  const smaller = plan.width && r.width && plan.width < r.width;
+  if (c && READER_OK.has(r.mime) && c.bytes.length >= r.bytes.length && !(smaller && c.bytes.length < r.bytes.length * 1.5)) c = null;
+  S.conv.set(ck, c);
+  return c;
+}
+const READER_OK = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/svg+xml']);
 async function makeOne(b, device) {
-  const cacheKey = b.rev + '|' + device;
+  const cacheKey = b.rev + '|' + device + '|' + S.pictures;
   const cached = S.built.get(b.uid);
   if (cached && cached.key === cacheKey) return cached.out;
   const images = {};
-  for (const [k, r] of Object.entries(b.resources)) {
-    const odd = !/^image\/(jpeg|png|gif|svg\+xml)$/.test(r.mime);
-    const huge = r.width * r.height > 4.2e6 || r.bytes.length > 1.5e6;
-    if (odd || (huge && b.shrink && !/svg/.test(r.mime))) { const c = await convertImage(r.bytes, r.mime, 1600); if (c) images[k] = c; }
+  let before = 0, after = 0;
+  for (const k of Object.keys(b.resources)) {
+    if (k === b.cover && (b.makeCover || b.ownCover)) continue;
+    const c = await pictureFor(b, k, S.pictures);
+    before += b.resources[k].bytes.length;
+    after += c ? c.bytes.length : b.resources[k].bytes.length;
+    if (c) images[k] = c;
   }
   let cover = null;
   if (b.ownCover) cover = b.ownCover;
   else if (b.makeCover || !b.cover) { const bl = await coverBlob(b); if (bl) cover = { bytes: new Uint8Array(await bl.arrayBuffer()), mime: 'image/jpeg' }; }
   const out = M.buildEpub(b, { kepub: device === 'kobo', images, cover, when: new Date() });
+  out.pictures = { before, after };
   S.built.set(b.uid, { key: cacheKey, out });
   return out;
 }
@@ -735,6 +764,7 @@ async function renderTake() {
     devices.append(h('label', { class: 'device' }, inp, h('b', { text: d.name }), h('span', { text: key === 'kindle' ? 'by Send to Kindle' : key === 'kobo' ? 'as .kepub.epub, by cable' : key === 'apple' ? 'in the Books app' : 'PocketBook, Tolino, phones' })));
   }
   body.append(h('p', { class: 'intro', text: 'Which reader are these for? It decides the kind of file and how it gets there.' }), devices);
+  body.append(renderPictures());
   const usable = S.books.filter((b) => !b.unreadable);
   const list = h('ul', { class: 'outputs', 'aria-live': 'polite' });
   body.append(list);
@@ -761,9 +791,43 @@ async function renderTake() {
     if (token !== takeToken) return;
     outs.push({ name: out.name, size: out.bytes.length });
     const row = list.querySelector(`[data-uid="${b.uid}"]`);
-    if (row) { row.children[1].textContent = M.sizeText(out.bytes.length); row.children[2].replaceWith(h('button', { type: 'button', class: 'plain-btn', 'aria-label': 'Download ' + out.name, onclick: () => { download(out.name, out.bytes, 'application/epub+zip'); S.made.add(b.uid); renderPile(); toast(`Saved ${out.name}.`); }, text: 'Just this one' })); }
+    if (row) { row.children[1].textContent = M.sizeText(out.bytes.length) + (out.pictures && out.pictures.after < out.pictures.before * 0.95 ? ` \u00b7 pictures ${M.sizeText(out.pictures.before)} \u2192 ${M.sizeText(out.pictures.after)}` : ''); row.children[2].replaceWith(h('button', { type: 'button', class: 'plain-btn', 'aria-label': 'Download ' + out.name, onclick: () => { download(out.name, out.bytes, 'application/epub+zip'); S.made.add(b.uid); renderPile(); toast(`Saved ${out.name}.`); }, text: 'Just this one' })); }
   }
   renderPlan(plan, outs);
+}
+// the picture setting, with the largest picture of the open book before and after
+function renderPictures() {
+  const box = h('div', { class: 'pictures' });
+  const group = h('div', { class: 'presets', role: 'radiogroup', 'aria-label': 'Pictures' });
+  for (const [key, p] of Object.entries(M.PICTURE_PRESETS)) {
+    const inp = h('input', { type: 'radio', name: 'pictures', value: key, checked: S.pictures === key });
+    inp.addEventListener('change', () => { S.pictures = key; store('pictures', key); for (const b of S.books) { const i = b.issues.find((x) => x.code === 'huge-pictures'); if (i) i.fixed = key !== 'keep'; } renderTake(); renderErrata(); renderCounts(); });
+    group.append(h('label', { class: 'preset' }, inp, h('b', { text: p.label }), h('span', { text: p.note })));
+  }
+  box.append(h('h3', { text: 'Pictures' }), group);
+  const b = book();
+  const list = b && !b.unreadable ? M.pictureList(b).filter((p) => !(p.cover && (b.makeCover || b.ownCover))) : [];
+  const cmp = h('div', { class: 'compare', 'aria-live': 'polite' });
+  box.append(cmp);
+  if (!list.length) { cmp.append(h('p', { class: 'whose', text: b ? `${b.meta.title || b.fileName} has no pictures of its own.` : '' })); return box; }
+  const big = list[0];
+  const r = b.resources[big.key];
+  const plan = M.picturePlan(r, S.pictures, big.cover);
+  const kind = (m) => m.replace('image/', '').replace('jpeg', 'JPEG').replace('png', 'PNG').replace('gif', 'GIF').replace('svg+xml', 'SVG').replace('webp', 'WebP');
+  const side = (label, url, text) => h('figure', {}, h('div', { class: 'pic' }, url ? h('img', { src: url, alt: label + ': ' + (big.key.split('/').pop()) }) : null), h('figcaption', {}, h('b', { text: label }), ' ' + text));
+  const total = list.reduce((s, p) => s + p.size, 0);
+  cmp.append(h('p', { class: 'whose' }, `${M.plural(list.length, 'picture')} in `, h('b', { text: b.meta.title || b.fileName }), `, ${M.sizeText(total)} in all. The largest, before and after:`));
+  const row = h('div', { class: 'pair' }, side('Before', blobUrl(b, big.key), `${big.width} \u00d7 ${big.height} ${kind(big.mime)}, ${M.sizeText(big.size)}`));
+  cmp.append(row);
+  if (!plan.convert) { row.append(h('p', { class: 'same', text: `Left as it is: ${plan.why}.` })); return box; }
+  const slot = h('figure', {}, h('div', { class: 'pic' }), h('figcaption', { text: 'Working it out\u2026' }));
+  row.append(slot);
+  pictureFor(b, big.key, S.pictures).then((c) => {
+    if (!c) { slot.replaceWith(h('p', { class: 'same', text: 'Left as it is: making it smaller would not save anything.' })); return; }
+    const saved = Math.round((1 - c.bytes.length / big.size) * 100);
+    slot.replaceWith(side('After', URL.createObjectURL(new Blob([c.bytes], { type: c.mime })), `${c.width} \u00d7 ${c.height} ${kind(c.mime)}, ${M.sizeText(c.bytes.length)}${saved > 0 ? `, ${saved}% smaller` : ''}`));
+  });
+  return box;
 }
 function renderPlan(box, outs) {
   box.textContent = '';

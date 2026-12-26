@@ -611,8 +611,22 @@ def make_saved_article():
 
 # ---------------------------------------------------------------- 6. a FictionBook file
 
+def ridge_photo(w=2600, h=1700):
+    """A wide photo-sized picture, far bigger than any e-reader screen."""
+    def p(x, y):
+        ridge = h * 0.48 - abs(((x * 2) % 900) - 450) * 0.55 - ((x // 7) % 13) * 1.6
+        if y < ridge:
+            return (176 + y * 40 // h, 196 + y * 30 // h, 222)
+        if y < ridge + 26:
+            return (240, 242, 244)
+        shade = 60 + ((x // 40 + y // 40) % 3) * 6
+        return (shade, shade + 14, shade + 24)
+    return png(w, h, p)
+
+
 def make_ridge_notes():
     cover = base64.b64encode(cover_ridge()).decode()
+    photo = base64.b64encode(ridge_photo()).decode()
     return """<?xml version="1.0" encoding="UTF-8"?>
 <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
 <description>
@@ -640,6 +654,7 @@ def make_ridge_notes():
  </section>
  <section>
   <title><p>Day two</p><p>Along the top</p></title>
+  <image l:href="#ridge-photo.png"/>
   <p>The ridge is narrow enough in places that you can see both valleys at once, one still in shadow and one already in sun. Chains are fixed to the rock on the steepest parts. You do not need them until you do.</p>
   <poem>
    <title><p>Written at the saddle</p></title>
@@ -660,8 +675,9 @@ def make_ridge_notes():
  <section id="n2"><title><p>2</p></title><p>The tick is the best part of the walk.</p></section>
 </body>
 <binary id="cover.png" content-type="image/png">%s</binary>
+<binary id="ridge-photo.png" content-type="image/png">%s</binary>
 </FictionBook>
-""" % cover
+""" % (cover, photo)
 
 
 # ---------------------------------------------------------------- 7. a shop-bought, locked EPUB
