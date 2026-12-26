@@ -26,6 +26,10 @@ awkward kinds:
   shop-locked.epub        a shop-bought EPUB locked with Adobe DRM
   cut-short.epub          a download that stopped part way through
   seminar-questions.md    Markdown notes
+  two-column-article.pdf  a working paper laid out in two columns, with running
+                          heads, page numbers, hyphenated line ends, a footnote
+                          and paragraphs that carry on across columns and pages
+  scanned-letter.pdf      a scan: a picture of a page with no text inside
 
 Run:  python tools/make_samples.py            (writes into samples/)
 """
@@ -763,6 +767,241 @@ See the reading pack for the article on cold batteries, which is there as an exa
 """
 
 
+# ---------------------------------------------------------------- 10. a two-column PDF working paper
+
+HELV = dict(zip([chr(c) for c in range(32, 127)], [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556,
+    556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667,
+    556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556,
+    556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722,
+    500, 500, 500, 334, 260, 334, 584]))
+HELV.update({"\u2019": 222, "\u2018": 222, "\u201c": 333, "\u201d": 333})
+
+ARTICLE_TITLE = "Why AI pilots stall in small firms"
+ARTICLE_AUTHORS = "Ruth Okafor and Johan Lindqvist"
+ABSTRACT = ("We followed twelve small firms for eighteen months as each tried an AI tool in one part of the business. "
+            "Nine ran a pilot that their owners judged a success; three of those nine were using the tool across the "
+            "business a year later. The pilots that stalled did not fail on accuracy. They stalled because nobody had "
+            "said in advance what a good result would look like, because the time saved could not be turned into "
+            "anything the firm could see, and because the person who championed the pilot moved on.")
+ARTICLE = [
+    ("1 Introduction", [
+        "Small firms are told that AI tools are now cheap enough to try. Most of the firms we spoke to had tried at least one, usually a writing assistant or a tool that drafts replies to customers, and most described the trial as a success. Far fewer were still using the tool a year later, and fewer still had changed how the work was done around it.",
+        "This gap between a pilot that works and a tool that is used is familiar from larger organisations, where it is sometimes called pilot purgatory.\u00b9 It has been studied much less in firms with fewer than fifty staff, where there is no transformation team, no budget line for change and often no written strategy at all. Our question was simple: what separates the pilots that spread from the ones that quietly stop?",
+    ]),
+    ("2 What we did", [
+        "We recruited twelve firms through two local business networks: four shops, three trades businesses, two small accountancy practices, a caf\u00e9 group, a printing firm and a recruitment agency. Each was about to try an AI tool in one named task. We interviewed the owner and the person running the pilot before it started, at the end of the pilot and again twelve months later, and we collected whatever records the firm kept.",
+        "We did not choose the tools or design the pilots. Our interest was in how ordinary firms ran trials when nobody was watching, so we asked only that they keep doing what they would have done anyway. In several cases that meant no measurement at all, which turned out to be one of our findings.",
+    ]),
+    ("3 Four reasons pilots stall", [
+        "The first and most common reason was that success had not been defined before the pilot began. Owners judged their pilots by how the tool felt to use. When the pilot ended there was no number to compare against, and the decision to continue was deferred, then forgotten. In two firms the subscription simply lapsed when the free period ended.",
+        "The second reason was that time saved was not converted into anything visible. Staff in the accountancy practices reported saving between one and three hours a week on drafting letters, and we have no reason to doubt them. But the saved hours disappeared into the rest of the week. Nobody stopped doing anything else, no extra clients were taken on and the owners could not point to a change in the business. A saving that cannot be seen is hard to pay for.",
+        "The third reason was the loss of a champion. In four firms the pilot was run by one enthusiastic member of staff. When that person left, changed role or simply got busy, the tool stopped being used within weeks. In none of these firms had the way of working been written down, so there was nothing for anyone else to pick up.",
+        "The fourth reason was fit with the rest of the work. A tool that drafted replies to customers was useful only if the replies could be sent from the system the firm already used. Where staff had to copy text from one window to another, use dropped sharply after the first month, regardless of how good the drafts were.",
+    ]),
+    ("4 What the firms that scaled did differently", [
+        "The three firms that were still using their tools across the business a year later had little in common in size or trade. What they shared was a small amount of discipline at the start. Each had agreed, before the pilot began, what would happen if it worked: who would use the tool next, what would stop being done by hand and what it would cost. Each had chosen a measure they already collected, such as the number of quotes sent in a week, rather than inventing a new one.",
+        "They also treated the pilot as a change to the work rather than a test of the tool. The printing firm rewrote its quoting checklist so that the AI draft was a step in it. The caf\u00e9 group put the tool on the shared tablet in each kitchen rather than on one manager\u2019s phone. These are small decisions, but they meant the tool survived the departure of the person who had first been excited about it.",
+    ]),
+    ("5 Conclusion", [
+        "For a small firm the expensive part of an AI tool is not the subscription. It is the hour spent deciding, before the trial, what good looks like and what will change if it works. The firms that spent that hour were the ones still using their tools a year later. The others had pleasant pilots and nothing to show for them.",
+        "We suggest three questions for any owner about to try a tool: what number will tell us it worked, what will we stop doing if it does, and who will own it when the person who suggested it is busy with something else?",
+    ]),
+]
+FOOTNOTE = "\u00b9 The phrase is widely used by consultants; we use it loosely here to mean a pilot that is judged a success but never extended."
+
+
+def text_width(text, size, bold=False):
+    w = sum(HELV.get(ch, 556) for ch in text) / 1000.0 * size
+    return w * (1.06 if bold else 1.0)
+
+
+def break_lines(text, width, size, first_indent=0.0):
+    """Greedy line breaking with hyphenation of long words, as a word processor does."""
+    words = text.split()
+    lines, cur, avail = [], [], width - first_indent
+    i = 0
+    while i < len(words):
+        w = words[i]
+        trial = " ".join(cur + [w])
+        if text_width(trial, size) <= avail:
+            cur.append(w)
+            i += 1
+            continue
+        # try to hyphenate a long plain word
+        done = False
+        core = w.rstrip(".,;:?!\u2019\u201d")
+        if core.isalpha() and len(core) >= 8:
+            for cut in range(len(core) - 3, 3, -1):
+                head = w[:cut] + "-"
+                if text_width(" ".join(cur + [head]), size) <= avail:
+                    lines.append(" ".join(cur + [head]))
+                    words[i] = w[cut:]
+                    cur, avail, done = [], width, True
+                    break
+        if not done:
+            lines.append(" ".join(cur))
+            cur, avail = [], width
+    if cur:
+        lines.append(" ".join(cur))
+    return lines
+
+
+def pdf_string(text):
+    raw = text.encode("cp1252")
+    out = []
+    for b in raw:
+        c = chr(b)
+        if c in "()\\":
+            out.append("\\" + c)
+        elif 32 <= b < 127:
+            out.append(c)
+        else:
+            out.append("\\%03o" % b)
+    return "(" + "".join(out) + ")"
+
+
+def build_pdf(pages_ops, info, page_size=(595, 842), extra_objects=None):
+    """Writes a small PDF: pages_ops is a list of content-stream strings."""
+    objs = []
+    def add(body):
+        objs.append(body)
+        return len(objs)
+    f_reg = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    f_bold = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+    f_ital = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>")
+    xobjs = {}
+    for name, body in (extra_objects or {}).items():
+        xobjs[name] = add(body)
+    pages_id = len(objs) + 1 + 2 * len(pages_ops)
+    page_ids = []
+    for ops in pages_ops:
+        data = zlib.compress(ops.encode("latin-1"), 9)
+        content = add(b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(data) + data + b"\nendstream")
+        res = b"<< /Font << /F1 %d 0 R /F2 %d 0 R /F3 %d 0 R >>" % (f_reg, f_bold, f_ital)
+        if xobjs:
+            res += b" /XObject << " + b" ".join(b"/%s %d 0 R" % (k.encode(), v) for k, v in xobjs.items()) + b" >>"
+        res += b" >>"
+        page_ids.append(add(b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %d %d] /Resources " % (pages_id, page_size[0], page_size[1]) + res + b" /Contents %d 0 R >>" % content))
+    assert add(b"<< /Type /Pages /Kids [" + b" ".join(b"%d 0 R" % i for i in page_ids) + b"] /Count %d >>" % len(page_ids)) == pages_id
+    catalog = add(b"<< /Type /Catalog /Pages %d 0 R /Lang (en-GB) >>" % pages_id)
+    info_id = add(b"<< " + b" ".join(b"/%s %s" % (k.encode(), pdf_string(v).encode("latin-1")) for k, v in info.items()) + b" >>")
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for i, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    for off in offsets:
+        out += b"%010d 00000 n \n" % off
+    out += b"trailer\n<< /Size %d /Root %d 0 R /Info %d 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, catalog, info_id, xref)
+    return bytes(out)
+
+
+def make_two_column_pdf():
+    W, H = 595, 842
+    left, right, top, bottom = 56, 539, 772, 70
+    gap = 18
+    colw = (right - left - gap) / 2.0
+    size, lead = 9.5, 12.6
+    pages, ops = [], []
+    col, y = 0, top
+    def new_page():
+        nonlocal ops, col, y
+        if ops:
+            pages.append(ops)
+        ops = []
+        col, y = 0, top
+        n = len(pages) + 1
+        ops.append("BT /F3 8 Tf 1 0 0 1 %.2f 806 Tm %s Tj ET" % (left, pdf_string("Northfield Small Business Unit \u00b7 Working Paper 14")))
+        t = "Okafor and Lindqvist \u00b7 Why AI pilots stall"
+        ops.append("BT /F3 8 Tf 1 0 0 1 %.2f 806 Tm %s Tj ET" % (right - text_width(t, 8), pdf_string(t)))
+        ops.append("0.4 w %.2f 800 m %.2f 800 l S" % (left, right))
+        ops.append("BT /F1 9 Tf 1 0 0 1 %.2f 40 Tm %s Tj ET" % (W / 2 - text_width(str(n), 9) / 2, pdf_string(str(n))))
+    def x_of():
+        return left + col * (colw + gap)
+    def need(h):
+        nonlocal col, y
+        if y - h < bottom_limit():
+            if col == 0:
+                col, y = 1, col_top
+            else:
+                new_page()
+                globals_reset()
+    col_top = top
+    def bottom_limit():
+        return bottom + (footnote_space if (len(pages) == 0 and col == 0) else 0)
+    def globals_reset():
+        nonlocal col_top
+        col_top = top
+    footnote_space = 34
+    new_page()
+    # title block across both columns
+    ops.append("BT /F2 19 Tf 1 0 0 1 %.2f %.2f Tm %s Tj ET" % (left, 740, pdf_string(ARTICLE_TITLE)))
+    ops.append("BT /F1 10.5 Tf 1 0 0 1 %.2f %.2f Tm %s Tj ET" % (left, 720, pdf_string(ARTICLE_AUTHORS)))
+    yy = 696
+    ops.append("BT /F2 9 Tf 1 0 0 1 %.2f %.2f Tm (Abstract) Tj ET" % (left, yy))
+    yy -= 12
+    for line in break_lines(ABSTRACT, right - left, 9):
+        ops.append("BT /F3 9 Tf 1 0 0 1 %.2f %.2f Tm %s Tj ET" % (left, yy, pdf_string(line)))
+        yy -= 11.5
+    col_top = yy - 16
+    y = col_top
+    first_page_footnote_done = False
+    for heading, paras in ARTICLE:
+        need(lead * 3)
+        y -= 6
+        ops.append("BT /F2 10.5 Tf 1 0 0 1 %.2f %.2f Tm %s Tj ET" % (x_of(), y, pdf_string(heading)))
+        y -= lead + 2
+        for k, para in enumerate(paras):
+            indent = 0.0 if k == 0 else 11.0
+            lines = break_lines(para, colw, size, indent)
+            for li, line in enumerate(lines):
+                need(lead)
+                x = x_of() + (indent if li == 0 else 0)
+                avail = colw - (indent if li == 0 else 0)
+                spaces = line.count(" ")
+                tw = 0.0
+                if li < len(lines) - 1 and spaces:
+                    tw = (avail - text_width(line, size)) / spaces
+                if "\u00b9" in line:
+                    before, after = line.split("\u00b9", 1)
+                    ops.append("BT /F1 %.1f Tf %.3f Tw 1 0 0 1 %.2f %.2f Tm %s Tj ET" % (size, tw, x, y, pdf_string(before)))
+                    xs = x + text_width(before, size) + tw * before.count(" ")
+                    ops.append("BT /F1 6 Tf 1 0 0 1 %.2f %.2f Tm (1) Tj ET" % (xs, y + 3.6))
+                    ops.append("BT /F1 %.1f Tf %.3f Tw 1 0 0 1 %.2f %.2f Tm %s Tj ET" % (size, tw, xs + 3.5, y, pdf_string(after)))
+                    if not first_page_footnote_done:
+                        fy = bottom + footnote_space - 8
+                        ops.append("0.4 w %.2f %.2f m %.2f %.2f l S" % (left, fy + 8, left + 60, fy + 8))
+                        for fl in break_lines(FOOTNOTE, colw, 7.2):
+                            ops.append("BT /F1 7.2 Tf 1 0 0 1 %.2f %.2f Tm %s Tj ET" % (left, fy, pdf_string(fl)))
+                            fy -= 8.8
+                        first_page_footnote_done = True
+                else:
+                    ops.append("BT /F1 %.1f Tf %.3f Tw 1 0 0 1 %.2f %.2f Tm %s Tj ET" % (size, tw, x, y, pdf_string(line)))
+                y -= lead
+    pages.append(ops)
+    info = {"Title": "Microsoft Word - pilots_draft_v7.docx", "Author": "user", "Creator": "Word", "Producer": "an invented PDF maker"}
+    return build_pdf(["\n".join(p) for p in pages], info)
+
+
+def make_scanned_pdf():
+    """A phone or copier scan: one picture of a page and no text layer."""
+    w, h = 62, 88
+    rows = bytearray()
+    rnd = random.Random(7)
+    for y in range(h):
+        for x in range(w):
+            ink = 6 < x < 56 and 10 < y < 80 and (y % 5 in (0, 1)) and rnd.random() < 0.7
+            rows.append(70 if ink else 236)
+    data = zlib.compress(bytes(rows), 9)
+    img = (b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 "
+           b"/Filter /FlateDecode /Length %d >>\nstream\n" % (w, h, len(data)) + data + b"\nendstream")
+    ops = "q 595 0 0 842 0 0 cm /Im1 Do Q"
+    return build_pdf([ops], {"Title": "Scan 2026-11-30 10.14", "Producer": "an invented scanner"}, extra_objects={"Im1": img})
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     files = {
@@ -775,6 +1014,8 @@ def main():
         "shop-locked.epub": make_shop_locked(),
         "cut-short.epub": make_cut_short(),
         "seminar-questions.md": make_seminar_md().encode("utf-8"),
+        "two-column-article.pdf": make_two_column_pdf(),
+        "scanned-letter.pdf": make_scanned_pdf(),
     }
     for name, data in files.items():
         with open(os.path.join(OUT, name), "wb") as f:

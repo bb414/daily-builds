@@ -131,7 +131,7 @@ function readMobi(bytes, fileName) {
   if (ex(104)) book.meta.identifier = 'urn:isbn:' + ex(104).replace(/[^\dXx]/g, '');
   if (ex(105)) book.meta.subjects = ex(105).split(/;\s*/).filter(Boolean);
   book.meta.date = ex(106).slice(0, 10);
-  book.meta.language = ex(524) || MOBI_LOCALES[u32be(r0, 92) & 0xFF] || '';
+  book.meta.language = ex(524) || own(MOBI_LOCALES, u32be(r0, 92) & 0xFF) || '';
   const coverIdx = exNum(201);
   if (coverIdx !== null && coverIdx !== 0xFFFFFFFF) book.cover = imageKey(coverIdx + 1);
   // split at page breaks, as the Kindle did

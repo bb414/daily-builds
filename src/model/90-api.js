@@ -4,7 +4,8 @@ const OPENABLE = /\.(epub|kepub|mobi|azw3?|prc|pdb|fb2|docx|odt|html?|xhtml|mhtm
 function sniffFormat(bytes, fileName) {
   const ext = ((String(fileName).toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1]) || '';
   if (!bytes || !bytes.length) return 'empty';
-  if (bytes[0] === 0x50 && bytes[1] === 0x4B) {
+  const zipAtEnd = !(bytes[0] === 0x50 && bytes[1] === 0x4B) && bytes.length > 22 && findSig(bytes, Math.max(0, bytes.length - 65557), 0x06054b50) >= 0 && /^(epub|kepub|docx|zip)$/.test(ext);
+  if ((bytes[0] === 0x50 && bytes[1] === 0x4B) || zipAtEnd) {
     const zip = readZip(bytes);
     const names = zip.entries.map((e) => e.name.replace(/\\/g, '/'));
     const mt = zip.entries.find((e) => e.name === 'mimetype');
@@ -58,9 +59,9 @@ function openFile(bytes, fileName, opts) {
     else if (fmt === 'txt') books = [readText(bytes, fileName)];
     else if (fmt === 'pdf') { const b = newBook(fileName, 'pdf', bytes.length); b.needsPdf = true; books = [b]; }
     else if (fmt === 'zip') books = openZip(bytes, fileName, opts);
-    else { const b = newBook(fileName, fmt, bytes.length); b.unreadable = FORMAT_HELP[fmt] || FORMAT_HELP.unknown; books = [b]; }
+    else { const b = newBook(fileName, fmt, bytes.length); b.unreadable = own(FORMAT_HELP, fmt) || FORMAT_HELP.unknown; books = [b]; }
     for (const b of books) {
-      if (misnamed[fmt] && ext && !misnamed[fmt].includes(ext) && !b.fromZip) addIssue(b, 'misnamed', 'note', `Named .${ext} but really ${FORMAT_NAMES[fmt] || fmt}`, 'It was read as what it really is.');
+      if (misnamed[fmt] && ext && !misnamed[fmt].includes(ext) && !b.fromZip) addIssue(b, 'misnamed', 'note', `Named .${ext} but really ${own(FORMAT_NAMES, fmt) || fmt}`, 'It was read as what it really is.');
       if (opts.parent) { b.fromZip = opts.parent; }
       if (!b.unreadable && !b.needsPdf && !b.chapters.length) b.unreadable = 'No readable text was found inside.';
     }
@@ -108,7 +109,7 @@ function headline(book) {
   const st = bookStats(book);
   if (book.format === 'epub' && stops.length) return { verdict: `${plural(stops.length + shows.length, 'fault')} mended`, line: `Send to Kindle and Apple Books would have turned this EPUB away. ${plural(stops.length + shows.length, 'fault')} mended; it now opens.` };
   if (book.format === 'epub') return { verdict: shows.length ? `${plural(shows.length, 'fault')} mended` : 'Opens cleanly', line: shows.length ? `It opened, but ${shows.map((s) => s.title.toLowerCase()).join(', ')}. Mended.` : 'Nothing was wrong with this one; it is tidied and ready.' };
-  const from = FORMAT_NAMES[book.format] || book.format;
+  const from = own(FORMAT_NAMES, book.format) || book.format;
   return { verdict: `${plural(st.chapters, 'chapter')}`, line: `${from} turned into an e-book: ${plural(st.chapters, 'chapter')}, ${st.words.toLocaleString('en-GB')} words, about ${plural(st.minutes, 'minute')} of reading.` };
 }
 
@@ -121,7 +122,7 @@ function pileSummary(books) {
 
 const API = {
   // reading
-  openFile, sniffFormat, readEpub, readDocx, readMobi, readFb2, readHtml, readMhtml, readMarkdown, readText, readZip, readZipEntry,
+  openFile, sniffFormat, readEpub, readDocx, readMobi, readFb2, readHtml, readMhtml, readMarkdown, readText, readZip, readZipEntry, readPdfPages, joinLineText,
   // editing
   applyMeta, moveChapter, dropChapter, mergeWithNext, splitChapter, bindBooks, buildToc, smartQuotes, authorSort, niceCase, splitAuthors,
   // writing

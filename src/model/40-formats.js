@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------- plain text: any encoding, hard line breaks, chapter headings found
 
-const CHAPTER_RE = /^(chapter|chap\.|kapitola|kapitel|chapitre|cap[ií]tulo|capitolo|rozdzia[łl]|hoofdstuk|глава|part|část|časť|díl|book|kniha|section|prologue|prolog|epilogue|epilog|introduction|úvod|preface|předmluva|afterword|doslov|appendix|příloha)\b/i;
+const CHAPTER_RE = /^(chapter|chap\.|kapitola|kapitel|chapitre|cap[ií]tulo|capitolo|rozdzia[łl]|hoofdstuk|глава|part|část|časť|díl|book|kniha|section|prologue|prolog|epilogue|epilog|introduction|úvod|preface|předmluva|afterword|doslov|appendix|příloha)(?![\p{L}])/iu;
 const SCENE_RE = /^\s*([*#~•·=_-]\s*){1,7}$/;
 function textEncodingNote(book, dec) {
   const names = { 'windows-1250': 'Windows-1250', 'iso-8859-2': 'ISO-8859-2', 'windows-1252': 'Windows-1252', 'windows-1251': 'Windows-1251', 'koi8-r': 'KOI8-R', 'utf-16le': 'UTF-16', 'utf-16be': 'UTF-16' };
@@ -158,6 +158,7 @@ function readMarkdown(bytes, fileName) {
     if (i + 1 < lines.length && /^(=+|-+)\s*$/.test(lines[i + 1]) && !isBlank(l)) { blocks.push(el(lines[i + 1][0] === '=' ? 'h1' : 'h2', {}, mdInline(l.trim()))); i += 2; continue; }
     const body = [];
     while (i < lines.length && !isBlank(lines[i]) && !/^(#{1,6}\s|```|~~~|>|\s*([-*+]|\d+[.)])\s+)/.test(lines[i])) body.push(lines[i++]);
+    if (!body.length) body.push(lines[i++]);
     blocks.push(el('p', {}, mdInline(body.join('\n').replace(/([^ ])\n/g, '$1 ').replace(/ {2}\n/g, '  \n'))));
   }
   // pictures in a Markdown file live beside it, which a single file cannot carry
@@ -191,7 +192,7 @@ function finishPlain(book, quotes) {
   if (!book.meta.title) {
     const s = book.suggestions.title[0];
     suggest(book, 'title', titleFromFileName(book.fileName), 'the file name');
-    book.meta.title = (s || book.suggestions.title[0]).value;
+    book.meta.title = (s || book.suggestions.title[0] || { value: 'Untitled' }).value;
   }
   if (!book.meta.authors.length && book.suggestions.authors.length) {
     for (const a of splitAuthors(book.suggestions.authors[0].value)) book.meta.authors.push({ name: a, sort: authorSort(a) });
@@ -201,7 +202,7 @@ function finishPlain(book, quotes) {
   if (quotes) {
     let n = 0;
     for (const c of book.chapters) n += smartQuotes(c.nodes, book.meta.language);
-    if (n) { const q = QUOTES[langBase(book.meta.language)] || QUOTES.en; addIssue(book, 'quotes', 'note', `Straight quotes turned into ${LANG_NAMES[langBase(book.meta.language)] || 'English'} ones`, `${plural(n, 'mark')} changed to ${q[0]}\u2026${q[1]} and apostrophes, as printed books use.`); }
+    if (n) { const q = own(QUOTES, langBase(book.meta.language)) || QUOTES.en; addIssue(book, 'quotes', 'note', `Straight quotes turned into ${own(LANG_NAMES, langBase(book.meta.language)) || 'English'} ones`, `${plural(n, 'mark')} changed to ${q[0]}\u2026${q[1]} and apostrophes, as printed books use.`); }
   }
   book.meta.identifier = book.meta.identifier || 'urn:uuid:' + stableUuid((book.meta.title || '') + '|' + book.meta.authors.map((a) => a.name).join('|') + '|' + book.fileName);
   addIssue(book, 'no-cover', 'shows', 'No cover', 'Your library will show a grey placeholder. A plain cover with the title and author can be made on the Title page.', { fixed: false });
@@ -260,7 +261,7 @@ function readHtml(bytes, fileName, archive) {
       const label = ((k.a.class || '') + ' ' + (k.a.id || '') + ' ' + (k.a.role || '')).trim();
       const big = squash(textOf(k)).length > totalText * 0.5;
       if (!big) {
-        if (JUNK_TAGS[tag] && !(tag === 'aside' && inArticle && !/related|share|advert/i.test(label))) { note(JUNK_TAGS[tag]); return false; }
+        if (Object.prototype.hasOwnProperty.call(JUNK_TAGS, tag) && !(tag === 'aside' && inArticle && !/related|share|advert/i.test(label))) { note(JUNK_TAGS[tag]); return false; }
         if ((tag === 'header' && !inArticle) || k.a.role === 'banner') { note('the page header'); return false; }
         if (k.a.role === 'navigation') { note('the menu'); return false; }
         for (const [re, kind] of JUNK) if (label && re.test(label)) { note(kind); return false; }
@@ -438,7 +439,7 @@ function readDocx(bytes, fileName, zipIn) {
   // runs inside a paragraph, merged when they share formatting
   const inlineOf = (p) => {
     const out = [];
-    let instr = 0;
+    const fields = [];
     let lastKey = null, lastText = null, lastAt = -1;
     const push = (node, fmt) => {
       if (node.t === 3 && lastKey === fmt.key && lastAt === out.length - 1 && lastText) { lastText.v += node.v; return; }
@@ -462,8 +463,8 @@ function readDocx(bytes, fileName, zipIn) {
           for (const c of k.c) {
             if (c.t !== 1) continue;
             const cn = local(c.n);
-            if (cn === 'fldchar') { const t = attr(c, 'w:fldCharType'); if (t === 'begin') instr++; else if (t === 'separate' || t === 'end') instr = Math.max(0, instr - (t === 'separate' ? 1 : 0)); }
-            else if (instr > 0) continue;
+            if (cn === 'fldchar') { const t = attr(c, 'w:fldCharType'); if (t === 'begin') fields.push('code'); else if (t === 'separate' && fields.length) fields[fields.length - 1] = 'result'; else if (t === 'end') fields.pop(); }
+            else if (fields.includes('code')) continue;
             else if (cn === 't') push(tx(textOf(c)), fmt);
             else if (cn === 'tab') push(tx(' '), fmt);
             else if (cn === 'nobreakhyphen') push(tx('\u2011'), fmt);
@@ -602,7 +603,7 @@ function readDocx(bytes, fileName, zipIn) {
   else if (creator) addIssue(book, 'placeholder-author', 'note', `The document says its author is "${creator}"`, 'That is the name of the computer account, not a person, so it is not used.');
   if (created) book.meta.date = created.slice(0, 10);
   const textGuess = guessLanguage(nodesText(all.slice(0, 80)));
-  if (clang && textGuess && langBase(clang) !== textGuess.code) addIssue(book, 'docx-language', 'note', `Word marked it as ${LANG_NAMES[langBase(clang)] || clang}, but the words are ${LANG_NAMES[textGuess.code]}`, 'Word marks text with the language of the computer it was typed on. The book uses the language of the words, so the right dictionary and hyphenation are used.');
+  if (clang && textGuess && langBase(clang) !== textGuess.code) addIssue(book, 'docx-language', 'note', `Word marked it as ${own(LANG_NAMES, langBase(clang)) || clang}, but the words are ${own(LANG_NAMES, textGuess.code)}`, 'Word marks text with the language of the computer it was typed on. The book uses the language of the words, so the right dictionary and hyphenation are used.');
   else if (clang) book.meta.language = clang;
   if (counts.ins || counts.del) addIssue(book, 'tracked', 'note', 'Tracked changes accepted', `${plural(counts.ins, 'addition')} kept and ${plural(counts.del, 'deletion')} taken out, as if every change had been accepted. Check the Word file if some were still being discussed.`);
   if (counts.comments) addIssue(book, 'comments', 'note', `${plural(counts.comments, 'comment')} left out`, 'Comments in the margin are not part of the text.');
@@ -664,7 +665,7 @@ function readFb2(bytes, fileName) {
       if (n.t !== 1) continue;
       const ln = local(n.n);
       const map = { emphasis: 'em', strong: 'strong', strikethrough: 's', sub: 'sub', sup: 'sup', code: 'code' };
-      if (map[ln]) out.push(el(map[ln], {}, inline(n.c)));
+      if (own(map, ln)) out.push(el(map[ln], {}, inline(n.c)));
       else if (ln === 'a') {
         const h = attr(n, 'l:href') || attr(n, 'xlink:href') || attr(n, 'href') || '';
         if (attr(n, 'type') === 'note' || (h.startsWith('#') && notesBody)) out.push(el('a', { href: '@fb2-notes#' + h.slice(1).replace(/[^\w.-]/g, '_'), 'epub:type': 'noteref', class: 'noteref' }, [el('sup', {}, [tx(squash(textOf(n)).replace(/[[\]]/g, '') || '*')])]));

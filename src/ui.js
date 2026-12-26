@@ -101,14 +101,86 @@ function firstTextChapter(b) {
 }
 
 // PDFs: the text is read off each page with pdf.js, then reflowed by the model
-async function readPdf(bytes, name) {
-  if (typeof M.readPdfPages !== 'function' || !document.getElementById('lib-pdfjs')) {
-    const b = M.openFile(new Uint8Array(0), name)[0];
-    b.format = 'pdf'; b.size = bytes.length;
-    b.unreadable = 'PDFs need the page reader, which is not in this copy of the page.';
-    return b;
+async function gunzipLib(id) {
+  const node = document.getElementById(id);
+  if (!node) throw new Error('missing ' + id);
+  const bin = M.b64decode(node.textContent.trim());
+  if (typeof DecompressionStream !== 'undefined') {
+    const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
   }
-  return readPdfWithLibrary(bytes, name);
+  return M.gunzip(bin);
+}
+function runScript(code) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    const s = document.createElement('script');
+    s.src = url;
+    s.onload = () => { URL.revokeObjectURL(url); resolve(); };
+    s.onerror = () => reject(new Error('The PDF reader would not start in this browser.'));
+    document.head.append(s);
+  });
+}
+let pdfjsReady = null;
+function pdfjs() {
+  if (!pdfjsReady) pdfjsReady = (async () => {
+    // the worker runs on the page itself, so it also works inside a frame and offline
+    await runScript(new TextDecoder().decode(await gunzipLib('lib-pdfworker')));
+    await runScript(new TextDecoder().decode(await gunzipLib('lib-pdfjs')));
+    return window.pdfjsLib;
+  })();
+  return pdfjsReady;
+}
+async function readPdf(bytes, name, password) {
+  const fail = (msg, extra) => { const b = M.openFile(new Uint8Array(0), name)[0]; b.format = 'pdf'; b.size = bytes.length; b.unreadable = msg; b.issues = []; Object.assign(b, extra || {}); return b; };
+  if (!document.getElementById('lib-pdfjs')) return fail('PDFs need the page reader, which is not in this copy of the page.');
+  let lib;
+  try { lib = await pdfjs(); } catch (e) { return fail('This browser could not start the PDF reader. Try a current Chrome, Edge, Firefox or Safari.'); }
+  let doc;
+  try {
+    doc = await lib.getDocument({ data: bytes.slice(), password: password || undefined, isEvalSupported: false, disableFontFace: true, verbosity: 0 }).promise;
+  } catch (e) {
+    if (e && e.name === 'PasswordException') return fail(password ? 'That password did not open it. Try again with the password you were given for this PDF.' : 'This PDF is locked with a password. Type the password below to open it; it is only used here, to unlock the file.', { needsPassword: true, pdfBytes: bytes });
+    return fail('This PDF is damaged and the reader could not open it (' + String(e && e.message || e).slice(0, 80) + '). If it opens in another program, print it to a new PDF from there and open that.');
+  }
+  const pages = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    if (i % 5 === 1 && doc.numPages > 8) { $('#strip-status').textContent = `Reading ${name}: page ${i} of ${doc.numPages}\u2026`; await pause(0); }
+    const p = await doc.getPage(i);
+    const vp = p.getViewport({ scale: 1 });
+    let pictures = 0;
+    try {
+      const ops = await p.getOperatorList();
+      for (const f of ops.fnArray) if (f === lib.OPS.paintImageXObject || f === lib.OPS.paintInlineImageXObject || f === lib.OPS.paintJpegXObject) pictures++;
+    } catch (e) { /* fonts and pictures are only needed for bold, italic and the picture count */ }
+    const tc = await p.getTextContent();
+    const items = [];
+    for (const it of tc.items) {
+      if (!('str' in it)) continue;
+      let fname = '';
+      try { const f = p.commonObjs.get(it.fontName); fname = (f && f.name) || ''; } catch (e) { fname = ''; }
+      // text turned on its side is left alone
+      if (Math.abs(it.transform[1]) > Math.abs(it.transform[0]) * 0.2) continue;
+      items.push({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width, size: Math.hypot(it.transform[2], it.transform[3]) || it.height, bold: /bold|black|heavy|semibold|demi/i.test(fname), italic: /italic|oblique/i.test(fname) });
+    }
+    pages.push({ width: vp.width, height: vp.height, items, pictures });
+    p.cleanup();
+  }
+  let info = {};
+  try { const meta = await doc.getMetadata(); info = { title: meta.info.Title, author: meta.info.Author, subject: meta.info.Subject, lang: meta.info.Language }; } catch (e) { /* no details */ }
+  const outline = [];
+  try {
+    const o = await doc.getOutline();
+    for (const entry of o || []) {
+      let dest = entry.dest;
+      if (typeof dest === 'string') dest = await doc.getDestination(dest);
+      if (Array.isArray(dest) && dest[0]) outline.push({ title: entry.title, level: 1, page: await doc.getPageIndex(dest[0]) });
+    }
+  } catch (e) { /* bookmarks are optional */ }
+  doc.destroy();
+  const b = M.readPdfPages(pages, name, { info, outline, size: bytes.length });
+  if (password && !b.unreadable) b.issues.unshift({ code: 'pdf-password', level: 'note', title: 'Opened with its password', detail: 'The password was used here to unlock the file and was not kept. The e-book made from it has no password.', count: 1 });
+  return b;
 }
 
 // ---------------------------------------------------------------- the strip and the verdict
@@ -320,7 +392,20 @@ function renderErrata() {
   if (!b) return;
   body.append(h('p', { class: 'whose' }, 'In ', h('b', { text: b.fileName }), ` \u00b7 ${M.FORMAT_NAMES[b.format] || b.format} \u00b7 ${M.sizeText(b.size || 0)}${b.fromZip ? ' \u00b7 from ' + b.fromZip : ''}`));
   if (b.unreadable) {
-    body.append(h('div', { class: 'cannot-box' }, h('h3', { text: b.locked ? 'Locked by the shop that sold it' : 'This file cannot be made into an e-book' }), h('p', { text: b.unreadable })));
+    const box = h('div', { class: 'cannot-box' }, h('h3', { text: b.locked ? 'Locked by the shop that sold it' : b.needsPassword ? 'Locked with a password' : 'This file cannot be made into an e-book' }), h('p', { text: b.unreadable }));
+    if (b.needsPassword) {
+      const pw = h('input', { type: 'password', id: 'pdf-password', autocomplete: 'off', 'aria-label': 'Password for ' + b.fileName });
+      const go = async () => {
+        const nb = await readPdf(b.pdfBytes, b.fileName, pw.value);
+        prepare(nb);
+        S.books[S.sel] = nb; S.chapter = firstTextChapter(nb); S.page = 0;
+        renderAll({});
+        if (!nb.unreadable) toast(`Unlocked ${nb.fileName}.`);
+      };
+      pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+      box.append(h('div', { class: 'bind-row' }, h('label', { class: 'field' }, 'Password', pw), h('button', { type: 'button', class: 'lead-btn', onclick: go, text: 'Open it' })));
+    }
+    body.append(box);
   } else {
     for (const level of LEVEL_ORDER) {
       const list = b.issues.filter((i) => i.level === level);

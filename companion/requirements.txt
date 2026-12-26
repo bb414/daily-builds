@@ -1,0 +1,7 @@
+# The Pocket edition companion needs only the Python 3 standard library (3.8 or later).
+# Both of these are optional; everything else works without them.
+#
+# Pillow draws a plain cover for books that have none, and shrinks or converts pictures e-readers cannot show.
+Pillow>=10.1  # optional
+# pypdf reads PDFs (the browser app reads them with pdf.js). AES-locked PDFs also need the cryptography package.
+pypdf>=4.0  # optional

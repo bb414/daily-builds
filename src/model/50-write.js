@@ -58,7 +58,7 @@ function koboSpans(nodes) {
       for (const n of list) {
         if (n.t === 3) {
           if (!n.v.trim()) { out.push(n); continue; }
-          const parts = n.v.match(/[^.!?\u2026]+[.!?\u2026]+["'\u201d\u2019\u00bb\u201c)]*\s*|[^.!?\u2026]+$/g) || [n.v];
+          const parts = n.v.match(/[^.!?\u2026]*[.!?\u2026]+["'\u201d\u2019\u00bb\u201c)]*\s*|[^.!?\u2026]+$/g) || [n.v];
           for (const p of parts) { seg++; out.push(el('span', { class: 'koboSpan', id: 'kobo.' + para + '.' + seg }, [tx(p)])); }
         } else if (n.t === 1 && n.n === 'img') { seg++; out.push(el('span', { class: 'koboSpan', id: 'kobo.' + para + '.' + seg }, [n])); }
         else if (n.t === 1) { n.c = visit(n.c); out.push(n); }
@@ -95,6 +95,7 @@ function buildEpub(book, opts) {
   const lang = book.meta.language || 'en';
   const kepub = !!opts.kepub;
   const maxBytes = opts.maxChapterBytes || 260000;
+  const tocEntries = buildToc(book);
   // chapters, split if too large for older readers
   const chapters = [];
   for (const ch of book.chapters) {
@@ -179,7 +180,7 @@ function buildEpub(book, opts) {
   // contents: chapter entries, mapped to the split files
   const srcIndex = new Map();
   book.chapters.forEach((ch, i) => srcIndex.set(i, chapters.findIndex((c) => c.key === ch.key && !c.continued)));
-  let toc = buildToc(book).map((e) => {
+  let toc = tocEntries.map((e) => {
     let target = srcIndex.get(e.ch);
     if (target === undefined || target < 0) target = 0;
     if (e.anchor && idHome.has(e.anchor)) { const homes = idHome.get(e.anchor); target = homes.find((h) => chapters[h].key === chapters[target].key) ?? homes[0]; }
@@ -299,11 +300,11 @@ function bookToText(book) {
 function mendReport(book) {
   const out = [];
   out.push(`${book.meta.title || book.fileName}`);
-  out.push(`From: ${book.fileName} (${FORMAT_NAMES[book.format] || book.format}, ${sizeText(book.size)})`);
+  out.push(`From: ${book.fileName} (${own(FORMAT_NAMES, book.format) || book.format}, ${sizeText(book.size)})`);
   if (book.unreadable) { out.push(''); out.push('Could not be made into an e-book: ' + book.unreadable); return out.join('\n') + '\n'; }
   const st = bookStats(book);
   out.push(`Author: ${book.meta.authors.map((a) => a.name).join(', ') || 'not given'}`);
-  out.push(`Language: ${LANG_NAMES[langBase(book.meta.language)] || book.meta.language}`);
+  out.push(`Language: ${own(LANG_NAMES, langBase(book.meta.language)) || book.meta.language}`);
   out.push(`${plural(st.chapters, 'chapter')}, ${st.words.toLocaleString('en-GB')} words, about ${plural(st.minutes, 'minute')} to read`);
   for (const level of ['stop', 'shows', 'tidy', 'note']) {
     const list = book.issues.filter((i) => i.level === level);
@@ -321,7 +322,7 @@ function pileCsv(books) {
   for (const b of books) {
     const st = b.unreadable ? { words: '', chapters: '' } : bookStats(b);
     const n = (lv) => b.issues.filter((i) => i.level === lv).length;
-    rows.push([b.fileName, FORMAT_NAMES[b.format] || b.format, b.meta.title, b.meta.authors.map((a) => a.name).join('; '), b.meta.authors.map((a) => a.sort).join('; '), b.meta.series, b.meta.seriesIndex,
+    rows.push([b.fileName, own(FORMAT_NAMES, b.format) || b.format, b.meta.title, b.meta.authors.map((a) => a.name).join('; '), b.meta.authors.map((a) => a.sort).join('; '), b.meta.series, b.meta.seriesIndex,
       b.meta.language, st.words, st.chapters, n('stop'), n('shows'), n('tidy'), b.issues.filter((i) => i.fixed === false && i.level !== 'note').length, b.unreadable ? 'cannot be made: ' + b.unreadable : 'ready', b.unreadable ? '' : outputName(b)]);
   }
   return '\ufeff' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';

@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAMPLE_ORDER = [
     "kindle-said-no.epub", "old-favourite.mobi", "lecture-notes.docx", "saved-article.html",
     "two-column-article.pdf", "povidka-cp1250.txt", "ridge-notes.fb2", "seminar-questions.md",
-    "cut-short.epub", "shop-locked.epub",
+    "cut-short.epub", "scanned-letter.pdf", "shop-locked.epub",
 ]
 FONTS = [
     # family, file, weight, style, unicode-range

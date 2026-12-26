@@ -115,7 +115,7 @@ function parseMarkup(src, opts) {
     let j = lt + 1;
     while (j < n && !/[\s/>]/.test(src[j])) j++;
     const name = lname(src.slice(lt + 1, j));
-    const attrs = {};
+    const attrs = Object.create(null);
     let selfClose = false;
     for (;;) {
       while (j < n && /\s/.test(src[j])) j++;
@@ -136,15 +136,15 @@ function parseMarkup(src, opts) {
         if (q === '"' || q === "'") { const e = src.indexOf(q, j + 1); val = src.slice(j + 1, e < 0 ? n : e); j = e < 0 ? n : e + 1; }
         else { let e = j; while (e < n && !/[\s>]/.test(src[e])) e++; val = src.slice(j, e); j = e; }
       }
-      if (an && !(an in attrs)) attrs[an] = decodeEntities(val, issues);
+      if (an && !Object.prototype.hasOwnProperty.call(attrs, an)) attrs[an] = decodeEntities(val, issues);
     }
     flushText(lt);
     const pn = plain(name);
     if (html || opts.xhtml) {
       // implied closes, as browsers do; broken XHTML gets the same help
       if (BLOCKS.has(pn)) { const p = openIdx((x) => plain(x.n) === 'p'); if (p > 0 && openIdx((x) => ['table', 'li', 'blockquote', 'div', 'td'].includes(plain(x.n))) < p) closeTo(p); }
-      if (IMPLIED[pn]) {
-        const stopAt = pn === 'li' ? ['ul', 'ol'] : pn === 'tr' || pn === 'thead' || pn === 'tbody' ? ['table'] : pn === 'td' || pn === 'th' ? ['tr'] : ['dl', 'select'];
+      if (Object.prototype.hasOwnProperty.call(IMPLIED, pn)) {
+        const stopAt = pn === 'li' ? ['ul', 'ol'] : pn === 'tr' || pn === 'thead' || pn === 'tbody' || pn === 'tfoot' ? ['table'] : pn === 'td' || pn === 'th' ? ['tr'] : ['dl', 'select'];
         const boundary = openIdx((x) => stopAt.includes(plain(x.n)));
         const same = openIdx((x) => IMPLIED[pn].includes(plain(x.n)));
         if (same > boundary && same > 0) closeTo(same);
@@ -195,7 +195,7 @@ function byName(node, name) { return find(node, (x) => local(x.n) === name); }
 function allByName(node, name) { return findAll(node, (x) => local(x.n) === name); }
 function attr(node, name) {
   if (!node || !node.a) return null;
-  if (name in node.a) return node.a[name];
+  if (Object.prototype.hasOwnProperty.call(node.a, name)) return node.a[name];
   const ln = name.toLowerCase();
   for (const k of Object.keys(node.a)) if (local(k) === ln) return node.a[k];
   return null;
@@ -257,7 +257,7 @@ function sanitizeNodes(nodes, ctx) {
       bump('drawing'); continue;
     }
     if (DROP_TAGS.has(name)) { if (name === 'script') bump('script'); else if (name === 'iframe' || name === 'video' || name === 'audio' || name === 'object' || name === 'embed') bump('media'); else if (name === 'form' || name === 'input' || name === 'button') bump('form'); else if (name === 'math') bump('formula'); continue; }
-    if (RENAME[name]) {
+    if (Object.prototype.hasOwnProperty.call(RENAME, name)) {
       const was = name;
       name = RENAME[name];
       if (was === 'center') node.a = Object.assign({}, node.a, { class: ((node.a && node.a.class) || '') + ' centred' });

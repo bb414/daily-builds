@@ -191,7 +191,7 @@ function readEpub(bytes, fileName, zipIn) {
       const p = resolve(joinPath(chDir, attr(lk, 'href')));
       if (p && !cssPaths.includes(p)) cssPaths.push(p);
     }
-    for (const st of findAll(root, (x) => local(x.n) === 'style')) book.styles.push({ from: it.href, css: textOf(st) });
+    for (const st of findAll(root, (x) => local(x.n) === 'style')) book.styles.push({ from: it.href, css: st.c.map((k) => (k.t === 3 ? k.v : '')).join('') });
     const body = byName(root, 'body') || root;
     const ctx = {
       keepClass: true, notes: stats.notes,
@@ -394,9 +394,9 @@ function readEpubFinish(book, opfText) {
   if (!lang || !/^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$/i.test(lang) || /^(und|mul|xx)$/i.test(lang)) {
     const named = Object.entries(LANG_NAMES).find(([, v]) => v.toLowerCase() === String(lang).toLowerCase());
     book.meta.language = named ? named[0] : guess ? guess.code : 'en';
-    addIssue(book, 'no-language', 'stop', lang ? `The language is written as "${lang}"` : 'No language given', `Send to Kindle needs to know the language to choose a dictionary and hyphenation, and some readers refuse a book without one. ${guess ? 'The words are ' + LANG_NAMES[guess.code] + ', so it is set to ' + book.meta.language + '.' : 'It is set to ' + book.meta.language + '; change it on the Title page if that is wrong.'}`);
+    addIssue(book, 'no-language', 'stop', lang ? `The language is written as "${lang}"` : 'No language given', `Send to Kindle needs to know the language to choose a dictionary and hyphenation, and some readers refuse a book without one. ${guess ? 'The words are ' + own(LANG_NAMES, guess.code) + ', so it is set to ' + book.meta.language + '.' : 'It is set to ' + book.meta.language + '; change it on the Title page if that is wrong.'}`);
   } else if (guess && langBase(lang) !== guess.code && guess.share > 0.08) {
-    addIssue(book, 'language-mismatch', 'shows', `Marked as ${LANG_NAMES[langBase(lang)] || lang} but written in ${LANG_NAMES[guess.code]}`, 'Your reader will use the wrong dictionary and hyphenation. Change the language on the Title page if the text is right.', { fixed: false });
+    addIssue(book, 'language-mismatch', 'shows', `Marked as ${own(LANG_NAMES, langBase(lang)) || lang} but written in ${own(LANG_NAMES, guess.code)}`, 'Your reader will use the wrong dictionary and hyphenation. Change the language on the Title page if the text is right.', { fixed: false });
   }
   if (guess) suggest(book, 'language', guess.code, 'the words in the book');
   // the title

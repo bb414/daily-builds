@@ -34,6 +34,7 @@ function suggest(book, field, value, from) {
   const list = book.suggestions[field];
   if (!list.some((s) => s.value.toLowerCase() === value.toLowerCase())) list.push({ value, from });
 }
+function own(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined; }
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 function are(n) { return n === 1 ? 'is' : 'are'; }
 function were(n) { return n === 1 ? 'was' : 'were'; }
@@ -80,7 +81,7 @@ const QUOTES = {
 const BLOCKISH = new Set(['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'td', 'th', 'dt', 'dd', 'figcaption', 'caption', 'blockquote', 'div', 'pre']);
 // returns the number of quote marks changed
 function smartQuotes(nodes, lang) {
-  const q = QUOTES[langBase(lang)] || QUOTES.en;
+  const q = own(QUOTES, langBase(lang)) || QUOTES.en;
   let changed = 0;
   const doBlock = (block) => {
     const texts = [];
@@ -155,12 +156,12 @@ function looksLikeFileName(t) {
 }
 function titleFromFileName(name) {
   let t = String(name || '').replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/\.fb2$/i, '');
-  t = t.replace(/[_]+/g, ' ').replace(/\s*[-(]?\b(final|draft|copy|v\d+)\b\)?/gi, '').replace(/\s+-\s+/g, ' - ').replace(/-/g, ' ');
+  t = t.replace(/[_]+/g, ' ').replace(/\s*[-(]?\b(final|draft|copy|v\d+)\b\)?/gi, '').replace(/(\S)-(?=\S)/g, '$1 ');
   t = squash(t);
   if (!t) return '';
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
-const ORG_WORDS = /\b(society|union|club|ltd|limited|plc|university|college|press|council|committee|association|team|group|department|school|trust|inc|llc|gmbh|s\.r\.o\.)\b/i;
+const ORG_WORDS = /\b(society|union|club|ltd|limited|plc|university|college|press|council|committee|association|team|group|department|school|trust|inc|llc|gmbh)\b|\bs\.\s?r\.\s?o\./i;
 const PARTICLES = new Set(['van', 'von', 'de', 'der', 'den', 'da', 'di', 'du', 'la', 'le', 'del', 'della', 'ter', 'ten', 'af', 'al', 'bin', 'ibn']);
 function authorSort(name) {
   name = squash(name);
@@ -169,6 +170,7 @@ function authorSort(name) {
   if (parts.length < 2) return name;
   let suffix = '';
   if (/^(jr\.?|sr\.?|ii|iii|iv|phd|obe|mbe)$/i.test(parts[parts.length - 1])) suffix = ', ' + parts.pop();
+  if (parts.length < 2) return name;
   let k = parts.length - 1;
   while (k > 1 && PARTICLES.has(parts[k - 1].toLowerCase())) k--;
   return parts.slice(k).join(' ') + ', ' + parts.slice(0, k).join(' ') + suffix;
